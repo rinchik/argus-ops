@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { mkdirSync } from 'node:fs';
 import { loadConfig, type AppConfig } from './config/index.js';
 import { createLogger, type Logger } from './logging/logger.js';
 import { MetricsRegistry } from './metrics/registry.js';
@@ -56,6 +57,9 @@ export async function createApp(env: NodeJS.ProcessEnv = process.env): Promise<A
   const store = new Store(db, fts5);
 
   const sessions = new SessionManager(config.session.idleTtlMs);
+  // The Pi child process spawns with cwd=workdir; make sure it exists.
+  mkdirSync(config.pi.workdir, { recursive: true });
+  mkdirSync(config.pi.agentDir, { recursive: true });
   const pi = new PiClient({ config: config.pi, logger: logger.child({ component: 'pi' }) });
 
   // The Discord adapter is created after the manager (it needs task

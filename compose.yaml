@@ -1,0 +1,107 @@
+name: argus-ops
+
+# Argus Ops — Docker Compose deployment.
+#
+# Primary lifecycle management. The production service (`argus`) is the only
+# one started by `docker compose up -d --build`; `dev` and `test` are opt-in
+# profiles for development workflows (see docs/deployment.md).
+#
+# Container security posture (baseline):
+#   - dedicated non-root user (uid 10001) inside the image
+#   - all Linux capabilities dropped
+#   - no privileged mode, no host network, no host PID namespace
+#   - no Docker socket, no host home/Pi/SSH mounts
+#   - REST API published to host loopback only
+#   - Discord connectivity is outbound-only (no inbound ports)
+#   - graceful shutdown via stop_grace_period + init (tini) for signal routing
+
+services:
+  argus:
+    build:
+      context: .
+      target: runtime
+    image: argus-ops:latest
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 40s
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "127.0.0.1:8090:8090"
+    extra_hosts:
+      # Docker Desktop for macOS resolves host.docker.internal automatically;
+      # this keeps the same name working on Linux hosts.
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # All persistent state lives outside the writable container layer:
+      # SQLite database, logs, artifacts, workspace. Rebuilding or replacing
+      # the container never touches these volumes.
+      - argus-data:/var/lib/argus
+      # Dedicated, isolated Pi configuration (models, skills, agent
+      # instructions). Seeded from the image on first use; never the host's
+      # Pi configuration directory.
+      - argus-pi-config:/var/lib/argus/pi-config
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # Development environment: source bind mount, watch mode, same volumes as
+  # production (separate named volumes so dev never touches prod data).
+  # Usage: docker compose --profile dev run --rm dev npm run dev
+  dev:
+    profiles: [dev]
+    build:
+      context: .
+      target: dev
+    image: argus-ops-dev:latest
+    init: true
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "127.0.0.1:8090:8090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - .:/app
+      # Anonymous volume: keeps image-built node_modules hidden by the source
+      # bind mount, seeded from the image on first use.
+      - /app/node_modules
+      - argus-data-dev:/var/lib/argus
+      - argus-pi-config-dev:/var/lib/argus/pi-config
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    command: npm run dev
+
+  # Test environment: same image as dev, runs the automated suite.
+  # Usage: docker compose --profile test run --rm test
+  # One-off gates: docker compose --profile test run --rm test npm run typecheck
+  #                docker compose --profile test run --rm test npm run lint
+  #                docker compose --profile test run --rm test npm run build
+  test:
+    profiles: [test]
+    build:
+      context: .
+      target: dev
+    image: argus-ops-dev:latest
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - .:/app
+      - /app/node_modules
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    command: npm test
+
+volumes:
+  argus-data:
+  argus-pi-config:
+  argus-data-dev:
+  argus-pi-config-dev:

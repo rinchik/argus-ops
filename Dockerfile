@@ -1,0 +1,91 @@
+# syntax=docker/dockerfile:1
+#
+# Argus Ops — multi-stage build.
+# Targets: deps -> build (production), dev (compose dev/test profiles),
+# runtime (production image). Native arm64 (Apple Silicon) and amd64.
+
+# ---- dependencies (all npm deps incl. dev) ----------------------------------
+FROM node:24-bookworm-slim AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+
+# ---- compile -----------------------------------------------------------------
+FROM deps AS build
+COPY tsconfig.json tsconfig.build.json ./
+COPY src ./src
+RUN npm run build
+
+# ---- development / test environment -----------------------------------------
+FROM deps AS dev
+WORKDIR /app
+COPY . .
+# Same runtime layout defaults as the production image so dev/test behave
+# like prod (paths only; the production user hardening lives in runtime).
+COPY docker/pi-config /opt/argus/pi-config-default
+COPY docker/workspace-default /opt/argus/workspace-default
+RUN mkdir -p /var/lib/argus/pi-config /var/lib/argus/workspace /var/lib/argus/logs /var/lib/argus/artifacts \
+  && cp -r /opt/argus/pi-config-default/. /var/lib/argus/pi-config/ \
+  && cp -r /opt/argus/workspace-default/. /var/lib/argus/workspace/
+ENV NODE_ENV=development \
+    HOME=/var/lib/argus \
+    ARGUS_PI_AGENT_DIR=/var/lib/argus/pi-config \
+    ARGUS_PI_WORKDIR=/var/lib/argus/workspace \
+    ARGUS_DB_PATH=/var/lib/argus/argus-dev.db \
+    ARGUS_PI_APPEND_SYSTEM_PROMPT_FILE=/var/lib/argus/pi-config/agent-instructions.md \
+    ARGUS_PI_PROVIDER=ollama \
+    ARGUS_PI_MODEL=muse-glimmer-1.5:30b-nvfp4
+CMD ["npm", "run", "dev"]
+
+# ---- production runtime --------------------------------------------------------
+FROM node:24-bookworm-slim AS runtime
+ENV NODE_ENV=production
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    git \
+    ripgrep \
+    openssh-client \
+  && rm -rf /var/lib/apt/lists/*
+
+# Pinned Pi coding agent, fully independent of any host Pi installation.
+RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.10.0 \
+  && npm cache clean --force
+
+# Dedicated non-root user with its own home; no host mounts, no host Pi config.
+RUN groupadd --system --gid 10001 argus \
+  && useradd --system --uid 10001 --gid argus --home-dir /var/lib/argus --create-home argus
+
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev \
+  && npm cache clean --force \
+  && chown -R argus:argus /app/node_modules
+
+COPY --from=build --chown=argus:argus /app/dist ./dist
+
+# Default Pi configuration and workspace instructions. Named volumes seeded
+# from these paths on first use; rebuilding the image never touches them.
+COPY --chown=argus:argus docker/pi-config /opt/argus/pi-config-default
+COPY --chown=argus:argus docker/workspace-default /opt/argus/workspace-default
+RUN mkdir -p /var/lib/argus/pi-config /var/lib/argus/workspace /var/lib/argus/logs /var/lib/argus/artifacts \
+  && cp -r /opt/argus/pi-config-default/. /var/lib/argus/pi-config/ \
+  && cp -r /opt/argus/workspace-default/. /var/lib/argus/workspace/ \
+  && chown -R argus:argus /var/lib/argus
+
+# Defaults are overridable: compose `environment`/`.env` take precedence over
+# image ENV. The model is a configurable default, not a hardcoded dependency.
+ENV HOME=/var/lib/argus \
+    ARGUS_PI_AGENT_DIR=/var/lib/argus/pi-config \
+    ARGUS_PI_WORKDIR=/var/lib/argus/workspace \
+    ARGUS_DB_PATH=/var/lib/argus/argus.db \
+    ARGUS_PI_APPEND_SYSTEM_PROMPT_FILE=/var/lib/argus/pi-config/agent-instructions.md \
+    ARGUS_PI_PROVIDER=ollama \
+    ARGUS_PI_MODEL=muse-glimmer-1.5:30b-nvfp4
+
+USER argus
+EXPOSE 8090
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:8090/v1/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+ENTRYPOINT ["node", "dist/index.js"]
