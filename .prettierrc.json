@@ -1,0 +1,13 @@
+{
+  "singleQuote": true,
+  "trailingComma": "all",
+  "printWidth": 100,
+  "semi": true,
+  "arrowParens": "always",
+  "overrides": [
+    {
+      "files": ["*.md", "*.yaml", "*.yml"],
+      "options": { "printWidth": 100 }
+    }
+  ]
+}

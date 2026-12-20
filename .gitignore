@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+coverage/
+
+# Runtime data (database, logs, artifacts) — never commit
+data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+
+# OS / editor noise
+.DS_Store
+*.log

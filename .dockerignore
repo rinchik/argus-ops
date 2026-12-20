@@ -1,0 +1,16 @@
+# Build context hygiene: never ship secrets, data, or host artifacts into the image.
+.git
+.gitignore
+node_modules
+dist
+coverage
+data
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+docs
