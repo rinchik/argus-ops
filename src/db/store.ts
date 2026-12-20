@@ -153,6 +153,14 @@ export class Store {
     return (this.db.prepare('SELECT * FROM conversations WHERE id = ?').get(id) as ConversationRow) ?? null;
   }
 
+  findConversation(source: string, channelId: string): ConversationRow | null {
+    return (
+      (this.db
+        .prepare('SELECT * FROM conversations WHERE source = ? AND channel_id = ? ORDER BY created_at ASC LIMIT 1')
+        .get(source, channelId) as ConversationRow) ?? null
+    );
+  }
+
   touchConversation(id: string): void {
     this.db.prepare('UPDATE conversations SET last_activity_at = ? WHERE id = ?').run(new Date().toISOString(), id);
   }
