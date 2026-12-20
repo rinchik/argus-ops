@@ -83,5 +83,7 @@ contain at least one entry or startup aborts.
   it out of build contexts.
 - In production prefer compose `environment:` from a secret manager or Docker
   secrets mounted into the container; the app reads env vars only.
-- The Discord token and API token are the only secret-bearing variables; both
-  are redacted if they ever appear in logs or event payloads.
+- The Discord token and API token are the only secret-bearing variables.
+  Discord tokens match a redaction pattern; the API token is never logged
+  or echoed by the application. Redaction is best-effort (see
+  docs/security.md), not a confidentiality guarantee.

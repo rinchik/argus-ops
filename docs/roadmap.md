@@ -97,7 +97,13 @@ This document distinguishes **implemented** baseline functionality from
 
 ## Verification status
 
-- 136 automated tests across 15 suites (mocked Pi; no external services).
+- 137 automated mocked tests across 15 suites (mocked Pi; no external
+  services), plus 6 live integration tests
+  (`test/integration/pi-live.test.ts`) gated on
+  `ARGUS_INTEGRATION_TESTS=1` that run against the real containerized Pi
+  and host Ollama (model resolution, session rotation/isolation/continuation,
+  tool allowlist enforcement, TaskManager persistence, event redaction).
+  The integration suite is skipped by default and is not part of `verify`.
 - Production image built and smoke-tested end-to-end: healthy status,
   `/v1/ready` reporting database/Pi/Discord, graceful SIGTERM shutdown,
   online `VACUUM INTO` backup + `integrity_check` verified in-container.
