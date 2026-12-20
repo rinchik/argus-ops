@@ -1,0 +1,172 @@
+# Deployment
+
+Docker + Docker Compose are the only host prerequisites
+([ADR-0001](decisions/ADR-0001-compose-only-deployment.md)). The baseline
+does **not** create launchd/systemd services; if you ever want a bare-host
+process instead, see [docs/roadmap.md](roadmap.md).
+
+## Requirements
+
+- Docker Engine with the Compose plugin (verified with Docker 29.x,
+  Compose v5.x; the compose file uses the optional `env_file` form which
+  needs Compose ≥ 2.24).
+- Native builds only: `linux/arm64` (Apple Silicon) and `linux/amd64`. No
+  x86 emulation is used or needed on Apple Silicon.
+- A reachable Ollama on the host (default
+  `http://host.docker.internal:11434` from inside the container). The
+  container never runs its own Ollama or downloads weights.
+
+## Install
+
+```sh
+git clone <your-forgejo-remote> argus-ops && cd argus-ops
+cp .env.example .env
+# edit .env: ARGUS_DISCORD_TOKEN + allowlists (required to enable Discord),
+# ARGUS_PI_MODEL / ARGUS_PI_PROVIDER if your primary model differs.
+docker compose up -d --build
+docker compose ps          # wait until argus is "healthy"
+curl http://127.0.0.1:8090/v1/ready
+```
+
+First boot creates the named volumes (`argus-ops_argus-data`,
+`argus-ops_argus-pi-config`, …), seeds the Pi config from the image, applies
+migrations, and starts the API on host loopback `127.0.0.1:8090`.
+
+Without `ARGUS_DISCORD_TOKEN` the service still runs (API only); the Discord
+adapter logs a warning and stays disabled.
+
+## Daily operations
+
+```sh
+docker compose logs -f argus        # structured JSON logs
+docker compose restart argus        # restart the service
+docker compose down                  # stop (volumes persist)
+docker compose pull                  # n/a: local builds; see Upgrade
+```
+
+Health: the container healthcheck polls `/v1/health`; `docker compose ps`
+shows `healthy` once the API answers. `/v1/ready` additionally verifies the
+database, the Pi process, and (if enabled) Discord.
+
+## Upgrade
+
+```sh
+git pull
+docker compose build --pull argus    # rebuild image (pinned Pi + deps)
+docker compose up -d                  # recreate the container
+docker compose ps                     # wait for healthy
+```
+
+- Durable state (database, Pi config, workspace) lives in named volumes and
+  is untouched by rebuilds.
+- After an upgrade that changes the schema, migrations apply automatically
+  on startup (transactional; failures leave the DB unchanged).
+- Tasks that were `running` when the old container stopped are finalized as
+  `interrupted` during graceful shutdown; tasks that were `queued` are
+  re-enqueued after restart. `interrupted` tasks are never auto-replayed —
+  resubmit them deliberately.
+- Pi version upgrades require a deliberate Dockerfile change (the version is
+  pinned); re-verify RPC behavior against the new Pi release afterward.
+
+## Backup and recovery
+
+The authoritative state is the SQLite database in the `argus-data` volume.
+
+**Consistent online backup** (recommended):
+
+```sh
+docker compose exec argus node -e "
+  const fs = require('node:fs');
+  const Database = require('better-sqlite3');
+  const dir = '/var/lib/argus/backups';
+  fs.mkdirSync(dir, { recursive: true });
+  const dest = dir + '/argus-' + new Date().toISOString().replace(/[:.]/g, '-') + '.db';
+  const db = new Database(process.env.ARGUS_DB_PATH ?? '/var/lib/argus/argus.db');
+  db.prepare('VACUUM INTO ?').run(dest);
+  db.close();
+  console.log('backup written to', dest);
+"
+```
+
+(`VACUUM INTO` works on a live WAL database and produces a single
+self-contained file.)
+
+**Offline backup**: `docker compose down`, then copy the volume
+(`docker run --rm -v argus-ops_argus-data:/data -v $PWD:/backup alpine
+tar czf /backup/argus-data.tgz -C /data .`). Copy `argus.db` together with
+its `-wal`/`-shm` sidecars if you copy while the service was running.
+
+**Restore**:
+
+```sh
+docker compose down
+docker run --rm -v argus-ops_argus-data:/data -v $PWD:/backup alpine \
+  sh -c "cp /backup/argus-<timestamp>.db /data/argus.db && rm -f /data/argus.db-wal /data/argus.db-shm"
+docker compose up -d
+```
+
+After restore, verify integrity:
+
+```sh
+docker compose exec argus node -e "
+  const Database = require('better-sqlite3');
+  const db = new Database('/var/lib/argus/argus.db');
+  console.log(db.pragma('integrity_check', { simple: true }));
+  db.close();
+"
+```
+
+**WAL recovery**: WAL mode is crash-safe; SQLite recovers automatically on
+the next open after an unclean shutdown. If `-wal` files accumulate or the
+DB seems stale while the service is stopped, a checkpoint happens on the next
+clean start. Never delete `-wal`/`-shm` sidecars while the service is
+running.
+
+## Ollama connectivity
+
+- The container reaches Ollama at `http://host.docker.internal:11434`
+  (configurable in `docker/pi-config/models.json` inside the
+  `argus-pi-config` volume, and via `ARGUS_PI_PROVIDER`/`ARGUS_PI_MODEL`).
+- Docker Desktop for macOS resolves `host.docker.internal` automatically;
+  `compose.yaml` adds `host.docker.internal:host-gateway` so the same name
+  works on Linux hosts.
+- Ollama must listen on an interface reachable from the container. On
+  Docker Desktop the default works; on Linux you may need
+  `OLLAMA_HOST=0.0.0.0` **on the host** (an operator decision — Argus Ops
+  never modifies host Ollama configuration).
+- Verify from inside the container:
+
+```sh
+docker compose exec argus curl -s http://host.docker.internal:11434/api/tags
+```
+
+- If Ollama is down, the service still starts; prompts fail with clear task
+  errors and `/v1/ready` keeps reporting `pi: running` (the process is alive
+  even when inference is not).
+
+## Security boundaries
+
+See [docs/security.md](security.md). Summary: non-root user, all
+capabilities dropped, `no-new-privileges`, no privileged/host-network/host-PID
+modes, no Docker socket or host home/Pi/SSH mounts, loopback-only API
+publish, outbound-only Discord.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| container not healthy | `docker compose logs argus`; config errors abort startup with a field list |
+| `invalid configuration` at startup | fix the named `ARGUS_*` variables in `.env` (see docs/configuration.md) |
+| Discord bot silent | allowlists (docs/discord-setup.md troubleshooting); `ARGUS_LOG_LEVEL=debug` shows denials |
+| tasks fail with model errors | Ollama reachable? model id in `models.json` + `ARGUS_PI_MODEL`? `docker compose exec argus curl .../api/tags` |
+| `pi restart attempts exhausted` | Pi keeps crashing; inspect stderr lines in logs; check agent dir/workspace permissions |
+| API unreachable from host | compose publish is `127.0.0.1:8090:8090`; use `curl http://127.0.0.1:8090/v1/health` |
+| 401 from API | `ARGUS_API_TOKEN` is set; send `Authorization: Bearer <token>` |
+
+## Resource notes
+
+- The workload is I/O- and latency-bound (agent inference on the host);
+  the container itself is lightweight. No CPU/GPU resources are requested in
+  Compose; inference happens in the host Ollama.
+- Logs go to stdout (JSON) and are collected by the Docker log driver;
+  configure log rotation per your Docker daemon defaults if desired.
