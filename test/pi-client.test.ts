@@ -138,6 +138,21 @@ describe('PiClient with mock pi', () => {
     expect(settled).toEqual({ aborted: true });
   });
 
+  it('invalidates a previous settlement when a new prompt starts', async () => {
+    const client = makeClient('complete');
+    await client.start();
+    const settledEvents: { aborted: boolean }[] = [];
+    client.on('settled', (info) => settledEvents.push(info));
+    await client.prompt('first run');
+    await client.waitForSettled(8_000);
+    // Without the reset, this second waitForSettled would resolve immediately
+    // against the previous run's settlement.
+    await client.prompt('second run');
+    const settled = await client.waitForSettled(8_000);
+    expect(settled.aborted).toBe(false);
+    expect(settledEvents).toHaveLength(2);
+  });
+
   it('rejects a second prompt while the agent is streaming', async () => {
     const client = makeClient('hang');
     await client.start();

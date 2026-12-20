@@ -1,0 +1,509 @@
+import type { Logger } from '../logging/logger.js';
+import type { MetricsRegistry } from '../metrics/registry.js';
+import type { Notifier } from '../core/types.js';
+import { redactValue } from '../logging/redact.js';
+import type { ExecutionRow, Store, TaskRow } from '../db/store.js';
+import { isTerminal, type TaskStatus } from '../domain/task.js';
+import type { PiEngine } from '../pi/engine.js';
+import { finalAssistantText, streamErrorOf, toolExecutionStartInfo, usageOf } from '../pi/events.js';
+import type { PiSessionEvent, PiUsage } from '../pi/protocol.js';
+import type { SessionManager } from '../sessions/manager.js';
+import { TaskQueue } from './queue.js';
+
+/**
+ * Task lifecycle orchestration.
+ *
+ * Owns the path from "user asked something" to "durable, auditable outcome":
+ * durable queue -> fresh/continued Pi session -> streamed execution with
+ * incremental event persistence -> terminal state + channel notification.
+ *
+ * Baseline constraint: a single long-lived Pi process means executions run
+ * one at a time. ARGUS_TASK_CONCURRENCY > 1 is accepted at the queue level
+ * but executions are serialized through the one process (see docs/roadmap.md
+ * for the multi-process plan).
+ */
+
+export interface TaskManagerOptions {
+  readonly store: Store;
+  readonly pi: PiEngine;
+  readonly sessions: SessionManager;
+  readonly notifier: Notifier;
+  readonly metrics: MetricsRegistry;
+  readonly logger: Logger;
+  readonly concurrency: number;
+  readonly piTimeoutMs: number;
+  readonly redactSecrets: boolean;
+  readonly progressEnabled: boolean;
+}
+
+export interface SubmitInput {
+  readonly conversationId: string;
+  readonly source: string;
+  readonly prompt: string;
+  /** Routing key passed to the notifier (conversation id in the baseline). */
+  readonly notifyKey: string;
+}
+
+export interface SubmitResult {
+  readonly task: TaskRow | null;
+  /** Set when the request could not be processed as submitted. */
+  readonly rejection: string | null;
+}
+
+export interface CancelResult {
+  readonly ok: boolean;
+  readonly reason: string | null;
+}
+
+interface ActiveExecution {
+  readonly task: TaskRow;
+  readonly execution: ExecutionRow;
+  readonly startedAtMs: number;
+  finalText: string | null;
+  lastError: string | null;
+  usage: PiUsage | null;
+  cancelRequested: boolean;
+  shutdownRequested: boolean;
+  eventCount: number;
+}
+
+export class TaskManager {
+  private readonly queue: TaskQueue;
+  /** task id -> original task id for continuation requests (session reuse). */
+  private readonly continuations = new Map<string, string>();
+  private active: ActiveExecution | null = null;
+  private started = false;
+
+  constructor(private readonly opts: TaskManagerOptions) {
+    this.queue = new TaskQueue({ concurrency: opts.concurrency });
+    if (opts.concurrency > 1) {
+      opts.logger.warn(
+        { concurrency: opts.concurrency },
+        'task concurrency > 1: baseline runs a single Pi process, so executions are serialized',
+      );
+    }
+  }
+
+  /** Wire process-level listeners and re-enqueue durable queued tasks. */
+  start(): void {
+    if (this.started) return;
+    this.started = true;
+    const recovery = this.opts.store.recoverAfterRestart();
+    for (const taskId of recovery.requeued) {
+      this.queue.enqueue(taskId);
+    }
+    if (recovery.interrupted.length > 0 || recovery.requeued.length > 0) {
+      this.opts.logger.info(
+        { interrupted: recovery.interrupted, requeued: recovery.requeued },
+        'restart recovery applied',
+      );
+    }
+    this.opts.pi.on('exit', (info) => {
+      if (info.unexpected) {
+        this.opts.sessions.clear();
+        this.updateProcessGauges();
+      }
+    });
+    this.opts.pi.on('ready', () => {
+      this.updateProcessGauges();
+    });
+    this.updateQueueGauges();
+    this.updateProcessGauges();
+    this.dispatch();
+  }
+
+  /** Accept a new independent request: durable task, fresh session. */
+  // eslint-disable-next-line @typescript-eslint/require-await -- async by contract; all steps are synchronous enqueues
+  async submit(input: SubmitInput): Promise<SubmitResult> {
+    const task = this.opts.store.createTask({
+      conversationId: input.conversationId,
+      source: input.source,
+      prompt: input.prompt,
+    });
+    this.opts.store.appendMessage({
+      conversationId: input.conversationId,
+      taskId: task.id,
+      role: 'user',
+      content: input.prompt,
+    });
+    this.opts.metrics.incCounter('argus_messages_total', { source: input.source });
+    this.opts.metrics.incCounter('argus_tasks_total', { status: 'queued' });
+    this.queue.enqueue(task.id);
+    this.updateQueueGauges();
+    this.notifySafe(() => this.opts.notifier.sendAck(input.notifyKey, `Task ${task.id} accepted and queued.`));
+    this.dispatch();
+    return { task, rejection: null };
+  }
+
+  /**
+   * Continue an existing task's conversation on its Pi session when the
+   * session is still valid. Otherwise report that continuation is
+   * unavailable and start a fresh task.
+   */
+  async continueTask(input: SubmitInput, originalTaskId: string): Promise<SubmitResult> {
+    const original = this.opts.store.getTask(originalTaskId);
+    if (!original) {
+      return { task: null, rejection: `task ${originalTaskId} not found` };
+    }
+    if (original.status === 'running' || original.status === 'queued') {
+      this.notifySafe(() =>
+        this.opts.notifier.sendError(
+          input.notifyKey,
+          `Task ${originalTaskId} is still active; wait for it to finish or abort it first.`,
+        ),
+      );
+      return { task: null, rejection: 'original task still active' };
+    }
+
+    let canContinue = false;
+    try {
+      const state = await this.opts.pi.getState();
+      const continuation = this.opts.sessions.inspect(originalTaskId, state.sessionId ?? null);
+      canContinue = continuation === 'active';
+      if (!canContinue) {
+        const explanation =
+          continuation === 'expired'
+            ? 'its session expired (idle too long)'
+            : continuation === 'foreign-session'
+              ? 'the agent process restarted since that task'
+              : 'that task has no active session';
+        this.notifySafe(() =>
+          this.opts.notifier.sendError(
+            input.notifyKey,
+            `Continuation of task ${originalTaskId} is unavailable: ${explanation}. Starting a fresh request instead.`,
+          ),
+        );
+      }
+    } catch (err) {
+      this.opts.logger.debug(
+        { err: err instanceof Error ? err.message : String(err) },
+        'pi state unavailable while checking continuation',
+      );
+      this.notifySafe(() =>
+        this.opts.notifier.sendError(
+          input.notifyKey,
+          `Continuation of task ${originalTaskId} is unavailable: the agent process is not responding. Starting a fresh request instead.`,
+        ),
+      );
+    }
+
+    if (canContinue) {
+      this.opts.sessions.touch();
+      const task = this.opts.store.createTask({
+        conversationId: input.conversationId,
+        source: input.source,
+        prompt: input.prompt,
+      });
+      this.opts.store.appendMessage({
+        conversationId: input.conversationId,
+        taskId: task.id,
+        role: 'user',
+        content: input.prompt,
+      });
+      this.opts.store.incrementFollowUpCount(original.id);
+      this.continuations.set(task.id, original.id);
+      this.opts.metrics.incCounter('argus_messages_total', { source: input.source });
+      this.opts.metrics.incCounter('argus_tasks_total', { status: 'queued' });
+      this.queue.enqueue(task.id);
+      this.updateQueueGauges();
+      this.notifySafe(() =>
+        this.opts.notifier.sendAck(input.notifyKey, `Continuing task ${originalTaskId} as ${task.id}.`),
+      );
+      this.dispatch();
+      return { task, rejection: null };
+    }
+    return this.submit(input);
+  }
+
+  /** Cancel a task: immediately if queued, via Pi abort if running. */
+  async cancel(taskId: string, notifyKey: string | null): Promise<CancelResult> {
+    const task = this.opts.store.getTask(taskId);
+    if (!task) return { ok: false, reason: 'task not found' };
+    if (isTerminal(task.status)) {
+      return { ok: false, reason: `task already ${task.status}` };
+    }
+    if (task.status === 'queued') {
+      this.queue.remove(taskId);
+      this.opts.store.transitionTask(taskId, 'cancelled', { reason: 'cancelled while queued' });
+      this.opts.metrics.incCounter('argus_tasks_total', { status: 'cancelled' });
+      this.updateQueueGauges();
+      if (notifyKey) {
+        this.notifySafe(() => this.opts.notifier.sendError(notifyKey, `Task ${taskId} cancelled before it started.`));
+      }
+      return { ok: true, reason: null };
+    }
+    // running
+    const active = this.active;
+    if (active && active.task.id === taskId) {
+      active.cancelRequested = true;
+      try {
+        await this.opts.pi.abort();
+      } catch (err) {
+        this.opts.logger.warn(
+          { err: err instanceof Error ? err.message : String(err) },
+          'abort command failed during cancel',
+        );
+      }
+      return { ok: true, reason: null };
+    }
+    return { ok: false, reason: 'task is marked running but has no active execution' };
+  }
+
+  /** Graceful shutdown: abort any active execution so it finalizes as interrupted. */
+  async stop(): Promise<void> {
+    const active = this.active;
+    if (!active) return;
+    active.shutdownRequested = true;
+    active.cancelRequested = true;
+    try {
+      await this.opts.pi.abort();
+    } catch {
+      // Best effort; the settled/exit path finalizes either way.
+    }
+  }
+
+  // --- internals -----------------------------------------------------------------
+
+  private dispatch(): void {
+    if (this.active) return; // single Pi process: one execution at a time
+    const taskId = this.queue.dequeue();
+    if (taskId === null) return;
+    const task = this.opts.store.getTask(taskId);
+    if (!task || task.status !== 'queued') {
+      // Stale queue entry (e.g. cancelled between enqueue and dispatch).
+      this.queue.finish(taskId);
+      this.updateQueueGauges();
+      this.dispatch();
+      return;
+    }
+    void this.execute(task);
+  }
+
+  private async execute(task: TaskRow): Promise<void> {
+    const opts = this.opts;
+    const startedAtMs = Date.now();
+    let execution: ExecutionRow | null = null;
+    let onEvent: ((event: PiSessionEvent) => void) | null = null;
+
+    // Synchronous by design: every step is a durable store write or a
+    // fire-and-forget notification; nothing here needs to await.
+    const finish = (
+      status: TaskStatus,
+      patch: { result?: string | null; error?: string | null; reason: string },
+    ): void => {
+      const durationMs = Date.now() - startedAtMs;
+      const usage = this.active?.usage ?? null;
+      opts.store.transitionTask(task.id, status, {
+        result: patch.result ?? null,
+        error: patch.error ?? null,
+        finished_at: new Date().toISOString(),
+        duration_ms: durationMs,
+        input_tokens: usage?.input ?? null,
+        output_tokens: usage?.output ?? null,
+        cache_read_tokens: usage?.cacheRead ?? null,
+        cache_write_tokens: usage?.cacheWrite ?? null,
+        reason: patch.reason,
+      });
+      if (execution) {
+        opts.store.finishExecution(execution.id, executionStatusFor(status), {
+          durationMs,
+          usage: usage
+            ? {
+                input: usage.input ?? 0,
+                output: usage.output ?? 0,
+                cacheRead: usage.cacheRead ?? 0,
+                cacheWrite: usage.cacheWrite ?? 0,
+              }
+            : undefined,
+          error: patch.error ?? null,
+        });
+      }
+      if (status === 'completed' && patch.result) {
+        opts.store.appendMessage({
+          conversationId: task.conversation_id,
+          taskId: task.id,
+          role: 'assistant',
+          content: patch.result,
+        });
+      }
+      opts.metrics.incCounter('argus_tasks_total', { status });
+      opts.metrics.observeDuration('argus_execution_duration_seconds', durationMs, { status });
+      this.active = null;
+      this.queue.finish(task.id);
+      this.updateQueueGauges();
+      this.updateProcessGauges();
+      if (status === 'completed') {
+        this.notifySafe(() => opts.notifier.sendResult(task.conversation_id, patch.result ?? ''));
+      } else if (status === 'cancelled') {
+        this.notifySafe(() => opts.notifier.sendError(task.conversation_id, `Task ${task.id} cancelled.`));
+      } else {
+        this.notifySafe(() =>
+          opts.notifier.sendError(task.conversation_id, `Task ${task.id} ${status}: ${patch.error ?? 'unknown error'}`),
+        );
+      }
+      this.dispatch();
+    };
+
+    try {
+      // 1. Session policy: every independent request resets the Pi session;
+      //    continuation requests reuse the original task's active session.
+      const continuationOf = this.continuations.get(task.id);
+      if (continuationOf) {
+        this.opts.sessions.touch();
+      } else {
+        const sessionResult = await opts.pi.newSession();
+        if (sessionResult.cancelled) {
+          finish('failed', { error: 'new_session was cancelled by an extension', reason: 'session reset cancelled' });
+          return;
+        }
+      }
+      const state = await opts.pi.getState();
+      const piSessionId = state.sessionId ?? null;
+      opts.store.transitionTask(task.id, 'running', {
+        started_at: new Date().toISOString(),
+        pi_session_id: piSessionId,
+        model: state.model?.id ?? null,
+        reason: 'dispatched',
+      });
+      execution = opts.store.createExecution(task.id, { piSessionId, model: state.model?.id ?? null });
+      this.active = {
+        task,
+        execution,
+        startedAtMs,
+        finalText: null,
+        lastError: null,
+        usage: null,
+        cancelRequested: false,
+        shutdownRequested: false,
+        eventCount: 0,
+      };
+      if (!continuationOf) {
+        opts.sessions.activate(task.id, piSessionId ?? '');
+      }
+      this.continuations.delete(task.id);
+      this.updateProcessGauges();
+
+      // 2. Stream events into durable storage incrementally.
+      onEvent = (event) => this.onExecutionEvent(event);
+      opts.pi.on('event', onEvent);
+
+      // 3. Prompt and wait for settlement.
+      const { disposition } = await opts.pi.prompt(task.prompt);
+      if (disposition === 'handled') {
+        this.detachEvent(onEvent);
+        finish('failed', {
+          error: 'prompt was handled by an extension command; no agent run started',
+          reason: 'disposition handled',
+        });
+        return;
+      }
+      const settled = await opts.pi.waitForSettled(opts.piTimeoutMs);
+      this.detachEvent(onEvent);
+
+      // 4. Classify the outcome.
+      const active = this.active;
+      if (active?.shutdownRequested) {
+        finish('interrupted', { error: 'application shutting down', reason: 'graceful shutdown' });
+        return;
+      }
+      if (active?.cancelRequested || settled.aborted) {
+        finish('cancelled', { reason: active?.cancelRequested ? 'user cancelled' : 'run aborted' });
+        return;
+      }
+      if (active?.finalText) {
+        finish('completed', { result: active.finalText, reason: 'agent settled with response' });
+        return;
+      }
+      finish('failed', {
+        error: active?.lastError ?? 'agent settled without producing a response',
+        reason: 'no response',
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (onEvent) this.detachEvent(onEvent);
+      const timedOut = /timed out waiting for agent_settled/.test(message);
+      if (timedOut) {
+        try {
+          await opts.pi.abort();
+        } catch {
+          // Best effort.
+        }
+      }
+      if (this.active?.shutdownRequested) {
+        finish('interrupted', { error: message, reason: 'graceful shutdown' });
+      } else if (timedOut) {
+        finish('failed', { error: `execution timed out after ${opts.piTimeoutMs}ms`, reason: 'timeout' });
+      } else {
+        finish('failed', { error: message, reason: 'execution error' });
+      }
+    }
+  }
+
+  private onExecutionEvent(event: PiSessionEvent): void {
+    const active = this.active;
+    if (!active) return;
+    active.eventCount += 1;
+
+    // Persist the structured event incrementally, redacted when enabled.
+    const payload = this.opts.redactSecrets ? redactValue(event) : event;
+    try {
+      this.opts.store.appendExecutionEvent(active.execution.id, event.type, payload);
+    } catch (err) {
+      this.opts.logger.error(
+        { err: err instanceof Error ? err.message : String(err) },
+        'failed to persist execution event',
+      );
+    }
+
+    // Track extractable outcomes.
+    const text = finalAssistantText(event);
+    if (text) active.finalText = text;
+    const usage = usageOf(event);
+    if (usage) active.usage = usage;
+    const streamError = streamErrorOf(event);
+    if (streamError) active.lastError = streamError;
+
+    // Optional, sanitized progress reporting. Never raw output or reasoning.
+    const toolStart = toolExecutionStartInfo(event);
+    if (toolStart && this.opts.progressEnabled) {
+      this.notifySafe(() =>
+        this.opts.notifier.sendProgress(active.task.conversation_id, `Running tool: ${toolStart.toolName}`),
+      );
+    }
+  }
+
+  private detachEvent(listener: (event: PiSessionEvent) => void): void {
+    this.opts.pi.off('event', listener);
+  }
+
+  private notifySafe(fn: () => Promise<void>): void {
+    fn().catch((err: unknown) => {
+      this.opts.logger.warn(
+        { err: err instanceof Error ? err.message : String(err) },
+        'notifier delivery failed (task flow continues)',
+      );
+    });
+  }
+
+  private updateQueueGauges(): void {
+    this.opts.metrics.setGauge('argus_queue_depth', this.queue.pending());
+    this.opts.metrics.setGauge('argus_running_tasks', this.active ? 1 : 0);
+  }
+
+  private updateProcessGauges(): void {
+    this.opts.metrics.setGauge('argus_pi_process_running', this.opts.pi.isRunning() ? 1 : 0);
+  }
+}
+
+function executionStatusFor(status: TaskStatus): ExecutionRow['status'] {
+  switch (status) {
+    case 'completed':
+      return 'completed';
+    case 'cancelled':
+      return 'cancelled';
+    case 'interrupted':
+      return 'interrupted';
+    default:
+      return 'failed';
+  }
+}

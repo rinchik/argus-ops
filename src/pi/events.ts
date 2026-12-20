@@ -101,6 +101,18 @@ export function toolExecutionEnd(event: PiSessionEvent): ToolExecutionEnd | null
   };
 }
 
+export interface ToolExecutionStart {
+  readonly toolCallId: string;
+  readonly toolName: string;
+}
+
+/** Tool execution started event, if the event is one. */
+export function toolExecutionStartInfo(event: PiSessionEvent): ToolExecutionStart | null {
+  if (event.type !== 'tool_execution_start') return null;
+  if (typeof event.toolCallId !== 'string' || typeof event.toolName !== 'string') return null;
+  return { toolCallId: event.toolCallId, toolName: event.toolName };
+}
+
 /** Error reason carried by a message_update error event or agent_end failure. */
 export function streamErrorOf(event: PiSessionEvent): string | null {
   const update = event.assistantMessageEvent;

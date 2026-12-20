@@ -168,6 +168,9 @@ export class PiClient extends EventEmitter<PiClientEvents> {
 
   /** Prompt Pi. Resolves once the prompt is accepted/queued/handled. */
   async prompt(message: string): Promise<PromptResponseData> {
+    // Each prompt starts a new run; a previous settlement must not satisfy
+    // a waitForSettled registered for this one.
+    this.lastSettled = null;
     const response = await this.sendCommand<PromptResponseData>({ type: 'prompt', message });
     if (!response.success) {
       throw new Error(`prompt rejected: ${response.error ?? 'unknown error'}`);
