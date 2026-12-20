@@ -19,6 +19,11 @@ RUN npm run build
 # ---- development / test environment -----------------------------------------
 FROM deps AS dev
 WORKDIR /app
+# Real Pi installation (same pinned version as the runtime image) so
+# integration tests gated on ARGUS_INTEGRATION_TESTS can run against the
+# actual agent instead of the mock fixture.
+RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.10.0 \
+  && npm cache clean --force
 COPY . .
 # Same runtime layout defaults as the production image so dev/test behave
 # like prod (paths only; the production user hardening lives in runtime).
