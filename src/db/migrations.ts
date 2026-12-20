@@ -1,0 +1,170 @@
+import type Database from 'better-sqlite3';
+
+/**
+ * Ordered, versioned schema migrations.
+ *
+ * Each migration runs inside a transaction together with its version-marker
+ * insert, so a failed migration leaves the database exactly as it was.
+ */
+
+export interface Migration {
+  readonly version: number;
+  readonly name: string;
+  up(db: Database.Database, opts: { fts5: boolean }): void;
+}
+
+export const MIGRATIONS: readonly Migration[] = [
+  {
+    version: 1,
+    name: 'baseline',
+    up(db, { fts5 }) {
+      db.exec(`
+        CREATE TABLE conversations (
+          id TEXT PRIMARY KEY,
+          source TEXT NOT NULL,
+          channel_id TEXT NOT NULL,
+          guild_id TEXT,
+          title TEXT,
+          created_at TEXT NOT NULL,
+          last_activity_at TEXT NOT NULL
+        );
+
+        CREATE TABLE tasks (
+          id TEXT PRIMARY KEY,
+          conversation_id TEXT NOT NULL REFERENCES conversations(id),
+          source TEXT NOT NULL,
+          status TEXT NOT NULL CHECK (status IN ('queued','running','completed','failed','cancelled','interrupted')),
+          prompt TEXT NOT NULL,
+          result TEXT,
+          error TEXT,
+          pi_session_id TEXT,
+          model TEXT,
+          follow_up_count INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          started_at TEXT,
+          finished_at TEXT,
+          duration_ms INTEGER,
+          input_tokens INTEGER,
+          output_tokens INTEGER,
+          cache_read_tokens INTEGER,
+          cache_write_tokens INTEGER
+        );
+        CREATE INDEX idx_tasks_status ON tasks(status);
+        CREATE INDEX idx_tasks_conversation ON tasks(conversation_id);
+        CREATE INDEX idx_tasks_created ON tasks(created_at);
+
+        CREATE TABLE task_status_history (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          task_id TEXT NOT NULL REFERENCES tasks(id),
+          from_status TEXT,
+          to_status TEXT NOT NULL,
+          reason TEXT,
+          at TEXT NOT NULL
+        );
+        CREATE INDEX idx_task_status_history_task ON task_status_history(task_id);
+
+        CREATE TABLE executions (
+          id TEXT PRIMARY KEY,
+          task_id TEXT NOT NULL REFERENCES tasks(id),
+          pi_session_id TEXT,
+          model TEXT,
+          status TEXT NOT NULL CHECK (status IN ('running','completed','failed','cancelled','interrupted')),
+          started_at TEXT NOT NULL,
+          finished_at TEXT,
+          duration_ms INTEGER,
+          input_tokens INTEGER,
+          output_tokens INTEGER,
+          cache_read_tokens INTEGER,
+          cache_write_tokens INTEGER,
+          error TEXT
+        );
+        CREATE INDEX idx_executions_task ON executions(task_id);
+
+        CREATE TABLE execution_events (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          execution_id TEXT NOT NULL REFERENCES executions(id),
+          seq INTEGER NOT NULL,
+          event_type TEXT NOT NULL,
+          payload TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          UNIQUE(execution_id, seq)
+        );
+        CREATE INDEX idx_execution_events_execution ON execution_events(execution_id);
+
+        CREATE TABLE approvals (
+          id TEXT PRIMARY KEY,
+          task_id TEXT REFERENCES tasks(id),
+          action TEXT NOT NULL,
+          status TEXT NOT NULL CHECK (status IN ('pending','approved','denied')),
+          details TEXT,
+          requested_at TEXT NOT NULL,
+          decided_at TEXT,
+          decided_by TEXT
+        );
+        CREATE INDEX idx_approvals_task ON approvals(task_id);
+
+        CREATE TABLE messages (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          conversation_id TEXT NOT NULL REFERENCES conversations(id),
+          task_id TEXT REFERENCES tasks(id),
+          role TEXT NOT NULL CHECK (role IN ('user','assistant','system')),
+          content TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_messages_conversation ON messages(conversation_id);
+      `);
+
+      if (fts5) {
+        db.exec(`
+          CREATE VIRTUAL TABLE messages_fts USING fts5(
+            content,
+            content='messages',
+            content_rowid='id'
+          );
+          CREATE TRIGGER messages_fts_ai AFTER INSERT ON messages BEGIN
+            INSERT INTO messages_fts(rowid, content) VALUES (new.id, new.content);
+          END;
+          CREATE TRIGGER messages_fts_ad AFTER DELETE ON messages BEGIN
+            INSERT INTO messages_fts(messages_fts, rowid, content)
+              VALUES ('delete', old.id, old.content);
+          END;
+        `);
+      }
+    },
+  },
+];
+
+export interface MigrationResult {
+  readonly applied: number[];
+  readonly latestVersion: number;
+}
+
+/** Apply all pending migrations. Idempotent; safe on every startup. */
+export function runMigrations(db: Database.Database, fts5: boolean): MigrationResult {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      applied_at TEXT NOT NULL
+    );
+  `);
+  const appliedRows = db.prepare('SELECT version FROM schema_migrations').all() as { version: number }[];
+  const applied = new Set(appliedRows.map((row) => row.version));
+  const newlyApplied: number[] = [];
+
+  for (const migration of MIGRATIONS) {
+    if (applied.has(migration.version)) continue;
+    db.transaction(() => {
+      migration.up(db, { fts5 });
+      db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)').run(
+        migration.version,
+        migration.name,
+        new Date().toISOString(),
+      );
+    })();
+    newlyApplied.push(migration.version);
+  }
+
+  const latest = db.prepare('SELECT MAX(version) AS v FROM schema_migrations').get() as { v: number | null };
+  return { applied: newlyApplied, latestVersion: latest.v ?? 0 };
+}

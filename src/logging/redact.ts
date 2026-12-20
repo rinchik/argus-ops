@@ -42,7 +42,7 @@ export const DEFAULT_REDACTION_RULES: readonly RedactionRule[] = [
   // Credentials embedded in URLs (scheme://user:pass@host).
   {
     name: 'url_credentials',
-    pattern: /\b([a-z][a-z0-9+.\-]*:\/\/)[^\/\s@:]+:[^\/\s@]+@/g,
+    pattern: /\b([a-z][a-z0-9+.-]*:\/\/)[^/\s@:]+:[^/\s@]+@/g,
     replacement: '$1***:***@',
   },
 ];
@@ -65,7 +65,8 @@ export function redactValue<T>(value: T, rules?: readonly RedactionRule[]): T {
     return redactText(value, rules) as T;
   }
   if (Array.isArray(value)) {
-    return value.map((item) => redactValue(item, rules)) as unknown as T;
+    const arr = value as unknown as unknown[];
+    return arr.map((item) => redactValue(item, rules)) as unknown as T;
   }
   if (value !== null && typeof value === 'object') {
     const out: Record<string, unknown> = {};
