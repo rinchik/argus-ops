@@ -96,6 +96,7 @@ export interface Page<T> {
 
 export interface ListTasksFilter {
   status?: TaskStatus;
+  conversationId?: string;
   limit?: number;
   offset?: number;
 }
@@ -117,6 +118,16 @@ export class Store {
 
   close(): void {
     this.db.close();
+  }
+
+  /** Cheap liveness probe used by the readiness endpoint. */
+  ping(): boolean {
+    try {
+      this.db.prepare('SELECT 1 AS ok').get();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   // --- conversations -------------------------------------------------------
@@ -222,8 +233,17 @@ export class Store {
   }
 
   listTasks(filter: ListTasksFilter = {}): Page<TaskRow> {
-    const where = filter.status ? 'WHERE status = ?' : '';
-    const params = filter.status ? [filter.status] : [];
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+    if (filter.status) {
+      conditions.push('status = ?');
+      params.push(filter.status);
+    }
+    if (filter.conversationId) {
+      conditions.push('conversation_id = ?');
+      params.push(filter.conversationId);
+    }
+    const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     const total = (
       this.db.prepare(`SELECT COUNT(*) AS c FROM tasks ${where}`).get(...params) as { c: number }
     ).c;

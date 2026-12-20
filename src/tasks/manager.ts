@@ -260,6 +260,11 @@ export class TaskManager {
     } catch {
       // Best effort; the settled/exit path finalizes either way.
     }
+    // Give the running execution a bounded window to finalize durably.
+    const deadline = Date.now() + 10_000;
+    while (this.active && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
   }
 
   // --- internals -----------------------------------------------------------------

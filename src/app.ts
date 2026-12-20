@@ -1,0 +1,167 @@
+import type { FastifyInstance } from 'fastify';
+import { loadConfig, type AppConfig } from './config/index.js';
+import { createLogger, type Logger } from './logging/logger.js';
+import { MetricsRegistry } from './metrics/registry.js';
+import { openDatabase } from './db/connection.js';
+import { runMigrations } from './db/migrations.js';
+import { Store } from './db/store.js';
+import { SessionManager } from './sessions/manager.js';
+import { PiClient } from './pi/client.js';
+import { TaskManager } from './tasks/manager.js';
+import { DiscordAdapter, type DiscordTaskOperations } from './discord/adapter.js';
+import { createApiServer, type ReadinessChecks } from './api/server.js';
+import type { Notifier } from './core/types.js';
+
+/**
+ * Application composition root.
+ *
+ * Wires config -> storage -> engine -> channel adapter -> API, and owns the
+ * graceful shutdown sequence. Everything else stays independently testable.
+ */
+
+export interface App {
+  readonly config: AppConfig;
+  readonly logger: Logger;
+  readonly metrics: MetricsRegistry;
+  readonly store: Store;
+  readonly pi: PiClient;
+  readonly manager: TaskManager;
+  readonly discord: DiscordAdapter | null;
+  readonly api: FastifyInstance;
+  start(): Promise<void>;
+  stop(): Promise<void>;
+}
+
+/** Notifier that drops everything (discord disabled). */
+const noopNotifier: Notifier = {
+  sendAck: () => Promise.resolve(),
+  sendProgress: () => Promise.resolve(),
+  sendResult: () => Promise.resolve(),
+  sendError: () => Promise.resolve(),
+};
+
+export async function createApp(env: NodeJS.ProcessEnv = process.env): Promise<App> {
+  const config = loadConfig(env);
+  const logger = createLogger({
+    level: config.logging.level,
+    service: 'argus-ops',
+    filePath: config.logging.filePath,
+  });
+  const metrics = new MetricsRegistry();
+  const startedAtMs = Date.now();
+
+  const { db, fts5 } = openDatabase(config.db.path);
+  const migrationResult = runMigrations(db, fts5);
+  logger.info({ migrations: migrationResult.applied, latest: migrationResult.latestVersion, fts5 }, 'database ready');
+  const store = new Store(db, fts5);
+
+  const sessions = new SessionManager(config.session.idleTtlMs);
+  const pi = new PiClient({ config: config.pi, logger: logger.child({ component: 'pi' }) });
+
+  // The Discord adapter is created after the manager (it needs task
+  // operations), but the manager needs a notifier. A mutable holder breaks
+  // the cycle without casts: notifications delegate to whatever is current.
+  const notifierRef: { current: Notifier } = { current: noopNotifier };
+  const delegatingNotifier: Notifier = {
+    sendAck: (key, text) => notifierRef.current.sendAck(key, text),
+    sendProgress: (key, text) => notifierRef.current.sendProgress(key, text),
+    sendResult: (key, text) => notifierRef.current.sendResult(key, text),
+    sendError: (key, text) => notifierRef.current.sendError(key, text),
+  };
+
+  const manager = new TaskManager({
+    store,
+    pi,
+    sessions,
+    notifier: delegatingNotifier,
+    metrics,
+    logger: logger.child({ component: 'tasks' }),
+    concurrency: config.tasks.concurrency,
+    piTimeoutMs: config.pi.timeoutMs,
+    redactSecrets: config.logging.redactSecrets,
+    progressEnabled: config.discord.progress,
+  });
+
+  let discord: DiscordAdapter | null = null;
+  if (config.discord.token) {
+    const taskOps: DiscordTaskOperations = {
+      submit: (input) => manager.submit(input),
+      continueTask: (input, taskId) => manager.continueTask(input, taskId),
+      cancel: (taskId, notifyKey) => manager.cancel(taskId, notifyKey),
+      getTask: (taskId) => store.getTask(taskId),
+      listTasksForConversation: (conversationId, limit) => store.listTasks({ conversationId, limit }),
+      createConversation: (input) => store.createConversation(input),
+      findConversation: (source, channelId) => store.findConversation(source, channelId),
+    };
+    discord = new DiscordAdapter({
+      token: config.discord.token,
+      allowlists: {
+        guildIds: config.discord.guildIds,
+        channelIds: config.discord.channelIds,
+        userIds: config.discord.userIds,
+      },
+      commandPrefix: config.discord.commandPrefix,
+      progressEnabled: config.discord.progress,
+      logger: logger.child({ component: 'discord' }),
+      metrics,
+      ops: taskOps,
+    });
+    notifierRef.current = discord;
+  } else {
+    logger.warn({}, 'discord adapter disabled (no ARGUS_DISCORD_TOKEN); task outcomes will not be reported to a channel');
+  }
+
+  const api = await createApiServer({
+    store,
+    metrics,
+    logger: logger.child({ component: 'api' }),
+    token: config.api.token,
+    startedAtMs,
+    readiness: (): ReadinessChecks => ({
+      database: store.ping() ? 'ok' : 'error',
+      pi: pi.isRunning() ? 'running' : 'stopped',
+      discord: discord?.state() ?? 'disabled',
+    }),
+  });
+
+  return {
+    config,
+    logger,
+    metrics,
+    store,
+    pi,
+    manager,
+    discord,
+    api,
+    async start(): Promise<void> {
+      await pi.start();
+      manager.start();
+      if (discord) {
+        await discord.start();
+      }
+      await api.listen({ host: config.api.host, port: config.api.port });
+      logger.info({ host: config.api.host, port: config.api.port }, 'api listening');
+    },
+    async stop(): Promise<void> {
+      logger.info({}, 'shutdown initiated');
+      const steps: [string, () => Promise<void>][] = [
+        ['api', () => api.close()],
+        ['tasks', () => manager.stop()],
+        ['pi', () => pi.stop()],
+      ];
+      if (discord) {
+        const channel = discord;
+        steps.push(['discord', () => channel.stop()]);
+      }
+      for (const [name, step] of steps) {
+        try {
+          await step();
+        } catch (err) {
+          logger.warn({ err: err instanceof Error ? err.message : String(err), step: name }, 'shutdown step failed');
+        }
+      }
+      store.close();
+      logger.info({}, 'shutdown complete');
+    },
+  };
+}
