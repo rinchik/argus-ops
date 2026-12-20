@@ -62,8 +62,10 @@ List tasks. Query: `status` (one of the six lifecycle states), `limit`,
 
 ```json
 {
-  "items": [ { "id": "...", "status": "completed", "prompt": "...", "...": "..." } ],
-  "total": 17, "limit": 50, "offset": 0
+  "items": [{ "id": "...", "status": "completed", "prompt": "...", "...": "..." }],
+  "total": 17,
+  "limit": 50,
+  "offset": 0
 }
 ```
 
@@ -88,8 +90,18 @@ execution), `afterSeq` (resume after a sequence number), `limit`, `offset`.
 ```json
 {
   "execution_id": "...",
-  "items": [ { "id": 1, "seq": 0, "event_type": "message_update", "payload": { "...": "..." }, "created_at": "..." } ],
-  "total": 128, "limit": 50, "offset": 0
+  "items": [
+    {
+      "id": 1,
+      "seq": 0,
+      "event_type": "message_update",
+      "payload": { "...": "..." },
+      "created_at": "..."
+    }
+  ],
+  "total": 128,
+  "limit": 50,
+  "offset": 0
 }
 ```
 
@@ -113,15 +125,15 @@ are quoted into safe FTS5 phrases; malformed FTS syntax cannot cause errors.
 
 Prometheus text exposition (v0.0.4). Metrics:
 
-| Metric | Type | Labels |
-| --- | --- | --- |
-| `argus_uptime_seconds` | gauge | — |
-| `argus_messages_total` | counter | `source` |
-| `argus_tasks_total` | counter | `status` |
-| `argus_discord_connected` | gauge | — |
-| `argus_queue_depth` | gauge | — |
-| `argus_running_tasks` | gauge | — |
-| `argus_pi_process_running` | gauge | — |
+| Metric                                            | Type    | Labels   |
+| ------------------------------------------------- | ------- | -------- |
+| `argus_uptime_seconds`                            | gauge   | —        |
+| `argus_messages_total`                            | counter | `source` |
+| `argus_tasks_total`                               | counter | `status` |
+| `argus_discord_connected`                         | gauge   | —        |
+| `argus_queue_depth`                               | gauge   | —        |
+| `argus_running_tasks`                             | gauge   | —        |
+| `argus_pi_process_running`                        | gauge   | —        |
 | `argus_execution_duration_seconds_count` / `_sum` | counter | `status` |
 
 ## Examples

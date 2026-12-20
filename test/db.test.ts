@@ -32,9 +32,11 @@ describe('migrations', () => {
     expect(first.latestVersion).toBe(1);
     const second = runMigrations(db, fts5);
     expect(second.applied).toEqual([]);
-    const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all() as {
-      name: string;
-    }[]).map((row) => row.name);
+    const tables = (
+      db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all() as {
+        name: string;
+      }[]
+    ).map((row) => row.name);
     expect(tables).toContain('tasks');
     expect(tables).toContain('conversations');
     expect(tables).toContain('executions');
@@ -61,7 +63,9 @@ describe('migrations', () => {
     dir = mkdtempSync(join(tmpdir(), 'argus-db-'));
     const { db, fts5 } = openDatabase(join(dir, 'test.db'));
     runMigrations(db, fts5);
-    const countBefore = (db.prepare('SELECT COUNT(*) AS c FROM schema_migrations').get() as { c: number }).c;
+    const countBefore = (
+      db.prepare('SELECT COUNT(*) AS c FROM schema_migrations').get() as { c: number }
+    ).c;
     // Inject a broken migration and expect the transaction (and any DDL in it) to roll back.
     expect(() =>
       db.transaction(() => {
@@ -69,9 +73,13 @@ describe('migrations', () => {
         throw new Error('simulated failure');
       })(),
     ).toThrow('simulated failure');
-    const after = (db.prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE name='boom'").get() as { c: number }).c;
+    const after = (
+      db.prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE name='boom'").get() as { c: number }
+    ).c;
     expect(after).toBe(0);
-    const countAfter = (db.prepare('SELECT COUNT(*) AS c FROM schema_migrations').get() as { c: number }).c;
+    const countAfter = (
+      db.prepare('SELECT COUNT(*) AS c FROM schema_migrations').get() as { c: number }
+    ).c;
     expect(countAfter).toBe(countBefore);
     db.close();
     rmSync(dir, { recursive: true, force: true });
@@ -81,8 +89,16 @@ describe('migrations', () => {
 describe('store: tasks and conversations', () => {
   it('creates a conversation, task, and status history in one flow', () => {
     const s = openTmp();
-    const conversation = s.createConversation({ source: 'discord', channelId: 'c1', guildId: 'g1' });
-    const task = s.createTask({ conversationId: conversation.id, source: 'discord', prompt: 'check disk usage' });
+    const conversation = s.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: 'g1',
+    });
+    const task = s.createTask({
+      conversationId: conversation.id,
+      source: 'discord',
+      prompt: 'check disk usage',
+    });
     expect(task.status).toBe('queued');
     const history = s.listStatusHistory(task.id);
     expect(history).toHaveLength(1);
@@ -95,7 +111,11 @@ describe('store: tasks and conversations', () => {
 
   it('transitions tasks atomically and records history', () => {
     const s = openTmp();
-    const conversation = s.createConversation({ source: 'discord', channelId: 'c1', guildId: null });
+    const conversation = s.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
     const task = s.createTask({ conversationId: conversation.id, source: 'discord', prompt: 'p' });
     const ok = s.transitionTask(task.id, 'running', {
       started_at: new Date().toISOString(),
@@ -129,9 +149,21 @@ describe('store: tasks and conversations', () => {
 
   it('recovers running tasks as interrupted and re-queues queued ones', () => {
     const s = openTmp();
-    const conversation = s.createConversation({ source: 'discord', channelId: 'c1', guildId: null });
-    const running = s.createTask({ conversationId: conversation.id, source: 'discord', prompt: 'a' });
-    const queued = s.createTask({ conversationId: conversation.id, source: 'discord', prompt: 'b' });
+    const conversation = s.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
+    const running = s.createTask({
+      conversationId: conversation.id,
+      source: 'discord',
+      prompt: 'a',
+    });
+    const queued = s.createTask({
+      conversationId: conversation.id,
+      source: 'discord',
+      prompt: 'b',
+    });
     const done = s.createTask({ conversationId: conversation.id, source: 'discord', prompt: 'c' });
     s.transitionTask(running.id, 'running');
     s.transitionTask(done.id, 'running');
@@ -150,7 +182,11 @@ describe('store: tasks and conversations', () => {
 
   it('paginates task listing', () => {
     const s = openTmp();
-    const conversation = s.createConversation({ source: 'discord', channelId: 'c1', guildId: null });
+    const conversation = s.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
     for (let i = 0; i < 5; i++) {
       s.createTask({ conversationId: conversation.id, source: 'discord', prompt: `task ${i}` });
     }
@@ -163,7 +199,11 @@ describe('store: tasks and conversations', () => {
 describe('store: executions and events', () => {
   it('persists execution events incrementally with monotonic sequence numbers', () => {
     const s = openTmp();
-    const conversation = s.createConversation({ source: 'discord', channelId: 'c1', guildId: null });
+    const conversation = s.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
     const task = s.createTask({ conversationId: conversation.id, source: 'discord', prompt: 'p' });
     const execution = s.createExecution(task.id, { piSessionId: 'sess', model: 'm' });
     expect(s.listExecutionEvents(execution.id).total).toBe(0);
@@ -194,9 +234,23 @@ describe('store: messages and FTS search', () => {
   it('stores messages and searches them through FTS5', () => {
     const s = openTmp();
     expect(s.fts5).toBe(true);
-    const conversation = s.createConversation({ source: 'discord', channelId: 'c1', guildId: null });
-    s.appendMessage({ conversationId: conversation.id, taskId: null, role: 'user', content: 'check the nginx logs please' });
-    s.appendMessage({ conversationId: conversation.id, taskId: null, role: 'assistant', content: 'nginx logs look healthy' });
+    const conversation = s.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
+    s.appendMessage({
+      conversationId: conversation.id,
+      taskId: null,
+      role: 'user',
+      content: 'check the nginx logs please',
+    });
+    s.appendMessage({
+      conversationId: conversation.id,
+      taskId: null,
+      role: 'assistant',
+      content: 'nginx logs look healthy',
+    });
 
     const found = s.listMessages(conversation.id, { q: 'nginx' });
     expect(found.total).toBe(2);
@@ -212,8 +266,17 @@ describe('store: messages and FTS search', () => {
     // exercise the Store directly with fts5=false flag.
     runMigrations(db, false);
     const s = new Store(db, false);
-    const conversation = s.createConversation({ source: 'discord', channelId: 'c1', guildId: null });
-    s.appendMessage({ conversationId: conversation.id, taskId: null, role: 'user', content: 'hello world' });
+    const conversation = s.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
+    s.appendMessage({
+      conversationId: conversation.id,
+      taskId: null,
+      role: 'user',
+      content: 'hello world',
+    });
     const found = s.listMessages(conversation.id, { q: 'hello' });
     expect(found.total).toBe(1);
     s.close();
@@ -221,7 +284,9 @@ describe('store: messages and FTS search', () => {
   });
 
   it('builds safe FTS queries that cannot inject syntax', () => {
-    expect(buildFtsQuery('nginx OR disk:usage "quoted"')).toBe('"nginx" "OR" "disk:usage" """quoted"""');
+    expect(buildFtsQuery('nginx OR disk:usage "quoted"')).toBe(
+      '"nginx" "OR" "disk:usage" """quoted"""',
+    );
     expect(buildFtsQuery('a"b')).toBe('"a""b"');
   });
 });
@@ -229,9 +294,17 @@ describe('store: messages and FTS search', () => {
 describe('store: approvals', () => {
   it('records pending approvals and decides them exactly once', () => {
     const s = openTmp();
-    const conversation = s.createConversation({ source: 'discord', channelId: 'c1', guildId: null });
+    const conversation = s.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
     const task = s.createTask({ conversationId: conversation.id, source: 'discord', prompt: 'p' });
-    const approval = s.createApproval({ taskId: task.id, action: 'restart-service', details: 'nginx' });
+    const approval = s.createApproval({
+      taskId: task.id,
+      action: 'restart-service',
+      details: 'nginx',
+    });
     expect(approval.status).toBe('pending');
     expect(s.decideApproval(approval.id, 'approved', 'user-1')).toBe(true);
     expect(s.decideApproval(approval.id, 'denied', 'user-2')).toBe(false);

@@ -30,7 +30,13 @@ export interface PiUsage {
   readonly cacheRead?: number;
   readonly cacheWrite?: number;
   readonly totalTokens?: number;
-  readonly cost?: { input?: number; output?: number; cacheRead?: number; cacheWrite?: number; total?: number };
+  readonly cost?: {
+    input?: number;
+    output?: number;
+    cacheRead?: number;
+    cacheWrite?: number;
+    total?: number;
+  };
 }
 
 /** Content block of an assistant message. */

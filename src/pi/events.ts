@@ -62,7 +62,11 @@ export function assistantText(message: PiMessage): string | null {
 export function assistantReasoning(message: PiMessage): string | null {
   if (message.role !== 'assistant') return null;
   const texts = contentBlocks(message)
-    .filter((block) => (block.type === 'thinking' || block.type === 'reasoning') && typeof block['thinking'] === 'string')
+    .filter(
+      (block) =>
+        (block.type === 'thinking' || block.type === 'reasoning') &&
+        typeof block['thinking'] === 'string',
+    )
     .map((block) => block['thinking'] as string);
   return texts.length > 0 ? texts.join('') : null;
 }
@@ -77,8 +81,10 @@ export interface ToolCallSummary {
 export function toolCallOf(event: PiSessionEvent): ToolCallSummary | null {
   const update = event.assistantMessageEvent;
   if (update?.type !== 'toolcall_end') return null;
-  const toolCall = update.toolCall as { id?: string; name?: string; arguments?: unknown } | undefined;
-  if (!toolCall || typeof toolCall.id !== 'string' || typeof toolCall.name !== 'string') return null;
+  const toolCall = update.toolCall as
+    { id?: string; name?: string; arguments?: unknown } | undefined;
+  if (!toolCall || typeof toolCall.id !== 'string' || typeof toolCall.name !== 'string')
+    return null;
   return { id: toolCall.id, name: toolCall.name, args: toolCall.arguments };
 }
 

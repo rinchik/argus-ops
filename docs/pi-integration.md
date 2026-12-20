@@ -27,6 +27,7 @@ session/context policy, and model configuration. Relevant ADRs:
 
   (values come from `ARGUS_PI_*`; the model/provider above are image
   defaults, not hardcoded dependencies).
+
 - `--no-session` + `new_session` per task gives every independent request a
   fresh model context. `--no-approve` ignores trust-gated project-local
   files. `--agent-dir` points at the isolated container Pi config, never the
@@ -56,12 +57,12 @@ Framing rules implemented in `src/pi/framing.ts`:
 
 Commands used by the client:
 
-| Command | Purpose |
-| --- | --- |
-| `get_state` | readiness probe at start; session id + model before dispatch |
-| `new_session` | reset to a fresh model context per independent task |
-| `prompt` | submit the task text (`{type:"prompt",message}`) |
-| `abort` | cancel the active run (user cancel, shutdown, timeout) |
+| Command       | Purpose                                                      |
+| ------------- | ------------------------------------------------------------ |
+| `get_state`   | readiness probe at start; session id + model before dispatch |
+| `new_session` | reset to a fresh model context per independent task          |
+| `prompt`      | submit the task text (`{type:"prompt",message}`)             |
+| `abort`       | cancel the active run (user cancel, shutdown, timeout)       |
 
 A `prompt` response carries `data.disposition` ∈ `started | queued |
 handled`. `handled` (an extension consumed it without running the agent) is

@@ -90,7 +90,11 @@ describe('api: token authentication', () => {
 
   it('accepts the configured bearer token', async () => {
     const h = await makeHarness({ token: 'secret' });
-    const res = await h.app.inject({ method: 'GET', url: '/v1/tasks', headers: { authorization: 'Bearer secret' } });
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/v1/tasks',
+      headers: { authorization: 'Bearer secret' },
+    });
     expect(res.statusCode).toBe(200);
   });
 
@@ -108,9 +112,17 @@ describe('api: token authentication', () => {
 describe('api: tasks', () => {
   it('lists, filters, and paginates tasks', async () => {
     const h = await makeHarness();
-    const conversation = h.store.createConversation({ source: 'discord', channelId: 'c1', guildId: null });
+    const conversation = h.store.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
     for (let i = 0; i < 3; i++) {
-      const task = h.store.createTask({ conversationId: conversation.id, source: 'discord', prompt: `p${i}` });
+      const task = h.store.createTask({
+        conversationId: conversation.id,
+        source: 'discord',
+        prompt: `p${i}`,
+      });
       if (i === 0) h.store.transitionTask(task.id, 'running');
       if (i === 1) {
         h.store.transitionTask(task.id, 'running');
@@ -136,14 +148,26 @@ describe('api: tasks', () => {
 
   it('returns task details with executions and history, or 404', async () => {
     const h = await makeHarness();
-    const conversation = h.store.createConversation({ source: 'discord', channelId: 'c1', guildId: null });
-    const task = h.store.createTask({ conversationId: conversation.id, source: 'discord', prompt: 'p' });
+    const conversation = h.store.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
+    const task = h.store.createTask({
+      conversationId: conversation.id,
+      source: 'discord',
+      prompt: 'p',
+    });
     h.store.transitionTask(task.id, 'running');
     h.store.createExecution(task.id, { piSessionId: 's1', model: 'm' });
 
     const res = await h.app.inject({ method: 'GET', url: `/v1/tasks/${task.id}` });
     expect(res.statusCode).toBe(200);
-    const body = res.json() as { task: { id: string }; executions: unknown[]; status_history: unknown[] };
+    const body = res.json() as {
+      task: { id: string };
+      executions: unknown[];
+      status_history: unknown[];
+    };
     expect(body.task.id).toBe(task.id);
     expect(body.executions).toHaveLength(1);
     expect(body.status_history).toHaveLength(2);
@@ -157,8 +181,16 @@ describe('api: tasks', () => {
 
   it('serves execution event history with pagination', async () => {
     const h = await makeHarness();
-    const conversation = h.store.createConversation({ source: 'discord', channelId: 'c1', guildId: null });
-    const task = h.store.createTask({ conversationId: conversation.id, source: 'discord', prompt: 'p' });
+    const conversation = h.store.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
+    const task = h.store.createTask({
+      conversationId: conversation.id,
+      source: 'discord',
+      prompt: 'p',
+    });
     const execution = h.store.createExecution(task.id, { piSessionId: 's1', model: null });
     h.store.appendExecutionEvent(execution.id, 'agent_start', {});
     h.store.appendExecutionEvent(execution.id, 'agent_settled', { aborted: false });
@@ -169,7 +201,10 @@ describe('api: tasks', () => {
     expect(body.execution_id).toBe(execution.id);
     expect(body.total).toBe(2);
 
-    const filtered = await h.app.inject({ method: 'GET', url: `/v1/tasks/${task.id}/events?afterSeq=1` });
+    const filtered = await h.app.inject({
+      method: 'GET',
+      url: `/v1/tasks/${task.id}/events?afterSeq=1`,
+    });
     expect((filtered.json() as { items: unknown[] }).items).toHaveLength(1);
 
     const bad = await h.app.inject({ method: 'GET', url: '/v1/tasks/not-a-uuid/events' });
@@ -180,15 +215,32 @@ describe('api: tasks', () => {
 describe('api: conversations and messages', () => {
   it('lists conversations and message history with search', async () => {
     const h = await makeHarness();
-    const conversation = h.store.createConversation({ source: 'discord', channelId: 'c1', guildId: 'g1' });
-    h.store.appendMessage({ conversationId: conversation.id, taskId: null, role: 'user', content: 'check nginx' });
-    h.store.appendMessage({ conversationId: conversation.id, taskId: null, role: 'assistant', content: 'nginx healthy' });
+    const conversation = h.store.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: 'g1',
+    });
+    h.store.appendMessage({
+      conversationId: conversation.id,
+      taskId: null,
+      role: 'user',
+      content: 'check nginx',
+    });
+    h.store.appendMessage({
+      conversationId: conversation.id,
+      taskId: null,
+      role: 'assistant',
+      content: 'nginx healthy',
+    });
 
     const list = await h.app.inject({ method: 'GET', url: '/v1/conversations' });
     expect(list.statusCode).toBe(200);
     expect((list.json() as { total: number }).total).toBe(1);
 
-    const messages = await h.app.inject({ method: 'GET', url: `/v1/conversations/${conversation.id}/messages` });
+    const messages = await h.app.inject({
+      method: 'GET',
+      url: `/v1/conversations/${conversation.id}/messages`,
+    });
     expect((messages.json() as { total: number }).total).toBe(2);
 
     const search = await h.app.inject({

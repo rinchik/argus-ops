@@ -32,32 +32,32 @@ erDiagram
 
 One row per Discord channel (baseline source: `discord`).
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | TEXT PK | UUID |
-| `source` | TEXT | adapter source (`discord`) |
-| `channel_id` | TEXT | Discord channel id |
-| `guild_id` | TEXT NULL | Discord guild id |
-| `title` | TEXT NULL | reserved |
-| `created_at` / `last_activity_at` | TEXT | ISO-8601 |
+| Column                            | Type      | Notes                      |
+| --------------------------------- | --------- | -------------------------- |
+| `id`                              | TEXT PK   | UUID                       |
+| `source`                          | TEXT      | adapter source (`discord`) |
+| `channel_id`                      | TEXT      | Discord channel id         |
+| `guild_id`                        | TEXT NULL | Discord guild id           |
+| `title`                           | TEXT NULL | reserved                   |
+| `created_at` / `last_activity_at` | TEXT      | ISO-8601                   |
 
 ### tasks
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | TEXT PK | UUID |
-| `conversation_id` | TEXT FK→conversations | |
-| `source` | TEXT | |
-| `status` | TEXT | CHECK in the six lifecycle states |
-| `prompt` | TEXT | original user text |
-| `result` | TEXT NULL | final assistant text (completed) |
-| `error` | TEXT NULL | failure reason |
-| `pi_session_id` | TEXT NULL | Pi session used for the execution |
-| `model` | TEXT NULL | model id reported by Pi at dispatch |
-| `follow_up_count` | INTEGER | continuations spawned from this task |
-| `created_at` / `started_at` / `finished_at` | TEXT NULL | ISO-8601 |
-| `duration_ms` | INTEGER NULL | |
-| `input_tokens` / `output_tokens` / `cache_read_tokens` / `cache_write_tokens` | INTEGER NULL | usage from Pi events |
+| Column                                                                        | Type                  | Notes                                |
+| ----------------------------------------------------------------------------- | --------------------- | ------------------------------------ |
+| `id`                                                                          | TEXT PK               | UUID                                 |
+| `conversation_id`                                                             | TEXT FK→conversations |                                      |
+| `source`                                                                      | TEXT                  |                                      |
+| `status`                                                                      | TEXT                  | CHECK in the six lifecycle states    |
+| `prompt`                                                                      | TEXT                  | original user text                   |
+| `result`                                                                      | TEXT NULL             | final assistant text (completed)     |
+| `error`                                                                       | TEXT NULL             | failure reason                       |
+| `pi_session_id`                                                               | TEXT NULL             | Pi session used for the execution    |
+| `model`                                                                       | TEXT NULL             | model id reported by Pi at dispatch  |
+| `follow_up_count`                                                             | INTEGER               | continuations spawned from this task |
+| `created_at` / `started_at` / `finished_at`                                   | TEXT NULL             | ISO-8601                             |
+| `duration_ms`                                                                 | INTEGER NULL          |                                      |
+| `input_tokens` / `output_tokens` / `cache_read_tokens` / `cache_write_tokens` | INTEGER NULL          | usage from Pi events                 |
 
 Indexes: `status`, `conversation_id`, `created_at`.
 

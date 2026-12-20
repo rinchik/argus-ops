@@ -153,15 +153,15 @@ publish, outbound-only Discord.
 
 ## Troubleshooting
 
-| Symptom | Check |
-| --- | --- |
-| container not healthy | `docker compose logs argus`; config errors abort startup with a field list |
-| `invalid configuration` at startup | fix the named `ARGUS_*` variables in `.env` (see docs/configuration.md) |
-| Discord bot silent | allowlists (docs/discord-setup.md troubleshooting); `ARGUS_LOG_LEVEL=debug` shows denials |
-| tasks fail with model errors | Ollama reachable? model id in `models.json` + `ARGUS_PI_MODEL`? `docker compose exec argus curl .../api/tags` |
-| `pi restart attempts exhausted` | Pi keeps crashing; inspect stderr lines in logs; check agent dir/workspace permissions |
-| API unreachable from host | compose publish is `127.0.0.1:8090:8090`; use `curl http://127.0.0.1:8090/v1/health` |
-| 401 from API | `ARGUS_API_TOKEN` is set; send `Authorization: Bearer <token>` |
+| Symptom                            | Check                                                                                                         |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| container not healthy              | `docker compose logs argus`; config errors abort startup with a field list                                    |
+| `invalid configuration` at startup | fix the named `ARGUS_*` variables in `.env` (see docs/configuration.md)                                       |
+| Discord bot silent                 | allowlists (docs/discord-setup.md troubleshooting); `ARGUS_LOG_LEVEL=debug` shows denials                     |
+| tasks fail with model errors       | Ollama reachable? model id in `models.json` + `ARGUS_PI_MODEL`? `docker compose exec argus curl .../api/tags` |
+| `pi restart attempts exhausted`    | Pi keeps crashing; inspect stderr lines in logs; check agent dir/workspace permissions                        |
+| API unreachable from host          | compose publish is `127.0.0.1:8090:8090`; use `curl http://127.0.0.1:8090/v1/health`                          |
+| 401 from API                       | `ARGUS_API_TOKEN` is set; send `Authorization: Bearer <token>`                                                |
 
 ## Resource notes
 

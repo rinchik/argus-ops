@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { assertTransition, canTransition, isTaskStatus, isTerminal, TASK_STATUSES } from '../src/domain/task.js';
+import {
+  assertTransition,
+  canTransition,
+  isTaskStatus,
+  isTerminal,
+  TASK_STATUSES,
+} from '../src/domain/task.js';
 
 describe('task state machine', () => {
   it('accepts every legal transition', () => {
@@ -36,7 +42,9 @@ describe('task state machine', () => {
   });
 
   it('assertTransition throws on illegal transitions with a clear message', () => {
-    expect(() => assertTransition('completed', 'queued')).toThrow(/illegal task transition: completed -> queued/);
+    expect(() => assertTransition('completed', 'queued')).toThrow(
+      /illegal task transition: completed -> queued/,
+    );
     expect(() => assertTransition('queued', 'running')).not.toThrow();
   });
 

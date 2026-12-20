@@ -19,7 +19,10 @@ async function main(): Promise<void> {
       await app.stop();
       process.exit(0);
     } catch (err) {
-      app.logger.error({ err: err instanceof Error ? err.message : String(err) }, 'shutdown failed');
+      app.logger.error(
+        { err: err instanceof Error ? err.message : String(err) },
+        'shutdown failed',
+      );
       process.exit(1);
     }
   };
@@ -31,7 +34,10 @@ async function main(): Promise<void> {
     void shutdown('uncaughtException').finally(() => process.exit(1));
   });
   process.on('unhandledRejection', (reason) => {
-    app.logger.fatal({ err: reason instanceof Error ? reason.message : String(reason) }, 'unhandled rejection');
+    app.logger.fatal(
+      { err: reason instanceof Error ? reason.message : String(reason) },
+      'unhandled rejection',
+    );
   });
 
   await app.start();
@@ -40,6 +46,8 @@ async function main(): Promise<void> {
 
 main().catch((err: unknown) => {
   // Startup failure (e.g. invalid configuration): fail fast and loud.
-  process.stderr.write(`argus ops failed to start: ${err instanceof Error ? err.message : String(err)}\n`);
+  process.stderr.write(
+    `argus ops failed to start: ${err instanceof Error ? err.message : String(err)}\n`,
+  );
   process.exit(1);
 });

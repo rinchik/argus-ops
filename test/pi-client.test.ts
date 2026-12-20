@@ -44,7 +44,10 @@ afterEach(async () => {
   if (workdir) rmSync(workdir, { recursive: true, force: true });
 });
 
-function makeClient(scenario: string, opts: { autoRestart?: boolean; marker?: string } = {}): PiClient {
+function makeClient(
+  scenario: string,
+  opts: { autoRestart?: boolean; marker?: string } = {},
+): PiClient {
   workdir = mkdtempSync(join(tmpdir(), 'argus-pi-'));
   const logger = createLogger({ level: 'fatal', service: 'test', sink: () => undefined });
   const client = new PiClient({
@@ -95,7 +98,9 @@ describe('PiClient with mock pi', () => {
     const finalMessage = seen.find(
       (e) => e.type === 'message_end' && (e.message as { role?: string })?.role === 'assistant',
     );
-    const content = (finalMessage?.message as unknown as { content: { type: string; text: string }[] }).content;
+    const content = (
+      finalMessage?.message as unknown as { content: { type: string; text: string }[] }
+    ).content;
     expect(content.map((block) => block.text).join('')).toBe('mock answer for: hello mock');
   });
 

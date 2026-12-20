@@ -12,7 +12,7 @@ after an unexpected termination.
 ## Decision
 
 - Task states: `queued → running → completed | failed | cancelled |
-  interrupted`. Every transition is recorded in `task_status_history`.
+interrupted`. Every transition is recorded in `task_status_history`.
 - On startup, `recoverAfterRestart()` runs in one transaction:
   tasks left `running` become `interrupted` (never auto-replayed), and tasks
   left `queued` are re-enqueued. The outcome is logged.

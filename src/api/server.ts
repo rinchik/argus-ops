@@ -68,7 +68,9 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     if (!options.token) return; // loopback-only binding is the baseline control
     const header = req.headers.authorization;
     if (header !== `Bearer ${options.token}`) {
-      const body: ErrorBody = { error: { code: 'unauthorized', message: 'missing or invalid bearer token' } };
+      const body: ErrorBody = {
+        error: { code: 'unauthorized', message: 'missing or invalid bearer token' },
+      };
       await reply.code(401).send(body);
     }
   };
@@ -80,13 +82,18 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
   });
 
   app.setErrorHandler((err, _req, reply) => {
-    options.logger.error({ err: err instanceof Error ? err.message : String(err) }, 'api request failed');
+    options.logger.error(
+      { err: err instanceof Error ? err.message : String(err) },
+      'api request failed',
+    );
     const body: ErrorBody = { error: { code: 'internal_error', message: 'internal error' } };
     void reply.code(500).send(body);
   });
 
   app.setNotFoundHandler((req, reply) => {
-    const body: ErrorBody = { error: { code: 'not_found', message: `no route for ${req.method} ${req.url}` } };
+    const body: ErrorBody = {
+      error: { code: 'not_found', message: `no route for ${req.method} ${req.url}` },
+    };
     void reply.code(404).send(body);
   });
 
@@ -100,7 +107,9 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
   app.get('/v1/ready', (_req, reply) => {
     const checks = options.readiness();
     const ready =
-      checks.database === 'ok' && checks.pi === 'running' && (checks.discord === 'disabled' || checks.discord === 'connected');
+      checks.database === 'ok' &&
+      checks.pi === 'running' &&
+      (checks.discord === 'disabled' || checks.discord === 'connected');
     const body = { ready, checks };
     if (!ready) {
       reply.code(503);
@@ -113,10 +122,19 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
   app.get('/v1/tasks', async (req, reply) => {
     const parsed = taskListSchema.safeParse(req.query);
     if (!parsed.success) {
-      const body: ErrorBody = { error: { code: 'invalid_query', message: parsed.error.issues.map((i) => i.message).join('; ') } };
+      const body: ErrorBody = {
+        error: {
+          code: 'invalid_query',
+          message: parsed.error.issues.map((i) => i.message).join('; '),
+        },
+      };
       return reply.code(400).send(body);
     }
-    const page = options.store.listTasks({ status: parsed.data.status, limit: parsed.data.limit, offset: parsed.data.offset });
+    const page = options.store.listTasks({
+      status: parsed.data.status,
+      limit: parsed.data.limit,
+      offset: parsed.data.offset,
+    });
     return {
       items: page.items.map(publicTask),
       total: page.total,
@@ -149,7 +167,9 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     }
     const query = eventsQuerySchema.safeParse(req.query);
     if (!query.success) {
-      const body: ErrorBody = { error: { code: 'invalid_query', message: 'invalid query parameters' } };
+      const body: ErrorBody = {
+        error: { code: 'invalid_query', message: 'invalid query parameters' },
+      };
       return reply.code(400).send(body);
     }
     const task = options.store.getTask(params.data.id);
@@ -162,7 +182,9 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
       ? executions.find((execution) => execution.id === query.data.executionId)
       : executions.at(-1);
     if (!target) {
-      const body: ErrorBody = { error: { code: 'not_found', message: 'execution not found for this task' } };
+      const body: ErrorBody = {
+        error: { code: 'not_found', message: 'execution not found for this task' },
+      };
       return reply.code(404).send(body);
     }
     const page = options.store.listExecutionEvents(target.id, {
@@ -193,12 +215,16 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
   app.get('/v1/conversations/:id/messages', async (req, reply) => {
     const params = z.object({ id: z.string().uuid() }).safeParse(req.params);
     if (!params.success) {
-      const body: ErrorBody = { error: { code: 'invalid_id', message: 'conversation id must be a uuid' } };
+      const body: ErrorBody = {
+        error: { code: 'invalid_id', message: 'conversation id must be a uuid' },
+      };
       return reply.code(400).send(body);
     }
     const query = messagesQuerySchema.safeParse(req.query);
     if (!query.success) {
-      const body: ErrorBody = { error: { code: 'invalid_query', message: 'invalid query parameters' } };
+      const body: ErrorBody = {
+        error: { code: 'invalid_query', message: 'invalid query parameters' },
+      };
       return reply.code(400).send(body);
     }
     const conversation = options.store.getConversation(params.data.id);

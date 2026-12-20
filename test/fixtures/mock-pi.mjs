@@ -43,9 +43,18 @@ function respond(id, command, data, error) {
 function runComplete(promptText) {
   send({ type: 'agent_start' });
   send({ type: 'turn_start' });
-  send({ type: 'message_start', message: { role: 'user', content: promptText, timestamp: Date.now() } });
-  send({ type: 'message_end', message: { role: 'user', content: promptText, timestamp: Date.now() } });
-  send({ type: 'message_start', message: { role: 'assistant', content: [], stopReason: 'pending' } });
+  send({
+    type: 'message_start',
+    message: { role: 'user', content: promptText, timestamp: Date.now() },
+  });
+  send({
+    type: 'message_end',
+    message: { role: 'user', content: promptText, timestamp: Date.now() },
+  });
+  send({
+    type: 'message_start',
+    message: { role: 'assistant', content: [], stopReason: 'pending' },
+  });
   const fullText = `mock answer for: ${promptText}`;
   const chunks = fullText.match(/.{1,12}/gs) ?? [fullText];
   let delay = 0;
@@ -53,7 +62,13 @@ function runComplete(promptText) {
     setTimeout(() => {
       send({
         type: 'message_update',
-        usage: { input: 10, output: index + 1, cacheRead: 0, cacheWrite: 0, totalTokens: 10 + index + 1 },
+        usage: {
+          input: 10,
+          output: index + 1,
+          cacheRead: 0,
+          cacheWrite: 0,
+          totalTokens: 10 + index + 1,
+        },
         assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: chunk },
       });
       if (index === chunks.length - 1) {
@@ -80,7 +95,10 @@ function runComplete(promptText) {
 function runTools(promptText) {
   send({ type: 'agent_start' });
   send({ type: 'turn_start' });
-  send({ type: 'message_start', message: { role: 'assistant', content: [], stopReason: 'pending' } });
+  send({
+    type: 'message_start',
+    message: { role: 'assistant', content: [], stopReason: 'pending' },
+  });
   send({
     type: 'message_update',
     usage: { input: 5, output: 1 },
@@ -97,7 +115,12 @@ function runTools(promptText) {
     assistantMessageEvent: {
       type: 'toolcall_end',
       contentIndex: 0,
-      toolCall: { type: 'toolCall', id: 'call_mock_1', name: 'bash', arguments: { command: 'uptime' } },
+      toolCall: {
+        type: 'toolCall',
+        id: 'call_mock_1',
+        name: 'bash',
+        arguments: { command: 'uptime' },
+      },
     },
   });
   send({ type: 'message_end', message: { role: 'assistant', content: [], stopReason: 'toolUse' } });
@@ -131,7 +154,10 @@ function runTools(promptText) {
 
 function runHang() {
   send({ type: 'agent_start' });
-  send({ type: 'message_start', message: { role: 'assistant', content: [], stopReason: 'pending' } });
+  send({
+    type: 'message_start',
+    message: { role: 'assistant', content: [], stopReason: 'pending' },
+  });
   send({
     type: 'message_update',
     usage: { input: 3, output: 1 },
@@ -142,11 +168,18 @@ function runHang() {
 
 function runError() {
   send({ type: 'agent_start' });
-  send({ type: 'message_start', message: { role: 'assistant', content: [], stopReason: 'pending' } });
+  send({
+    type: 'message_start',
+    message: { role: 'assistant', content: [], stopReason: 'pending' },
+  });
   send({
     type: 'message_update',
     usage: { input: 1, output: 0 },
-    assistantMessageEvent: { type: 'error', reason: 'provider_error', error: 'mock provider failure' },
+    assistantMessageEvent: {
+      type: 'error',
+      reason: 'provider_error',
+      error: 'mock provider failure',
+    },
   });
   send({ type: 'agent_end', messages: [], willRetry: false });
   send({ type: 'agent_settled', aborted: false });
@@ -239,7 +272,12 @@ process.stdin.on('data', (chunk) => {
         handleCommand(JSON.parse(line));
       } catch {
         // Malformed input: the real Pi would answer with a parse error.
-        send({ type: 'response', command: 'parse', success: false, error: 'Failed to parse command' });
+        send({
+          type: 'response',
+          command: 'parse',
+          success: false,
+          error: 'Failed to parse command',
+        });
       }
     }
     index = buffer.indexOf('\n');

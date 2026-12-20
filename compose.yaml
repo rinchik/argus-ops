@@ -28,11 +28,11 @@ services:
       - path: .env
         required: false
     ports:
-      - "127.0.0.1:8090:8090"
+      - '127.0.0.1:8090:8090'
     extra_hosts:
       # Docker Desktop for macOS resolves host.docker.internal automatically;
       # this keeps the same name working on Linux hosts.
-      - "host.docker.internal:host-gateway"
+      - 'host.docker.internal:host-gateway'
     volumes:
       # All persistent state lives outside the writable container layer:
       # SQLite database, logs, artifacts, workspace. Rebuilding or replacing
@@ -61,9 +61,9 @@ services:
       - path: .env
         required: false
     ports:
-      - "127.0.0.1:8090:8090"
+      - '127.0.0.1:8090:8090'
     extra_hosts:
-      - "host.docker.internal:host-gateway"
+      - 'host.docker.internal:host-gateway'
     volumes:
       - .:/app
       # Anonymous volume: keeps image-built node_modules hidden by the source

@@ -36,7 +36,11 @@ export const DEFAULT_REDACTION_RULES: readonly RedactionRule[] = [
     replacement: '$1$2$3***redacted***',
   },
   // AWS access key ids.
-  { name: 'aws_access_key', pattern: /\b(AKIA|ASIA)[0-9A-Z]{16}\b/g, replacement: '***redacted:aws-key***' },
+  {
+    name: 'aws_access_key',
+    pattern: /\b(AKIA|ASIA)[0-9A-Z]{16}\b/g,
+    replacement: '***redacted:aws-key***',
+  },
   // OpenAI/Anthropic-style keys (generic guard even though we are local-only).
   { name: 'sk_key', pattern: /\bsk-[A-Za-z0-9_-]{16,}\b/g, replacement: '***redacted:sk-key***' },
   // Credentials embedded in URLs (scheme://user:pass@host).
@@ -50,7 +54,10 @@ export const DEFAULT_REDACTION_RULES: readonly RedactionRule[] = [
 const MASK = '***redacted***';
 
 /** Redact all secret-like substrings from a single string. */
-export function redactText(text: string, rules: readonly RedactionRule[] = DEFAULT_REDACTION_RULES): string {
+export function redactText(
+  text: string,
+  rules: readonly RedactionRule[] = DEFAULT_REDACTION_RULES,
+): string {
   let out = text;
   for (const rule of rules) {
     // Copy the regex so stateful /g flags never leak between calls.
@@ -72,7 +79,10 @@ export function redactValue<T>(value: T, rules?: readonly RedactionRule[]): T {
     const out: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
       // Also mask values under suspiciously-named keys entirely.
-      if (/^(authorization|token|apikey|api_key|secret|password)$/i.test(key) && typeof val === 'string') {
+      if (
+        /^(authorization|token|apikey|api_key|secret|password)$/i.test(key) &&
+        typeof val === 'string'
+      ) {
         out[key] = MASK;
       } else {
         out[key] = redactValue(val, rules);

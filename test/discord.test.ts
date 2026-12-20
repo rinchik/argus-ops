@@ -34,12 +34,18 @@ describe('discord authorization (fail-closed)', () => {
 
   it('denies when any single dimension is missing', () => {
     expect(authorizeMessage({ ...identity, guildId: 'guild-2' }, allowlists).allowed).toBe(false);
-    expect(authorizeMessage({ ...identity, channelId: 'channel-2' }, allowlists).allowed).toBe(false);
+    expect(authorizeMessage({ ...identity, channelId: 'channel-2' }, allowlists).allowed).toBe(
+      false,
+    );
     expect(authorizeMessage({ ...identity, authorId: 'user-2' }, allowlists).allowed).toBe(false);
   });
 
   it('supports the explicit per-dimension wildcard', () => {
-    const wildcard: Allowlists = { guildIds: ['*'], channelIds: ['channel-1'], userIds: ['user-1'] };
+    const wildcard: Allowlists = {
+      guildIds: ['*'],
+      channelIds: ['channel-1'],
+      userIds: ['user-1'],
+    };
     expect(authorizeMessage({ ...identity, guildId: 'any-guild' }, wildcard).allowed).toBe(true);
     expect(authorizeMessage({ ...identity, channelId: 'other' }, wildcard).allowed).toBe(false);
   });
@@ -76,8 +82,16 @@ describe('discord command parsing', () => {
 
   it('handles bare commands without arguments', () => {
     expect(parseCommand('!abort', '!')).toMatchObject({ kind: 'abort', taskId: null });
-    expect(parseCommand('!continue', '!')).toMatchObject({ kind: 'continue', taskId: null, text: '' });
-    expect(parseCommand('!continue id-1', '!')).toMatchObject({ kind: 'continue', taskId: 'id-1', text: '' });
+    expect(parseCommand('!continue', '!')).toMatchObject({
+      kind: 'continue',
+      taskId: null,
+      text: '',
+    });
+    expect(parseCommand('!continue id-1', '!')).toMatchObject({
+      kind: 'continue',
+      taskId: 'id-1',
+      text: '',
+    });
   });
 
   it('treats unknown prefixed words as plain messages', () => {

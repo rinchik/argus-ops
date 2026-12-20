@@ -18,7 +18,12 @@ import { chunkMessage } from './format.js';
  */
 
 export interface DiscordTaskOperations {
-  submit(input: { conversationId: string; source: string; prompt: string; notifyKey: string }): Promise<SubmitResult>;
+  submit(input: {
+    conversationId: string;
+    source: string;
+    prompt: string;
+    notifyKey: string;
+  }): Promise<SubmitResult>;
   continueTask(
     input: { conversationId: string; source: string; prompt: string; notifyKey: string },
     originalTaskId: string,
@@ -26,7 +31,9 @@ export interface DiscordTaskOperations {
   cancel(taskId: string, notifyKey: string | null): Promise<CancelResult>;
   getTask(taskId: string): TaskRow | null;
   listTasksForConversation(conversationId: string, limit: number): Page<TaskRow>;
-  createConversation(input: { source: string; channelId: string; guildId: string | null }): { id: string };
+  createConversation(input: { source: string; channelId: string; guildId: string | null }): {
+    id: string;
+  };
   findConversation(source: string, channelId: string): { id: string } | null;
 }
 
@@ -43,7 +50,10 @@ export interface DiscordAdapterOptions {
 export class DiscordAdapter implements ChannelAdapter, Notifier {
   private client: Client | null = null;
   private currentState: AdapterState = 'disabled';
-  private readonly channels = new Map<ConversationKey, { send(content: string): Promise<unknown> }>();
+  private readonly channels = new Map<
+    ConversationKey,
+    { send(content: string): Promise<unknown> }
+  >();
 
   constructor(private readonly opts: DiscordAdapterOptions) {}
 
@@ -55,7 +65,11 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
     if (this.client) return;
     this.currentState = 'starting';
     const client = new Client({
-      intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
+      intents: [
+        GatewayIntentBits.Guilds,
+        GatewayIntentBits.GuildMessages,
+        GatewayIntentBits.MessageContent,
+      ],
     });
     this.client = client;
 
@@ -83,7 +97,10 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
     } catch (err) {
       this.currentState = 'error';
       this.opts.metrics.setGauge('argus_discord_connected', 0);
-      this.opts.logger.error({ err: err instanceof Error ? err.message : String(err) }, 'discord login failed');
+      this.opts.logger.error(
+        { err: err instanceof Error ? err.message : String(err) },
+        'discord login failed',
+      );
       throw err;
     }
   }
@@ -135,12 +152,17 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
     }
   }
 
-  private resolveChannel(conversationKey: ConversationKey): { send(content: string): Promise<unknown> } | null {
+  private resolveChannel(
+    conversationKey: ConversationKey,
+  ): { send(content: string): Promise<unknown> } | null {
     return this.channels.get(conversationKey) ?? null;
   }
 
   /** Register a channel for a conversation key (called when a message arrives). */
-  registerChannel(conversationKey: ConversationKey, channel: { send(content: string): Promise<unknown> }): void {
+  registerChannel(
+    conversationKey: ConversationKey,
+    channel: { send(content: string): Promise<unknown> },
+  ): void {
     this.channels.set(conversationKey, channel);
   }
 
@@ -160,13 +182,20 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
     if (!authz.allowed) {
       // Fail-closed: log and stay silent. Replying would leak the bot's
       // existence to unauthorized senders.
-      this.opts.logger.debug({ reason: authz.reason, channelId: identity.channelId }, 'discord message denied');
+      this.opts.logger.debug(
+        { reason: authz.reason, channelId: identity.channelId },
+        'discord message denied',
+      );
       return;
     }
 
     const conversation =
       this.opts.ops.findConversation('discord', identity.channelId) ??
-      this.opts.ops.createConversation({ source: 'discord', channelId: identity.channelId, guildId: identity.guildId });
+      this.opts.ops.createConversation({
+        source: 'discord',
+        channelId: identity.channelId,
+        guildId: identity.guildId,
+      });
     // Some channel shapes (e.g. partial group DMs) cannot send; skip those.
     const channel = message.channel;
     if (typeof (channel as { send?: unknown }).send === 'function') {
@@ -185,7 +214,8 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
           return;
         }
         const lines = page.items.map(
-          (task) => `${task.id}  ${task.status}  ${task.created_at}${task.error ? `  (${task.error})` : ''}`,
+          (task) =>
+            `${task.id}  ${task.status}  ${task.created_at}${task.error ? `  (${task.error})` : ''}`,
         );
         await this.sendTo(conversation.id, `Recent tasks:\n${lines.join('\n')}`);
         return;
@@ -197,13 +227,18 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
         }
         const task = this.opts.ops.getTask(command.taskId);
         if (!task || task.conversation_id !== conversation.id) {
-          await this.sendTo(conversation.id, `Task ${command.taskId} not found in this conversation.`);
+          await this.sendTo(
+            conversation.id,
+            `Task ${command.taskId} not found in this conversation.`,
+          );
           return;
         }
         const result = await this.opts.ops.cancel(command.taskId, conversation.id);
         await this.sendTo(
           conversation.id,
-          result.ok ? `Task ${command.taskId} cancellation requested.` : `Cannot cancel: ${result.reason}`,
+          result.ok
+            ? `Task ${command.taskId} cancellation requested.`
+            : `Cannot cancel: ${result.reason}`,
         );
         return;
       }
@@ -217,11 +252,19 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
         }
         const task = this.opts.ops.getTask(command.taskId);
         if (!task || task.conversation_id !== conversation.id) {
-          await this.sendTo(conversation.id, `Task ${command.taskId} not found in this conversation.`);
+          await this.sendTo(
+            conversation.id,
+            `Task ${command.taskId} not found in this conversation.`,
+          );
           return;
         }
         await this.opts.ops.continueTask(
-          { conversationId: conversation.id, source: 'discord', prompt: command.text, notifyKey: conversation.id },
+          {
+            conversationId: conversation.id,
+            source: 'discord',
+            prompt: command.text,
+            notifyKey: conversation.id,
+          },
           command.taskId,
         );
         return;

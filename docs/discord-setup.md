@@ -9,10 +9,10 @@ outbound-only gateway WebSocket. No inbound ports, no webhooks, no OAuth.
    and create an application (e.g. `argus-ops`).
 2. **Bot** page → reset/generate the token. This is `ARGUS_DISCORD_TOKEN`;
    treat it as a secret (it is gitignored and redacted if it leaks into logs).
-3. **Bot** page → under *Privileged Gateway Intents*, enable
+3. **Bot** page → under _Privileged Gateway Intents_, enable
    **Message Content Intent**. The adapter requests exactly three intents:
    `Guilds`, `GuildMessages`, `MessageContent`.
-4. (Optional) *Installation* / OAuth2 URL generator: scope `bot`, permissions
+4. (Optional) _Installation_ / OAuth2 URL generator: scope `bot`, permissions
    `View Channels`, `Send Messages`, `Read Message History`. Invite the bot to
    your server with those permissions only — the bot never needs
    administrator rights.
@@ -24,7 +24,7 @@ Authorization is **deny by default**
 processed only when guild, channel, and user all pass their allowlists.
 
 With Discord **Developer Mode** on (User Settings → Advanced), right-click
-and *Copy ID*:
+and _Copy ID_:
 
 - **Server ID** → `ARGUS_DISCORD_GUILD_IDS` (comma-separated)
 - **Channel ID** of the ops channel(s) → `ARGUS_DISCORD_CHANNEL_IDS`
@@ -57,12 +57,12 @@ docker compose logs argus | grep discord   # expect "discord connected"
 
 ## 4. Commands
 
-| Command | Effect |
-| --- | --- |
-| `!status` | list recent tasks for this conversation |
-| `!abort <taskId>` | cancel a queued or running task |
+| Command                        | Effect                                          |
+| ------------------------------ | ----------------------------------------------- |
+| `!status`                      | list recent tasks for this conversation         |
+| `!abort <taskId>`              | cancel a queued or running task                 |
 | `!continue <taskId> <message>` | follow up on a task while its session is active |
-| `!help` | usage overview |
+| `!help`                        | usage overview                                  |
 
 Any other message is accepted as a **new task** (independent request, fresh
 agent session). Unknown `!<word>` commands are treated as plain messages so
@@ -83,9 +83,9 @@ inspect them via the REST API instead.
 
 ## Troubleshooting
 
-| Symptom | Likely cause |
-| --- | --- |
-| `discord login failed` in logs | invalid/revoked token |
-| bot never replies | sender not in all three allowlists (check Developer Mode ids); check debug logs (`ARGUS_LOG_LEVEL=debug`) for `discord message denied` |
-| replies with "Continuation ... unavailable" | the task's session expired (idle TTL) or the agent process restarted since — by design, see ADR-0014 |
-| no Message Content | enable the privileged intent in the Developer Portal and restart the bot |
+| Symptom                                     | Likely cause                                                                                                                           |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `discord login failed` in logs              | invalid/revoked token                                                                                                                  |
+| bot never replies                           | sender not in all three allowlists (check Developer Mode ids); check debug logs (`ARGUS_LOG_LEVEL=debug`) for `discord message denied` |
+| replies with "Continuation ... unavailable" | the task's session expired (idle TTL) or the agent process restarted since — by design, see ADR-0014                                   |
+| no Message Content                          | enable the privileged intent in the Developer Portal and restart the bot                                                               |

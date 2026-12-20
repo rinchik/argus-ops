@@ -5,7 +5,12 @@ import { redactValue } from '../logging/redact.js';
 import type { ExecutionRow, Store, TaskRow } from '../db/store.js';
 import { isTerminal, type TaskStatus } from '../domain/task.js';
 import type { PiEngine } from '../pi/engine.js';
-import { finalAssistantText, streamErrorOf, toolExecutionStartInfo, usageOf } from '../pi/events.js';
+import {
+  finalAssistantText,
+  streamErrorOf,
+  toolExecutionStartInfo,
+  usageOf,
+} from '../pi/events.js';
 import type { PiSessionEvent, PiUsage } from '../pi/protocol.js';
 import type { SessionManager } from '../sessions/manager.js';
 import { TaskQueue } from './queue.js';
@@ -130,7 +135,9 @@ export class TaskManager {
     this.opts.metrics.incCounter('argus_tasks_total', { status: 'queued' });
     this.queue.enqueue(task.id);
     this.updateQueueGauges();
-    this.notifySafe(() => this.opts.notifier.sendAck(input.notifyKey, `Task ${task.id} accepted and queued.`));
+    this.notifySafe(() =>
+      this.opts.notifier.sendAck(input.notifyKey, `Task ${task.id} accepted and queued.`),
+    );
     this.dispatch();
     return { task, rejection: null };
   }
@@ -207,7 +214,10 @@ export class TaskManager {
       this.queue.enqueue(task.id);
       this.updateQueueGauges();
       this.notifySafe(() =>
-        this.opts.notifier.sendAck(input.notifyKey, `Continuing task ${originalTaskId} as ${task.id}.`),
+        this.opts.notifier.sendAck(
+          input.notifyKey,
+          `Continuing task ${originalTaskId} as ${task.id}.`,
+        ),
       );
       this.dispatch();
       return { task, rejection: null };
@@ -228,7 +238,9 @@ export class TaskManager {
       this.opts.metrics.incCounter('argus_tasks_total', { status: 'cancelled' });
       this.updateQueueGauges();
       if (notifyKey) {
-        this.notifySafe(() => this.opts.notifier.sendError(notifyKey, `Task ${taskId} cancelled before it started.`));
+        this.notifySafe(() =>
+          this.opts.notifier.sendError(notifyKey, `Task ${taskId} cancelled before it started.`),
+        );
       }
       return { ok: true, reason: null };
     }
@@ -340,10 +352,15 @@ export class TaskManager {
       if (status === 'completed') {
         this.notifySafe(() => opts.notifier.sendResult(task.conversation_id, patch.result ?? ''));
       } else if (status === 'cancelled') {
-        this.notifySafe(() => opts.notifier.sendError(task.conversation_id, `Task ${task.id} cancelled.`));
+        this.notifySafe(() =>
+          opts.notifier.sendError(task.conversation_id, `Task ${task.id} cancelled.`),
+        );
       } else {
         this.notifySafe(() =>
-          opts.notifier.sendError(task.conversation_id, `Task ${task.id} ${status}: ${patch.error ?? 'unknown error'}`),
+          opts.notifier.sendError(
+            task.conversation_id,
+            `Task ${task.id} ${status}: ${patch.error ?? 'unknown error'}`,
+          ),
         );
       }
       this.dispatch();
@@ -358,7 +375,10 @@ export class TaskManager {
       } else {
         const sessionResult = await opts.pi.newSession();
         if (sessionResult.cancelled) {
-          finish('failed', { error: 'new_session was cancelled by an extension', reason: 'session reset cancelled' });
+          finish('failed', {
+            error: 'new_session was cancelled by an extension',
+            reason: 'session reset cancelled',
+          });
           return;
         }
       }
@@ -370,7 +390,10 @@ export class TaskManager {
         model: state.model?.id ?? null,
         reason: 'dispatched',
       });
-      execution = opts.store.createExecution(task.id, { piSessionId, model: state.model?.id ?? null });
+      execution = opts.store.createExecution(task.id, {
+        piSessionId,
+        model: state.model?.id ?? null,
+      });
       this.active = {
         task,
         execution,
@@ -437,7 +460,10 @@ export class TaskManager {
       if (this.active?.shutdownRequested) {
         finish('interrupted', { error: message, reason: 'graceful shutdown' });
       } else if (timedOut) {
-        finish('failed', { error: `execution timed out after ${opts.piTimeoutMs}ms`, reason: 'timeout' });
+        finish('failed', {
+          error: `execution timed out after ${opts.piTimeoutMs}ms`,
+          reason: 'timeout',
+        });
       } else {
         finish('failed', { error: message, reason: 'execution error' });
       }
@@ -472,7 +498,10 @@ export class TaskManager {
     const toolStart = toolExecutionStartInfo(event);
     if (toolStart && this.opts.progressEnabled) {
       this.notifySafe(() =>
-        this.opts.notifier.sendProgress(active.task.conversation_id, `Running tool: ${toolStart.toolName}`),
+        this.opts.notifier.sendProgress(
+          active.task.conversation_id,
+          `Running tool: ${toolStart.toolName}`,
+        ),
       );
     }
   }

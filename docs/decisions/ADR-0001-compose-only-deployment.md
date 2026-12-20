@@ -8,7 +8,7 @@
 
 The original project brief contemplated a macOS launchd-managed host process.
 The containerization addendum later established that Docker + Docker Compose
-must be the *only* host prerequisites: no host Node.js, npm, Python, SQLite
+must be the _only_ host prerequisites: no host Node.js, npm, Python, SQLite
 tooling, or compilers, and no launchd/systemd unit files for the baseline.
 The host is a macOS Apple Silicon Mac mini (M4 Pro, 64 GB) with an existing
 native Ollama and a self-hosted Forgejo.
@@ -30,5 +30,5 @@ and `--profile test`.
 - Negative: a slightly heavier operational surface than a bare process (image
   builds, volume management). Documentation must cover backup/recovery of
   named volumes instead of a data directory.
-- The launchd idea is preserved only as a documented *future* option
+- The launchd idea is preserved only as a documented _future_ option
   (docs/roadmap.md), never as baseline behavior.

@@ -79,18 +79,18 @@ Conventions and agent instructions: [AGENTS.md](AGENTS.md).
 
 ## Documentation
 
-| Document | Contents |
-| --- | --- |
-| [docs/architecture.md](docs/architecture.md) | Components, data flow, task lifecycle, session model (diagrams) |
-| [docs/configuration.md](docs/configuration.md) | Every environment variable, defaults, validation rules |
-| [docs/discord-setup.md](docs/discord-setup.md) | Creating the bot, intents, permissions, allowlists |
-| [docs/pi-integration.md](docs/pi-integration.md) | RPC protocol, framing rules, events, models, tool policy |
-| [docs/data-model.md](docs/data-model.md) | Tables, indexes, FTS5, state transitions, retention |
-| [docs/api.md](docs/api.md) | REST endpoints, errors, pagination, auth, metrics |
-| [docs/security.md](docs/security.md) | Trust boundaries, authz model, redaction, container hardening |
-| [docs/deployment.md](docs/deployment.md) | Install, upgrade, backup/recovery, troubleshooting |
-| [docs/roadmap.md](docs/roadmap.md) | Implemented vs planned; next steps |
-| [docs/decisions/](docs/decisions/) | Architecture Decision Records (ADRs) |
+| Document                                         | Contents                                                        |
+| ------------------------------------------------ | --------------------------------------------------------------- |
+| [docs/architecture.md](docs/architecture.md)     | Components, data flow, task lifecycle, session model (diagrams) |
+| [docs/configuration.md](docs/configuration.md)   | Every environment variable, defaults, validation rules          |
+| [docs/discord-setup.md](docs/discord-setup.md)   | Creating the bot, intents, permissions, allowlists              |
+| [docs/pi-integration.md](docs/pi-integration.md) | RPC protocol, framing rules, events, models, tool policy        |
+| [docs/data-model.md](docs/data-model.md)         | Tables, indexes, FTS5, state transitions, retention             |
+| [docs/api.md](docs/api.md)                       | REST endpoints, errors, pagination, auth, metrics               |
+| [docs/security.md](docs/security.md)             | Trust boundaries, authz model, redaction, container hardening   |
+| [docs/deployment.md](docs/deployment.md)         | Install, upgrade, backup/recovery, troubleshooting              |
+| [docs/roadmap.md](docs/roadmap.md)               | Implemented vs planned; next steps                              |
+| [docs/decisions/](docs/decisions/)               | Architecture Decision Records (ADRs)                            |
 
 ## Repository layout
 

@@ -82,7 +82,7 @@ flowchart TB
 - **Redaction is obfuscation, not a confidentiality guarantee.** Treat logs
   and stored tool output as sensitive regardless.
 - No real SSH credentials are configured in the baseline; the container
-  includes only the OpenSSH *client* binaries for future, explicitly
+  includes only the OpenSSH _client_ binaries for future, explicitly
   configured infrastructure access.
 
 ## Container hardening (baseline)

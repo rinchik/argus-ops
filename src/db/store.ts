@@ -132,7 +132,11 @@ export class Store {
 
   // --- conversations -------------------------------------------------------
 
-  createConversation(input: { source: string; channelId: string; guildId: string | null }): ConversationRow {
+  createConversation(input: {
+    source: string;
+    channelId: string;
+    guildId: string | null;
+  }): ConversationRow {
     const now = new Date().toISOString();
     const row: ConversationRow = {
       id: randomUUID(),
@@ -161,23 +165,32 @@ export class Store {
   }
 
   getConversation(id: string): ConversationRow | null {
-    return (this.db.prepare('SELECT * FROM conversations WHERE id = ?').get(id) as ConversationRow) ?? null;
+    return (
+      (this.db.prepare('SELECT * FROM conversations WHERE id = ?').get(id) as ConversationRow) ??
+      null
+    );
   }
 
   findConversation(source: string, channelId: string): ConversationRow | null {
     return (
       (this.db
-        .prepare('SELECT * FROM conversations WHERE source = ? AND channel_id = ? ORDER BY created_at ASC LIMIT 1')
+        .prepare(
+          'SELECT * FROM conversations WHERE source = ? AND channel_id = ? ORDER BY created_at ASC LIMIT 1',
+        )
         .get(source, channelId) as ConversationRow) ?? null
     );
   }
 
   touchConversation(id: string): void {
-    this.db.prepare('UPDATE conversations SET last_activity_at = ? WHERE id = ?').run(new Date().toISOString(), id);
+    this.db
+      .prepare('UPDATE conversations SET last_activity_at = ? WHERE id = ?')
+      .run(new Date().toISOString(), id);
   }
 
   listConversations(limit?: number, offset = 0): Page<ConversationRow> {
-    const total = (this.db.prepare('SELECT COUNT(*) AS c FROM conversations').get() as { c: number }).c;
+    const total = (
+      this.db.prepare('SELECT COUNT(*) AS c FROM conversations').get() as { c: number }
+    ).c;
     const items = this.db
       .prepare('SELECT * FROM conversations ORDER BY last_activity_at DESC LIMIT ? OFFSET ?')
       .all(clampLimit(limit), offset) as ConversationRow[];
@@ -264,7 +277,22 @@ export class Store {
   transitionTask(
     taskId: string,
     to: TaskStatus,
-    patch: Partial<Pick<TaskRow, 'result' | 'error' | 'pi_session_id' | 'model' | 'started_at' | 'finished_at' | 'duration_ms' | 'input_tokens' | 'output_tokens' | 'cache_read_tokens' | 'cache_write_tokens'>> & {
+    patch: Partial<
+      Pick<
+        TaskRow,
+        | 'result'
+        | 'error'
+        | 'pi_session_id'
+        | 'model'
+        | 'started_at'
+        | 'finished_at'
+        | 'duration_ms'
+        | 'input_tokens'
+        | 'output_tokens'
+        | 'cache_read_tokens'
+        | 'cache_write_tokens'
+      >
+    > & {
       reason?: string;
     } = {},
   ): boolean {
@@ -300,10 +328,17 @@ export class Store {
   }
 
   incrementFollowUpCount(taskId: string): void {
-    this.db.prepare('UPDATE tasks SET follow_up_count = follow_up_count + 1 WHERE id = ?').run(taskId);
+    this.db
+      .prepare('UPDATE tasks SET follow_up_count = follow_up_count + 1 WHERE id = ?')
+      .run(taskId);
   }
 
-  recordStatusTransition(taskId: string, from: TaskStatus | null, to: TaskStatus, reason: string | null): void {
+  recordStatusTransition(
+    taskId: string,
+    from: TaskStatus | null,
+    to: TaskStatus,
+    reason: string | null,
+  ): void {
     this.db
       .prepare(
         'INSERT INTO task_status_history (task_id, from_status, to_status, reason, at) VALUES (?, ?, ?, ?, ?)',
@@ -311,10 +346,19 @@ export class Store {
       .run(taskId, from, to, reason, new Date().toISOString());
   }
 
-  listStatusHistory(taskId: string): { from_status: string | null; to_status: string; reason: string | null; at: string }[] {
+  listStatusHistory(
+    taskId: string,
+  ): { from_status: string | null; to_status: string; reason: string | null; at: string }[] {
     return this.db
-      .prepare('SELECT from_status, to_status, reason, at FROM task_status_history WHERE task_id = ? ORDER BY id ASC')
-      .all(taskId) as { from_status: string | null; to_status: string; reason: string | null; at: string }[];
+      .prepare(
+        'SELECT from_status, to_status, reason, at FROM task_status_history WHERE task_id = ? ORDER BY id ASC',
+      )
+      .all(taskId) as {
+      from_status: string | null;
+      to_status: string;
+      reason: string | null;
+      at: string;
+    }[];
   }
 
   /**
@@ -323,16 +367,20 @@ export class Store {
    * nothing is ever automatically replayed beyond that.
    */
   recoverAfterRestart(): { interrupted: string[]; requeued: string[] } {
-    const running = this.db.prepare("SELECT id FROM tasks WHERE status = 'running'").all() as { id: string }[];
-    const queued = this.db.prepare("SELECT id FROM tasks WHERE status = 'queued'").all() as { id: string }[];
+    const running = this.db.prepare("SELECT id FROM tasks WHERE status = 'running'").all() as {
+      id: string;
+    }[];
+    const queued = this.db.prepare("SELECT id FROM tasks WHERE status = 'queued'").all() as {
+      id: string;
+    }[];
     const now = new Date().toISOString();
     this.db.transaction(() => {
       for (const { id } of running) {
-        this.db.prepare("UPDATE tasks SET status = 'interrupted', finished_at = ?, error = ? WHERE id = ?").run(
-          now,
-          'application restarted while task was running; not replayed automatically',
-          id,
-        );
+        this.db
+          .prepare(
+            "UPDATE tasks SET status = 'interrupted', finished_at = ?, error = ? WHERE id = ?",
+          )
+          .run(now, 'application restarted while task was running; not replayed automatically', id);
         this.recordStatusTransition(id, 'running', 'interrupted', 'application restart recovery');
       }
       for (const { id } of queued) {
@@ -347,7 +395,10 @@ export class Store {
 
   // --- executions --------------------------------------------------------------
 
-  createExecution(taskId: string, input: { piSessionId: string | null; model: string | null }): ExecutionRow {
+  createExecution(
+    taskId: string,
+    input: { piSessionId: string | null; model: string | null },
+  ): ExecutionRow {
     const row: ExecutionRow = {
       id: randomUUID(),
       task_id: taskId,
@@ -404,19 +455,29 @@ export class Store {
   }
 
   getExecution(id: string): ExecutionRow | null {
-    return (this.db.prepare('SELECT * FROM executions WHERE id = ?').get(id) as ExecutionRow) ?? null;
+    return (
+      (this.db.prepare('SELECT * FROM executions WHERE id = ?').get(id) as ExecutionRow) ?? null
+    );
   }
 
   listExecutions(taskId: string): ExecutionRow[] {
-    return this.db.prepare('SELECT * FROM executions WHERE task_id = ? ORDER BY started_at ASC').all(taskId) as ExecutionRow[];
+    return this.db
+      .prepare('SELECT * FROM executions WHERE task_id = ? ORDER BY started_at ASC')
+      .all(taskId) as ExecutionRow[];
   }
 
   // --- execution events -----------------------------------------------------------
 
   /** Incrementally persist one structured event. Sequence numbers are per execution. */
-  appendExecutionEvent(executionId: string, eventType: string, payload: unknown): ExecutionEventRow {
+  appendExecutionEvent(
+    executionId: string,
+    eventType: string,
+    payload: unknown,
+  ): ExecutionEventRow {
     const seqRow = this.db
-      .prepare('SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM execution_events WHERE execution_id = ?')
+      .prepare(
+        'SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM execution_events WHERE execution_id = ?',
+      )
       .get(executionId) as { next: number };
     const row: ExecutionEventRow = {
       id: 0,
@@ -447,7 +508,11 @@ export class Store {
       params.push(opts.afterSeq);
     }
     const where = `WHERE ${conditions.join(' AND ')}`;
-    const total = (this.db.prepare(`SELECT COUNT(*) AS c FROM execution_events ${where}`).get(...params) as { c: number }).c;
+    const total = (
+      this.db.prepare(`SELECT COUNT(*) AS c FROM execution_events ${where}`).get(...params) as {
+        c: number;
+      }
+    ).c;
     const items = this.db
       .prepare(`SELECT * FROM execution_events ${where} ORDER BY seq ASC LIMIT ? OFFSET ?`)
       .all(...params, limit, offset) as ExecutionEventRow[];
@@ -463,7 +528,9 @@ export class Store {
     content: string;
   }): MessageRow {
     const result = this.db
-      .prepare('INSERT INTO messages (conversation_id, task_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO messages (conversation_id, task_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)',
+      )
       .run(input.conversationId, input.taskId, input.role, input.content, new Date().toISOString());
     this.touchConversation(input.conversationId);
     return {
@@ -476,7 +543,10 @@ export class Store {
     };
   }
 
-  listMessages(conversationId: string, opts: { limit?: number; offset?: number; q?: string } = {}): Page<MessageRow> {
+  listMessages(
+    conversationId: string,
+    opts: { limit?: number; offset?: number; q?: string } = {},
+  ): Page<MessageRow> {
     const limit = clampLimit(opts.limit);
     const offset = opts.offset ?? 0;
     if (opts.q && this.fts5) {
@@ -504,7 +574,9 @@ export class Store {
       const like = `%${opts.q.replaceAll('%', '\\%')}%`;
       const total = (
         this.db
-          .prepare('SELECT COUNT(*) AS c FROM messages WHERE conversation_id = ? AND content LIKE ?')
+          .prepare(
+            'SELECT COUNT(*) AS c FROM messages WHERE conversation_id = ? AND content LIKE ?',
+          )
           .get(conversationId, like) as { c: number }
       ).c;
       const items = this.db
@@ -515,7 +587,9 @@ export class Store {
       return { items, total, limit, offset };
     }
     const total = (
-      this.db.prepare('SELECT COUNT(*) AS c FROM messages WHERE conversation_id = ?').get(conversationId) as {
+      this.db
+        .prepare('SELECT COUNT(*) AS c FROM messages WHERE conversation_id = ?')
+        .get(conversationId) as {
         c: number;
       }
     ).c;
@@ -527,7 +601,11 @@ export class Store {
 
   // --- approvals ----------------------------------------------------------------------
 
-  createApproval(input: { taskId: string | null; action: string; details?: string | null }): ApprovalRow {
+  createApproval(input: {
+    taskId: string | null;
+    action: string;
+    details?: string | null;
+  }): ApprovalRow {
     const row: ApprovalRow = {
       id: randomUUID(),
       task_id: input.taskId,
@@ -548,13 +626,17 @@ export class Store {
 
   decideApproval(approvalId: string, decision: 'approved' | 'denied', decidedBy: string): boolean {
     const result = this.db
-      .prepare("UPDATE approvals SET status = ?, decided_at = ?, decided_by = ? WHERE id = ? AND status = 'pending'")
+      .prepare(
+        "UPDATE approvals SET status = ?, decided_at = ?, decided_by = ? WHERE id = ? AND status = 'pending'",
+      )
       .run(decision, new Date().toISOString(), decidedBy, approvalId);
     return result.changes > 0;
   }
 
   listApprovals(taskId: string): ApprovalRow[] {
-    return this.db.prepare('SELECT * FROM approvals WHERE task_id = ? ORDER BY requested_at ASC').all(taskId) as ApprovalRow[];
+    return this.db
+      .prepare('SELECT * FROM approvals WHERE task_id = ? ORDER BY requested_at ASC')
+      .all(taskId) as ApprovalRow[];
   }
 }
 

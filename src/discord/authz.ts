@@ -28,7 +28,10 @@ function dimensionAllowed(allowlist: readonly string[], value: string | null): b
   return allowlist.includes(value);
 }
 
-export function authorizeMessage(identity: MessageIdentity, allowlists: Allowlists): AuthorizationResult {
+export function authorizeMessage(
+  identity: MessageIdentity,
+  allowlists: Allowlists,
+): AuthorizationResult {
   if (identity.isBot) {
     return { allowed: false, reason: 'messages from bots are ignored' };
   }

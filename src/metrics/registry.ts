@@ -14,7 +14,10 @@ export class MetricsRegistry {
 
   private key(name: string, labels: Record<string, string>): string {
     const entries = Object.entries(labels).sort(([a], [b]) => a.localeCompare(b));
-    const labelPart = entries.length === 0 ? '' : `{${entries.map(([k, v]) => `${k}="${escapeLabel(v)}"`).join(',')}}`;
+    const labelPart =
+      entries.length === 0
+        ? ''
+        : `{${entries.map(([k, v]) => `${k}="${escapeLabel(v)}"`).join(',')}}`;
     return `${name}${labelPart}`;
   }
 

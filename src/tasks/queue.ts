@@ -21,7 +21,9 @@ export class TaskQueue {
 
   constructor(options: TaskQueueOptions) {
     if (!Number.isInteger(options.concurrency) || options.concurrency < 1) {
-      throw new Error(`TaskQueue concurrency must be a positive integer, got ${options.concurrency}`);
+      throw new Error(
+        `TaskQueue concurrency must be a positive integer, got ${options.concurrency}`,
+      );
     }
     this.concurrency = options.concurrency;
   }

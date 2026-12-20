@@ -25,7 +25,11 @@ export class JsonlFramer {
       const discarded = this.buffer.length;
       this.buffer = '';
       return [
-        { kind: 'parse_error', error: `buffer exceeded ${MAX_BUFFER_BYTES} bytes; discarded ${discarded}`, line: '' },
+        {
+          kind: 'parse_error',
+          error: `buffer exceeded ${MAX_BUFFER_BYTES} bytes; discarded ${discarded}`,
+          line: '',
+        },
       ];
     }
     const outputs: FramerOutput[] = [];

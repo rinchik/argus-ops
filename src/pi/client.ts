@@ -124,7 +124,14 @@ export class PiClient extends EventEmitter<PiClientEvents> {
 
   private spawnProcess(): ChildProcess {
     const pi = this.piConfig;
-    const args: string[] = ['--mode', 'rpc', '--no-session', '--no-approve', '--agent-dir', pi.agentDir];
+    const args: string[] = [
+      '--mode',
+      'rpc',
+      '--no-session',
+      '--no-approve',
+      '--agent-dir',
+      pi.agentDir,
+    ];
     if (pi.provider) args.push('--provider', pi.provider);
     if (pi.model) args.push('--model', pi.model);
     if (pi.thinking) args.push('--thinking', pi.thinking);
@@ -141,7 +148,10 @@ export class PiClient extends EventEmitter<PiClientEvents> {
   // --- command plumbing --------------------------------------------------------
 
   /** Send a command and wait for its correlated response. */
-  sendCommand<T = unknown>(command: PiCommand, timeoutMs = this.commandTimeoutMs): Promise<PiCommandResponse<T>> {
+  sendCommand<T = unknown>(
+    command: PiCommand,
+    timeoutMs = this.commandTimeoutMs,
+  ): Promise<PiCommandResponse<T>> {
     const child = this.child;
     if (!child || !child.stdin || child.exitCode !== null || child.killed) {
       return Promise.reject(new Error('pi process is not running'));
@@ -153,7 +163,11 @@ export class PiClient extends EventEmitter<PiClientEvents> {
         this.pending.delete(id);
         reject(new Error(`pi command timed out: ${command.type} (${timeoutMs}ms)`));
       }, timeoutMs);
-      this.pending.set(id, { resolve: resolve as (response: PiCommandResponse) => void, reject, timer });
+      this.pending.set(id, {
+        resolve: resolve as (response: PiCommandResponse) => void,
+        reject,
+        timer,
+      });
       child.stdin!.write(encodeRecord(payload), 'utf8', (err) => {
         if (err) {
           const entry = this.pending.get(id);
@@ -325,11 +339,17 @@ export class PiClient extends EventEmitter<PiClientEvents> {
   private scheduleRestart(): void {
     this.restartAttempts += 1;
     if (this.restartAttempts > this.maxRestartAttempts) {
-      this.logger.error({ attempts: this.restartAttempts }, 'pi restart attempts exhausted; operator action required');
+      this.logger.error(
+        { attempts: this.restartAttempts },
+        'pi restart attempts exhausted; operator action required',
+      );
       return;
     }
     const delayMs = Math.min(1000 * 2 ** (this.restartAttempts - 1), 30_000);
-    this.logger.warn({ delayMs, attempt: this.restartAttempts }, 'restarting pi after unexpected exit');
+    this.logger.warn(
+      { delayMs, attempt: this.restartAttempts },
+      'restarting pi after unexpected exit',
+    );
     this.restartTimer = setTimeout(() => {
       this.restartTimer = null;
       this.start().catch((err: Error) => {

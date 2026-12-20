@@ -25,8 +25,11 @@ class FakePi extends EventEmitter {
   mode: 'auto' | 'hang' = 'auto';
   failNextPrompt: string | null = null;
   private settledInfo: { aborted: boolean } | null = null;
-  private pendingSettled: { resolve(i: { aborted: boolean }): void; reject(e: Error): void; timer: NodeJS.Timeout } | null =
-    null;
+  private pendingSettled: {
+    resolve(i: { aborted: boolean }): void;
+    reject(e: Error): void;
+    timer: NodeJS.Timeout;
+  } | null = null;
 
   isRunning(): boolean {
     return true;
@@ -81,7 +84,10 @@ class FakePi extends EventEmitter {
   emitRun(prompt: string, text = `answer to: ${prompt}`): void {
     const events: PiSessionEvent[] = [
       { type: 'agent_start' },
-      { type: 'message_update', assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: 'partial ' } },
+      {
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: 'partial ' },
+      },
       {
         type: 'message_end',
         message: { role: 'assistant', content: [{ type: 'text', text }] },
@@ -95,7 +101,12 @@ class FakePi extends EventEmitter {
   /** Simulate a tool-using run. */
   emitRunWithTool(prompt: string): void {
     this.emit('event', { type: 'agent_start' });
-    this.emit('event', { type: 'tool_execution_start', toolCallId: 'c1', toolName: 'bash', args: {} });
+    this.emit('event', {
+      type: 'tool_execution_start',
+      toolCallId: 'c1',
+      toolName: 'bash',
+      args: {},
+    });
     this.emitRunWithToolInner(prompt);
   }
 
@@ -171,7 +182,15 @@ afterEach(() => {
   if (dir) rmSync(dir, { recursive: true, force: true });
 });
 
-function makeHarness(opts: { concurrency?: number; piTimeoutMs?: number; redactSecrets?: boolean; progress?: boolean; ttlMs?: number } = {}): Harness {
+function makeHarness(
+  opts: {
+    concurrency?: number;
+    piTimeoutMs?: number;
+    redactSecrets?: boolean;
+    progress?: boolean;
+    ttlMs?: number;
+  } = {},
+): Harness {
   dir = mkdtempSync(join(tmpdir(), 'argus-tm-'));
   const { db, fts5 } = openDatabase(join(dir, 'test.db'));
   runMigrations(db, fts5);
@@ -196,7 +215,12 @@ function makeHarness(opts: { concurrency?: number; piTimeoutMs?: number; redactS
   return { store, pi, manager, notifier, metrics };
 }
 
-async function waitForStatus(store: Store, taskId: string, status: string, maxMs = 5_000): Promise<void> {
+async function waitForStatus(
+  store: Store,
+  taskId: string,
+  status: string,
+  maxMs = 5_000,
+): Promise<void> {
   const started = Date.now();
   while (Date.now() - started < maxMs) {
     const task = store.getTask(taskId);
@@ -210,7 +234,11 @@ describe('TaskManager: lifecycle', () => {
   it('runs a submitted task to completion with durable records', async () => {
     const h = makeHarness();
     h.manager.start();
-    const conversation = h.store.createConversation({ source: 'discord', channelId: 'c1', guildId: null });
+    const conversation = h.store.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
     const { task } = await h.manager.submit({
       conversationId: conversation.id,
       source: 'discord',
@@ -246,10 +274,24 @@ describe('TaskManager: lifecycle', () => {
   it('starts a fresh Pi session for every independent request', async () => {
     const h = makeHarness();
     h.manager.start();
-    const conversation = h.store.createConversation({ source: 'discord', channelId: 'c1', guildId: null });
-    await h.manager.submit({ conversationId: conversation.id, source: 'discord', prompt: 'one', notifyKey: conversation.id });
+    const conversation = h.store.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
+    await h.manager.submit({
+      conversationId: conversation.id,
+      source: 'discord',
+      prompt: 'one',
+      notifyKey: conversation.id,
+    });
     await waitForStatus(h.store, h.store.listTasks().items[0]!.id, 'completed');
-    await h.manager.submit({ conversationId: conversation.id, source: 'discord', prompt: 'two', notifyKey: conversation.id });
+    await h.manager.submit({
+      conversationId: conversation.id,
+      source: 'discord',
+      prompt: 'two',
+      notifyKey: conversation.id,
+    });
     await waitForStatus(h.store, h.store.listTasks().items[0]!.id, 'completed');
     expect(h.pi.newSessionCalls).toBe(2);
   });
@@ -258,7 +300,11 @@ describe('TaskManager: lifecycle', () => {
     const h = makeHarness();
     h.manager.start();
     h.pi.mode = 'hang';
-    const conversation = h.store.createConversation({ source: 'discord', channelId: 'c1', guildId: null });
+    const conversation = h.store.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
     const { task } = await h.manager.submit({
       conversationId: conversation.id,
       source: 'discord',
@@ -277,7 +323,11 @@ describe('TaskManager: lifecycle', () => {
     const h = makeHarness({ piTimeoutMs: 60 });
     h.manager.start();
     h.pi.mode = 'hang';
-    const conversation = h.store.createConversation({ source: 'discord', channelId: 'c1', guildId: null });
+    const conversation = h.store.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
     const { task } = await h.manager.submit({
       conversationId: conversation.id,
       source: 'discord',
@@ -294,10 +344,24 @@ describe('TaskManager: lifecycle', () => {
     const h = makeHarness();
     h.manager.start();
     h.pi.mode = 'hang';
-    const conversation = h.store.createConversation({ source: 'discord', channelId: 'c1', guildId: null });
-    const first = await h.manager.submit({ conversationId: conversation.id, source: 'discord', prompt: 'first', notifyKey: conversation.id });
+    const conversation = h.store.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
+    const first = await h.manager.submit({
+      conversationId: conversation.id,
+      source: 'discord',
+      prompt: 'first',
+      notifyKey: conversation.id,
+    });
     await waitForStatus(h.store, first.task!.id, 'running');
-    const second = await h.manager.submit({ conversationId: conversation.id, source: 'discord', prompt: 'second', notifyKey: conversation.id });
+    const second = await h.manager.submit({
+      conversationId: conversation.id,
+      source: 'discord',
+      prompt: 'second',
+      notifyKey: conversation.id,
+    });
     // Second is queued behind the hanging first task.
     const cancelResult = await h.manager.cancel(second.task!.id, conversation.id);
     expect(cancelResult.ok).toBe(true);
@@ -310,7 +374,11 @@ describe('TaskManager: lifecycle', () => {
     const h = makeHarness();
     h.manager.start();
     h.pi.mode = 'hang';
-    const conversation = h.store.createConversation({ source: 'discord', channelId: 'c1', guildId: null });
+    const conversation = h.store.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
     const { task } = await h.manager.submit({
       conversationId: conversation.id,
       source: 'discord',
@@ -327,10 +395,22 @@ describe('TaskManager: lifecycle', () => {
 
   it('recovers interrupted tasks on restart and re-queues queued ones', async () => {
     const h = makeHarness();
-    const conversation = h.store.createConversation({ source: 'discord', channelId: 'c1', guildId: null });
-    const running = h.store.createTask({ conversationId: conversation.id, source: 'discord', prompt: 'was running' });
+    const conversation = h.store.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
+    const running = h.store.createTask({
+      conversationId: conversation.id,
+      source: 'discord',
+      prompt: 'was running',
+    });
     h.store.transitionTask(running.id, 'running');
-    const queued = h.store.createTask({ conversationId: conversation.id, source: 'discord', prompt: 'was queued' });
+    const queued = h.store.createTask({
+      conversationId: conversation.id,
+      source: 'discord',
+      prompt: 'was queued',
+    });
 
     // Simulate a fresh process: new manager over the same store.
     const pi = new FakePi();
@@ -358,13 +438,27 @@ describe('TaskManager: continuation', () => {
   it('continues on the existing session without resetting it', async () => {
     const h = makeHarness();
     h.manager.start();
-    const conversation = h.store.createConversation({ source: 'discord', channelId: 'c1', guildId: null });
-    const first = await h.manager.submit({ conversationId: conversation.id, source: 'discord', prompt: 'original', notifyKey: conversation.id });
+    const conversation = h.store.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
+    const first = await h.manager.submit({
+      conversationId: conversation.id,
+      source: 'discord',
+      prompt: 'original',
+      notifyKey: conversation.id,
+    });
     await waitForStatus(h.store, first.task!.id, 'completed');
     const sessionBefore = h.pi.sessionId;
 
     const followUp = await h.manager.continueTask(
-      { conversationId: conversation.id, source: 'discord', prompt: 'follow up', notifyKey: conversation.id },
+      {
+        conversationId: conversation.id,
+        source: 'discord',
+        prompt: 'follow up',
+        notifyKey: conversation.id,
+      },
       first.task!.id,
     );
     expect(followUp.rejection).toBeNull();
@@ -378,16 +472,32 @@ describe('TaskManager: continuation', () => {
   it('refuses continuation of an expired session and starts fresh with a clear notice', async () => {
     const h = makeHarness({ ttlMs: 1 });
     h.manager.start();
-    const conversation = h.store.createConversation({ source: 'discord', channelId: 'c1', guildId: null });
-    const first = await h.manager.submit({ conversationId: conversation.id, source: 'discord', prompt: 'original', notifyKey: conversation.id });
+    const conversation = h.store.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
+    const first = await h.manager.submit({
+      conversationId: conversation.id,
+      source: 'discord',
+      prompt: 'original',
+      notifyKey: conversation.id,
+    });
     await waitForStatus(h.store, first.task!.id, 'completed');
     await new Promise((resolve) => setTimeout(resolve, 5));
 
     const followUp = await h.manager.continueTask(
-      { conversationId: conversation.id, source: 'discord', prompt: 'late follow up', notifyKey: conversation.id },
+      {
+        conversationId: conversation.id,
+        source: 'discord',
+        prompt: 'late follow up',
+        notifyKey: conversation.id,
+      },
       first.task!.id,
     );
-    expect(h.notifier.errors.some((e) => e.text.includes('Continuation') && e.text.includes('expired'))).toBe(true);
+    expect(
+      h.notifier.errors.some((e) => e.text.includes('Continuation') && e.text.includes('expired')),
+    ).toBe(true);
     await waitForStatus(h.store, followUp.task!.id, 'completed');
     expect(h.pi.newSessionCalls).toBe(2);
   });
@@ -396,11 +506,25 @@ describe('TaskManager: continuation', () => {
     const h = makeHarness();
     h.manager.start();
     h.pi.mode = 'hang';
-    const conversation = h.store.createConversation({ source: 'discord', channelId: 'c1', guildId: null });
-    const first = await h.manager.submit({ conversationId: conversation.id, source: 'discord', prompt: 'busy', notifyKey: conversation.id });
+    const conversation = h.store.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
+    const first = await h.manager.submit({
+      conversationId: conversation.id,
+      source: 'discord',
+      prompt: 'busy',
+      notifyKey: conversation.id,
+    });
     await waitForStatus(h.store, first.task!.id, 'running');
     const result = await h.manager.continueTask(
-      { conversationId: conversation.id, source: 'discord', prompt: 'interrupt?', notifyKey: conversation.id },
+      {
+        conversationId: conversation.id,
+        source: 'discord',
+        prompt: 'interrupt?',
+        notifyKey: conversation.id,
+      },
       first.task!.id,
     );
     expect(result.rejection).toBe('original task still active');
@@ -414,7 +538,11 @@ describe('TaskManager: event persistence and redaction', () => {
     const h = makeHarness({ redactSecrets: true });
     h.manager.start();
     h.pi.mode = 'hang';
-    const conversation = h.store.createConversation({ source: 'discord', channelId: 'c1', guildId: null });
+    const conversation = h.store.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
     const { task } = await h.manager.submit({
       conversationId: conversation.id,
       source: 'discord',
@@ -423,7 +551,10 @@ describe('TaskManager: event persistence and redaction', () => {
     });
     await waitForStatus(h.store, task!.id, 'running');
     // Inject an event containing a secret-shaped value mid-run.
-    h.pi.emit('event', { type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'api_key=supersecretvalue123' } });
+    h.pi.emit('event', {
+      type: 'message_update',
+      assistantMessageEvent: { type: 'text_delta', delta: 'api_key=supersecretvalue123' },
+    });
     await new Promise((resolve) => setTimeout(resolve, 20));
     // Settle the run, then verify the stored payload was redacted.
     h.pi.emitRun('secret check');
@@ -438,7 +569,11 @@ describe('TaskManager: event persistence and redaction', () => {
   it('sends sanitized progress notifications when enabled', async () => {
     const h = makeHarness({ progress: true });
     h.manager.start();
-    const conversation = h.store.createConversation({ source: 'discord', channelId: 'c1', guildId: null });
+    const conversation = h.store.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
     h.pi.mode = 'hang';
     const { task } = await h.manager.submit({
       conversationId: conversation.id,
@@ -447,7 +582,12 @@ describe('TaskManager: event persistence and redaction', () => {
       notifyKey: conversation.id,
     });
     await waitForStatus(h.store, task!.id, 'running');
-    h.pi.emit('event', { type: 'tool_execution_start', toolCallId: 'c1', toolName: 'bash', args: { command: 'rm -rf /' } });
+    h.pi.emit('event', {
+      type: 'tool_execution_start',
+      toolCallId: 'c1',
+      toolName: 'bash',
+      args: { command: 'rm -rf /' },
+    });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(h.notifier.progress.some((p) => p.text === 'Running tool: bash')).toBe(true);
     // Raw tool arguments must never leak into the channel.

@@ -53,7 +53,10 @@ export async function createApp(env: NodeJS.ProcessEnv = process.env): Promise<A
 
   const { db, fts5 } = openDatabase(config.db.path);
   const migrationResult = runMigrations(db, fts5);
-  logger.info({ migrations: migrationResult.applied, latest: migrationResult.latestVersion, fts5 }, 'database ready');
+  logger.info(
+    { migrations: migrationResult.applied, latest: migrationResult.latestVersion, fts5 },
+    'database ready',
+  );
   const store = new Store(db, fts5);
 
   const sessions = new SessionManager(config.session.idleTtlMs);
@@ -93,7 +96,8 @@ export async function createApp(env: NodeJS.ProcessEnv = process.env): Promise<A
       continueTask: (input, taskId) => manager.continueTask(input, taskId),
       cancel: (taskId, notifyKey) => manager.cancel(taskId, notifyKey),
       getTask: (taskId) => store.getTask(taskId),
-      listTasksForConversation: (conversationId, limit) => store.listTasks({ conversationId, limit }),
+      listTasksForConversation: (conversationId, limit) =>
+        store.listTasks({ conversationId, limit }),
       createConversation: (input) => store.createConversation(input),
       findConversation: (source, channelId) => store.findConversation(source, channelId),
     };
@@ -112,7 +116,10 @@ export async function createApp(env: NodeJS.ProcessEnv = process.env): Promise<A
     });
     notifierRef.current = discord;
   } else {
-    logger.warn({}, 'discord adapter disabled (no ARGUS_DISCORD_TOKEN); task outcomes will not be reported to a channel');
+    logger.warn(
+      {},
+      'discord adapter disabled (no ARGUS_DISCORD_TOKEN); task outcomes will not be reported to a channel',
+    );
   }
 
   const api = await createApiServer({
@@ -161,7 +168,10 @@ export async function createApp(env: NodeJS.ProcessEnv = process.env): Promise<A
         try {
           await step();
         } catch (err) {
-          logger.warn({ err: err instanceof Error ? err.message : String(err), step: name }, 'shutdown step failed');
+          logger.warn(
+            { err: err instanceof Error ? err.message : String(err), step: name },
+            'shutdown step failed',
+          );
         }
       }
       store.close();

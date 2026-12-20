@@ -6,6 +6,7 @@ This document distinguishes **implemented** baseline functionality from
 ## Implemented (baseline v0.1.0)
 
 ### Channel & commands
+
 - Discord gateway adapter (outbound-only) with fail-closed allowlist
   authorization (guild/channel/user, bots ignored, DMs denied, silent
   denial).
@@ -15,6 +16,7 @@ This document distinguishes **implemented** baseline functionality from
   markers; optional tool-name-only progress lines.
 
 ### Task engine
+
 - Durable task queue with lifecycle
   `queued → running → completed | failed | cancelled | interrupted`.
 - Fresh Pi session per independent task; TTL-bounded explicit continuation;
@@ -26,6 +28,7 @@ This document distinguishes **implemented** baseline functionality from
 - Cancellation: queued (immediate) and running (Pi `abort`).
 
 ### Pi integration
+
 - Pinned Pi 1.10.0 in the image; isolated agent directory; structured argv
   spawning; strict LF-only JSONL framing; correlated commands with timeouts;
   readiness probe; auto-restart with capped backoff; graceful termination
@@ -34,6 +37,7 @@ This document distinguishes **implemented** baseline functionality from
   final text, usage, errors, tool names.
 
 ### Storage & API
+
 - SQLite WAL store: conversations, tasks, executions, execution events,
   approvals (schema only), messages, status history; FTS5 search with
   graceful degradation; transactional migrations.
@@ -42,6 +46,7 @@ This document distinguishes **implemented** baseline functionality from
   optional bearer token; loopback-only publish.
 
 ### Operations
+
 - Docker/Compose-only deployment; non-root container; capabilities dropped;
   health checks; restart policy; graceful shutdown; named volumes.
 - Structured JSON logging with best-effort secret redaction; fail-closed
@@ -52,6 +57,7 @@ This document distinguishes **implemented** baseline functionality from
 ## Planned (not implemented)
 
 ### Near-term
+
 - **Task submission over REST** (with an authorization design first) — the
   API is currently read-only by deliberate choice.
 - **Approval workflow** — wire the existing `approvals` table into an
@@ -63,6 +69,7 @@ This document distinguishes **implemented** baseline functionality from
   baseline deliberately never deletes history automatically).
 
 ### Later
+
 - **Additional channel adapters** (e.g. Matrix, Slack, webhook ingress)
   behind the existing `ChannelAdapter`/`Notifier` interfaces.
 - **Context retrieval/summarization pipelines** — curated, opt-in injection
@@ -70,7 +77,7 @@ This document distinguishes **implemented** baseline functionality from
   [ADR-0014](decisions/ADR-0014-history-vs-context.md)).
 - **Metrics export hardening** — scrape-oriented exposition refinements,
   alerting hooks.
-- **Bare-host process option** (launchd/systemd) — explicitly *not* part of
+- **Bare-host process option** (launchd/systemd) — explicitly _not_ part of
   the baseline (containerization takes precedence); would require revisiting
   the container security posture documentation.
 - **Encryption at rest / TLS termination** guidance and tooling.

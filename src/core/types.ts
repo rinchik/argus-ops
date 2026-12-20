@@ -26,8 +26,7 @@ export interface InboundMessage {
 
 /** Result of authorizing an inbound message. */
 export type AuthorizationResult =
-  | { readonly allowed: true }
-  | { readonly allowed: false; readonly reason: string };
+  { readonly allowed: true } | { readonly allowed: false; readonly reason: string };
 
 /**
  * Outbound sink used by the task engine to report back to a channel.

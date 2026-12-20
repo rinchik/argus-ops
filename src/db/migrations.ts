@@ -148,7 +148,9 @@ export function runMigrations(db: Database.Database, fts5: boolean): MigrationRe
       applied_at TEXT NOT NULL
     );
   `);
-  const appliedRows = db.prepare('SELECT version FROM schema_migrations').all() as { version: number }[];
+  const appliedRows = db.prepare('SELECT version FROM schema_migrations').all() as {
+    version: number;
+  }[];
   const applied = new Set(appliedRows.map((row) => row.version));
   const newlyApplied: number[] = [];
 
@@ -165,6 +167,8 @@ export function runMigrations(db: Database.Database, fts5: boolean): MigrationRe
     newlyApplied.push(migration.version);
   }
 
-  const latest = db.prepare('SELECT MAX(version) AS v FROM schema_migrations').get() as { v: number | null };
+  const latest = db.prepare('SELECT MAX(version) AS v FROM schema_migrations').get() as {
+    v: number | null;
+  };
   return { applied: newlyApplied, latestVersion: latest.v ?? 0 };
 }

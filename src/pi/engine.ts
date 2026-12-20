@@ -1,4 +1,9 @@
-import type { NewSessionResponseData, PiSessionEvent, PromptResponseData, StateResponseData } from './protocol.js';
+import type {
+  NewSessionResponseData,
+  PiSessionEvent,
+  PromptResponseData,
+  StateResponseData,
+} from './protocol.js';
 
 /**
  * The slice of the Pi integration the task engine depends on.

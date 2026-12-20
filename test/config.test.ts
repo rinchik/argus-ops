@@ -58,9 +58,9 @@ describe('loadConfig', () => {
 
   it('requires allowlists whenever a Discord token is present (fail-closed)', () => {
     expect(() => loadConfig({ ARGUS_DISCORD_TOKEN: 'tok' })).toThrow(/ARGUS_DISCORD_GUILD_IDS/);
-    expect(() =>
-      loadConfig({ ARGUS_DISCORD_TOKEN: 'tok', ARGUS_DISCORD_GUILD_IDS: 'g' }),
-    ).toThrow(/ARGUS_DISCORD_CHANNEL_IDS/);
+    expect(() => loadConfig({ ARGUS_DISCORD_TOKEN: 'tok', ARGUS_DISCORD_GUILD_IDS: 'g' })).toThrow(
+      /ARGUS_DISCORD_CHANNEL_IDS/,
+    );
     expect(() =>
       loadConfig({
         ARGUS_DISCORD_TOKEN: 'tok',

@@ -8,7 +8,7 @@
 Pi's RPC protocol is strict JSONL: one JSON record per line, newline-delimited.
 Node's `readline` module splits on additional Unicode line boundaries
 (U+2028 LINE SEPARATOR, U+2029 PARAGRAPH SEPARATOR, and others). Those
-characters are valid *inside* JSON strings, so using readline would corrupt
+characters are valid _inside_ JSON strings, so using readline would corrupt
 records whenever model output or tool results contain them. The Pi RPC docs
 explicitly warn about this.
 

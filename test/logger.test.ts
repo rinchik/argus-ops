@@ -28,7 +28,10 @@ describe('logger', () => {
 
   it('redacts secrets inside logged fields and messages', () => {
     const { logger, lines } = captureLogger('info');
-    logger.info({ token: 'abc1234567890abcdefghijklmno' }, 'using token=sk-abcdefghijklmnopqrstuvwx');
+    logger.info(
+      { token: 'abc1234567890abcdefghijklmno' },
+      'using token=sk-abcdefghijklmnopqrstuvwx',
+    );
     const line = lines[0]!;
     expect(line).not.toContain('abc1234567890abcdefghijklmno');
     expect(line).not.toContain('sk-abcdefghijklmnopqrstuvwx');

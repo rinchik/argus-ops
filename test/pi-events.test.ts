@@ -25,17 +25,35 @@ describe('event classifiers', () => {
 
 describe('stream extractors', () => {
   it('extracts text deltas', () => {
-    expect(textDelta({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'hi' } })).toBe('hi');
-    expect(textDelta({ type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', delta: 'hi' } })).toBeNull();
+    expect(
+      textDelta({
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_delta', delta: 'hi' },
+      }),
+    ).toBe('hi');
+    expect(
+      textDelta({
+        type: 'message_update',
+        assistantMessageEvent: { type: 'thinking_delta', delta: 'hi' },
+      }),
+    ).toBeNull();
     expect(textDelta({ type: 'agent_start' })).toBeNull();
   });
 
   it('extracts thinking deltas (reasoning)', () => {
-    expect(thinkingDelta({ type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', delta: 'r' } })).toBe('r');
+    expect(
+      thinkingDelta({
+        type: 'message_update',
+        assistantMessageEvent: { type: 'thinking_delta', delta: 'r' },
+      }),
+    ).toBe('r');
   });
 
   it('extracts cumulative usage when present', () => {
-    expect(usageOf({ type: 'message_update', usage: { input: 5, output: 2 } })).toEqual({ input: 5, output: 2 });
+    expect(usageOf({ type: 'message_update', usage: { input: 5, output: 2 } })).toEqual({
+      input: 5,
+      output: 2,
+    });
     expect(usageOf({ type: 'agent_start' })).toBeNull();
   });
 
@@ -60,13 +78,21 @@ describe('stream extractors', () => {
       isError: false,
       durationMs: 10,
     };
-    expect(toolExecutionEnd(event)).toEqual({ toolCallId: 'c1', toolName: 'bash', isError: false, durationMs: 10 });
+    expect(toolExecutionEnd(event)).toEqual({
+      toolCallId: 'c1',
+      toolName: 'bash',
+      isError: false,
+      durationMs: 10,
+    });
     expect(toolExecutionEnd({ type: 'agent_start' })).toBeNull();
   });
 
   it('extracts stream errors', () => {
     expect(
-      streamErrorOf({ type: 'message_update', assistantMessageEvent: { type: 'error', error: 'boom' } }),
+      streamErrorOf({
+        type: 'message_update',
+        assistantMessageEvent: { type: 'error', error: 'boom' },
+      }),
     ).toBe('boom');
   });
 });
@@ -75,10 +101,18 @@ describe('message extractors', () => {
   it('extracts assistant text from message_end', () => {
     const event = {
       type: 'message_end',
-      message: { role: 'assistant', content: [{ type: 'text', text: 'a' }, { type: 'text', text: 'b' }] },
+      message: {
+        role: 'assistant',
+        content: [
+          { type: 'text', text: 'a' },
+          { type: 'text', text: 'b' },
+        ],
+      },
     };
     expect(finalAssistantText(event)).toBe('ab');
-    expect(finalAssistantText({ type: 'message_end', message: { role: 'user', content: 'x' } })).toBeNull();
+    expect(
+      finalAssistantText({ type: 'message_end', message: { role: 'user', content: 'x' } }),
+    ).toBeNull();
   });
 
   it('joins text and reasoning blocks of completed messages', () => {

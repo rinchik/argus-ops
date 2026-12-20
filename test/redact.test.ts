@@ -10,7 +10,9 @@ describe('redactText', () => {
   });
 
   it('masks bearer tokens', () => {
-    expect(redactText('Authorization: Bearer abc.def.ghi-secret-value')).toContain('***redacted:bearer***');
+    expect(redactText('Authorization: Bearer abc.def.ghi-secret-value')).toContain(
+      '***redacted:bearer***',
+    );
   });
 
   it('masks secret assignments but keeps the key name', () => {
@@ -62,6 +64,10 @@ describe('redactValue', () => {
   });
 
   it('handles arrays and nulls', () => {
-    expect(redactValue(['api_key=zzzzzzzzzz', null, 5])).toEqual(['api_key=***redacted***', null, 5]);
+    expect(redactValue(['api_key=zzzzzzzzzz', null, 5])).toEqual([
+      'api_key=***redacted***',
+      null,
+      5,
+    ]);
   });
 });

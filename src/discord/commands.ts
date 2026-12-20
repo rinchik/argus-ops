@@ -42,7 +42,11 @@ export function parseCommand(rawText: string, prefix: string): ParsedCommand {
       if (spaceIndex2 === -1) {
         return { kind: 'continue', taskId: rest.length > 0 ? rest : null, text: '' };
       }
-      return { kind: 'continue', taskId: rest.slice(0, spaceIndex2), text: rest.slice(spaceIndex2 + 1).trim() };
+      return {
+        kind: 'continue',
+        taskId: rest.slice(0, spaceIndex2),
+        text: rest.slice(spaceIndex2 + 1).trim(),
+      };
     }
     default:
       // Unknown command: treat as a plain message so nothing is silently lost.

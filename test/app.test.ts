@@ -41,7 +41,9 @@ describe('application composition', () => {
   });
 
   it('fails fast on invalid configuration', async () => {
-    await expect(createApp({ ...baseEnv(), ARGUS_TASK_CONCURRENCY: 'nope' })).rejects.toThrow(ConfigError);
+    await expect(createApp({ ...baseEnv(), ARGUS_TASK_CONCURRENCY: 'nope' })).rejects.toThrow(
+      ConfigError,
+    );
   });
 
   it('stops cleanly when nothing was started', async () => {

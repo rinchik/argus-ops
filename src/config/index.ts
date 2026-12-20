@@ -42,7 +42,12 @@ const PiSchema = z.object({
     .string()
     .trim()
     .default('read,grep,find,ls')
-    .transform((value) => value.split(',').map((item) => item.trim()).filter((item) => item.length > 0)),
+    .transform((value) =>
+      value
+        .split(',')
+        .map((item) => item.trim())
+        .filter((item) => item.length > 0),
+    ),
   appendSystemPromptFile: z.string().trim().optional(),
   timeoutMs: z.coerce.number().int().positive().default(900_000),
   shutdownTimeoutMs: z.coerce.number().int().positive().default(10_000),
