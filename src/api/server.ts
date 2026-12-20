@@ -203,10 +203,16 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
 
   // --- conversations ---------------------------------------------------------------
 
-  app.get('/v1/conversations', (req) => {
+  app.get('/v1/conversations', (req, reply) => {
     const parsed = paginationSchema.safeParse(req.query);
     if (!parsed.success) {
-      return { error: { code: 'invalid_query', message: 'invalid query parameters' } };
+      const body: ErrorBody = {
+        error: {
+          code: 'invalid_query',
+          message: parsed.error.issues.map((i) => i.message).join('; '),
+        },
+      };
+      return reply.code(400).send(body);
     }
     const page = options.store.listConversations(parsed.data.limit, parsed.data.offset);
     return { items: page.items, total: page.total, limit: page.limit, offset: page.offset };

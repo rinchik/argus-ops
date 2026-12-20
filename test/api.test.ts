@@ -255,6 +255,19 @@ describe('api: conversations and messages', () => {
     });
     expect(missing.statusCode).toBe(404);
   });
+
+  it('rejects invalid pagination with 400 (not a 200 error body)', async () => {
+    const h = await makeHarness();
+    for (const url of [
+      '/v1/conversations?limit=0',
+      '/v1/conversations?limit=201',
+      '/v1/conversations?offset=-1',
+    ]) {
+      const res = await h.app.inject({ method: 'GET', url });
+      expect(res.statusCode).toBe(400);
+      expect((res.json() as { error: { code: string } }).error.code).toBe('invalid_query');
+    }
+  });
 });
 
 describe('api: metrics and errors', () => {
