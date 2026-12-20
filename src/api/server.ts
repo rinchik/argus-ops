@@ -62,7 +62,7 @@ interface ErrorBody {
 }
 
 export async function createApiServer(options: ApiServerOptions): Promise<FastifyInstance> {
-  const app = Fastify({ logger: false, disableRequestLogging: true });
+  const app = Fastify({ logger: false });
 
   const requireAuth = async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
     if (!options.token) return; // loopback-only binding is the baseline control

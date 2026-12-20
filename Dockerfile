@@ -29,6 +29,7 @@ RUN mkdir -p /var/lib/argus/pi-config /var/lib/argus/workspace /var/lib/argus/lo
   && cp -r /opt/argus/workspace-default/. /var/lib/argus/workspace/
 ENV NODE_ENV=development \
     HOME=/var/lib/argus \
+    ARGUS_API_HOST=0.0.0.0 \
     ARGUS_PI_AGENT_DIR=/var/lib/argus/pi-config \
     ARGUS_PI_WORKDIR=/var/lib/argus/workspace \
     ARGUS_DB_PATH=/var/lib/argus/argus-dev.db \
@@ -77,6 +78,7 @@ RUN mkdir -p /var/lib/argus/pi-config /var/lib/argus/workspace /var/lib/argus/lo
 # Defaults are overridable: compose `environment`/`.env` take precedence over
 # image ENV. The model is a configurable default, not a hardcoded dependency.
 ENV HOME=/var/lib/argus \
+    ARGUS_API_HOST=0.0.0.0 \
     ARGUS_PI_AGENT_DIR=/var/lib/argus/pi-config \
     ARGUS_PI_WORKDIR=/var/lib/argus/workspace \
     ARGUS_DB_PATH=/var/lib/argus/argus.db \

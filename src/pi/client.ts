@@ -98,6 +98,7 @@ export class PiClient extends EventEmitter<PiClientEvents> {
     this.shuttingDown = false;
     const child = this.spawnProcess();
     this.child = child;
+    this.logger.info({ pid: child.pid ?? -1, bin: this.piConfig.bin }, 'pi spawned');
     this.framer = new JsonlFramer();
     this.stderrBuffer = '';
     this.lastSettled = null;
