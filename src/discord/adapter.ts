@@ -2,69 +2,26 @@ import { Client, GatewayIntentBits, type Message } from 'discord.js';
 import type { Logger } from '../logging/logger.js';
 import type { MetricsRegistry } from '../metrics/registry.js';
 import type { AdapterState, ChannelAdapter, ConversationKey, Notifier } from '../core/types.js';
-import type { CancelResult, SubmitResult } from '../tasks/manager.js';
-import type { Page, TaskRow, MessageKind } from '../db/store.js';
+import type { MessageKind } from '../db/store.js';
+import type { NotifierRegistry } from '../core/notifier-registry.js';
+import { IngestService, type TaskOperations, type RecordMessageInput } from '../ingest/service.js';
 import { authorizeMessage, type Allowlists } from './authz.js';
-import { parseCommand, HELP_TEXT } from './commands.js';
 import { chunkMessage } from './format.js';
 
 /**
  * Discord channel adapter.
  *
- * The only module that imports discord.js. It normalizes inbound messages,
- * enforces fail-closed allowlist authorization, maps control commands onto
- * task operations, and reports task outcomes back to the originating
- * channel. Raw reasoning, tool output, and logs are never sent here.
+ * The only module that imports discord.js. It owns transport only:
+ * fail-closed allowlist authorization, translation of discord.js
+ * messages into the shared ingest pipeline (Phase 6), and outbound
+ * rendering via `Notifier` (the send choke point that records every
+ * reply, ADR-0018). Command handling lives in `IngestService`.
+ * Raw reasoning, tool output, and logs are never sent here.
  */
 
-export interface RecordMessageInput {
-  readonly conversationId: string;
-  readonly taskId: string | null;
-  readonly role: 'user' | 'assistant' | 'system';
-  readonly content: string;
-  readonly direction: 'inbound' | 'outbound';
-  readonly kind: MessageKind;
-  readonly senderId?: string | null;
-  readonly senderDisplayName?: string | null;
-  readonly externalMessageId?: string | null;
-  readonly sentAt?: string | null;
-}
-
-export interface DiscordTaskOperations {
-  submit(input: {
-    conversationId: string;
-    source: string;
-    prompt: string;
-    notifyKey: string;
-    senderId?: string | null;
-    senderDisplayName?: string | null;
-    externalMessageId?: string | null;
-    sentAt?: string | null;
-  }): Promise<SubmitResult>;
-  continueTask(
-    input: {
-      conversationId: string;
-      source: string;
-      prompt: string;
-      notifyKey: string;
-      senderId?: string | null;
-      senderDisplayName?: string | null;
-      externalMessageId?: string | null;
-      sentAt?: string | null;
-    },
-    originalTaskId: string,
-  ): Promise<SubmitResult>;
-  cancel(taskId: string, notifyKey: string | null): Promise<CancelResult>;
-  getTask(taskId: string): TaskRow | null;
-  listTasksForConversation(conversationId: string, limit: number): Page<TaskRow>;
-  createConversation(input: { source: string; channelId: string; guildId: string | null }): {
-    id: string;
-  };
-  findConversation(source: string, channelId: string): { id: string } | null;
-  /** Persist an interaction for the dashboard (ADR-0018). Best-effort: a
-   *  recording failure must never block a reply. */
-  recordMessage(input: RecordMessageInput): void;
-}
+/** Kept for callers that used the Discord-scoped name. */
+export type DiscordTaskOperations = TaskOperations;
+export type { RecordMessageInput };
 
 export interface DiscordAdapterOptions {
   readonly token: string;
@@ -73,7 +30,11 @@ export interface DiscordAdapterOptions {
   readonly progressEnabled: boolean;
   readonly logger: Logger;
   readonly metrics: MetricsRegistry;
-  readonly ops: DiscordTaskOperations;
+  readonly ops: TaskOperations;
+  /** Shared ingest pipeline; constructed from `ops` when omitted. */
+  readonly ingest?: IngestService;
+  /** When set, this adapter registers itself per conversation on inbound. */
+  readonly notifierRegistry?: NotifierRegistry;
 }
 
 export class DiscordAdapter implements ChannelAdapter, Notifier {
@@ -83,8 +44,11 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
     ConversationKey,
     { send(content: string): Promise<unknown> }
   >();
+  private readonly ingest: IngestService;
 
-  constructor(private readonly opts: DiscordAdapterOptions) {}
+  constructor(private readonly opts: DiscordAdapterOptions) {
+    this.ingest = opts.ingest ?? new IngestService(opts.ops, opts.logger);
+  }
 
   state(): AdapterState {
     return this.currentState;
@@ -140,6 +104,7 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
     this.client = null;
     this.currentState = 'stopped';
     this.opts.metrics.setGauge('argus_discord_connected', 0);
+    this.opts.notifierRegistry?.unregisterNotifier(this);
     try {
       await client.destroy();
     } catch {
@@ -236,7 +201,8 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
     const authz = authorizeMessage(identity, this.opts.allowlists);
     if (!authz.allowed) {
       // Fail-closed: log and stay silent. Replying would leak the bot's
-      // existence to unauthorized senders.
+      // existence to unauthorized senders. Denied messages record nothing
+      // (plan D2 default).
       this.opts.logger.debug(
         { reason: authz.reason, channelId: identity.channelId },
         'discord message denied',
@@ -244,129 +210,29 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
       return;
     }
 
-    const conversation =
-      this.opts.ops.findConversation('discord', identity.channelId) ??
-      this.opts.ops.createConversation({
-        source: 'discord',
-        channelId: identity.channelId,
-        guildId: identity.guildId,
-      });
     // Some channel shapes (e.g. partial group DMs) cannot send; skip those.
     const channel = message.channel;
-    if (typeof (channel as { send?: unknown }).send === 'function') {
-      this.registerChannel(conversation.id, channel as { send(content: string): Promise<unknown> });
-    }
-
-    const command = parseCommand(message.content, this.opts.commandPrefix);
-    const sender = {
-      senderId: message.author.id,
-      senderDisplayName: message.author.displayName ?? message.author.username,
-      externalMessageId: message.id,
-      sentAt: message.createdAt.toISOString(),
-    };
-    // Command-only interactions (help/status/abort) are answered inline
-    // and never create a task, so record the inbound here. Task-bound
-    // inputs (plain messages, !continue) are recorded by TaskManager
-    // against the created task — recording here too would duplicate them.
-    // Denied messages (above) record nothing (plan D2 default).
-    if (command.kind === 'help' || command.kind === 'status' || command.kind === 'abort') {
-      this.record({
-        conversationId: conversation.id,
-        taskId: null,
-        role: 'user',
-        content: message.content,
-        direction: 'inbound',
-        kind: 'command',
-        ...sender,
-      });
-    }
-    switch (command.kind) {
-      case 'help':
-        await this.sendTo(conversation.id, HELP_TEXT, 'command');
-        return;
-      case 'status': {
-        const page = this.opts.ops.listTasksForConversation(conversation.id, 10);
-        if (page.items.length === 0) {
-          await this.sendTo(conversation.id, 'No tasks yet for this conversation.', 'command');
-          return;
-        }
-        const lines = page.items.map(
-          (task) =>
-            `${task.id}  ${task.status}  ${task.created_at}${task.error ? `  (${task.error})` : ''}`,
-        );
-        await this.sendTo(conversation.id, `Recent tasks:\n${lines.join('\n')}`, 'command');
-        return;
-      }
-      case 'abort': {
-        if (!command.taskId) {
-          await this.sendTo(
-            conversation.id,
-            `Usage: ${this.opts.commandPrefix}abort <taskId>`,
-            'command',
-          );
-          return;
-        }
-        const task = this.opts.ops.getTask(command.taskId);
-        if (!task || task.conversation_id !== conversation.id) {
-          await this.sendTo(
-            conversation.id,
-            `Task ${command.taskId} not found in this conversation.`,
-            'command',
-          );
-          return;
-        }
-        const result = await this.opts.ops.cancel(command.taskId, conversation.id);
-        await this.sendTo(
-          conversation.id,
-          result.ok
-            ? `Task ${command.taskId} cancellation requested.`
-            : `Cannot cancel: ${result.reason}`,
-          'command',
-        );
-        return;
-      }
-      case 'continue': {
-        if (!command.taskId || !command.text) {
-          await this.sendTo(
-            conversation.id,
-            `Usage: ${this.opts.commandPrefix}continue <taskId> <message>`,
-            'command',
-          );
-          return;
-        }
-        const task = this.opts.ops.getTask(command.taskId);
-        if (!task || task.conversation_id !== conversation.id) {
-          await this.sendTo(
-            conversation.id,
-            `Task ${command.taskId} not found in this conversation.`,
-            'command',
-          );
-          return;
-        }
-        await this.opts.ops.continueTask(
-          {
-            conversationId: conversation.id,
-            source: 'discord',
-            prompt: command.text,
-            notifyKey: conversation.id,
-            ...sender,
-          },
-          command.taskId,
-        );
-        return;
-      }
-      case 'message': {
-        const text = command.text.trim();
-        if (text.length === 0) return;
-        await this.opts.ops.submit({
-          conversationId: conversation.id,
-          source: 'discord',
-          prompt: text,
-          notifyKey: conversation.id,
-          ...sender,
-        });
-        return;
-      }
-    }
+    const sendable =
+      typeof (channel as { send?: unknown }).send === 'function'
+        ? (channel as { send(content: string): Promise<unknown> })
+        : null;
+    await this.ingest.handle(
+      {
+        source: 'discord',
+        externalChannelId: identity.channelId,
+        externalGuildId: identity.guildId,
+        senderId: message.author.id,
+        senderDisplayName: message.author.displayName ?? message.author.username,
+        externalMessageId: message.id,
+        sentAt: message.createdAt.toISOString(),
+        text: message.content,
+        commandPrefix: this.opts.commandPrefix,
+      },
+      (conversationId, text, kind) => this.sendTo(conversationId, text, kind),
+      (conversationId) => {
+        if (sendable) this.registerChannel(conversationId, sendable);
+        this.opts.notifierRegistry?.register(conversationId, this);
+      },
+    );
   }
 }

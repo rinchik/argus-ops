@@ -24,7 +24,7 @@ describe('loadConfig', () => {
     expect(config.logging.level).toBe('info');
     expect(config.logging.redactSecrets).toBe(true);
     expect(config.discord.commandPrefix).toBe('!');
-    expect(config.discord.progress).toBe(false);
+    expect(config.progress.enabled).toBe(false);
     expect(config.discord.token).toBeUndefined();
   });
 
@@ -102,7 +102,14 @@ describe('loadConfig', () => {
       ARGUS_DISCORD_USER_IDS: 'u',
       ARGUS_DISCORD_PROGRESS: 'true',
     });
-    expect(config.discord.progress).toBe(true);
+    expect(config.progress.enabled).toBe(true);
+  });
+
+  it('honours ARGUS_PROGRESS and prefers it over the deprecated alias', () => {
+    expect(loadConfig({ ARGUS_PROGRESS: 'true' }).progress.enabled).toBe(true);
+    expect(
+      loadConfig({ ARGUS_PROGRESS: 'false', ARGUS_DISCORD_PROGRESS: 'true' }).progress.enabled,
+    ).toBe(false);
   });
 
   it('allows discord to be disabled without allowlists', () => {

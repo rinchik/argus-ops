@@ -19,14 +19,14 @@ adjust. Never commit `.env`.
 
 ## Discord
 
-| Variable                       | Default   | Description                                                                                                                                               |
-| ------------------------------ | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ARGUS_DISCORD_TOKEN`          | _(unset)_ | Bot token. **Enables** the Discord adapter; without it the adapter stays disabled (warning logged) and the rest of the app still runs. Treat as a secret. |
-| `ARGUS_DISCORD_GUILD_IDS`      | _(empty)_ | Comma-separated guild ids. Required non-empty when a token is set. `*` allows all guilds.                                                                 |
-| `ARGUS_DISCORD_CHANNEL_IDS`    | _(empty)_ | Comma-separated channel ids. Required non-empty when a token is set. `*` allows all channels (not recommended).                                           |
-| `ARGUS_DISCORD_USER_IDS`       | _(empty)_ | Comma-separated user ids. Required non-empty when a token is set. `*` allows all users (not recommended).                                                 |
-| `ARGUS_DISCORD_COMMAND_PREFIX` | `!`       | Prefix for control commands (1–4 chars).                                                                                                                  |
-| `ARGUS_DISCORD_PROGRESS`       | `false`   | `true` sends per-tool progress lines (tool name only, never arguments/results).                                                                           |
+| Variable                       | Default   | Description                                                                                                                                                |
+| ------------------------------ | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ARGUS_DISCORD_TOKEN`          | _(unset)_ | Bot token. **Enables** the Discord adapter; without it the adapter stays disabled (warning logged) and the rest of the app still runs. Treat as a secret.  |
+| `ARGUS_DISCORD_GUILD_IDS`      | _(empty)_ | Comma-separated guild ids. Required non-empty when a token is set. `*` allows all guilds.                                                                  |
+| `ARGUS_DISCORD_CHANNEL_IDS`    | _(empty)_ | Comma-separated channel ids. Required non-empty when a token is set. `*` allows all channels (not recommended).                                            |
+| `ARGUS_DISCORD_USER_IDS`       | _(empty)_ | Comma-separated user ids. Required non-empty when a token is set. `*` allows all users (not recommended).                                                  |
+| `ARGUS_DISCORD_COMMAND_PREFIX` | `!`       | Prefix for control commands (1–4 chars).                                                                                                                   |
+| `ARGUS_PROGRESS`               | `false`   | `true` sends per-tool progress lines (tool name only, never arguments/results). Channel-neutral (Phase 6); `ARGUS_DISCORD_PROGRESS` is a deprecated alias. |
 
 **Authorization is deny-by-default**: a message is processed only when the
 author is not a bot, and guild, channel, and user all pass their allowlists.

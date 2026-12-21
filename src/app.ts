@@ -13,6 +13,8 @@ import { PiClient } from './pi/client.js';
 import { TaskManager } from './tasks/manager.js';
 import { DEFAULT_CONTEXT_MAX_BYTES, DEFAULT_CONTEXT_MESSAGES } from './tasks/context.js';
 import { DiscordAdapter, type DiscordTaskOperations } from './discord/adapter.js';
+import { IngestService } from './ingest/service.js';
+import { NotifierRegistry } from './core/notifier-registry.js';
 import { createApiServer, type ReadinessChecks } from './api/server.js';
 import { collectResourceInventory } from './pi/resources.js';
 import { probeOllama, resolveOllamaBaseUrl } from './pi/ollama.js';
@@ -49,7 +51,7 @@ function resolveWebRoot(): string | undefined {
   return candidates.find((candidate) => existsSync(join(candidate, 'index.html')));
 }
 
-/** Notifier that drops everything (discord disabled). */
+/** Notifier that drops everything (no channel adapters configured). */
 const noopNotifier: Notifier = {
   sendAck: () => Promise.resolve(),
   sendProgress: () => Promise.resolve(),
@@ -89,28 +91,21 @@ export async function createApp(
   mkdirSync(config.pi.agentDir, { recursive: true });
   const pi = new PiClient({ config: config.pi, logger: logger.child({ component: 'pi' }) });
 
-  // The Discord adapter is created after the manager (it needs task
-  // operations), but the manager needs a notifier. A mutable holder breaks
-  // the cycle without casts: notifications delegate to whatever is current.
-  const notifierRef: { current: Notifier } = { current: noopNotifier };
-  const delegatingNotifier: Notifier = {
-    sendAck: (key, text) => notifierRef.current.sendAck(key, text),
-    sendProgress: (key, text) => notifierRef.current.sendProgress(key, text),
-    sendResult: (key, text) => notifierRef.current.sendResult(key, text),
-    sendError: (key, text) => notifierRef.current.sendError(key, text),
-  };
+  // Channel adapters register themselves per conversation in the
+  // registry; the engine notifies by conversation key (Phase 6).
+  const notifierRegistry = new NotifierRegistry(noopNotifier);
 
   const manager = new TaskManager({
     store,
     pi,
     sessions,
-    notifier: delegatingNotifier,
+    notifier: notifierRegistry,
     metrics,
     logger: logger.child({ component: 'tasks' }),
     concurrency: config.tasks.concurrency,
     piTimeoutMs: config.pi.timeoutMs,
     redactSecrets: config.logging.redactSecrets,
-    progressEnabled: config.discord.progress,
+    progressEnabled: config.progress.enabled,
     contextMessages: DEFAULT_CONTEXT_MESSAGES,
     contextMaxBytes: DEFAULT_CONTEXT_MAX_BYTES,
   });
@@ -148,12 +143,13 @@ export async function createApp(
         userIds: config.discord.userIds,
       },
       commandPrefix: config.discord.commandPrefix,
-      progressEnabled: config.discord.progress,
+      progressEnabled: config.progress.enabled,
       logger: logger.child({ component: 'discord' }),
       metrics,
       ops: taskOps,
+      ingest: new IngestService(taskOps, logger.child({ component: 'ingest' })),
+      notifierRegistry,
     });
-    notifierRef.current = discord;
   } else {
     logger.warn(
       {},

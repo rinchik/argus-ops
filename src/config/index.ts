@@ -69,10 +69,6 @@ const DiscordSchema = z.object({
   channelIds: csvList,
   userIds: csvList,
   commandPrefix: z.string().trim().min(1).max(4).default('!'),
-  progress: z
-    .enum(['true', 'false'])
-    .default('false')
-    .transform((value) => value === 'true'),
 });
 
 const boolFromEnv = z
@@ -134,6 +130,14 @@ const LoggingSchema = z.object({
   level: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
 });
 
+/** Channel-neutral progress lines (Phase 6). */
+const ProgressSchema = z.object({
+  enabled: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+});
+
 export type DiscordConfig = z.infer<typeof DiscordSchema>;
 export interface PiConfig extends z.infer<typeof PiEnvSchema> {
   /** Constant container workdir (see {@link PI_WORKDIR}). */
@@ -157,6 +161,10 @@ export interface ApiConfig {
   readonly port: typeof API_PORT;
   readonly token?: string;
 }
+export interface ProgressConfig {
+  /** Channel-neutral: per-tool progress lines (tool name only). */
+  readonly enabled: boolean;
+}
 export interface LoggingConfig {
   readonly level: z.infer<typeof LoggingSchema>['level'];
   /** Always on; there is no way to disable redaction. */
@@ -169,6 +177,7 @@ export interface AppConfig {
   readonly session: SessionConfig;
   readonly db: DbConfig;
   readonly api: ApiConfig;
+  readonly progress: ProgressConfig;
   readonly logging: LoggingConfig;
 }
 
@@ -189,6 +198,7 @@ export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = 
       discord: DiscordSchema,
       pi: PiEnvSchema,
       api: ApiEnvSchema,
+      progress: ProgressSchema,
       logging: LoggingSchema,
     })
     .safeParse({
@@ -198,7 +208,6 @@ export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = 
         channelIds: env['ARGUS_DISCORD_CHANNEL_IDS'],
         userIds: env['ARGUS_DISCORD_USER_IDS'],
         commandPrefix: env['ARGUS_DISCORD_COMMAND_PREFIX'],
-        progress: env['ARGUS_DISCORD_PROGRESS'],
       },
       pi: {
         provider: emptyToUndefined(env['ARGUS_PI_PROVIDER']),
@@ -219,6 +228,9 @@ export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = 
       api: {
         token: emptyToUndefined(env['ARGUS_API_TOKEN']),
       },
+      // ARGUS_PROGRESS is channel-neutral (Phase 6); ARGUS_DISCORD_PROGRESS
+      // is accepted as a deprecated alias.
+      progress: { enabled: env['ARGUS_PROGRESS'] ?? env['ARGUS_DISCORD_PROGRESS'] },
       logging: {
         level: env['ARGUS_LOG_LEVEL'],
       },
@@ -245,6 +257,7 @@ export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = 
     session: { idleTtlMs: SESSION_IDLE_TTL_MS },
     db: { path: overrides.dbPath ?? DB_PATH },
     api: { host: API_HOST, port: API_PORT, token: parsed.data.api.token },
+    progress: { enabled: parsed.data.progress.enabled },
     logging: { level: parsed.data.logging.level, redactSecrets: true },
   };
   validateCrossField(config);
