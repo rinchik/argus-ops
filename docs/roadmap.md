@@ -70,6 +70,20 @@ This document distinguishes **implemented** baseline functionality from
 
 ## Planned (not implemented)
 
+### In planning (2026-12-21) — see `docs/plans/2026-12-21-interaction-visibility-and-capability-parity.md`
+
+- **Interaction visibility**: persist every Discord interaction
+  (inbound + outbound control-command replies) with sender, kind, and
+  timestamps, and render attribution in the dashboard
+  (ADR-0018, proposed). Reported gap: `!status` is answered in Discord
+  but invisible in the dashboard.
+- **Capability profiles**: `diagnostics` (allowlisted HTTP probes) and
+  opt-in `full` profiles, extension parity for `pi-library`,
+  `pi-life-index`, and `pi-web-search` inside the container, and a
+  homelab runbook (`docs/runbook.md`) seeded into the agent context
+  (ADR-0019, proposed). Reported gap: the container Pi cannot answer
+  "is the cam server up?" (read-only tools, empty workspace).
+
 ### Near-term
 
 - **Task submission over REST** (with an authorization design first) — the

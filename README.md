@@ -97,6 +97,8 @@ Conventions and agent instructions: [AGENTS.md](AGENTS.md).
 | [docs/security.md](docs/security.md)             | Trust boundaries, authz model, redaction, container hardening         |
 | [docs/deployment.md](docs/deployment.md)         | Install, upgrade, backup/recovery, troubleshooting                    |
 | [docs/roadmap.md](docs/roadmap.md)               | Implemented vs planned; next steps                                    |
+| [docs/runbook.md](docs/runbook.md)               | Homelab inventory, container reachability, read-only diagnostics      |
+| [docs/plans/](docs/plans/)                       | Development plans (planned work, not yet implemented)                 |
 | [docs/decisions/](docs/decisions/)               | Architecture Decision Records (ADRs)                                  |
 
 ## Repository layout

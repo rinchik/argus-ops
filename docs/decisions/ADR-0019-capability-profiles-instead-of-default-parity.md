@@ -1,0 +1,42 @@
+# ADR-0019: Capability profiles instead of default host-Pi parity
+
+- Status: **proposed** (2026-12-21; implementation not started)
+- Related plan: `docs/plans/2026-12-21-interaction-visibility-and-capability-parity.md` (Phases 3–5)
+
+## Context
+
+The container Pi defaults to `read,grep,find,ls` in an empty workspace
+with no extensions, so it cannot answer infrastructure questions the
+host Pi can (health probes, library/life-index queries, web search).
+Granting host parity by default would overturn the fail-closed tool
+allowlist, the no-host-mounts boundary, and the read-only default that
+justify running the bot in a hardened container at all.
+
+## Decision (proposed)
+
+Introduce explicit, operator-selected capability profiles while keeping
+`read-only` as the default:
+
+- `read-only` — current behaviour, unchanged.
+- `diagnostics` — read-only tools plus a constrained `probe_http`
+  extension (GET-only, allowlisted host:ports, timeout/size caps).
+  No shell, no writes.
+- `full` — adds `bash,edit,write` **inside the container only**, gated
+  behind the approvals workflow; requires a separate accepted ADR
+  before implementation.
+
+Extensions (`pi-library`, `pi-life-index`, `pi-web-search`) are loaded
+per profile from read-only mounts or container-local installs — never
+from the host `~/.pi` directory. `pi-memory` and the MLX
+`image-generation` skill stay excluded (personal data; host-only
+runtime respectively).
+
+## Consequences
+
+- `ARGUS_PI_TOOLS`/`--tools` remains the hard boundary in every profile;
+  extension-registered tools outside the allowlist stay disabled.
+- Network egress beyond Ollama/Discord becomes an explicit operator
+  decision (profile + allowlist + any host rebinds for loopback-only
+  services), documented in `docs/runbook.md`.
+- Web search, if enabled, is retrieval only and must obey the
+  sanitised-query privacy rule (no secrets, internal IPs, or source).
