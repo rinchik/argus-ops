@@ -16,6 +16,16 @@ COPY tsconfig.json tsconfig.build.json ./
 COPY src ./src
 RUN npm run build
 
+# ---- dashboard (React/Vite) ---------------------------------------------------
+FROM node:24-bookworm-slim AS web-deps
+WORKDIR /app/web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --ignore-scripts && npm cache clean --force
+
+FROM web-deps AS web-build
+COPY web ./
+RUN npm run build
+
 # ---- development / test environment -----------------------------------------
 FROM deps AS dev
 WORKDIR /app
@@ -25,6 +35,8 @@ WORKDIR /app
 RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.10.0 \
   && npm cache clean --force
 COPY . .
+# Dashboard dependencies for frontend dev/test inside the container.
+RUN npm ci --prefix web --ignore-scripts && npm cache clean --force
 # Same runtime layout defaults as the production image so dev/test behave
 # like prod (paths only; the production user hardening lives in runtime).
 COPY docker/pi-config /opt/argus/pi-config-default
@@ -32,13 +44,10 @@ COPY docker/workspace-default /opt/argus/workspace-default
 RUN mkdir -p /var/lib/argus/pi-config /var/lib/argus/workspace /var/lib/argus/logs /var/lib/argus/artifacts \
   && cp -r /opt/argus/pi-config-default/. /var/lib/argus/pi-config/ \
   && cp -r /opt/argus/workspace-default/. /var/lib/argus/workspace/
+# Only the operator model choice is baked in; every other setting is a
+# constant or derived in src/config (see docs/configuration.md, ADR-0017).
 ENV NODE_ENV=development \
     HOME=/var/lib/argus \
-    ARGUS_API_HOST=0.0.0.0 \
-    ARGUS_PI_AGENT_DIR=/var/lib/argus/pi-config \
-    ARGUS_PI_WORKDIR=/var/lib/argus/workspace \
-    ARGUS_DB_PATH=/var/lib/argus/argus-dev.db \
-    ARGUS_PI_APPEND_SYSTEM_PROMPT_FILE=/var/lib/argus/pi-config/agent-instructions.md \
     ARGUS_PI_PROVIDER=ollama \
     ARGUS_PI_MODEL=muse-glimmer-1.5:30b-nvfp4
 CMD ["npm", "run", "dev"]
@@ -70,6 +79,8 @@ RUN npm ci --omit=dev \
   && chown -R argus:argus /app/node_modules
 
 COPY --from=build --chown=argus:argus /app/dist ./dist
+# Built dashboard, served same-origin by Fastify (dist/web).
+COPY --from=web-build --chown=argus:argus /app/web/dist ./dist/web
 
 # Default Pi configuration and workspace instructions. Named volumes seeded
 # from these paths on first use; rebuilding the image never touches them.
@@ -80,14 +91,10 @@ RUN mkdir -p /var/lib/argus/pi-config /var/lib/argus/workspace /var/lib/argus/lo
   && cp -r /opt/argus/workspace-default/. /var/lib/argus/workspace/ \
   && chown -R argus:argus /var/lib/argus
 
-# Defaults are overridable: compose `environment`/`.env` take precedence over
-# image ENV. The model is a configurable default, not a hardcoded dependency.
+# Only the operator model choice is baked in (overridable via .env);
+# every other setting is a constant or derived in src/config
+# (docs/configuration.md, ADR-0017).
 ENV HOME=/var/lib/argus \
-    ARGUS_API_HOST=0.0.0.0 \
-    ARGUS_PI_AGENT_DIR=/var/lib/argus/pi-config \
-    ARGUS_PI_WORKDIR=/var/lib/argus/workspace \
-    ARGUS_DB_PATH=/var/lib/argus/argus.db \
-    ARGUS_PI_APPEND_SYSTEM_PROMPT_FILE=/var/lib/argus/pi-config/agent-instructions.md \
     ARGUS_PI_PROVIDER=ollama \
     ARGUS_PI_MODEL=muse-glimmer-1.5:30b-nvfp4
 

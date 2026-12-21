@@ -19,3 +19,5 @@ data/
 # OS / editor noise
 .DS_Store
 *.log
+web/node_modules/
+web/dist/

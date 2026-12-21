@@ -62,13 +62,15 @@ services:
         required: false
     ports:
       - '127.0.0.1:8090:8090'
+      - '127.0.0.1:5173:5173'
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     volumes:
       - .:/app
-      # Anonymous volume: keeps image-built node_modules hidden by the source
+      # Anonymous volumes: keep image-built node_modules hidden by the source
       # bind mount, seeded from the image on first use.
       - /app/node_modules
+      - /app/web/node_modules
       - argus-data-dev:/var/lib/argus
       - argus-pi-config-dev:/var/lib/argus/pi-config
     cap_drop:
@@ -94,11 +96,12 @@ services:
     volumes:
       - .:/app
       - /app/node_modules
+      - /app/web/node_modules
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
-    command: npm test
+    command: npm run verify
 
 volumes:
   argus-data:

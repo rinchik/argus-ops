@@ -1,0 +1,98 @@
+# Web management dashboard
+
+The dashboard is a React + TypeScript (Vite) single-page application served
+**same-origin** by the existing Fastify container at
+`http://127.0.0.1:8090`. There is no separate frontend container, no host
+Node.js requirement, and no login: Argus Ops is single-user, loopback-only,
+and the dashboard is read-only.
+
+```mermaid
+flowchart LR
+  Browser[Local browser] -->|same origin| API[Fastify container]
+  API -->|serves| SPA[dist/web]
+  API -->|/v1 read-only| DB[(SQLite)]
+  API -->|SSE /v1/stream| Browser
+```
+
+## Navigation
+
+| Page          | What it shows                                                                                                             |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Overview      | Uptime, Discord/Pi/Ollama status, active model, active/queued tasks, status counts, token totals, recent activity         |
+| Tasks         | Searchable, filterable task list; task detail with prompt, final response, executions, status history, approvals          |
+| Conversations | Full-text searchable conversation browser (FTS5/LIKE), date filter, message threads with Markdown rendering               |
+| Executions    | Execution Explorer: prompt, IDs, model/provider, timestamps, duration, tokens, reconstructed timeline + raw JSON          |
+| Audit         | Unified audit feed (transitions, tool executions, model output, failures, cancellations, approvals) with filters          |
+| Analytics     | Token usage over time, average duration, success rate, tasks by status, model and tool distribution                       |
+| Resources     | Read-only Pi resource inventory (skills, extensions, prompt templates, packages) — see [pi-resources.md](pi-resources.md) |
+
+## How it works
+
+- **Read-only API**: the dashboard only calls `GET /v1/*`. No write endpoints
+  exist, so nothing in the UI can submit, cancel, or mutate tasks.
+- **History vs context**: conversations are read from the SQLite store only.
+  Browsing a conversation never injects it into a Pi session
+  ([ADR-0014](decisions/ADR-0014-history-vs-context.md)).
+- **Model vs tool**: the Execution timeline coalesces streamed deltas into
+  complete messages, but keeps _model output_ (assistant text, reasoning)
+  strictly separate from _tool results_ (`tool_execution_end` payloads).
+  A model claiming it did something is never presented as proof.
+- **Live updates**: `GET /v1/stream` pushes a snapshot every 2 s (SSE). The
+  client falls back to polling when EventSource is unavailable — notably
+  when `ARGUS_API_TOKEN` is set, since EventSource cannot send headers.
+- **Safe rendering**: Markdown is rendered with react-markdown +
+  `rehype-sanitize` (no raw HTML, no image loads). All JSON payloads are
+  rendered as text nodes with syntax highlighting.
+- **Themes**: dark (default) and light, persisted in `localStorage`.
+- **Layout**: persistent sidebar on desktop, collapsible drawer on mobile,
+  high-density tables that scroll horizontally on small screens.
+
+## Authentication
+
+There is **no login, user account, or RBAC**. Access control is the
+loopback-only publish binding (`127.0.0.1:8090:8090` in Compose) plus:
+
+- a **Host-header allowlist** (loopback names only:
+  `localhost`, `127.0.0.1`, `::1`) against DNS rebinding — other hosts
+  get `421`;
+- strict security headers (CSP `default-src 'self'`, `X-Frame-Options: DENY`,
+  `nosniff`, no CORS headers at all — the dashboard is same-origin);
+- the optional `ARGUS_API_TOKEN` (disabled by default, unchanged). When set,
+  `/v1/*` except `/v1/health` requires a bearer token; the dashboard then
+  shows a clear "no login" error state instead of a sign-in form.
+
+## Frontend development
+
+Everything runs through Docker Compose:
+
+```sh
+# Production: build + serve from the same container
+docker compose up -d --build
+open http://127.0.0.1:8090
+
+# Frontend dev server (proxies /v1 to the argus service)
+docker compose up -d argus
+docker compose --profile dev run --rm -p 127.0.0.1:5173:5173 dev \
+  npm --prefix web run dev        # http://127.0.0.1:5173
+
+# Gates (backend + frontend)
+docker compose --profile test run --rm test        # = npm run verify
+```
+
+Frontend sources live in `web/` (`src/api`, `src/lib`, `src/components`,
+`src/pages`, `src/hooks`). The production build is a separate Docker stage
+(`web-build`) copied into the runtime image as `dist/web`; Fastify serves
+static assets and falls back to `index.html` for client-side routes.
+
+## Known limitations
+
+- Read-only by design (this phase): no task submission, cancellation, or
+  approval actions from the UI.
+- No real-time token-by-token streaming: the timeline polls execution
+  events while a task is running and coalesces them on load.
+- Authorization denials are debug-logged only, not persisted, so the Audit
+  page reports them as unavailable instead of fabricating entries.
+- The live `get_commands` / `get_available_models` diagnostics require a
+  running Pi process; filesystem inventory is shown regardless.
+- Dashboard bundle includes syntax highlighting (~280 kB gzip); no code
+  splitting yet.

@@ -1,0 +1,119 @@
+import type {
+  Analytics,
+  Approval,
+  AuditEntry,
+  Conversation,
+  Execution,
+  ExecutionEvent,
+  Message,
+  Overview,
+  Page,
+  QueryValue,
+  ResourceInventory,
+  Task,
+} from './types.js';
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+/**
+ * Same-origin fetch wrapper for the read-only /v1 API.
+ * No login: the API is loopback-only and the optional bearer token
+ * (disabled by default) is only sent when one has been stored locally
+ * by the operator. Never sends credentials anywhere else.
+ */
+export function apiToken(): string | null {
+  try {
+    return localStorage.getItem('argus.apiToken');
+  } catch {
+    return null;
+  }
+}
+
+export function buildUrl(path: string, query: Record<string, QueryValue> = {}): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value === undefined || value === null || value === '') continue;
+    params.set(key, String(value));
+  }
+  const suffix = params.toString();
+  return suffix ? `${path}?${suffix}` : path;
+}
+
+export async function apiFetch<T>(
+  path: string,
+  query: Record<string, QueryValue> = {},
+): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  const token = apiToken();
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  let response: Response;
+  try {
+    response = await fetch(buildUrl(path, query), { headers });
+  } catch (err) {
+    throw new ApiError(
+      0,
+      'network_error',
+      err instanceof Error ? err.message : 'network request failed',
+    );
+  }
+  if (!response.ok) {
+    let code = 'http_error';
+    let message = `request failed (${response.status})`;
+    try {
+      const body = (await response.json()) as { error?: { code?: string; message?: string } };
+      if (body.error?.code) code = body.error.code;
+      if (body.error?.message) message = body.error.message;
+    } catch {
+      /* non-JSON error body */
+    }
+    throw new ApiError(response.status, code, message);
+  }
+  return (await response.json()) as T;
+}
+
+export const api = {
+  health: () => apiFetch<{ status: string; uptime_seconds: number }>('/v1/health'),
+  ready: () => apiFetch<{ ready: boolean; checks: Record<string, string> }>('/v1/ready'),
+  overview: () => apiFetch<Overview>('/v1/overview'),
+  tasks: (query: Record<string, QueryValue> = {}) => apiFetch<Page<Task>>('/v1/tasks', query),
+  task: (id: string) =>
+    apiFetch<{
+      task: Task;
+      executions: Execution[];
+      status_history: unknown[];
+      approvals: Approval[];
+    }>(`/v1/tasks/${id}`),
+  taskEvents: (id: string, query: Record<string, QueryValue> = {}) =>
+    apiFetch<{ execution_id: string } & Page<ExecutionEvent>>(`/v1/tasks/${id}/events`, query),
+  conversations: (query: Record<string, QueryValue> = {}) =>
+    apiFetch<Page<Conversation>>('/v1/conversations', query),
+  messages: (id: string, query: Record<string, QueryValue> = {}) =>
+    apiFetch<Page<Message>>(`/v1/conversations/${id}/messages`, query),
+  executions: (query: Record<string, QueryValue> = {}) =>
+    apiFetch<Page<Execution>>('/v1/executions', query),
+  execution: (id: string) =>
+    apiFetch<{
+      execution: Execution;
+      task: Task;
+      conversation: Conversation | null;
+      event_count: number;
+      status_history: unknown[];
+      approvals: Approval[];
+    }>(`/v1/executions/${id}`),
+  executionEvents: (id: string, query: Record<string, QueryValue> = {}) =>
+    apiFetch<{ execution_id: string } & Page<ExecutionEvent>>(`/v1/executions/${id}/events`, query),
+  audit: (query: Record<string, QueryValue> = {}) =>
+    apiFetch<Page<AuditEntry> & { authorization_events_available: boolean }>('/v1/audit', query),
+  approvals: () => apiFetch<Page<Approval>>('/v1/approvals'),
+  analytics: (days: number) => apiFetch<Analytics>('/v1/analytics', { days }),
+  resources: () => apiFetch<ResourceInventory>('/v1/resources'),
+};
