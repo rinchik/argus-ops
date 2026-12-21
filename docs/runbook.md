@@ -20,16 +20,16 @@ decision D6).
 
 ## 1. The container's vantage point (Argus Ops itself)
 
-| Fact                | Value                                                                                                                                                                                                                                                                       |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Project             | `argus-ops` — Discord → task queue → Pi (RPC) → SQLite → REST/dashboard                                                                                                                                                                                                     |
-| Container           | `docker compose up -d --build` → `argus` service, non-root uid 10001, `cap_drop: ALL`, no Docker socket, no host network/PID, no host `~/.pi` or SSH mounts                                                                                                                 |
-| Dashboard/API       | Published **host loopback only**: `127.0.0.1:8090` (in-container bind is `0.0.0.0:8090` — do not change)                                                                                                                                                                    |
-| Persistent state    | Named volumes `argus-data` (`/var/lib/argus`: SQLite, logs, workspace) and `argus-pi-config` (isolated Pi agent dir)                                                                                                                                                        |
-| Pi                  | Pinned `1.10.0` in the image, isolated agent dir, `--no-approve`, structured argv spawn                                                                                                                                                                                     |
-| Ollama (inference)  | `http://host.docker.internal:11434/v1` via the agent dir's `models.json`; model configurable (`ARGUS_PI_PROVIDER`/`ARGUS_PI_MODEL`, default `ollama` / `muse-glimmer-1.5:30b-nvfp4`)                                                                                        |
-| Agent tools (today) | `ARGUS_PI_TOOLS=read,grep,find,ls` only; workspace contains only `AGENTS.md`. **No shell, no HTTP, no service probes.** The runtime image _does_ contain `curl`/`git`/`rg` for operator use via `docker compose exec` — that is an operator action, not an agent capability |
-| Outbound today      | Ollama + Discord gateway only                                                                                                                                                                                                                                               |
+| Fact                | Value                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Project             | `argus-ops` — Discord → task queue → Pi (RPC) → SQLite → REST/dashboard                                                                                                                                                                                                                                                                                        |
+| Container           | `docker compose up -d --build` → `argus` service, non-root uid 10001, `cap_drop: ALL`, no Docker socket, no host network/PID, no host `~/.pi` or SSH mounts                                                                                                                                                                                                    |
+| Dashboard/API       | Published **host loopback only**: `127.0.0.1:8090` (in-container bind is `0.0.0.0:8090` — do not change)                                                                                                                                                                                                                                                       |
+| Persistent state    | Named volumes `argus-data` (`/var/lib/argus`: SQLite, logs, workspace) and `argus-pi-config` (isolated Pi agent dir)                                                                                                                                                                                                                                           |
+| Pi                  | Pinned `1.10.0` in the image, isolated agent dir, `--no-approve`, structured argv spawn                                                                                                                                                                                                                                                                        |
+| Ollama (inference)  | `http://host.docker.internal:11434/v1` via the agent dir's `models.json`; model configurable (`ARGUS_PI_PROVIDER`/`ARGUS_PI_MODEL`, default `ollama` / `muse-glimmer-1.5:30b-nvfp4`)                                                                                                                                                                           |
+| Agent tools (today) | `ARGUS_PI_TOOLS=read,grep,find,ls,bash` (ADR-0021); host docs mounted read-only at `/host-workspace`. **Shell is container-only and non-destructive by prompt policy; no `edit`/`write`, no host writes.** The runtime image _does_ contain `curl`/`git`/`rg` for operator use via `docker compose exec` — that is an operator action, not an agent capability |
+| Outbound today      | Ollama + Discord gateway only                                                                                                                                                                                                                                                                                                                                  |
 
 > **Interface direction (planned, not implemented):** Discord is being
 > demoted from primary chat interface to optional, then removed. The
@@ -98,7 +98,7 @@ read), Pi 1.10.0:
 
 | Host capability                                                             | Source                                                                   | In Argus container today?                                                                                                    |
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| Built-in tools (`read`, `grep`, `find`, `ls`, plus host shell/edit/write)   | Pi core                                                                  | Only `read,grep,find,ls` (no shell/write)                                                                                    |
+| Built-in tools (`read`, `grep`, `find`, `ls`, plus host shell/edit/write)   | Pi core                                                                  | `read,grep,find,ls` + container-only `bash`; no `edit`/`write` (ADR-0021)                                                    |
 | `library_find_books`, `library_search`, `library_read`, `library_book_info` | Forgejo package `rinchik/library` → `agent-tools/pi-library`             | **No** — not installed. API URL hardcoded `http://192.168.0.191:18080` (env override explicitly unsupported); no credentials |
 | `life_index_folders/search/read/stats`                                      | Local package `life-index/agent-tools/pi-life-index`                     | **No** — not installed. Default `http://127.0.0.1:8787`; override via `LIFE_INDEX_API_URL`                                   |
 | `web_search`, `web_fetch`                                                   | npm `@bytetrue/pi-web-search` (providers configured: `exa-free`, `bing`) | **No** — needs install + egress. Its transport blocks private/loopback/metadata targets (SSRF guard)                         |
@@ -170,9 +170,9 @@ _container healthcheck_ vs _unverified_.
 - Web search (if enabled) is retrieval only: sanitise queries — never
   include secrets, internal IPs, hostnames that identify the operator,
   or source code (see the global web-search privacy rule).
-- Anything state-changing (restarts, deploys, edits, `bash`) requires
-  the `full` profile **and** an approval — see ADR-0019 (proposed).
-  Until then: report findings, do not act on them.
+- Anything state-changing (restarts, deploys, edits) still requires
+  explicit per-task operator instruction; `bash` alone does not grant it
+  (ADR-0021). Report findings, do not act on them, unless asked.
 
 ## 7. Open items / unverified
 

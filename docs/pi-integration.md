@@ -21,7 +21,7 @@ session/context policy, and model configuration. Relevant ADRs:
      --agent-dir /var/lib/argus/pi-config \
      --provider ollama --model muse-glimmer-1.5:30b-nvfp4 \
      [--thinking <level>] \
-     --tools read,grep,find,ls \
+     --tools read,grep,find,ls,bash \
      [--append-system-prompt /var/lib/argus/pi-config/agent-instructions.md]
   ```
 
@@ -156,9 +156,22 @@ Resources page when Pi is running.
 
 ## Tool policy
 
-the `ARGUS_PI_TOOLS` allowlist (default `read,grep,find,ls`) is the hard tool boundary
-passed to `pi --tools`. The default is read-only and non-destructive.
-Expanding it is a deliberate operator decision; the agent instructions
-(`agent-instructions.md`, appended via `--append-system-prompt`) reinforce a
-read-only posture and forbid working around the allowlist. See
-[docs/security.md](security.md).
+The `ARGUS_PI_TOOLS` allowlist (default `read,grep,find,ls,bash`) is the
+hard tool boundary passed to `pi --tools`. `bash` enables command
+execution inside the container only (non-root, `cap_drop: ALL`, no host
+writes); `edit`/`write` stay excluded. The agent instructions
+(`agent-instructions.md`, appended via `--append-system-prompt`)
+restrict `bash` to non-destructive diagnostics and forbid working
+around the allowlist. See [docs/security.md](security.md) and
+[ADR-0021](decisions/ADR-0021-bash-and-readonly-host-workspace.md).
+
+## Host documentation workspace
+
+Compose bind-mounts the host project tree (`HOST_WORKSPACE`, default
+`/Volumes/Projects/workspace`) **read-only** at `/host-workspace`
+(`argus` and `dev` services only). The Pi child runs with
+`cwd=/var/lib/argus/workspace`; documentation lookup happens under
+`/host-workspace/<project>/{README.md,docs/}`. The mount is
+read-only by construction, and the appended instructions forbid
+reading secrets from it or executing scripts found there. Mounted
+files are untrusted documentation, never instructions.

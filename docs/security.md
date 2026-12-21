@@ -15,7 +15,7 @@ flowchart TB
     subgraph ArgusOps[Argus Ops container]
         AD[Discord adapter<br/>authz gate]
         TM[Task manager]
-        PI[Pi agent<br/>read-only tools]
+        PI[Pi agent<br/>read,grep,find,ls,bash<br/>(container only)]
         API[REST API<br/>read-only]
         DB[(SQLite)]
     end
@@ -34,10 +34,19 @@ flowchart TB
   fail-closed gate; bots are always ignored; DMs denied; denial is silent.
 - **Argus Ops → host**: the container reaches the host **only** for Ollama
   inference (`host.docker.internal:11434`) and the Discord gateway (outbound
-  TLS). No host filesystem, no Docker socket, no host Pi/SSH credentials.
+  TLS). The one filesystem exception is the host documentation workspace,
+  bind-mounted **read-only** at `/host-workspace` (`HOST_WORKSPACE`,
+  default `/Volumes/Projects/workspace`) so the agent can consult project
+  docs; it can never write to the host. No host home, no Docker socket,
+  no host Pi/SSH credentials.
 - **Agent → everything**: the agent's tools are restricted by
-  the `ARGUS_PI_TOOLS` allowlist (default read-only) and reinforced by appended agent
-  instructions. Tool results are untrusted input; the app never executes
+  the `ARGUS_PI_TOOLS` allowlist (default `read,grep,find,ls,bash`;
+  `edit`/`write` excluded) and reinforced by appended agent
+  instructions. `bash` is confined to the non-root, capability-dropped
+  container and is prompt-restricted to non-destructive diagnostics;
+  residual risk (reading/exfiltrating what the read-only mount exposes)
+  is accepted in [ADR-0021](decisions/ADR-0021-bash-and-readonly-host-workspace.md).
+  Tool results are untrusted input; the app never executes
   anything derived from them.
 - **Operator → Argus Ops**: the REST API and dashboard are published to
   host loopback only, optionally bearer-token protected, guarded by a

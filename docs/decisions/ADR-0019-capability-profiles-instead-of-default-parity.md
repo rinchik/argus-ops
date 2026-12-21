@@ -1,6 +1,8 @@
 # ADR-0019: Capability profiles instead of default host-Pi parity
 
-- Status: **proposed** (2026-12-21; implementation not started)
+- Status: **proposed** (2026-12-21; implementation not started) —
+  except the `bash` slice, accepted separately by
+  [ADR-0021](ADR-0021-bash-and-readonly-host-workspace.md)
 - Related plan: `docs/plans/2026-12-21-interaction-visibility-and-capability-parity.md` (Phases 3–5)
 
 ## Context

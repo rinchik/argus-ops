@@ -65,6 +65,27 @@ docker compose ps                     # wait for healthy
 
 - Durable state (database, Pi config, workspace) lives in named volumes and
   is untouched by rebuilds.
+- **Re-sync seeded prompt files on existing installs.**
+  `docker/pi-config/agent-instructions.md` and
+  `docker/workspace-default/AGENTS.md` are copied into the named volumes
+  only on first use, so upgrades that change them do not reach a running
+  agent. After `docker compose up -d --build`, copy them in and restart:
+
+  ```sh
+  docker compose cp docker/pi-config/agent-instructions.md argus:/var/lib/argus/pi-config/agent-instructions.md
+  docker compose cp docker/workspace-default/AGENTS.md argus:/var/lib/argus/workspace/AGENTS.md
+  docker compose restart argus
+  ```
+
+  (The Pi child re-reads the appended prompt at spawn, so a restart — not
+  just a file copy — is required.)
+
+- **Host workspace mount.** The `argus`/`dev` services mount
+  `${HOST_WORKSPACE:-/Volumes/Projects/workspace}` read-only at
+  `/host-workspace`. On non-macOS hosts set `HOST_WORKSPACE` in `.env`
+  before first start; a missing host path makes Docker create an empty
+  directory instead of failing, so verify with
+  `docker compose exec argus ls /host-workspace` after starting.
 - After an upgrade that changes the schema, migrations apply automatically
   on startup (transactional; failures leave the DB unchanged).
 - Tasks that were `running` when the old container stopped are finalized as

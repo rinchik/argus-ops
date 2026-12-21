@@ -100,7 +100,7 @@ surfaces that as unavailable live diagnostics, never a startup crash.
 
 ## Tool restrictions are preserved
 
-`ARGUS_PI_TOOLS` (default `read,grep,find,ls`) is still passed as
+`ARGUS_PI_TOOLS` (default `read,grep,find,ls,bash`) is still passed as
 `--tools` at spawn time, before any resource flags. Extension-registered
 tools outside the allowlist are not enabled. Extensions themselves are
 code: they run inside the container with the container's permissions, so

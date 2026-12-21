@@ -107,7 +107,14 @@ const PiEnvSchema = z.object({
       // De-duplicate, preserving first occurrence. Extension tool names
       // are not enumerated here: --tools is the boundary, and Pi only
       // enables a name it actually registers.
-      [...new Set(value.split(',').map((item) => item.trim()).filter((item) => item.length > 0))],
+      [
+        ...new Set(
+          value
+            .split(',')
+            .map((item) => item.trim())
+            .filter((item) => item.length > 0),
+        ),
+      ],
     )
     .refine(
       (tools) => tools.every((tool) => TOOL_NAME_PATTERN.test(tool)),
