@@ -67,6 +67,12 @@ export async function createApp(
   });
   const metrics = new MetricsRegistry();
   const startedAtMs = Date.now();
+  // Audit the effective tool boundary at startup: bash presence is a
+  // security-relevant decision (ADR-0021), never silent.
+  logger.info(
+    { tools: config.pi.tools, commandExecution: config.pi.tools.includes('bash') },
+    'pi tool allowlist',
+  );
 
   const { db, fts5 } = openDatabase(config.db.path);
   const migrationResult = runMigrations(db, fts5);

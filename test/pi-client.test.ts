@@ -167,6 +167,28 @@ describe('PiClient with mock pi', () => {
     expect(await client.getAvailableModels()).toEqual({ models: [] });
   });
 
+  it('passes the configured tool allowlist (incl. bash) as a single --tools argv', async () => {
+    const captured: string[][] = [];
+    const capturing = (args: string[], options: SpawnOptions): ReturnType<typeof spawn> => {
+      captured.push([...args]);
+      return spawn(process.execPath, [FIXTURE, ...args], {
+        ...options,
+        env: { ...options.env, MOCK_PI_SCENARIO: 'complete' },
+      });
+    };
+    workdir = mkdtempSync(join(tmpdir(), 'argus-pi-'));
+    const client = new PiClient({
+      config: { ...mockConfig(workdir), tools: ['read', 'grep', 'find', 'ls', 'bash'] },
+      logger: createLogger({ level: 'fatal', service: 'test', sink: () => undefined }),
+      autoRestart: false,
+      spawnFn: capturing,
+    });
+    clients.push(client);
+    await client.start();
+    const args = captured[0] ?? [];
+    expect(args[args.indexOf('--tools') + 1]).toBe('read,grep,find,ls,bash');
+  });
+
   it('resets context with new_session', async () => {
     const client = makeClient('complete');
     await client.start();

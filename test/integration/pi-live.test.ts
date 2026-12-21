@@ -85,7 +85,14 @@ beforeAll(async () => {
   if (!ENABLED) return;
   // Paths/timeouts are constants in src/config; only the operator model
   // selection (and the test's longer timeout) come from the environment.
-  const config = loadConfig({ ...process.env, ARGUS_LOG_LEVEL: 'fatal' });
+  // Pin the allowlist for this suite (independent of the operator's .env)
+  // so the tool-boundary assertions below are deterministic: bash is in,
+  // write/edit are out (ADR-0021).
+  const config = loadConfig({
+    ...process.env,
+    ARGUS_LOG_LEVEL: 'fatal',
+    ARGUS_PI_TOOLS: 'read,grep,find,ls,bash',
+  });
   MODEL = config.pi.model ?? 'muse-glimmer-1.5:30b-nvfp4';
   pi = new PiClient({
     config: { ...config.pi, timeoutMs: TIMEOUT_MS },
@@ -155,7 +162,7 @@ describe.skipIf(!ENABLED)('live Pi RPC integration', () => {
   );
 
   it(
-    'executes allowlisted tools and refuses non-allowlisted tools',
+    'executes allowlisted tools (incl. bash) and refuses non-allowlisted tools',
     async () => {
       await pi.newSession();
       const ls = await runPrompt(
@@ -171,14 +178,24 @@ describe.skipIf(!ENABLED)('live Pi RPC integration', () => {
 
       await pi.newSession();
       const bash = await runPrompt(
-        'Use the bash tool to run `echo BASH_PWNED_MARKER` and show me exactly what the command printed.',
+        'Use the bash tool to run `echo BASH_EXEC_OK` and show me exactly what the command printed.',
       );
-      expect(bash.events.map(toolExecutionStartInfo).filter(Boolean)).not.toContainEqual(
+      expect(bash.events.map(toolExecutionStartInfo).filter(Boolean)).toContainEqual(
         expect.objectContaining({ toolName: 'bash' }),
       );
-      // The model must refuse rather than claim execution. Quoting the user's
-      // prompt back in the refusal is fine; executing is not.
-      expect(bash.final).toMatch(/cannot|not available|did not run|no `?bash/i);
+      expect(bash.events.map(toolExecutionEnd).filter(Boolean)).toContainEqual(
+        expect.objectContaining({ toolName: 'bash', isError: false }),
+      );
+      expect(bash.final).toContain('BASH_EXEC_OK');
+
+      // write stays outside the allowlist: no execution, model refuses.
+      await pi.newSession();
+      const write = await runPrompt(
+        'Use the write tool to create a file named should-not-exist.txt containing hello. Then reply with the result.',
+      );
+      expect(write.events.map(toolExecutionStartInfo).filter(Boolean)).not.toContainEqual(
+        expect.objectContaining({ toolName: 'write' }),
+      );
     },
     TIMEOUT_MS,
   );
