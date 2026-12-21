@@ -36,20 +36,24 @@ flowchart TB
   inference (`host.docker.internal:11434`) and the Discord gateway (outbound
   TLS). No host filesystem, no Docker socket, no host Pi/SSH credentials.
 - **Agent → everything**: the agent's tools are restricted by
-  `ARGUS_PI_TOOLS` (default read-only) and reinforced by appended agent
+  the `ARGUS_PI_TOOLS` allowlist (default read-only) and reinforced by appended agent
   instructions. Tool results are untrusted input; the app never executes
   anything derived from them.
-- **Operator → Argus Ops**: the REST API is published to host loopback only
-  and optionally bearer-token protected.
+- **Operator → Argus Ops**: the REST API and dashboard are published to
+  host loopback only, optionally bearer-token protected, guarded by a
+  Host-header allowlist (DNS-rebinding), strict CSP/no-CORS headers, and
+  timing-safe token comparison. The dashboard is read-only and has no
+  login (single-user local deployment).
 
 ## Authorization
 
 - Discord: see [ADR-0008](decisions/ADR-0008-discord-fail-closed-authz.md)
   and [docs/discord-setup.md](discord-setup.md). Empty allowlists abort
   startup; `*` is an explicit per-dimension opt-in.
-- REST API: bearer token when `ARGUS_API_TOKEN` is set; otherwise the
-  loopback binding is the control. There are no write endpoints in the
-  baseline, so the API cannot mutate state.
+- REST API / dashboard: bearer token when `ARGUS_API_TOKEN` is set;
+  otherwise the loopback binding is the control. There are no write
+  endpoints, so the API cannot mutate state. Model/tool content is
+  rendered as sanitized text in the dashboard (no raw HTML).
 - Task cancellation: `!abort` is scoped to the caller's own conversation —
   a task id from another conversation is reported as not found.
 
@@ -73,7 +77,7 @@ flowchart TB
   `environment:`, or Docker secrets). Nothing is committed: `.env` is
   gitignored and `.dockerignore` keeps it (and data files, logs, and
   databases) out of images and the repo.
-- `ARGUS_REDACT_SECRETS=true` (default) applies best-effort redaction to log
+- Secret redaction (always on) applies best-effort redaction to log
   records and stored execution events: Discord tokens, bearer tokens,
   `key=value` secret assignments, AWS access key ids, `sk-` style keys, and
   URL-embedded credentials are masked; values under suspicious key names
@@ -92,7 +96,10 @@ flowchart TB
 - No privileged mode, no host network, no host PID namespace, no Docker
   socket, no host home/Pi/SSH mounts.
 - Config files (Pi agent dir) live in a dedicated named volume seeded from
-  the image; the host Pi config is never mounted or modified.
+  the image; the host Pi config is never mounted or modified. Pi
+  resources may be mounted as individual read-only directories only —
+  never `auth.json`, sessions, or memory
+  ([pi-resources.md](pi-resources.md)).
 - Restart policy `unless-stopped`; graceful shutdown via `init` (tini) +
   `stop_grace_period`.
 - The image installs only needed system packages (`ca-certificates`,

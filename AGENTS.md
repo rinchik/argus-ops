@@ -66,7 +66,7 @@ chunk complete. All gates must pass — do not weaken a rule to make it pass.
 - Errors: use the taxonomy in `src/core/errors.ts`; fail loudly at startup
   for config problems, fail the individual task for runtime problems.
 - Redaction: route any user-/model-derived string that may be logged or
-  stored through the redactor when `ARGUS_REDACT_SECRETS` is enabled.
+  stored through the redactor (redaction is always on).
 
 ## Testing
 
@@ -108,9 +108,9 @@ chunk complete. All gates must pass — do not weaken a rule to make it pass.
   a previous `agent_settled`.
 - better-sqlite3 is synchronous: keep writes in transactions and avoid
   blocking the event loop with large loops over result sets.
-- The container image binds `ARGUS_API_HOST=0.0.0.0` (Docker port forwarding
-  needs it); host exposure stays loopback-only via the compose publish
-  binding. Don't "fix" this by changing the compose publish to `0.0.0.0`.
+- The API binds `0.0.0.0:8090` in-container (a constant; Docker port
+  forwarding needs it); host exposure stays loopback-only via the compose
+  publish binding. Don't "fix" this by changing the compose publish to `0.0.0.0`.
 - `TaskManager.finish()` is synchronous by design; don't convert it to async
   without auditing the shutdown window in `stop()`.
 - Discord allowlists use string ids from the client UI; never guess or

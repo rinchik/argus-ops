@@ -1,7 +1,7 @@
 # Data model
 
 All operational state lives in a single SQLite database
-(`ARGUS_DB_PATH`, default `/var/lib/argus/argus.db`) opened with:
+(`/var/lib/argus/argus.db`, a fixed container path) opened with:
 
 - `journal_mode = WAL` (concurrent readers, single writer)
 - `foreign_keys = ON`
@@ -79,7 +79,7 @@ Incremental stream of structured Pi RPC session events, persisted **during**
 the run (not at completion): `execution_id` FK, `seq` (per-execution
 sequence, `UNIQUE(execution_id, seq)`), `event_type`, `payload` (JSON),
 `created_at`. Payloads pass through the redactor when
-`ARGUS_REDACT_SECRETS=true`. Indexed by `execution_id`.
+secret redaction (always on). Indexed by `execution_id`.
 
 ### approvals
 

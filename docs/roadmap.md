@@ -3,7 +3,21 @@
 This document distinguishes **implemented** baseline functionality from
 **planned** work, and records the reasoning behind scope choices.
 
-## Implemented (baseline v0.1.0)
+## Implemented (baseline v0.1.0 + dashboard/resources, 2026-12-21)
+
+### Web dashboard & Pi resources (added 2026-12-21)
+
+- React/TypeScript/Vite dashboard served same-origin from the existing
+  container (`dist/web`); Overview, Tasks, Conversations, Executions
+  (reconstructed timelines + raw JSON), Audit, Analytics, Resources.
+  Read-only, no login, SSE live updates with polling fallback.
+- Extended read-only `/v1` API: `/v1/overview`, `/v1/executions`,
+  `/v1/audit`, `/v1/analytics`, `/v1/resources`, `/v1/stream`,
+  conversation search + date filters, task search. DNS-rebinding Host
+  guard, security headers, timing-safe token comparison.
+- Pi resource support: `ARGUS_PI_*` skill/extension/prompt/package
+  configuration passed at spawn time; read-only inventory scanner that
+  never reads auth/session/memory files; Resources page + docs.
 
 ### Channel & commands
 
@@ -63,8 +77,7 @@ This document distinguishes **implemented** baseline functionality from
 - **Approval workflow** — wire the existing `approvals` table into an
   explicit human-authorization step for state-changing maintenance actions.
 - **Multi-process Pi engine** — true parallel executions (the single-process
-  baseline serializes them; `ARGUS_TASK_CONCURRENCY > 1` only manages the
-  queue today).
+  baseline serializes them; concurrency is a constant 1).
 - **Log/artifact retention controls** — operator-configurable pruning (the
   baseline deliberately never deletes history automatically).
 
@@ -84,8 +97,8 @@ This document distinguishes **implemented** baseline functionality from
 
 ## Scope choices worth recording
 
-- **No frontend**: the brief specifies a minimal API surface; a dashboard is
-  out of scope until the API stabilizes.
+- **Dashboard is read-only**: write actions (task submission, approvals)
+  still need an authorization design first; the API remains read-only.
 - **No commercial AI APIs**: all inference is local (host Ollama); the model
   is configurable, not hardcoded.
 - **No automatic replay** of interrupted tasks: safety over convenience for
@@ -97,8 +110,8 @@ This document distinguishes **implemented** baseline functionality from
 
 ## Verification status
 
-- 137 automated mocked tests across 15 suites (mocked Pi; no external
-  services), plus 6 live integration tests
+- 155 automated mocked backend tests across 17 suites plus 17 frontend
+  tests (mocked Pi; no external services), plus 6 live integration tests
   (`test/integration/pi-live.test.ts`) gated on
   `ARGUS_INTEGRATION_TESTS=1` that run against the real containerized Pi
   and host Ollama (model resolution, session rotation/isolation/continuation,

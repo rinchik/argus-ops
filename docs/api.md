@@ -1,16 +1,23 @@
 # REST API (v1)
 
 Read-only operational surface. Versioned under `/v1`, implemented in
-`src/api/server.ts` (Fastify). The baseline intentionally has **no write
-endpoints** — task submission happens through the Discord adapter
-([ADR-0012](decisions/ADR-0012-readonly-rest-api.md)). No frontend is part
-of this baseline.
+`src/api/server.ts` (Fastify). Intentionally **no write endpoints** — task
+submission happens through the Discord adapter
+([ADR-0012](decisions/ADR-0012-readonly-rest-api.md)). The React dashboard
+([dashboard.md](dashboard.md), [ADR-0015](decisions/ADR-0015-web-dashboard-same-origin.md))
+is served same-origin from the same container (`GET /`, static assets,
+SPA fallback) and only calls `GET /v1/*`.
 
 ## Access control
 
-- The service binds to `ARGUS_API_HOST` (loopback by default; inside the
-  container the image binds `0.0.0.0` while the compose publish keeps host
-  exposure on `127.0.0.1`).
+- The service binds `0.0.0.0:8090` inside the container (a constant);
+  the compose publish keeps host exposure on `127.0.0.1` only.
+- **DNS-rebinding guard**: the `Host` header must be a loopback name
+  (`localhost`, `127.0.0.1`, `::1`); otherwise `421 forbidden_host`.
+- **Security headers** on every response (CSP `default-src 'self'`,
+  `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, referrer /
+  permissions policies). **No CORS headers** are emitted — the dashboard
+  is same-origin.
 - When `ARGUS_API_TOKEN` is set, every endpoint **except** `/v1/health`
   requires `Authorization: Bearer <token>`; otherwise `401` with
   `{"error":{"code":"unauthorized",...}}`.
@@ -57,8 +64,8 @@ database `ok`, Pi `running`, and Discord `disabled` or `connected`.
 
 ### `GET /v1/tasks`
 
-List tasks. Query: `status` (one of the six lifecycle states), `limit`,
-`offset`.
+List tasks. Query: `status` (one of the six lifecycle states), `q`
+(prompt substring), `conversationId`, `from`, `to`, `limit`, `offset`.
 
 ```json
 {
@@ -106,16 +113,18 @@ execution), `afterSeq` (resume after a sequence number), `limit`, `offset`.
 ```
 
 `payload` is the structured Pi session event (redacted when
-`ARGUS_REDACT_SECRETS=true`). `404` when the task or execution is unknown.
+secret redaction is always on). `404` when the task or execution is unknown.
 
 ### `GET /v1/conversations`
 
-List conversations (newest activity first). Query: `limit`, `offset`.
+List conversations (newest activity first) with task/message counts.
+Query: `q` (full-text search over message content), `from`, `to`
+(last-activity range), `limit`, `offset`.
 
 ### `GET /v1/conversations/:id/messages`
 
 Message history, newest first. Query: `limit`, `offset`, `q` (search,
-≤500 chars).
+≤500 chars), `from`, `to`.
 Search uses FTS5 `MATCH` when the index exists and falls back to
 case-insensitive `LIKE` otherwise (see
 [ADR-0003](decisions/ADR-0003-fts5-graceful-degradation.md)). Search terms
@@ -135,6 +144,71 @@ Prometheus text exposition (v0.0.4). Metrics:
 | `argus_running_tasks`                             | gauge   | —        |
 | `argus_pi_process_running`                        | gauge   | —        |
 | `argus_execution_duration_seconds_count` / `_sum` | counter | `status` |
+
+### `GET /v1/overview`
+
+Dashboard aggregates computed from persisted rows: task/execution counts
+by status, active tasks, token totals (null when no usage recorded),
+average finished-execution duration, recent tasks/messages, service
+checks, Pi provider/model/tools, and a best-effort Ollama probe
+(`available`, `models`, `error` — unavailable is a value, not a 500).
+
+### `GET /v1/executions`
+
+Execution explorer list. Query: `status`, `model`, `taskId`,
+`conversationId`, `from`, `to`, `limit`, `offset`. Items include the
+parent task's `conversation_id`, `prompt`, and `source`.
+
+### `GET /v1/executions/:id`
+
+Execution + parent task (public projection) + conversation, recorded
+event count, status history, approvals.
+
+### `GET /v1/executions/:id/events`
+
+Execution events directly by execution id. Query: `afterSeq`, `eventType`,
+`limit`, `offset`.
+
+### `GET /v1/audit`
+
+Unified audit feed over `task_status_history`, `execution_events`, and
+`approvals`. Query: `kind` (`transition` | `tool` | `execution` | `model`
+| `approval`), `eventType`, `status`, `model`, `taskId`,
+`conversationId`, `from`/`to` (date or ISO). Each entry carries `origin`:
+`tool` only for `tool_execution_*` (actual tool execution), `model` for
+assistant text/reasoning streams, `system` otherwise. Response includes
+`authorization_events_available: false` — authorization denials are not
+persisted, so none are fabricated.
+
+### `GET /v1/approvals`
+
+All approvals, newest first (limit 200).
+
+### `GET /v1/analytics?days=30`
+
+Daily buckets (executions, completed/failed, input/output tokens, average
+duration), tasks by status, usage by model, tool frequency (starts/ends/
+errors/average duration), duration percentiles, success rate, and an
+`unavailable` list for metrics with no recorded data.
+
+### `GET /v1/resources`
+
+Read-only Pi resource inventory (skills, extensions, prompt templates,
+packages, settings summary, diagnostics, counts) plus best-effort live
+`get_commands` / `get_available_models` / `get_state` diagnostics when Pi
+is running. Never reads `auth.json`, sessions, or memory. See
+[pi-resources.md](pi-resources.md).
+
+### `GET /v1/stream`
+
+Server-Sent Events: a `snapshot` event every 2 s with service checks,
+task counts by status, and active task ids. Same authentication as other
+`/v1` routes (clients fall back to polling when a token is configured).
+
+### Static dashboard
+
+`GET /` and other non-`/v1` paths serve the built dashboard from
+`dist/web` (path-traversal safe, SPA fallback to `index.html`).
 
 ## Examples
 

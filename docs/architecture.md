@@ -20,12 +20,12 @@ flowchart LR
             PiClient[Pi RPC client<br/>src/pi/client]
             Pi[pi --mode rpc --no-session<br/>pinned 1.10.0]
             Store[(SQLite WAL<br/>src/db/store)]
-            API[REST API /v1<br/>src/api/server]
+            API[REST API /v1 + dashboard<br/>src/api/server + web/]
             Metrics[Prometheus metrics<br/>src/metrics]
         end
     end
     DiscordBot[Discord API<br/>outbound WS only]
-    Operator[Operator /<br/>scripts]
+    Operator[Operator browser<br/>dashboard + curl]
 
     DiscordBot <-->|gateway WebSocket| Discord
     Discord --> Authz --> Commands --> Manager
@@ -131,7 +131,7 @@ concerns ([ADR-0014](decisions/ADR-0014-history-vs-context.md)):
 - **Follow-ups** (`!continue <taskId> <text>`) reuse the original task's
   session only while it is still the process's active session, matches what
   Pi reports via `get_state`, and is within the idle TTL
-  (`ARGUS_SESSION_IDLE_TTL_MS`). Otherwise continuation is refused with an
+  (fixed 30-minute TTL). Otherwise continuation is refused with an
   explicit reason (expired / process restarted / no active session) and the
   request is submitted as a fresh task instead.
 - A Pi process restart clears session state; the next continuation attempt
@@ -152,7 +152,7 @@ concerns ([ADR-0014](decisions/ADR-0014-history-vs-context.md)):
 - **Auto-restart** — unexpected exits trigger capped exponential backoff
   restarts (default max 5 attempts); each restart clears session state.
 - **Graceful shutdown** — stdin close, then SIGTERM, then SIGKILL after
-  `ARGUS_PI_SHUTDOWN_TIMEOUT_MS`.
+  the fixed 10-second shutdown window.
 
 Event extraction (`src/pi/events.ts`) pulls final assistant text, usage
 stats, stream errors, and tool-start names out of the session event stream;
@@ -184,3 +184,13 @@ durable finalization → close Pi (stdin → SIGTERM → SIGKILL) → stop the
 Discord client → close the database → exit.
 Observed in production smoke tests: full shutdown completes in milliseconds
 to low seconds.
+
+## Dashboard
+
+The React dashboard (`web/`) is a static build served by Fastify from
+`dist/web` on the same origin as `/v1` (ADR-0015). It is read-only and
+drives only the extended read-only API (overview, executions, audit,
+analytics, resources, SSE stream). Pi resources (skills, extensions,
+prompt templates, packages) are inventoried read-only by
+`src/pi/resources.ts` from the isolated agent directory and configured
+directories (ADR-0016).

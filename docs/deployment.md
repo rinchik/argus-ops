@@ -28,6 +28,12 @@ docker compose ps          # wait until argus is "healthy"
 curl http://127.0.0.1:8090/v1/ready
 ```
 
+Open the dashboard at **http://127.0.0.1:8090** — no login. The
+dashboard and API are built and served from the same container image
+(`web-build` Docker stage → `dist/web`); upgrading the image upgrades
+both. See [dashboard.md](dashboard.md) and
+[pi-resources.md](pi-resources.md) for resource mounts.
+
 First boot creates the named volumes (`argus-ops_argus-data`,
 `argus-ops_argus-pi-config`, …), seeds the Pi config from the image, applies
 migrations, and starts the API on host loopback `127.0.0.1:8090`.
@@ -81,7 +87,7 @@ docker compose exec argus node -e "
   const dir = '/var/lib/argus/backups';
   fs.mkdirSync(dir, { recursive: true });
   const dest = dir + '/argus-' + new Date().toISOString().replace(/[:.]/g, '-') + '.db';
-  const db = new Database(process.env.ARGUS_DB_PATH ?? '/var/lib/argus/argus.db');
+  const db = new Database('/var/lib/argus/argus.db');
   db.prepare('VACUUM INTO ?').run(dest);
   db.close();
   console.log('backup written to', dest);

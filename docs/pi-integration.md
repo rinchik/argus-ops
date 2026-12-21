@@ -34,7 +34,7 @@ session/context policy, and model configuration. Relevant ADRs:
   host's.
 - Spawning always uses structured argv — user text is never passed through a
   shell.
-- Working directory: `ARGUS_PI_WORKDIR` (created if missing).
+- Working directory: `/var/lib/argus/workspace` (fixed; created if missing).
 
 ## Wire protocol (JSONL)
 
@@ -77,7 +77,7 @@ Session events (`agent_start`, `turn_start`, `message_start`,
 `tool_execution_end`, `agent_settled`, …) are:
 
 1. **persisted incrementally** to `execution_events` (redacted when
-   `ARGUS_REDACT_SECRETS=true`) — not buffered until completion;
+   redaction is always on) — not buffered until completion;
 2. **mined** by `src/pi/events.ts` for:
    - final assistant text (`message_end` with an assistant message),
    - token usage (`message_update.usage`: input/output/cache read/cache
@@ -87,14 +87,14 @@ Session events (`agent_start`, `turn_start`, `message_start`,
      lines — never arguments or results).
 
 Completion is detected by the `agent_settled` event; a timeout
-(`ARGUS_PI_TIMEOUT_MS`) aborts the run and fails the task.
+(fixed 15-minute timeout) aborts the run and fails the task.
 
 ## Session / context policy
 
 - Every **independent** task: `new_session` → fresh context.
 - **Follow-ups** (`!continue`) reuse the original task's session only while
   it is still the process's active session, matches `get_state`, and is
-  within `ARGUS_SESSION_IDLE_TTL_MS`. Otherwise continuation is refused with
+  within the fixed 30-minute session idle TTL. Otherwise continuation is refused with
   an explicit reason and the request becomes a fresh task.
 - Stored history is never replayed or injected into the model.
 - A Pi process restart clears session state; the next continuation reports
@@ -109,7 +109,7 @@ Completion is detected by the `agent_settled` event; a timeout
 - **Command timeout**: the pending promise rejects; the task fails with a
   clear error.
 - **Graceful shutdown**: stdin close → SIGTERM → SIGKILL after
-  `ARGUS_PI_SHUTDOWN_TIMEOUT_MS`.
+  the fixed 10-second shutdown window.
 
 ## Model configuration
 
@@ -141,9 +141,22 @@ agent directory (`docker/pi-config/models.json`, seeded into the
   interpolation; Ollama needs no real key (the dummy value satisfies the
   schema).
 
+## Skills, extensions, prompt templates, and packages
+
+Resources are discovered from the isolated agent directory
+(`skills/`, `extensions/`, `prompts/`, `settings.json` packages) plus
+explicit `ARGUS_PI_*` directories/files passed as `--skill` /
+`--extension` / `--prompt-template` at spawn time. The read-only
+inventory is exposed at `GET /v1/resources` and in the dashboard.
+Mounting, package installation, and compatibility rules are documented
+in [pi-resources.md](pi-resources.md)
+([ADR-0016](decisions/ADR-0016-pi-resource-inventory-read-only.md)).
+Live `get_commands` / `get_available_models` RPC diagnostics back the
+Resources page when Pi is running.
+
 ## Tool policy
 
-`ARGUS_PI_TOOLS` (default `read,grep,find,ls`) is the hard tool boundary
+the `ARGUS_PI_TOOLS` allowlist (default `read,grep,find,ls`) is the hard tool boundary
 passed to `pi --tools`. The default is read-only and non-destructive.
 Expanding it is a deliberate operator decision; the agent instructions
 (`agent-instructions.md`, appended via `--append-system-prompt`) reinforce a

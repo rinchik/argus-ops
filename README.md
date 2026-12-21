@@ -30,9 +30,14 @@ diagnostics tooling. There is no host-side install step.
 - **SQLite store (WAL)** — conversations, messages (with FTS5 search),
   tasks, executions, execution events, approvals, status history. Migrations,
   foreign keys, indexes, transactions. No automatic deletion.
-- **REST API (`/v1`)** — health, readiness, tasks, task detail, execution
-  event history, conversations, message history (searchable), Prometheus
-  metrics. Loopback-only by default; optional bearer token.
+- **Web dashboard** — React/TypeScript SPA served same-origin by the
+  container: overview, tasks, searchable conversation history, execution
+  explorer with reconstructed timelines, audit, analytics, and a Pi
+  resource inventory. Read-only, no login, loopback-only.
+- **REST API (`/v1`)** — health, readiness, overview, tasks, executions,
+  execution event history, conversations, message history (searchable),
+  audit, analytics, Pi resources, SSE stream, Prometheus metrics.
+  Loopback-only by default; optional bearer token.
 - **Safety posture** — fail-closed config and authorization, secret
   redaction in logs and stored events, no raw reasoning/tool output in
   channels, structured argv spawning (no shell interpolation), non-root
@@ -68,7 +73,7 @@ eagerly at startup (invalid config aborts the process). See
 All workflows run through Compose — no host Node.js required:
 
 ```sh
-docker compose --profile test run --rm test                      # test suite
+docker compose --profile test run --rm test                      # all gates (backend + frontend)
 docker compose --profile test run --rm test npm run typecheck    # strict TS
 docker compose --profile test run --rm test npm run lint         # ESLint
 docker compose --profile test run --rm test npm run build        # production build
@@ -79,18 +84,20 @@ Conventions and agent instructions: [AGENTS.md](AGENTS.md).
 
 ## Documentation
 
-| Document                                         | Contents                                                        |
-| ------------------------------------------------ | --------------------------------------------------------------- |
-| [docs/architecture.md](docs/architecture.md)     | Components, data flow, task lifecycle, session model (diagrams) |
-| [docs/configuration.md](docs/configuration.md)   | Every environment variable, defaults, validation rules          |
-| [docs/discord-setup.md](docs/discord-setup.md)   | Creating the bot, intents, permissions, allowlists              |
-| [docs/pi-integration.md](docs/pi-integration.md) | RPC protocol, framing rules, events, models, tool policy        |
-| [docs/data-model.md](docs/data-model.md)         | Tables, indexes, FTS5, state transitions, retention             |
-| [docs/api.md](docs/api.md)                       | REST endpoints, errors, pagination, auth, metrics               |
-| [docs/security.md](docs/security.md)             | Trust boundaries, authz model, redaction, container hardening   |
-| [docs/deployment.md](docs/deployment.md)         | Install, upgrade, backup/recovery, troubleshooting              |
-| [docs/roadmap.md](docs/roadmap.md)               | Implemented vs planned; next steps                              |
-| [docs/decisions/](docs/decisions/)               | Architecture Decision Records (ADRs)                            |
+| Document                                         | Contents                                                              |
+| ------------------------------------------------ | --------------------------------------------------------------------- |
+| [docs/architecture.md](docs/architecture.md)     | Components, data flow, task lifecycle, session model (diagrams)       |
+| [docs/configuration.md](docs/configuration.md)   | Every environment variable, defaults, validation rules                |
+| [docs/discord-setup.md](docs/discord-setup.md)   | Creating the bot, intents, permissions, allowlists                    |
+| [docs/pi-integration.md](docs/pi-integration.md) | RPC protocol, framing rules, events, models, tool policy              |
+| [docs/dashboard.md](docs/dashboard.md)           | Web dashboard: navigation, live updates, authentication, dev workflow |
+| [docs/pi-resources.md](docs/pi-resources.md)     | Skills, extensions, prompt templates, packages (container-scoped)     |
+| [docs/data-model.md](docs/data-model.md)         | Tables, indexes, FTS5, state transitions, retention                   |
+| [docs/api.md](docs/api.md)                       | REST endpoints, errors, pagination, auth, metrics                     |
+| [docs/security.md](docs/security.md)             | Trust boundaries, authz model, redaction, container hardening         |
+| [docs/deployment.md](docs/deployment.md)         | Install, upgrade, backup/recovery, troubleshooting                    |
+| [docs/roadmap.md](docs/roadmap.md)               | Implemented vs planned; next steps                                    |
+| [docs/decisions/](docs/decisions/)               | Architecture Decision Records (ADRs)                                  |
 
 ## Repository layout
 
@@ -107,6 +114,7 @@ src/
   pi/          RPC client, JSONL framing, protocol types, event extraction
   sessions/    active-session / continuation policy
   tasks/       durable queue + lifecycle manager
+web/           React/Vite dashboard (built into the runtime image)
 docker/
   pi-config/         isolated Pi agent dir defaults (models, instructions, skills)
   workspace-default/ agent workspace defaults (AGENTS.md)
