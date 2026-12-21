@@ -1,4 +1,4 @@
-import { Client, GatewayIntentBits, type Message } from 'discord.js';
+import { AttachmentBuilder, Client, GatewayIntentBits, type Message } from 'discord.js';
 import type { Logger } from '../logging/logger.js';
 import type { MetricsRegistry } from '../metrics/registry.js';
 import type {
@@ -51,7 +51,7 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
   private currentState: AdapterState = 'disabled';
   private readonly channels = new Map<
     ConversationKey,
-    { send(content: string): Promise<unknown> }
+    { send(content: string | { files: AttachmentBuilder[] }): Promise<unknown> }
   >();
   private readonly ingest: IngestService;
 
@@ -137,6 +137,32 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
     await this.sendTo(conversationKey, text, 'error');
   }
 
+  /** Phase 11: text reply plus native Discord file attachments. */
+  async sendMedia(
+    conversationKey: ConversationKey,
+    text: string,
+    attachments: readonly AttachmentRef[],
+  ): Promise<void> {
+    await this.sendTo(conversationKey, text, 'result');
+    if (!this.opts.mediaStore || attachments.length === 0) return;
+    const channel = this.resolveChannel(conversationKey);
+    if (!channel) return;
+    for (const attachment of attachments) {
+      const read = this.opts.mediaStore.read(attachment.id);
+      if (!read) continue;
+      try {
+        await channel.send({
+          files: [new AttachmentBuilder(read.data, { name: attachment.filename })],
+        });
+      } catch (err) {
+        this.opts.logger.error(
+          { err: err instanceof Error ? err.message : String(err) },
+          'discord attachment send failed',
+        );
+      }
+    }
+  }
+
   private async sendTo(
     conversationKey: ConversationKey,
     text: string,
@@ -212,14 +238,14 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
 
   private resolveChannel(
     conversationKey: ConversationKey,
-  ): { send(content: string): Promise<unknown> } | null {
+  ): { send(content: string | { files: AttachmentBuilder[] }): Promise<unknown> } | null {
     return this.channels.get(conversationKey) ?? null;
   }
 
   /** Register a channel for a conversation key (called when a message arrives). */
   registerChannel(
     conversationKey: ConversationKey,
-    channel: { send(content: string): Promise<unknown> },
+    channel: { send(content: string | { files: AttachmentBuilder[] }): Promise<unknown> },
   ): void {
     this.channels.set(conversationKey, channel);
   }
@@ -252,7 +278,7 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
     const channel = message.channel;
     const sendable =
       typeof (channel as { send?: unknown }).send === 'function'
-        ? (channel as { send(content: string): Promise<unknown> })
+        ? (channel as { send(content: string | { files: AttachmentBuilder[] }): Promise<unknown> })
         : null;
     // Phase 10: download attachments only after authorization passes.
     const attachments = await this.downloadAttachments(message);

@@ -1,4 +1,4 @@
-import type { Notifier } from './types.js';
+import type { AttachmentRef, Notifier } from './types.js';
 
 /**
  * Multi-adapter notification routing (Phase 6).
@@ -41,6 +41,15 @@ export class NotifierRegistry implements Notifier {
   }
   async sendResult(conversationKey: string, text: string): Promise<void> {
     await this.route(conversationKey).sendResult(conversationKey, text);
+  }
+  async sendMedia(
+    conversationKey: string,
+    text: string,
+    attachments: readonly AttachmentRef[],
+  ): Promise<void> {
+    const target = this.route(conversationKey);
+    if (target.sendMedia) await target.sendMedia(conversationKey, text, attachments);
+    else await target.sendResult(conversationKey, text);
   }
   async sendError(conversationKey: string, text: string): Promise<void> {
     await this.route(conversationKey).sendError(conversationKey, text);

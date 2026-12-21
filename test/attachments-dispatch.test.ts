@@ -25,6 +25,7 @@ class FakePi extends EventEmitter {
     images?: readonly { type: string; data: string; mimeType: string }[];
   }[] = [];
   modelInput: string[] = ['text', 'image'];
+  emitImage = false;
   private settledResolvers: ((info: { aborted: boolean }) => void)[] = [];
 
   isRunning(): boolean {
@@ -48,7 +49,15 @@ class FakePi extends EventEmitter {
     setTimeout(() => {
       this.emit('event', {
         type: 'message_end',
-        message: { role: 'assistant', content: [{ type: 'text', text: 'done' }] },
+        message: {
+          role: 'assistant',
+          content: [
+            { type: 'text', text: 'done' },
+            ...(this.emitImage
+              ? [{ type: 'image', data: PNG.toString('base64'), mimeType: 'image/png' }]
+              : []),
+          ],
+        },
       });
       this.emit('event', { type: 'agent_settled', aborted: false });
       for (const resolve of this.settledResolvers.splice(0)) resolve({ aborted: false });
@@ -202,5 +211,31 @@ describe('attachment dispatch', () => {
     expect(existsSync(dest)).toBe(true);
     expect(readFileSync(dest).equals(TEXT)).toBe(true);
     expect(pi.promptCalls[0]?.images).toBeUndefined();
+  });
+
+  it('stores result images as attachments of the assistant message (Phase 11)', async () => {
+    const { pi } = makeHarness();
+    pi.emitImage = true;
+    const conversation = store.createConversation({
+      source: 'web',
+      channelId: 'c1',
+      guildId: null,
+    });
+    const { task } = await manager.submit({
+      conversationId: conversation.id,
+      source: 'web',
+      prompt: 'draw something',
+      notifyKey: conversation.id,
+    });
+    await waitForStatus(task!.id, 'completed');
+    const attachments = store.listAttachmentsForTask(task!.id);
+    expect(attachments).toHaveLength(1);
+    expect(attachments[0]?.mime_type).toBe('image/png');
+    // Base64 must not leak into persisted message text.
+    const messages = store.listMessages(conversation.id, { limit: 10 }).items;
+    expect(messages.every((m) => !m.content.includes(PNG.toString('base64')))).toBe(true);
+    expect(new MediaStore(join(dir, 'media')).read(attachments[0]!.id)?.data.equals(PNG)).toBe(
+      true,
+    );
   });
 });

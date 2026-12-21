@@ -131,3 +131,44 @@ export function finalAssistantText(event: PiSessionEvent): string | null {
   if (event.type !== 'message_end' || !event.message) return null;
   return assistantText(event.message);
 }
+
+/** Image block extracted from an assistant message or tool result (Phase 11).
+ *  Supports both flat `{type:'image', data, mimeType}` and nested
+ *  `{type:'image', source:{type:'base64', data, media_type}}` shapes;
+ *  unknown shapes fail soft. Base64 stays transient — callers store it. */
+export interface ExtractedImage {
+  readonly data: string;
+  readonly mimeType: string;
+}
+
+export function imageBlocksOf(event: PiSessionEvent): ExtractedImage[] {
+  const found: ExtractedImage[] = [];
+  const collect = (content: unknown): void => {
+    if (!Array.isArray(content)) return;
+    for (const block of content as readonly PiContentBlock[]) {
+      if (block.type !== 'image') continue;
+      if (typeof block['data'] === 'string' && typeof block['mimeType'] === 'string') {
+        found.push({ data: block['data'], mimeType: block['mimeType'] });
+      } else if (block['source'] && typeof block['source'] === 'object') {
+        const source = block['source'] as Record<string, unknown>;
+        if (typeof source['data'] === 'string' && typeof source['media_type'] === 'string') {
+          found.push({ data: source['data'], mimeType: source['media_type'] });
+        }
+      }
+    }
+  };
+  if (event.type === 'message_end' && event.message) collect(event.message.content);
+  if (event.type === 'tool_execution_end') {
+    const result = event.result;
+    if (
+      result &&
+      typeof result === 'object' &&
+      Array.isArray((result as { content?: unknown }).content)
+    ) {
+      collect((result as { content: unknown }).content);
+    } else if (Array.isArray(result)) {
+      collect(result);
+    }
+  }
+  return found;
+}

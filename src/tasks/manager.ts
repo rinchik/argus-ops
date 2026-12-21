@@ -10,9 +10,11 @@ import { isTerminal, type TaskStatus } from '../domain/task.js';
 import type { PiEngine } from '../pi/engine.js';
 import {
   finalAssistantText,
+  imageBlocksOf,
   streamErrorOf,
   toolExecutionStartInfo,
   usageOf,
+  type ExtractedImage,
 } from '../pi/events.js';
 import type { PiPromptImage, PiSessionEvent, PiUsage } from '../pi/protocol.js';
 import type { SessionManager } from '../sessions/manager.js';
@@ -94,6 +96,30 @@ interface ActiveExecution {
   cancelRequested: boolean;
   shutdownRequested: boolean;
   eventCount: number;
+  /** Images extracted from assistant/tool-result blocks (Phase 11). */
+  images: ExtractedImage[];
+}
+
+/** Deep-clone a value, replacing image base64 payloads with a marker
+ *  so durable execution events never hold raw image bytes. */
+function scrubImageData<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(scrubImageData) as T;
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+      if (
+        key === 'data' &&
+        typeof entry === 'string' &&
+        ((value as { type?: unknown }).type === 'image' || 'media_type' in value)
+      ) {
+        out[key] = '[image data omitted]';
+      } else {
+        out[key] = scrubImageData(entry);
+      }
+    }
+    return out as T;
+  }
+  return value;
 }
 
 export class TaskManager {
@@ -369,14 +395,19 @@ export class TaskManager {
           error: patch.error ?? null,
         });
       }
+      let resultMessageId: number | null = null;
       if (status === 'completed' && patch.result) {
-        opts.store.appendMessage({
+        resultMessageId = opts.store.appendMessage({
           conversationId: task.conversation_id,
           taskId: task.id,
           role: 'assistant',
           content: patch.result,
-        });
+        }).id;
       }
+      const resultAttachments =
+        status === 'completed' && resultMessageId !== null
+          ? this.storeResultImages(task, resultMessageId)
+          : [];
       opts.metrics.incCounter('argus_tasks_total', { status });
       opts.metrics.observeDuration('argus_execution_duration_seconds', durationMs, { status });
       this.active = null;
@@ -384,7 +415,12 @@ export class TaskManager {
       this.updateQueueGauges();
       this.updateProcessGauges();
       if (status === 'completed') {
-        this.notifySafe(() => opts.notifier.sendResult(task.conversation_id, patch.result ?? ''));
+        const result = patch.result ?? '';
+        this.notifySafe(() =>
+          resultAttachments.length > 0 && opts.notifier.sendMedia
+            ? opts.notifier.sendMedia(task.conversation_id, result, resultAttachments)
+            : opts.notifier.sendResult(task.conversation_id, result),
+        );
       } else if (status === 'cancelled') {
         this.notifySafe(() =>
           opts.notifier.sendError(task.conversation_id, `Task ${task.id} cancelled.`),
@@ -438,6 +474,7 @@ export class TaskManager {
         cancelRequested: false,
         shutdownRequested: false,
         eventCount: 0,
+        images: [],
       };
       if (!continuationOf) {
         opts.sessions.activate(task.id, piSessionId ?? '');
@@ -517,6 +554,46 @@ export class TaskManager {
    * dispatch. Returns the bare prompt when context is disabled, empty,
    * or the history load fails (a failed load must not fail the task).
    */
+  /** Store images extracted during the active execution as attachments
+   *  of the assistant result message (Phase 11). Best-effort per image:
+   *  a store failure drops that image, never the text result. */
+  private storeResultImages(task: TaskRow, messageId: number): AttachmentRef[] {
+    const images = this.active?.images ?? [];
+    if (images.length === 0 || !this.opts.mediaStore) return [];
+    const refs: AttachmentRef[] = [];
+    for (const [index, image] of images.entries()) {
+      try {
+        const stored = this.opts.mediaStore.save(
+          Buffer.from(image.data, 'base64'),
+          `result-image-${index + 1}`,
+          task.source,
+        );
+        this.opts.store.createAttachment({
+          id: stored.id,
+          messageId,
+          taskId: task.id,
+          filename: stored.filename,
+          mimeType: stored.mimeType,
+          sizeBytes: stored.sizeBytes,
+          sha256: stored.sha256,
+          source: task.source,
+        });
+        refs.push({
+          id: stored.id,
+          filename: stored.filename,
+          mimeType: stored.mimeType,
+          sizeBytes: stored.sizeBytes,
+        });
+      } catch (err) {
+        this.opts.logger.warn(
+          { err: err instanceof Error ? err.message : String(err), taskId: task.id },
+          'failed to store result image; delivering text only',
+        );
+      }
+    }
+    return refs;
+  }
+
   /** Record attachment metadata for a submitted task's user message.
    *  Best-effort: a duplicate or bad ref must not lose the task itself. */
   private recordAttachments(messageId: number, taskId: string, input: SubmitInput): void {
@@ -654,7 +731,9 @@ export class TaskManager {
     active.eventCount += 1;
 
     // Persist the structured event incrementally, redacted when enabled.
-    const payload = this.opts.redactSecrets ? redactValue(event) : event;
+    // Image base64 is scrubbed from the durable payload: bytes live in
+    // the media store, never in execution_events.
+    const payload = scrubImageData(this.opts.redactSecrets ? redactValue(event) : event);
     try {
       this.opts.store.appendExecutionEvent(active.execution.id, event.type, payload);
     } catch (err) {
@@ -667,6 +746,7 @@ export class TaskManager {
     // Track extractable outcomes.
     const text = finalAssistantText(event);
     if (text) active.finalText = text;
+    active.images.push(...imageBlocksOf(event));
     const usage = usageOf(event);
     if (usage) active.usage = usage;
     const streamError = streamErrorOf(event);

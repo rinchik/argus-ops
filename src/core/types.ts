@@ -52,6 +52,13 @@ export interface Notifier {
   sendProgress(conversationKey: string, text: string): Promise<void>;
   /** Report the final assistant response. */
   sendResult(conversationKey: string, text: string): Promise<void>;
+  /** Report the final assistant response with stored media (Phase 11).
+   *  Optional: adapters without media support fall back to sendResult. */
+  sendMedia?(
+    conversationKey: string,
+    text: string,
+    attachments: readonly AttachmentRef[],
+  ): Promise<void>;
   /** Report a failure or cancellation. */
   sendError(conversationKey: string, text: string): Promise<void>;
 }

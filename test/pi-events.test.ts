@@ -3,6 +3,7 @@ import {
   assistantReasoning,
   assistantText,
   finalAssistantText,
+  imageBlocksOf,
   isCommandResponse,
   isSessionEvent,
   streamErrorOf,
@@ -129,5 +130,38 @@ describe('message extractors', () => {
 
   it('handles plain-string user content without throwing', () => {
     expect(assistantText({ role: 'user', content: 'plain' })).toBeNull();
+  });
+
+  it('extracts flat and nested image blocks from assistant messages', () => {
+    expect(
+      imageBlocksOf({
+        type: 'message_end',
+        message: {
+          role: 'assistant',
+          content: [
+            { type: 'text', text: 'here' },
+            { type: 'image', data: 'AAAA', mimeType: 'image/png' },
+            {
+              type: 'image',
+              source: { type: 'base64', data: 'BBBB', media_type: 'image/jpeg' },
+            },
+            { type: 'image', data: 42 },
+          ],
+        },
+      }),
+    ).toEqual([
+      { data: 'AAAA', mimeType: 'image/png' },
+      { data: 'BBBB', mimeType: 'image/jpeg' },
+    ]);
+  });
+
+  it('extracts images from tool results and ignores text-only events', () => {
+    expect(
+      imageBlocksOf({
+        type: 'tool_execution_end',
+        result: { content: [{ type: 'image', data: 'CCCC', mimeType: 'image/webp' }] },
+      }),
+    ).toEqual([{ data: 'CCCC', mimeType: 'image/webp' }]);
+    expect(imageBlocksOf({ type: 'agent_start' })).toEqual([]);
   });
 });
