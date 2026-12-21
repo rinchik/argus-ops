@@ -15,18 +15,17 @@ afterEach(async () => {
 });
 
 function baseEnv(): NodeJS.ProcessEnv {
+  return { ARGUS_LOG_LEVEL: 'fatal' };
+}
+
+function baseOverrides() {
   dir = mkdtempSync(join(tmpdir(), 'argus-app-'));
-  return {
-    ARGUS_DB_PATH: join(dir, 'argus.db'),
-    ARGUS_LOG_LEVEL: 'fatal',
-    ARGUS_PI_WORKDIR: dir,
-    ARGUS_PI_AGENT_DIR: dir,
-  };
+  return { dbPath: join(dir, 'argus.db'), workdir: dir, agentDir: dir };
 }
 
 describe('application composition', () => {
   it('composes a working app without starting external processes', async () => {
-    app = await createApp(baseEnv());
+    app = await createApp(baseEnv(), baseOverrides());
     expect(app.store.ping()).toBe(true);
     expect(app.discord).toBeNull();
     expect(app.pi.isRunning()).toBe(false);
@@ -41,25 +40,26 @@ describe('application composition', () => {
   });
 
   it('fails fast on invalid configuration', async () => {
-    await expect(createApp({ ...baseEnv(), ARGUS_TASK_CONCURRENCY: 'nope' })).rejects.toThrow(
-      ConfigError,
-    );
+    await expect(
+      createApp({ ...baseEnv(), ARGUS_LOG_LEVEL: 'nope' }, baseOverrides()),
+    ).rejects.toThrow(ConfigError);
   });
 
   it('stops cleanly when nothing was started', async () => {
-    app = await createApp(baseEnv());
+    app = await createApp(baseEnv(), baseOverrides());
     await expect(app.stop()).resolves.toBeUndefined();
     app = null;
   });
 
   it('applies migrations to a fresh database file and is idempotent across restarts', async () => {
     const env = baseEnv();
-    app = await createApp(env);
+    const overrides = baseOverrides();
+    app = await createApp(env, overrides);
     expect(app.store.ping()).toBe(true);
     await app.stop();
     app = null;
     // Restarting over the same database file must not fail or re-apply.
-    app = await createApp(env);
+    app = await createApp(env, overrides);
     expect(app.store.ping()).toBe(true);
   });
 });

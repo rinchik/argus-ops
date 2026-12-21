@@ -1,4 +1,6 @@
 import type {
+  AvailableModelsResponseData,
+  CommandsResponseData,
   NewSessionResponseData,
   PiSessionEvent,
   PromptResponseData,
@@ -31,6 +33,10 @@ export interface PiEngine {
   waitForSettled(timeoutMs: number): Promise<{ aborted: boolean }>;
   /** Abort the current operation. */
   abort(): Promise<void>;
+  /** Discoverable commands (extensions, prompt templates, skills). Optional. */
+  getCommands?(): Promise<CommandsResponseData>;
+  /** Configured models. Optional. */
+  getAvailableModels?(): Promise<AvailableModelsResponseData>;
   isRunning(): boolean;
   on(event: 'event', listener: (event: PiSessionEvent) => void): unknown;
   off(event: 'event', listener: (event: PiSessionEvent) => void): unknown;

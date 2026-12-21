@@ -32,17 +32,15 @@ import {
   usageOf,
 } from '../../src/pi/events.js';
 import type { PiSessionEvent } from '../../src/pi/protocol.js';
+import { loadConfig } from '../../src/config/index.js';
 import { SessionManager } from '../../src/sessions/manager.js';
 import { TaskManager } from '../../src/tasks/manager.js';
 import type { Notifier } from '../../src/core/types.js';
 
 const ENABLED = process.env['ARGUS_INTEGRATION_TESTS'] === '1';
-const MODEL = process.env['ARGUS_PI_MODEL'] ?? 'muse-glimmer-1.5:30b-nvfp4';
-const PROVIDER = process.env['ARGUS_PI_PROVIDER'] ?? 'ollama';
-const WORKDIR = process.env['ARGUS_PI_WORKDIR'] ?? '/var/lib/argus/workspace';
-const AGENT_DIR = process.env['ARGUS_PI_AGENT_DIR'] ?? '/var/lib/argus/pi-config';
 const TIMEOUT_MS = 300_000;
 
+let MODEL = 'muse-glimmer-1.5:30b-nvfp4';
 const logger = createLogger({ level: 'fatal', service: 'integration-test' });
 
 let pi: PiClient;
@@ -85,18 +83,12 @@ async function waitForTerminal(
 
 beforeAll(async () => {
   if (!ENABLED) return;
+  // Paths/timeouts are constants in src/config; only the operator model
+  // selection (and the test's longer timeout) come from the environment.
+  const config = loadConfig({ ...process.env, ARGUS_LOG_LEVEL: 'fatal' });
+  MODEL = config.pi.model ?? 'muse-glimmer-1.5:30b-nvfp4';
   pi = new PiClient({
-    config: {
-      bin: 'pi',
-      provider: PROVIDER,
-      model: MODEL,
-      workdir: WORKDIR,
-      agentDir: AGENT_DIR,
-      tools: ['read', 'grep', 'find', 'ls'],
-      appendSystemPromptFile: `${AGENT_DIR}/agent-instructions.md`,
-      timeoutMs: TIMEOUT_MS,
-      shutdownTimeoutMs: 10_000,
-    },
+    config: { ...config.pi, timeoutMs: TIMEOUT_MS },
     logger,
   });
   pi.on('event', (event) => events.push(event));

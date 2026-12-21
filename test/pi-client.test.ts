@@ -13,13 +13,22 @@ const FIXTURE = fileURLToPath(new URL('./fixtures/mock-pi.mjs', import.meta.url)
 
 function mockConfig(workdir: string): PiConfig {
   return {
-    bin: process.execPath,
     provider: undefined,
     model: undefined,
     thinking: undefined,
     workdir,
     agentDir: workdir,
     tools: ['read'],
+    extraSkillDirs: [],
+    extraExtensionDirs: [],
+    extraPromptDirs: [],
+    extraPackageDirs: [],
+    extensions: [],
+    skills: [],
+    promptTemplates: [],
+    noExtensions: false,
+    noSkills: false,
+    noPromptTemplates: false,
     appendSystemPromptFile: undefined,
     timeoutMs: 5_000,
     shutdownTimeoutMs: 2_000,
@@ -27,7 +36,7 @@ function mockConfig(workdir: string): PiConfig {
 }
 
 function spawnMock(scenario: string) {
-  return (bin: string, args: string[], options: SpawnOptions): ReturnType<typeof spawn> =>
+  return (args: string[], options: SpawnOptions): ReturnType<typeof spawn> =>
     spawn(process.execPath, [FIXTURE, ...args], {
       ...options,
       env: { ...options.env, MOCK_PI_SCENARIO: scenario },
@@ -115,6 +124,47 @@ describe('PiClient with mock pi', () => {
     const end = seen.find((e) => e.type === 'tool_execution_end');
     expect(end?.toolName).toBe('bash');
     expect(end?.isError).toBe(false);
+  });
+
+  it('passes configured resource paths as structured argv and answers resource RPCs', async () => {
+    const captured: string[][] = [];
+    const capturing = (args: string[], options: SpawnOptions): ReturnType<typeof spawn> => {
+      captured.push([...args]);
+      return spawn(process.execPath, [FIXTURE, ...args], {
+        ...options,
+        env: { ...options.env, MOCK_PI_SCENARIO: 'complete' },
+      });
+    };
+    workdir = mkdtempSync(join(tmpdir(), 'argus-pi-'));
+    const config = {
+      ...mockConfig(workdir),
+      extraSkillDirs: ['/resources/skills'],
+      extraExtensionDirs: ['/resources/extensions'],
+      extraPromptDirs: ['/resources/prompts'],
+      extraPackageDirs: ['/resources/pkg'],
+      extensions: ['/resources/one.ts'],
+      noSkills: true,
+    };
+    const client = new PiClient({
+      config,
+      logger: createLogger({ level: 'fatal', service: 'test', sink: () => undefined }),
+      autoRestart: false,
+      spawnFn: capturing,
+    });
+    clients.push(client);
+    await client.start();
+    const args = captured[0] ?? [];
+    expect(args).toContain('--skill');
+    expect(args).toContain('/resources/skills');
+    expect(args).toContain('--extension');
+    expect(args).toContain('/resources/pkg');
+    expect(args).toContain('/resources/one.ts');
+    expect(args).toContain('--prompt-template');
+    expect(args).toContain('--no-skills');
+    // --tools allowlist still present before resource flags
+    expect(args.indexOf('--tools')).toBeLessThan(args.indexOf('--skill'));
+    expect(await client.getCommands()).toEqual({ commands: [] });
+    expect(await client.getAvailableModels()).toEqual({ models: [] });
   });
 
   it('resets context with new_session', async () => {

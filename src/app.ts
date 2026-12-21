@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify';
-import { mkdirSync } from 'node:fs';
-import { loadConfig, type AppConfig } from './config/index.js';
+import { existsSync, mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadConfig, type AppConfig, type ConfigOverrides } from './config/index.js';
 import { createLogger, type Logger } from './logging/logger.js';
 import { MetricsRegistry } from './metrics/registry.js';
 import { openDatabase } from './db/connection.js';
@@ -11,6 +13,8 @@ import { PiClient } from './pi/client.js';
 import { TaskManager } from './tasks/manager.js';
 import { DiscordAdapter, type DiscordTaskOperations } from './discord/adapter.js';
 import { createApiServer, type ReadinessChecks } from './api/server.js';
+import { collectResourceInventory } from './pi/resources.js';
+import { probeOllama, resolveOllamaBaseUrl } from './pi/ollama.js';
 import type { Notifier } from './core/types.js';
 
 /**
@@ -33,6 +37,17 @@ export interface App {
   stop(): Promise<void>;
 }
 
+/** Locate the built dashboard (production: <dist>/web; dev: ./web/dist). */
+function resolveWebRoot(): string | undefined {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    join(here, 'web'),
+    join(process.cwd(), 'web', 'dist'),
+    join(process.cwd(), 'dist', 'web'),
+  ];
+  return candidates.find((candidate) => existsSync(join(candidate, 'index.html')));
+}
+
 /** Notifier that drops everything (discord disabled). */
 const noopNotifier: Notifier = {
   sendAck: () => Promise.resolve(),
@@ -41,12 +56,14 @@ const noopNotifier: Notifier = {
   sendError: () => Promise.resolve(),
 };
 
-export async function createApp(env: NodeJS.ProcessEnv = process.env): Promise<App> {
-  const config = loadConfig(env);
+export async function createApp(
+  env: NodeJS.ProcessEnv = process.env,
+  overrides: ConfigOverrides = {},
+): Promise<App> {
+  const config = loadConfig(env, overrides);
   const logger = createLogger({
     level: config.logging.level,
     service: 'argus-ops',
-    filePath: config.logging.filePath,
   });
   const metrics = new MetricsRegistry();
   const startedAtMs = Date.now();
@@ -127,7 +144,69 @@ export async function createApp(env: NodeJS.ProcessEnv = process.env): Promise<A
     metrics,
     logger: logger.child({ component: 'api' }),
     token: config.api.token,
+    webRoot: resolveWebRoot(),
     startedAtMs,
+    piInfo: {
+      provider: config.pi.provider ?? null,
+      model: config.pi.model ?? null,
+      tools: config.pi.tools,
+    },
+    // Ollama URL is derived from the isolated agent dir's models.json.
+    ollama: () => probeOllama(resolveOllamaBaseUrl(config.pi.agentDir)),
+    resources: async () => {
+      // Live RPC diagnostics are best-effort: filesystem inventory is the
+      // authoritative read-only source; a stopped Pi must not break it.
+      let live = null;
+      if (pi.isRunning()) {
+        const [commands, models, state] = await Promise.allSettled([
+          pi.getCommands(),
+          pi.getAvailableModels(),
+          pi.getState(),
+        ]);
+        if (commands.status === 'fulfilled' || models.status === 'fulfilled') {
+          live = {
+            available: true,
+            error: null,
+            commands: commands.status === 'fulfilled' ? [...commands.value.commands] : [],
+            models: models.status === 'fulfilled' ? [...models.value.models] : [],
+            state: state.status === 'fulfilled' ? state.value : null,
+          };
+        } else {
+          live = {
+            available: false,
+            error: 'pi RPC diagnostics unavailable',
+            commands: [],
+            models: [],
+            state: null,
+          };
+        }
+      } else {
+        live = {
+          available: false,
+          error: 'pi process is not running',
+          commands: [],
+          models: [],
+          state: null,
+        };
+      }
+      return collectResourceInventory({
+        agentDir: config.pi.agentDir,
+        tools: config.pi.tools,
+        provider: config.pi.provider,
+        model: config.pi.model,
+        noExtensions: config.pi.noExtensions,
+        noSkills: config.pi.noSkills,
+        noPromptTemplates: config.pi.noPromptTemplates,
+        extraSkillDirs: config.pi.extraSkillDirs,
+        extraExtensionDirs: config.pi.extraExtensionDirs,
+        extraPromptDirs: config.pi.extraPromptDirs,
+        extraPackageDirs: config.pi.extraPackageDirs,
+        extensions: config.pi.extensions,
+        skills: config.pi.skills,
+        promptTemplates: config.pi.promptTemplates,
+        live,
+      });
+    },
     readiness: (): ReadinessChecks => ({
       database: store.ping() ? 'ok' : 'error',
       pi: pi.isRunning() ? 'running' : 'stopped',

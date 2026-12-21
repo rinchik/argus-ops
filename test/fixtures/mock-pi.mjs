@@ -189,6 +189,12 @@ function runError() {
 function handleCommand(record) {
   const { id, type } = record;
   switch (type) {
+    case 'get_commands':
+      respond(id, 'get_commands', { commands: [] });
+      break;
+    case 'get_available_models':
+      respond(id, 'get_available_models', { models: [] });
+      break;
     case 'get_state':
       respond(id, 'get_state', {
         sessionId,

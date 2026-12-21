@@ -23,7 +23,8 @@ import { TaskQueue } from './queue.js';
  * incremental event persistence -> terminal state + channel notification.
  *
  * Baseline constraint: a single long-lived Pi process means executions run
- * one at a time. ARGUS_TASK_CONCURRENCY > 1 is accepted at the queue level
+ * one at a time. Concurrency is a constant 1 (single Pi process); the queue
+ * never runs executions in parallel regardless.
  * but executions are serialized through the one process (see docs/roadmap.md
  * for the multi-process plan).
  */

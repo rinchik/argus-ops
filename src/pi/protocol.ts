@@ -53,6 +53,41 @@ export interface PiMessage {
   [key: string]: unknown;
 }
 
+export interface AvailableModelsResponseData {
+  readonly models: readonly ModelSummary[];
+}
+
+export interface ModelSummary {
+  readonly id: string;
+  readonly provider: string;
+  readonly name?: string;
+  readonly api?: string;
+  readonly reasoning?: boolean;
+  readonly contextWindow?: number;
+  readonly maxTokens?: number;
+  [key: string]: unknown;
+}
+
+export interface PiCommandInfo {
+  readonly name: string;
+  readonly description?: string;
+  /** 'extension' | 'prompt' | 'skill' */
+  readonly source: string;
+  readonly sourceInfo?: {
+    readonly path?: string;
+    readonly source?: string;
+    readonly scope?: string;
+    readonly origin?: string;
+    readonly baseDir?: string;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}
+
+export interface CommandsResponseData {
+  readonly commands: readonly PiCommandInfo[];
+}
+
 /** Any session event emitted on stdout during/after a run. */
 export interface PiSessionEvent {
   readonly type: string;

@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import type { Logger } from '../logging/logger.js';
@@ -6,6 +7,8 @@ import type { PiConfig } from '../config/index.js';
 import { encodeRecord, JsonlFramer } from './framing.js';
 import { isCommandResponse, isSessionEvent } from './events.js';
 import type {
+  AvailableModelsResponseData,
+  CommandsResponseData,
   NewSessionResponseData,
   PiCommand,
   PiCommandResponse,
@@ -47,8 +50,8 @@ export interface PiClientOptions {
   readonly autoRestart?: boolean;
   /** Maximum consecutive auto-restarts before giving up (default 5). */
   readonly maxRestartAttempts?: number;
-  /** Test hook: replace spawn entirely. */
-  readonly spawnFn?: (bin: string, args: string[], options: SpawnOptions) => ChildProcess;
+  /** Test hook: replace spawn entirely. The real executable is always `pi`. */
+  readonly spawnFn?: (args: string[], options: SpawnOptions) => ChildProcess;
 }
 
 interface PendingCommand {
@@ -69,7 +72,7 @@ export class PiClient extends EventEmitter<PiClientEvents> {
   private readonly commandTimeoutMs: number;
   private readonly autoRestart: boolean;
   private readonly maxRestartAttempts: number;
-  private readonly spawnFn: (bin: string, args: string[], options: SpawnOptions) => ChildProcess;
+  private readonly spawnFn: (args: string[], options: SpawnOptions) => ChildProcess;
 
   private child: ChildProcess | null = null;
   private framer = new JsonlFramer();
@@ -89,7 +92,7 @@ export class PiClient extends EventEmitter<PiClientEvents> {
     this.commandTimeoutMs = options.commandTimeoutMs ?? 30_000;
     this.autoRestart = options.autoRestart ?? true;
     this.maxRestartAttempts = options.maxRestartAttempts ?? 5;
-    this.spawnFn = options.spawnFn ?? spawn;
+    this.spawnFn = options.spawnFn ?? ((args, options) => spawn('pi', args, options));
   }
 
   /** Spawn the child process and verify the RPC layer answers. */
@@ -98,7 +101,7 @@ export class PiClient extends EventEmitter<PiClientEvents> {
     this.shuttingDown = false;
     const child = this.spawnProcess();
     this.child = child;
-    this.logger.info({ pid: child.pid ?? -1, bin: this.piConfig.bin }, 'pi spawned');
+    this.logger.info({ pid: child.pid ?? -1 }, 'pi spawned');
     this.framer = new JsonlFramer();
     this.stderrBuffer = '';
     this.lastSettled = null;
@@ -136,8 +139,26 @@ export class PiClient extends EventEmitter<PiClientEvents> {
     if (pi.model) args.push('--model', pi.model);
     if (pi.thinking) args.push('--thinking', pi.thinking);
     args.push('--tools', pi.tools.join(','));
-    if (pi.appendSystemPromptFile) args.push('--append-system-prompt', pi.appendSystemPromptFile);
-    return this.spawnFn(pi.bin, args, {
+    // Configured Pi resources (skills / extensions / prompt templates /
+    // packages). Structured argv only; each path is one argument. Extra
+    // directories use the same flags as explicit paths; Pi package
+    // directories load via --extension (package discovery rules).
+    // --tools above remains the tool boundary regardless of what an
+    // extension registers.
+    for (const path of pi.extensions) args.push('--extension', path);
+    for (const path of pi.extraExtensionDirs) args.push('--extension', path);
+    for (const path of pi.extraPackageDirs) args.push('--extension', path);
+    for (const path of pi.skills) args.push('--skill', path);
+    for (const path of pi.extraSkillDirs) args.push('--skill', path);
+    for (const path of pi.promptTemplates) args.push('--prompt-template', path);
+    for (const path of pi.extraPromptDirs) args.push('--prompt-template', path);
+    if (pi.noExtensions) args.push('--no-extensions');
+    if (pi.noSkills) args.push('--no-skills');
+    if (pi.noPromptTemplates) args.push('--no-prompt-templates');
+    if (pi.appendSystemPromptFile && existsSync(pi.appendSystemPromptFile)) {
+      args.push('--append-system-prompt', pi.appendSystemPromptFile);
+    }
+    return this.spawnFn(args, {
       cwd: pi.workdir,
       env: { ...process.env, ...this.env },
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -204,6 +225,26 @@ export class PiClient extends EventEmitter<PiClientEvents> {
       throw new Error(`new_session failed: ${response.error ?? 'unknown error'}`);
     }
     return response.data ?? { cancelled: false };
+  }
+
+  /** Discoverable commands from loaded extensions/templates/skills. */
+  async getCommands(): Promise<CommandsResponseData> {
+    const response = await this.sendCommand<CommandsResponseData>({ type: 'get_commands' });
+    if (!response.success) {
+      throw new Error(`get_commands failed: ${response.error ?? 'unknown error'}`);
+    }
+    return response.data ?? { commands: [] };
+  }
+
+  /** All models configured for this Pi instance. */
+  async getAvailableModels(): Promise<AvailableModelsResponseData> {
+    const response = await this.sendCommand<AvailableModelsResponseData>({
+      type: 'get_available_models',
+    });
+    if (!response.success) {
+      throw new Error(`get_available_models failed: ${response.error ?? 'unknown error'}`);
+    }
+    return response.data ?? { models: [] };
   }
 
   /** Abort the current operation and wait for the session to idle. */

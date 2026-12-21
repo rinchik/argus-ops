@@ -5,23 +5,58 @@ import { ConfigError } from '../src/core/errors.js';
 const minimalEnv: NodeJS.ProcessEnv = {};
 
 describe('loadConfig', () => {
-  it('applies sensible defaults with an empty environment', () => {
+  it('applies constants and defaults with an empty environment', () => {
     const config = loadConfig(minimalEnv);
-    expect(config.pi.bin).toBe('pi');
     expect(config.pi.tools).toEqual(['read', 'grep', 'find', 'ls']);
+    // Fixed container layout: paths are constants, not variables.
     expect(config.pi.workdir).toBe('/var/lib/argus/workspace');
     expect(config.pi.agentDir).toBe('/var/lib/argus/pi-config');
-    expect(config.pi.timeoutMs).toBe(900_000);
+    expect(config.pi.appendSystemPromptFile).toBe('/var/lib/argus/pi-config/agent-instructions.md');
+    expect(config.db.path).toBe('/var/lib/argus/argus.db');
+    // In-container bind is fixed; host exposure is loopback via Compose.
+    expect(config.api.host).toBe('0.0.0.0');
+    expect(config.api.port).toBe(8090);
+    // Single Pi process: concurrency/TTL/timeouts are constants.
     expect(config.tasks.concurrency).toBe(1);
     expect(config.session.idleTtlMs).toBe(1_800_000);
-    expect(config.db.path).toBe('/var/lib/argus/argus.db');
-    expect(config.api.host).toBe('127.0.0.1');
-    expect(config.api.port).toBe(8090);
+    expect(config.pi.timeoutMs).toBe(900_000);
+    expect(config.pi.shutdownTimeoutMs).toBe(10_000);
     expect(config.logging.level).toBe('info');
     expect(config.logging.redactSecrets).toBe(true);
     expect(config.discord.commandPrefix).toBe('!');
     expect(config.discord.progress).toBe(false);
     expect(config.discord.token).toBeUndefined();
+  });
+
+  it('ignores removed variables instead of honouring them', () => {
+    const config = loadConfig({
+      ARGUS_API_PORT: '1',
+      ARGUS_API_HOST: '127.0.0.1',
+      ARGUS_TASK_CONCURRENCY: '16',
+      ARGUS_SESSION_IDLE_TTL_MS: '1000',
+      ARGUS_DB_PATH: '/tmp/elsewhere.db',
+      ARGUS_PI_WORKDIR: '/tmp/elsewhere',
+      ARGUS_OLLAMA_URL: 'http://example.invalid:11434',
+      ARGUS_LOG_LEVEL: 'debug',
+    } as NodeJS.ProcessEnv);
+    expect(config.api.port).toBe(8090);
+    expect(config.api.host).toBe('0.0.0.0');
+    expect(config.tasks.concurrency).toBe(1);
+    expect(config.session.idleTtlMs).toBe(1_800_000);
+    expect(config.db.path).toBe('/var/lib/argus/argus.db');
+    expect(config.pi.workdir).toBe('/var/lib/argus/workspace');
+    expect(config.logging.level).toBe('debug');
+  });
+
+  it('applies in-process overrides for tests', () => {
+    const config = loadConfig(
+      {},
+      { dbPath: '/tmp/test.db', workdir: '/tmp/wd', agentDir: '/tmp/agent' },
+    );
+    expect(config.db.path).toBe('/tmp/test.db');
+    expect(config.pi.workdir).toBe('/tmp/wd');
+    expect(config.pi.agentDir).toBe('/tmp/agent');
+    expect(config.pi.appendSystemPromptFile).toBe('/tmp/agent/agent-instructions.md');
   });
 
   it('treats empty-string variables as unset', () => {
@@ -39,17 +74,6 @@ describe('loadConfig', () => {
     });
     expect(config.discord.guildIds).toEqual(['g1', 'g2']);
     expect(config.discord.userIds).toEqual(['u1', 'u2']);
-  });
-
-  it('coerces numeric settings', () => {
-    expect(loadConfig({ ARGUS_TASK_CONCURRENCY: '3' }).tasks.concurrency).toBe(3);
-    expect(loadConfig({ ARGUS_SESSION_IDLE_TTL_MS: '60000' }).session.idleTtlMs).toBe(60_000);
-  });
-
-  it('rejects out-of-range concurrency', () => {
-    expect(() => loadConfig({ ARGUS_TASK_CONCURRENCY: '0' })).toThrow(ConfigError);
-    expect(() => loadConfig({ ARGUS_TASK_CONCURRENCY: '99' })).toThrow(ConfigError);
-    expect(() => loadConfig({ ARGUS_TASK_CONCURRENCY: 'abc' })).toThrow(ConfigError);
   });
 
   it('rejects an invalid thinking level', () => {
@@ -91,14 +115,13 @@ describe('loadConfig', () => {
 
   it('reports every validation issue in one error', () => {
     try {
-      loadConfig({ ARGUS_API_PORT: '0', ARGUS_TASK_CONCURRENCY: '-2', ARGUS_LOG_LEVEL: 'loud' });
+      loadConfig({ ARGUS_LOG_LEVEL: 'loud', ARGUS_PI_THINKING: 'ultra' });
       expect.unreachable();
     } catch (err) {
       expect(err).toBeInstanceOf(ConfigError);
       const message = (err as ConfigError).message;
-      expect(message).toContain('api.port');
-      expect(message).toContain('tasks.concurrency');
       expect(message).toContain('logging.level');
+      expect(message).toContain('pi.thinking');
     }
   });
 

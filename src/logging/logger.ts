@@ -1,12 +1,10 @@
-import { appendFileSync, mkdirSync, openSync, constants } from 'node:fs';
-import { dirname } from 'node:path';
 import { redactValue } from './redact.js';
 
 /**
  * Minimal structured JSON logger.
  *
- * Emits one JSON object per line to stdout (and optionally a file sink).
- * Every string value is passed through secret redaction before output.
+ * Emits one JSON object per line to stdout (captured by docker compose
+ * logs). Every string value is always passed through secret redaction.
  * Kept intentionally small: structured logging with redaction is the only
  * requirement, and a bespoke logger avoids dependency surface for it.
  */
@@ -45,9 +43,7 @@ export interface Logger {
 export interface LoggerOptions {
   readonly level: LogLevel;
   readonly service: string;
-  /** Optional file path appended to; logs always go to stdout as well. */
-  readonly filePath?: string;
-  /** Sink override used by tests; defaults to stdout (+ file when set). */
+  /** Sink override used by tests; defaults to stdout (docker compose logs). */
   readonly sink?: (line: string) => void;
   readonly now?: () => Date;
 }
@@ -55,7 +51,7 @@ export interface LoggerOptions {
 export function createLogger(options: LoggerOptions): Logger {
   const minRank = LEVEL_RANK[options.level];
   const now = options.now ?? (() => new Date());
-  const sink = options.sink ?? defaultSink(options.filePath);
+  const sink = options.sink ?? defaultSink;
 
   const emit = (rank: number, level: LogLevel, fields: object, msg?: string): void => {
     if (rank < minRank) return;
@@ -86,20 +82,6 @@ export function createLogger(options: LoggerOptions): Logger {
   return make({});
 }
 
-function defaultSink(filePath?: string): (line: string) => void {
-  let fileFd: number | null = null;
-  if (filePath) {
-    mkdirSync(dirname(filePath), { recursive: true });
-    fileFd = openSync(filePath, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT);
-  }
-  return (line: string): void => {
-    process.stdout.write(line + '\n');
-    if (fileFd !== null) {
-      try {
-        appendFileSync(fileFd, line + '\n');
-      } catch {
-        // A failed file write must never take down the app; stdout still has it.
-      }
-    }
-  };
+function defaultSink(line: string): void {
+  process.stdout.write(line + '\n');
 }

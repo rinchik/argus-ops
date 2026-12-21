@@ -1,10 +1,19 @@
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import { timingSafeEqual } from 'node:crypto';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { extname, join, normalize, sep } from 'node:path';
 import { z } from 'zod';
 import type { Logger } from '../logging/logger.js';
 import type { MetricsRegistry } from '../metrics/registry.js';
 import type { Store, TaskRow } from '../db/store.js';
 import { isTaskStatus } from '../domain/task.js';
 import type { AdapterState } from '../core/types.js';
+import {
+  collectResourceInventory,
+  type CollectResourcesOptions,
+  type ResourceInventory,
+} from '../pi/resources.js';
+import type { OllamaProbeResult } from '../pi/ollama.js';
 
 /**
  * Minimal versioned REST API (read-only operational surface).
@@ -27,6 +36,22 @@ export interface ApiServerOptions {
   readonly token?: string;
   readonly readiness: () => ReadinessChecks;
   readonly startedAtMs: number;
+  /** Extra hostnames accepted in the Host header (default: loopback only). */
+  readonly allowedHosts?: readonly string[];
+  /** Built frontend directory (dist/web). When present, served same-origin. */
+  readonly webRoot?: string;
+  /** Live Pi resource inventory provider (filesystem + RPC diagnostics). */
+  readonly resources?: () => Promise<ResourceInventory>;
+  /** Filesystem-only fallback configuration for /v1/resources. */
+  readonly resourceConfig?: CollectResourcesOptions;
+  /** Ollama connectivity probe for the overview. */
+  readonly ollama?: () => Promise<OllamaProbeResult>;
+  /** Configured provider/model/tools for the overview. */
+  readonly piInfo?: {
+    readonly provider: string | null;
+    readonly model: string | null;
+    readonly tools: readonly string[];
+  };
 }
 
 const paginationSchema = z.object({
@@ -50,6 +75,58 @@ const taskListSchema = paginationSchema.extend({
 
 const messagesQuerySchema = paginationSchema.extend({
   q: z.string().max(500).optional(),
+  from: z.string().max(32).optional(),
+  to: z.string().max(32).optional(),
+});
+
+const dateQuery = z.string().max(32).optional();
+
+const conversationsQuerySchema = paginationSchema.extend({
+  q: z.string().max(500).optional(),
+  from: dateQuery,
+  to: dateQuery,
+});
+
+const tasksQuerySchema = taskListSchema.extend({
+  q: z.string().max(500).optional(),
+  conversationId: z.string().uuid().optional(),
+  from: dateQuery,
+  to: dateQuery,
+});
+
+const executionsQuerySchema = paginationSchema.extend({
+  status: z
+    .string()
+    .optional()
+    .transform((value, ctx) => {
+      if (value === undefined) return undefined;
+      if (!['running', 'completed', 'failed', 'cancelled', 'interrupted'].includes(value)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `invalid status: ${value}` });
+        return z.NEVER;
+      }
+      return value as 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
+    }),
+  model: z.string().max(200).optional(),
+  taskId: z.string().uuid().optional(),
+  conversationId: z.string().uuid().optional(),
+  from: dateQuery,
+  to: dateQuery,
+});
+
+const executionEventsQuerySchema = paginationSchema.extend({
+  afterSeq: z.coerce.number().int().min(0).optional(),
+  eventType: z.string().max(100).optional(),
+});
+
+const auditQuerySchema = paginationSchema.extend({
+  kind: z.enum(['transition', 'tool', 'execution', 'model', 'approval']).optional(),
+  eventType: z.string().max(100).optional(),
+  status: z.string().max(50).optional(),
+  model: z.string().max(200).optional(),
+  taskId: z.string().uuid().optional(),
+  conversationId: z.string().uuid().optional(),
+  from: dateQuery,
+  to: dateQuery,
 });
 
 const eventsQuerySchema = paginationSchema.extend({
@@ -66,8 +143,11 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
 
   const requireAuth = async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
     if (!options.token) return; // loopback-only binding is the baseline control
-    const header = req.headers.authorization;
-    if (header !== `Bearer ${options.token}`) {
+    const header = req.headers.authorization ?? '';
+    const expected = `Bearer ${options.token}`;
+    const a = Buffer.from(header);
+    const b = Buffer.from(expected);
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
       const body: ErrorBody = {
         error: { code: 'unauthorized', message: 'missing or invalid bearer token' },
       };
@@ -75,8 +155,42 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     }
   };
 
+  const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
+  const allowedHosts = new Set([
+    ...LOOPBACK_HOSTS,
+    ...(options.allowedHosts ?? []).map((h) => h.trim().toLowerCase()).filter(Boolean),
+  ]);
+  const hostAllowed = (req: FastifyRequest): boolean => {
+    const raw = req.headers.host;
+    if (!raw) return true; // no Host header (HTTP/1.0 / test inject without host)
+    const host = raw.startsWith('[')
+      ? raw.slice(1, raw.indexOf(']')).toLowerCase()
+      : (raw.split(':')[0]?.toLowerCase() ?? '');
+    return allowedHosts.has(host);
+  };
+
   app.addHook('onRequest', async (req, reply) => {
-    if (!req.url.startsWith('/v1/health')) {
+    // Security headers on every response. No CORS headers are ever emitted:
+    // the dashboard is same-origin, so cross-origin browser access is denied
+    // by default (and by the Host check below).
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('Referrer-Policy', 'no-referrer');
+    reply.header('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+    reply.header(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+    );
+    // DNS-rebinding guard: a browser resolving a hostile name to 127.0.0.1
+    // would send that name as Host. Only loopback/allowlisted names pass.
+    if (!hostAllowed(req)) {
+      const body: ErrorBody = {
+        error: { code: 'forbidden_host', message: 'host header is not allowed' },
+      };
+      await reply.code(421).send(body);
+      return;
+    }
+    if (req.url.startsWith('/v1/') && !req.url.startsWith('/v1/health')) {
       await requireAuth(req, reply);
     }
   });
@@ -91,13 +205,80 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
   });
 
   app.setNotFoundHandler((req, reply) => {
+    // SPA fallback for the built dashboard; API misses stay JSON 404s.
+    if (
+      !req.url.startsWith('/v1/') &&
+      req.method === 'GET' &&
+      options.webRoot &&
+      isHtmlRequest(req)
+    ) {
+      const index = join(options.webRoot, 'index.html');
+      if (existsSync(index)) {
+        return reply
+          .header('content-type', 'text/html; charset=utf-8')
+          .header('Cache-Control', 'no-cache')
+          .send(readFileSync(index));
+      }
+    }
     const body: ErrorBody = {
       error: { code: 'not_found', message: `no route for ${req.method} ${req.url}` },
     };
     void reply.code(404).send(body);
   });
 
-  // --- health & readiness ---------------------------------------------------
+  // --- static dashboard (same origin) ------------------------------------------
+  if (options.webRoot) {
+    const MIME: Record<string, string> = {
+      '.html': 'text/html; charset=utf-8',
+      '.js': 'text/javascript; charset=utf-8',
+      '.css': 'text/css; charset=utf-8',
+      '.json': 'application/json; charset=utf-8',
+      '.svg': 'image/svg+xml',
+      '.png': 'image/png',
+      '.ico': 'image/x-icon',
+      '.woff': 'font/woff',
+      '.woff2': 'font/woff2',
+      '.map': 'application/json; charset=utf-8',
+    };
+    app.get('/*', async (req, reply) => {
+      if (req.url.startsWith('/v1/'))
+        return reply
+          .code(404)
+          .send({ error: { code: 'not_found', message: `no route for ${req.method} ${req.url}` } });
+      const urlPath = decodeURIComponent(req.url.split('?')[0] ?? '/');
+      const resolved = normalize(
+        join(options.webRoot as string, urlPath === '/' ? 'index.html' : urlPath),
+      );
+      const root = normalize(options.webRoot as string);
+      if (resolved !== root && !resolved.startsWith(root + sep)) {
+        return reply
+          .code(403)
+          .send({ error: { code: 'forbidden', message: 'path outside web root' } });
+      }
+      try {
+        if (existsSync(resolved) && statSync(resolved).isFile()) {
+          return reply
+            .header('content-type', MIME[extname(resolved)] ?? 'application/octet-stream')
+            .header(
+              'Cache-Control',
+              resolved.endsWith('index.html') ? 'no-cache' : 'public, max-age=31536000, immutable',
+            )
+            .send(readFileSync(resolved));
+        }
+      } catch {
+        /* fall through to SPA fallback */
+      }
+      // Unknown client-side route -> index.html (History API fallback).
+      const index = join(options.webRoot as string, 'index.html');
+      if (existsSync(index)) {
+        return reply
+          .header('content-type', 'text/html; charset=utf-8')
+          .header('Cache-Control', 'no-cache')
+          .send(readFileSync(index));
+      }
+      return reply.code(404).send({ error: { code: 'not_found', message: 'dashboard not built' } });
+    });
+  }
 
   app.get('/v1/health', () => ({
     status: 'ok',
@@ -120,7 +301,7 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
   // --- tasks --------------------------------------------------------------------
 
   app.get('/v1/tasks', async (req, reply) => {
-    const parsed = taskListSchema.safeParse(req.query);
+    const parsed = tasksQuerySchema.safeParse(req.query);
     if (!parsed.success) {
       const body: ErrorBody = {
         error: {
@@ -132,6 +313,10 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     }
     const page = options.store.listTasks({
       status: parsed.data.status,
+      conversationId: parsed.data.conversationId,
+      q: parsed.data.q,
+      from: parsed.data.from,
+      to: parsed.data.to,
       limit: parsed.data.limit,
       offset: parsed.data.offset,
     });
@@ -156,7 +341,12 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     }
     const executions = options.store.listExecutions(task.id);
     const history = options.store.listStatusHistory(task.id);
-    return { task: publicTask(task), executions, status_history: history };
+    return {
+      task: publicTask(task),
+      executions,
+      status_history: history,
+      approvals: options.store.listApprovals(task.id),
+    };
   });
 
   app.get('/v1/tasks/:id/events', async (req, reply) => {
@@ -204,7 +394,7 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
   // --- conversations ---------------------------------------------------------------
 
   app.get('/v1/conversations', (req, reply) => {
-    const parsed = paginationSchema.safeParse(req.query);
+    const parsed = conversationsQuerySchema.safeParse(req.query);
     if (!parsed.success) {
       const body: ErrorBody = {
         error: {
@@ -214,7 +404,13 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
       };
       return reply.code(400).send(body);
     }
-    const page = options.store.listConversations(parsed.data.limit, parsed.data.offset);
+    const page = options.store.searchConversations({
+      limit: parsed.data.limit,
+      offset: parsed.data.offset,
+      q: parsed.data.q,
+      from: parsed.data.from,
+      to: parsed.data.to,
+    });
     return { items: page.items, total: page.total, limit: page.limit, offset: page.offset };
   });
 
@@ -242,8 +438,229 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
       limit: query.data.limit,
       offset: query.data.offset,
       q: query.data.q,
+      from: query.data.from,
+      to: query.data.to,
     });
     return { items: page.items, total: page.total, limit: page.limit, offset: page.offset };
+  });
+
+  // --- overview / executions / audit / analytics ------------------------------------
+
+  app.get('/v1/overview', async () => {
+    const stats = options.store.getOverview();
+    const checks = options.readiness();
+    const ollama = options.ollama
+      ? await options.ollama().catch(() => ({
+          available: false,
+          baseUrl: null,
+          models: [],
+          error: 'ollama probe failed',
+        }))
+      : ({
+          available: false,
+          baseUrl: null,
+          models: [],
+          error: 'ollama probe not configured',
+        } as OllamaProbeResult);
+    return {
+      uptime_seconds: Math.round((Date.now() - options.startedAtMs) / 1000),
+      checks,
+      ollama,
+      pi: {
+        running: checks.pi === 'running',
+        provider: options.piInfo?.provider ?? null,
+        model: options.piInfo?.model ?? null,
+        tools: options.piInfo?.tools ?? [],
+      },
+      tasks_by_status: stats.tasksByStatus,
+      executions_by_status: stats.executionsByStatus,
+      active_tasks: options.store.listActiveTasks().map(publicTask),
+      total_tasks: stats.totalTasks,
+      total_executions: stats.totalExecutions,
+      total_conversations: stats.totalConversations,
+      total_messages: stats.totalMessages,
+      tokens: {
+        input: stats.inputTokens,
+        output: stats.outputTokens,
+        cache_read: stats.cacheReadTokens,
+        cache_write: stats.cacheWriteTokens,
+        executions_with_usage: stats.executionsWithUsage,
+      },
+      avg_duration_ms: stats.avgDurationMs,
+      recent_tasks: stats.recentTasks.map(publicTask),
+      recent_messages: stats.recentMessages,
+    };
+  });
+
+  app.get('/v1/executions', async (req, reply) => {
+    const parsed = executionsQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: {
+          code: 'invalid_query',
+          message: parsed.error.issues.map((i) => i.message).join('; '),
+        },
+      });
+    }
+    const page = options.store.listExecutionSummaries({
+      status: parsed.data.status,
+      model: parsed.data.model,
+      taskId: parsed.data.taskId,
+      conversationId: parsed.data.conversationId,
+      from: parsed.data.from,
+      to: parsed.data.to,
+      limit: parsed.data.limit,
+      offset: parsed.data.offset,
+    });
+    return { items: page.items, total: page.total, limit: page.limit, offset: page.offset };
+  });
+
+  app.get('/v1/executions/:id', async (req, reply) => {
+    const params = z.object({ id: z.string().uuid() }).safeParse(req.params);
+    if (!params.success)
+      return reply
+        .code(400)
+        .send({ error: { code: 'invalid_id', message: 'execution id must be a uuid' } });
+    const detail = options.store.getExecutionSummary(params.data.id);
+    if (!detail)
+      return reply.code(404).send({ error: { code: 'not_found', message: 'execution not found' } });
+    const events = options.store.listExecutionEvents(params.data.id, { limit: 1, offset: 0 });
+    return {
+      execution: detail.execution,
+      task: publicTask(detail.task),
+      conversation: detail.conversation,
+      event_count: events.total,
+      status_history: options.store.listStatusHistory(detail.task.id),
+      approvals: options.store.listApprovals(detail.task.id),
+    };
+  });
+
+  app.get('/v1/executions/:id/events', async (req, reply) => {
+    const params = z.object({ id: z.string().uuid() }).safeParse(req.params);
+    if (!params.success)
+      return reply
+        .code(400)
+        .send({ error: { code: 'invalid_id', message: 'execution id must be a uuid' } });
+    const query = executionEventsQuerySchema.safeParse(req.query);
+    if (!query.success)
+      return reply
+        .code(400)
+        .send({ error: { code: 'invalid_query', message: 'invalid query parameters' } });
+    if (!options.store.getExecution(params.data.id))
+      return reply.code(404).send({ error: { code: 'not_found', message: 'execution not found' } });
+    const page = options.store.listExecutionEvents(params.data.id, {
+      limit: query.data.limit,
+      offset: query.data.offset,
+      afterSeq: query.data.afterSeq,
+      eventType: query.data.eventType,
+    });
+    return {
+      execution_id: params.data.id,
+      items: page.items,
+      total: page.total,
+      limit: page.limit,
+      offset: page.offset,
+    };
+  });
+
+  app.get('/v1/audit', async (req, reply) => {
+    const parsed = auditQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: {
+          code: 'invalid_query',
+          message: parsed.error.issues.map((i) => i.message).join('; '),
+        },
+      });
+    }
+    const page = options.store.listAudit({
+      kind: parsed.data.kind,
+      eventType: parsed.data.eventType,
+      status: parsed.data.status,
+      model: parsed.data.model,
+      taskId: parsed.data.taskId,
+      conversationId: parsed.data.conversationId,
+      from: parsed.data.from,
+      to: parsed.data.to,
+      limit: parsed.data.limit,
+      offset: parsed.data.offset,
+    });
+    return {
+      items: page.items,
+      total: page.total,
+      limit: page.limit,
+      offset: page.offset,
+      authorization_events_available: false,
+    };
+  });
+
+  app.get('/v1/approvals', () => {
+    const items = options.store.listAllApprovals(200);
+    return { items, total: items.length, limit: 200, offset: 0 };
+  });
+
+  app.get('/v1/analytics', async (req, reply) => {
+    const parsed = z
+      .object({ days: z.coerce.number().int().min(1).max(365).default(30) })
+      .safeParse(req.query);
+    if (!parsed.success)
+      return reply
+        .code(400)
+        .send({ error: { code: 'invalid_query', message: 'days must be 1..365' } });
+    return options.store.getAnalytics(parsed.data.days);
+  });
+
+  app.get('/v1/resources', async (_req, reply) => {
+    try {
+      if (options.resources) return await options.resources();
+      if (options.resourceConfig) return collectResourceInventory(options.resourceConfig);
+      return reply
+        .code(503)
+        .send({ error: { code: 'unavailable', message: 'resource inventory is not configured' } });
+    } catch (err) {
+      options.logger.error(
+        { err: err instanceof Error ? err.message : String(err) },
+        'resource inventory failed',
+      );
+      return reply
+        .code(503)
+        .send({ error: { code: 'unavailable', message: 'resource inventory unavailable' } });
+    }
+  });
+
+  // Live snapshot stream. No new infrastructure: pushes the same read-only
+  // aggregates the overview endpoint serves, every 2s. Clients fall back
+  // to polling /v1/overview when EventSource is unavailable or a token
+  // is configured (EventSource cannot set Authorization headers).
+  app.get('/v1/stream', async (req, reply) => {
+    reply.hijack();
+    const raw = reply.raw;
+    raw.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    let closed = false;
+    const sendSnapshot = (): void => {
+      if (closed) return;
+      try {
+        const stats = options.store.getOverview();
+        raw.write(
+          `event: snapshot\ndata: ${JSON.stringify({ at: new Date().toISOString(), checks: options.readiness(), tasks_by_status: stats.tasksByStatus, active_task_ids: options.store.listActiveTasks().map((t) => t.id) })}\n\n`,
+        );
+      } catch {
+        closed = true;
+      }
+    };
+    sendSnapshot();
+    const timer = setInterval(sendSnapshot, 2000);
+    timer.unref?.();
+    req.raw.on('close', () => {
+      closed = true;
+      clearInterval(timer);
+    });
+    return reply;
   });
 
   // --- metrics -------------------------------------------------------------------------
@@ -257,6 +674,10 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
 }
 
 /** Public projection of a task row (explicit field list; nothing internal leaks). */
+function isHtmlRequest(req: FastifyRequest): boolean {
+  const accept = req.headers.accept ?? '';
+  return accept.includes('text/html');
+}
 function publicTask(task: TaskRow) {
   return {
     id: task.id,

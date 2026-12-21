@@ -1,18 +1,21 @@
 # Configuration reference
 
-All configuration is provided through `ARGUS_*` environment variables. The
-loader (`src/config/index.ts`) validates everything eagerly at startup with a
-zod schema and **fails closed**: any invalid or incomplete value aborts the
-process with a message listing every offending field. There is no degraded
-mode. See [ADR-0013](decisions/ADR-0013-eager-fail-closed-config.md).
+The loader (`src/config/index.ts`) validates the remaining variables
+eagerly at startup with a zod schema and **fails closed**: any invalid or
+incomplete value aborts the process with a message listing every
+offending field. There is no degraded mode. See
+[ADR-0013](decisions/ADR-0013-eager-fail-closed-config.md) and
+[ADR-0017](decisions/ADR-0017-config-simplification.md).
 
-In Docker deployments, variables come from (highest precedence first):
-
-1. `environment:` entries in `compose.yaml`
-2. the `.env` file next to `compose.yaml` (optional; see `.env.example`)
-3. `ENV` defaults baked into the image (`Dockerfile`)
-
-Copy `.env.example` to `.env` and adjust. Never commit `.env`.
+Argus Ops is a strictly single-machine deployment (one Mac mini, Ollama
+on the host, loopback-only dashboard/API), so the surface is deliberately
+small. Only operator-specific values are variables, supplied via the
+optional `.env` file next to `compose.yaml` (see `.env.example`); the
+`ARGUS_PI_PROVIDER`/`ARGUS_PI_MODEL` defaults are also baked into the
+image. Everything else is a constant or derived at runtime — listed in
+[Fixed values](#fixed-values--not-variables) below — and setting a
+removed variable has no effect. Copy `.env.example` to `.env` and
+adjust. Never commit `.env`.
 
 ## Discord
 
@@ -35,54 +38,60 @@ contain at least one entry or startup aborts.
 
 ## Pi agent engine
 
-| Variable                             | Default                                            | Description                                                                                                                                                                                     |
-| ------------------------------------ | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ARGUS_PI_BIN`                       | `pi`                                               | Executable path (resolved from PATH inside the container).                                                                                                                                      |
-| `ARGUS_PI_PROVIDER`                  | _(unset; image sets `ollama`)_                     | Provider passed to `pi --provider`.                                                                                                                                                             |
-| `ARGUS_PI_MODEL`                     | _(unset; image sets `muse-glimmer-1.5:30b-nvfp4`)_ | Model pattern (`provider/id[:thinking]`). The image value is a configurable default, not a hardcoded dependency.                                                                                |
-| `ARGUS_PI_THINKING`                  | _(unset)_                                          | `off` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max`.                                                                                                                          |
-| `ARGUS_PI_WORKDIR`                   | `/var/lib/argus/workspace`                         | Agent working directory (the Pi child spawns with this cwd). Created if missing.                                                                                                                |
-| `ARGUS_PI_AGENT_DIR`                 | `/var/lib/argus/pi-config`                         | Isolated Pi agent directory (models.json, skills, instructions). Must NOT point at the host Pi config.                                                                                          |
-| `ARGUS_PI_TOOLS`                     | `read,grep,find,ls`                                | Comma-separated tool allowlist passed to `pi --tools`. Must contain at least one entry. Read-only by default; expanding it is a deliberate operator decision ([docs/security.md](security.md)). |
-| `ARGUS_PI_APPEND_SYSTEM_PROMPT_FILE` | _(unset; image sets the instructions file)_        | File appended to the agent system prompt.                                                                                                                                                       |
-| `ARGUS_PI_TIMEOUT_MS`                | `900000` (15 min)                                  | Per-execution timeout waiting for `agent_settled`.                                                                                                                                              |
-| `ARGUS_PI_SHUTDOWN_TIMEOUT_MS`       | `10000`                                            | Escalation window for graceful Pi shutdown (stdin → SIGTERM → SIGKILL).                                                                                                                         |
+| Variable            | Default                                  | Description                                                                                                                                                                                     |
+| ------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ARGUS_PI_PROVIDER` | `ollama` (prefilled)                     | Provider passed to `pi --provider`.                                                                                                                                                             |
+| `ARGUS_PI_MODEL`    | `muse-glimmer-1.5:30b-nvfp4` (prefilled) | Model pattern (`provider/id[:thinking]`). Change here for a different local model; not a hardcoded dependency.                                                                                  |
+| `ARGUS_PI_THINKING` | _(unset)_                                | `off` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max`.                                                                                                                          |
+| `ARGUS_PI_TOOLS`    | `read,grep,find,ls`                      | Comma-separated tool allowlist passed to `pi --tools`. Must contain at least one entry. Read-only by default; expanding it is a deliberate operator decision ([docs/security.md](security.md)). |
 
-## Task queue and sessions
+## Pi resources
 
-| Variable                    | Default            | Description                                                                                                                                                                                                |
-| --------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ARGUS_TASK_CONCURRENCY`    | `1`                | Queue concurrency (1–16). The baseline runs one Pi process, so executions are serialized regardless; >1 only changes queue management ([ADR-0004](decisions/ADR-0004-single-pi-process-session-model.md)). |
-| `ARGUS_SESSION_IDLE_TTL_MS` | `1800000` (30 min) | Idle TTL for the active Pi session. Follow-up continuation is refused after expiry or after a process restart.                                                                                             |
+| Variable                       | Default   | Description                                                                         |
+| ------------------------------ | --------- | ----------------------------------------------------------------------------------- |
+| `ARGUS_PI_SKILL_DIRS`          | _(empty)_ | Comma-separated extra skill directories passed as `--skill` at spawn.               |
+| `ARGUS_PI_EXTENSION_DIRS`      | _(empty)_ | Comma-separated extra extension directories passed as `--extension`.                |
+| `ARGUS_PI_PROMPT_DIRS`         | _(empty)_ | Comma-separated extra prompt-template directories passed as `--prompt-template`.    |
+| `ARGUS_PI_PACKAGE_DIRS`        | _(empty)_ | Comma-separated Pi package directories passed as `--extension` (package discovery). |
+| `ARGUS_PI_EXTENSIONS`          | _(empty)_ | Comma-separated explicit extension files.                                           |
+| `ARGUS_PI_SKILLS`              | _(empty)_ | Comma-separated explicit skill files/directories.                                   |
+| `ARGUS_PI_PROMPT_TEMPLATES`    | _(empty)_ | Comma-separated explicit prompt-template files.                                     |
+| `ARGUS_PI_NO_EXTENSIONS`       | `false`   | Disable extension discovery (`--no-extensions`).                                    |
+| `ARGUS_PI_NO_SKILLS`           | `false`   | Disable skill discovery (`--no-skills`).                                            |
+| `ARGUS_PI_NO_PROMPT_TEMPLATES` | `false`   | Disable prompt-template discovery.                                                  |
 
-## Storage
+These default to empty/disabled and are only needed when mounting host
+resources read-only (see [pi-resources.md](pi-resources.md) for mounting
+and package installation). The Ollama base URL is not a variable: it is
+derived from the `ollama` provider's `baseUrl` in the agent dir's
+`models.json`.
 
-| Variable        | Default                   | Description                                                                                      |
-| --------------- | ------------------------- | ------------------------------------------------------------------------------------------------ |
-| `ARGUS_DB_PATH` | `/var/lib/argus/argus.db` | SQLite database file. Parent directory is created if missing. `:memory:` is supported for tests. |
+## Fixed values — not variables
 
-## REST API
+These were once environment variables; for a single-machine container
+deployment they have no sensible variation, so they are constants in
+`src/config/index.ts` (or derived at runtime). Do not set them in `.env`.
 
-| Variable          | Default                        | Description                                                                                                                                                                                                     |
-| ----------------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ARGUS_API_HOST`  | `127.0.0.1` (image: `0.0.0.0`) | Bind interface. Inside the container the image binds `0.0.0.0` so Docker port forwarding works; host exposure stays loopback-only via the compose publish binding. For non-containerized runs keep `127.0.0.1`. |
-| `ARGUS_API_PORT`  | `8090`                         | Bind port (1–65535).                                                                                                                                                                                            |
-| `ARGUS_API_TOKEN` | _(unset)_                      | When set, every `/v1` endpoint except `/v1/health` requires `Authorization: Bearer <token>`. When unset, access control relies on the loopback binding.                                                         |
-
-## Logging
-
-| Variable               | Default   | Description                                                                                                                |
-| ---------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `ARGUS_LOG_LEVEL`      | `info`    | `fatal` \| `error` \| `warn` \| `info` \| `debug` \| `trace`.                                                              |
-| `ARGUS_LOG_FILE`       | _(unset)_ | Also write JSON logs to this file (e.g. `/var/lib/argus/logs/argus.log`).                                                  |
-| `ARGUS_REDACT_SECRETS` | `true`    | Redact secret-like values from logs and stored execution events. Best-effort obfuscation, not a confidentiality guarantee. |
+| Value                            | Fixed value                                         | Why                                                                                              |
+| -------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Data root / DB path              | `/var/lib/argus`, DB at `/var/lib/argus/argus.db`   | One named volume holds all persistent state; dev/test use separate volumes, not different paths. |
+| Pi workdir                       | `/var/lib/argus/workspace`                          | Seeded from the image; the Pi child spawns with this cwd.                                        |
+| Pi agent dir                     | `/var/lib/argus/pi-config`                          | Isolated from any host Pi config; seeded from the image.                                         |
+| Appended instructions            | `<agentDir>/agent-instructions.md`, only if present | Derived from the agent dir.                                                                      |
+| Pi executable                    | `pi` (global install in the image)                  | There is exactly one pinned Pi (1.10.0).                                                         |
+| API bind                         | `0.0.0.0:8090` in-container                         | Docker port forwarding needs it; host exposure stays `127.0.0.1:8090` via the Compose publish.   |
+| Host allowlist                   | loopback only (`localhost`, `127.0.0.1`, `::1`)     | Strictly local; DNS-rebinding guard rejects other `Host` headers.                                |
+| Task concurrency                 | `1`                                                 | One long-lived Pi process serializes executions anyway (ADR-0004).                               |
+| Session idle TTL                 | 30 minutes                                          | Session/context policy (ADR-0004/ADR-0014).                                                      |
+| Pi execution / shutdown timeouts | 15 min / 10 s                                       | Shutdown budget is coordinated with `stop_grace_period`.                                         |
+| Logging                          | stdout only, redaction always on                    | `docker compose logs` is the log surface; disabling redaction would be a security regression.    |
 
 ## Secrets handling
 
 - Never commit real credentials. `.env` is gitignored; `.dockerignore` keeps
   it out of build contexts.
-- In production prefer compose `environment:` from a secret manager or Docker
-  secrets mounted into the container; the app reads env vars only.
+- The app reads env vars only (the optional `.env` file); there is no
+  secret-manager integration on this single-machine deployment.
 - The Discord token and API token are the only secret-bearing variables.
   Discord tokens match a redaction pattern; the API token is never logged
   or echoed by the application. Redaction is best-effort (see

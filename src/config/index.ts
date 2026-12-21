@@ -1,13 +1,43 @@
+import { join } from 'node:path';
 import { z } from 'zod';
 import { ConfigError } from '../core/errors.js';
 
 /**
- * Configuration schema and loader.
+ * Configuration.
  *
- * Everything is configured through environment variables (ARGUS_*). The
- * loader validates eagerly at startup and fails closed: an invalid or
- * incomplete configuration aborts the process instead of running degraded.
+ * Argus Ops is a strictly single-machine deployment: the container talks
+ * to Ollama on the host, the dashboard/API are loopback-only, and all
+ * persistent state lives under one container volume. Only values that are
+ * genuinely operator-specific can be configured, through `ARGUS_*`
+ * environment variables:
+ *
+ *   - Discord: token + allowlists (site-specific ids), prefix, progress.
+ *   - Pi: provider/model/thinking choice, the `--tools` allowlist
+ *     (a security policy), and explicit resource locations when mounting
+ *     host resources read-only (docs/pi-resources.md).
+ *   - API: optional bearer token (defense in depth on loopback).
+ *   - Logging: level only.
+ *
+ * Everything else is a constant or derived at runtime, not a variable:
+ * container paths under {@link DATA_ROOT}, the API bind (`0.0.0.0:8090`
+ * inside the container; host exposure is loopback via Compose), the
+ * single-Pi concurrency/TTL/timeout values, the `pi` executable, the
+ * Ollama URL (derived from the agent dir's `models.json`), the appended
+ * instructions file (derived from the agent dir), stdout-only logging,
+ * and secret redaction (always on). Setting a removed variable has no
+ * effect — see docs/configuration.md and ADR-0017.
  */
+
+export const DATA_ROOT = '/var/lib/argus';
+export const PI_WORKDIR = join(DATA_ROOT, 'workspace');
+export const PI_AGENT_DIR = join(DATA_ROOT, 'pi-config');
+export const DB_PATH = join(DATA_ROOT, 'argus.db');
+export const API_HOST = '0.0.0.0';
+export const API_PORT = 8090;
+export const PI_TIMEOUT_MS = 900_000;
+export const PI_SHUTDOWN_TIMEOUT_MS = 10_000;
+export const SESSION_IDLE_TTL_MS = 1_800_000;
+export const TASK_CONCURRENCY = 1;
 
 const csvList = z
   .string()
@@ -31,13 +61,30 @@ const DiscordSchema = z.object({
     .transform((value) => value === 'true'),
 });
 
-const PiSchema = z.object({
-  bin: z.string().trim().min(1).default('pi'),
+const boolFromEnv = z
+  .enum(['true', 'false'])
+  .default('false')
+  .transform((value) => value === 'true');
+
+const PiEnvSchema = z.object({
   provider: z.string().trim().optional(),
   model: z.string().trim().optional(),
   thinking: z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']).optional(),
-  workdir: z.string().trim().min(1).default('/var/lib/argus/workspace'),
-  agentDir: z.string().trim().min(1).default('/var/lib/argus/pi-config'),
+  // Explicit Pi resource locations. Each extra directory is passed to Pi
+  // with the matching CLI flag (--skill / --extension / --prompt-template)
+  // at spawn time and inventoried read-only by GET /v1/resources. Package
+  // directories are passed as --extension (Pi package discovery). See
+  // docs/pi-resources.md. The host Pi config is never referenced here.
+  extraSkillDirs: csvList,
+  extraExtensionDirs: csvList,
+  extraPromptDirs: csvList,
+  extraPackageDirs: csvList,
+  extensions: csvList,
+  skills: csvList,
+  promptTemplates: csvList,
+  noExtensions: boolFromEnv,
+  noSkills: boolFromEnv,
+  noPromptTemplates: boolFromEnv,
   tools: z
     .string()
     .trim()
@@ -48,97 +95,109 @@ const PiSchema = z.object({
         .map((item) => item.trim())
         .filter((item) => item.length > 0),
     ),
-  appendSystemPromptFile: z.string().trim().optional(),
-  timeoutMs: z.coerce.number().int().positive().default(900_000),
-  shutdownTimeoutMs: z.coerce.number().int().positive().default(10_000),
+  // Fixed constants (not read from the environment); the number type
+  // keeps the PiClient test fixture free to use shorter timeouts.
+  timeoutMs: z.number().int().positive().default(PI_TIMEOUT_MS),
+  shutdownTimeoutMs: z.number().int().positive().default(PI_SHUTDOWN_TIMEOUT_MS),
 });
 
-const TasksSchema = z.object({
-  concurrency: z.coerce.number().int().min(1).max(16).default(1),
-});
-
-const SessionSchema = z.object({
-  idleTtlMs: z.coerce.number().int().positive().default(1_800_000),
-});
-
-const DbSchema = z.object({
-  path: z.string().trim().min(1).default('/var/lib/argus/argus.db'),
-});
-
-const ApiSchema = z.object({
-  host: z.string().trim().min(1).default('127.0.0.1'),
-  port: z.coerce.number().int().min(1).max(65_535).default(8090),
+const ApiEnvSchema = z.object({
   token: z.string().trim().optional(),
 });
 
 const LoggingSchema = z.object({
   level: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
-  filePath: z.string().trim().optional(),
-  redactSecrets: z
-    .enum(['true', 'false'])
-    .default('true')
-    .transform((value) => value === 'true'),
-});
-
-const ConfigSchema = z.object({
-  discord: DiscordSchema,
-  pi: PiSchema,
-  tasks: TasksSchema,
-  session: SessionSchema,
-  db: DbSchema,
-  api: ApiSchema,
-  logging: LoggingSchema,
 });
 
 export type DiscordConfig = z.infer<typeof DiscordSchema>;
-export type PiConfig = z.infer<typeof PiSchema>;
-export type TasksConfig = z.infer<typeof TasksSchema>;
-export type SessionConfig = z.infer<typeof SessionSchema>;
-export type DbConfig = z.infer<typeof DbSchema>;
-export type ApiConfig = z.infer<typeof ApiSchema>;
-export type LoggingConfig = z.infer<typeof LoggingSchema>;
-export type AppConfig = z.infer<typeof ConfigSchema>;
+export interface PiConfig extends z.infer<typeof PiEnvSchema> {
+  /** Constant container workdir (see {@link PI_WORKDIR}). */
+  readonly workdir: string;
+  /** Constant isolated agent dir (see {@link PI_AGENT_DIR}). */
+  readonly agentDir: string;
+  /** Derived: `<agentDir>/agent-instructions.md`, used only if present. */
+  readonly appendSystemPromptFile?: string;
+}
+export interface TasksConfig {
+  readonly concurrency: typeof TASK_CONCURRENCY;
+}
+export interface SessionConfig {
+  readonly idleTtlMs: typeof SESSION_IDLE_TTL_MS;
+}
+export interface DbConfig {
+  readonly path: string;
+}
+export interface ApiConfig {
+  readonly host: typeof API_HOST;
+  readonly port: typeof API_PORT;
+  readonly token?: string;
+}
+export interface LoggingConfig {
+  readonly level: z.infer<typeof LoggingSchema>['level'];
+  /** Always on; there is no way to disable redaction. */
+  readonly redactSecrets: true;
+}
+export interface AppConfig {
+  readonly discord: DiscordConfig;
+  readonly pi: PiConfig;
+  readonly tasks: TasksConfig;
+  readonly session: SessionConfig;
+  readonly db: DbConfig;
+  readonly api: ApiConfig;
+  readonly logging: LoggingConfig;
+}
+
+/** In-process overrides for tests only; production uses loadConfig(env). */
+export interface ConfigOverrides {
+  readonly dbPath?: string;
+  readonly workdir?: string;
+  readonly agentDir?: string;
+}
 
 /**
  * Load and validate configuration from an environment-like record.
  * Throws ConfigError with a human-readable summary on any violation.
  */
-export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
-  const parsed = ConfigSchema.safeParse({
-    discord: {
-      token: emptyToUndefined(env['ARGUS_DISCORD_TOKEN']),
-      guildIds: env['ARGUS_DISCORD_GUILD_IDS'],
-      channelIds: env['ARGUS_DISCORD_CHANNEL_IDS'],
-      userIds: env['ARGUS_DISCORD_USER_IDS'],
-      commandPrefix: env['ARGUS_DISCORD_COMMAND_PREFIX'],
-      progress: env['ARGUS_DISCORD_PROGRESS'],
-    },
-    pi: {
-      bin: env['ARGUS_PI_BIN'],
-      provider: emptyToUndefined(env['ARGUS_PI_PROVIDER']),
-      model: emptyToUndefined(env['ARGUS_PI_MODEL']),
-      thinking: emptyToUndefined(env['ARGUS_PI_THINKING']),
-      workdir: env['ARGUS_PI_WORKDIR'],
-      agentDir: env['ARGUS_PI_AGENT_DIR'],
-      tools: env['ARGUS_PI_TOOLS'],
-      appendSystemPromptFile: emptyToUndefined(env['ARGUS_PI_APPEND_SYSTEM_PROMPT_FILE']),
-      timeoutMs: env['ARGUS_PI_TIMEOUT_MS'],
-      shutdownTimeoutMs: env['ARGUS_PI_SHUTDOWN_TIMEOUT_MS'],
-    },
-    tasks: { concurrency: env['ARGUS_TASK_CONCURRENCY'] },
-    session: { idleTtlMs: env['ARGUS_SESSION_IDLE_TTL_MS'] },
-    db: { path: env['ARGUS_DB_PATH'] },
-    api: {
-      host: env['ARGUS_API_HOST'],
-      port: env['ARGUS_API_PORT'],
-      token: emptyToUndefined(env['ARGUS_API_TOKEN']),
-    },
-    logging: {
-      level: env['ARGUS_LOG_LEVEL'],
-      filePath: emptyToUndefined(env['ARGUS_LOG_FILE']),
-      redactSecrets: env['ARGUS_REDACT_SECRETS'],
-    },
-  });
+export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = {}): AppConfig {
+  const parsed = z
+    .object({
+      discord: DiscordSchema,
+      pi: PiEnvSchema,
+      api: ApiEnvSchema,
+      logging: LoggingSchema,
+    })
+    .safeParse({
+      discord: {
+        token: emptyToUndefined(env['ARGUS_DISCORD_TOKEN']),
+        guildIds: env['ARGUS_DISCORD_GUILD_IDS'],
+        channelIds: env['ARGUS_DISCORD_CHANNEL_IDS'],
+        userIds: env['ARGUS_DISCORD_USER_IDS'],
+        commandPrefix: env['ARGUS_DISCORD_COMMAND_PREFIX'],
+        progress: env['ARGUS_DISCORD_PROGRESS'],
+      },
+      pi: {
+        provider: emptyToUndefined(env['ARGUS_PI_PROVIDER']),
+        model: emptyToUndefined(env['ARGUS_PI_MODEL']),
+        thinking: emptyToUndefined(env['ARGUS_PI_THINKING']),
+        extraSkillDirs: env['ARGUS_PI_SKILL_DIRS'],
+        extraExtensionDirs: env['ARGUS_PI_EXTENSION_DIRS'],
+        extraPromptDirs: env['ARGUS_PI_PROMPT_DIRS'],
+        extraPackageDirs: env['ARGUS_PI_PACKAGE_DIRS'],
+        extensions: env['ARGUS_PI_EXTENSIONS'],
+        skills: env['ARGUS_PI_SKILLS'],
+        promptTemplates: env['ARGUS_PI_PROMPT_TEMPLATES'],
+        noExtensions: env['ARGUS_PI_NO_EXTENSIONS'],
+        noSkills: env['ARGUS_PI_NO_SKILLS'],
+        noPromptTemplates: env['ARGUS_PI_NO_PROMPT_TEMPLATES'],
+        tools: env['ARGUS_PI_TOOLS'],
+      },
+      api: {
+        token: emptyToUndefined(env['ARGUS_API_TOKEN']),
+      },
+      logging: {
+        level: env['ARGUS_LOG_LEVEL'],
+      },
+    });
 
   if (!parsed.success) {
     const issues = parsed.error.issues.map((issue) => {
@@ -148,7 +207,21 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     throw new ConfigError(`invalid configuration:\n  - ${issues.join('\n  - ')}`);
   }
 
-  const config = parsed.data;
+  const agentDir = overrides.agentDir ?? PI_AGENT_DIR;
+  const config: AppConfig = {
+    discord: parsed.data.discord,
+    pi: {
+      ...parsed.data.pi,
+      workdir: overrides.workdir ?? PI_WORKDIR,
+      agentDir,
+      appendSystemPromptFile: join(agentDir, 'agent-instructions.md'),
+    },
+    tasks: { concurrency: TASK_CONCURRENCY },
+    session: { idleTtlMs: SESSION_IDLE_TTL_MS },
+    db: { path: overrides.dbPath ?? DB_PATH },
+    api: { host: API_HOST, port: API_PORT, token: parsed.data.api.token },
+    logging: { level: parsed.data.logging.level, redactSecrets: true },
+  };
   validateCrossField(config);
   return config;
 }
