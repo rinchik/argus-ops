@@ -723,7 +723,15 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
       kind: query.data.kind,
       direction: query.data.direction,
     });
-    return { items: page.items, total: page.total, limit: page.limit, offset: page.offset };
+    return {
+      items: page.items.map((message) => ({
+        ...message,
+        attachments: options.store.listAttachmentsForMessage(message.id),
+      })),
+      total: page.total,
+      limit: page.limit,
+      offset: page.offset,
+    };
   });
 
   // --- overview / executions / audit / analytics ------------------------------------

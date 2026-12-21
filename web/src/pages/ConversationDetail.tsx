@@ -4,6 +4,7 @@ import { api } from '../api/client.js';
 import { useApi } from '../hooks/useApi.js';
 import { CopyButton, EmptyState, ErrorState, Loading, Pagination } from '../components/ui.js';
 import { MarkdownView } from '../components/MarkdownView.js';
+import { Attachments } from '../components/Attachments.js';
 import { formatDateTime } from '../lib/format.js';
 
 export function ConversationDetail() {
@@ -108,6 +109,7 @@ export function ConversationDetail() {
                 ) : (
                   <p className="plain-text">{message.content}</p>
                 )}
+                <Attachments attachments={message.attachments ?? []} />
               </li>
             ))}
           </ol>

@@ -4,6 +4,7 @@ import { api, ApiError } from '../api/client.js';
 import type { Message, Task } from '../api/types.js';
 import { CopyButton, EmptyState, ErrorState, Loading } from '../components/ui.js';
 import { MarkdownView } from '../components/MarkdownView.js';
+import { Attachments } from '../components/Attachments.js';
 import { formatDateTime } from '../lib/format.js';
 
 /**
@@ -19,6 +20,7 @@ export function Chat() {
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const refresh = useCallback(async (id: string) => {
@@ -67,19 +69,26 @@ export function Chat() {
 
   const submit = async (prompt: string) => {
     const text = prompt.trim();
-    if (!text || sending) return;
+    if ((!text && pendingFiles.length === 0) || sending) return;
     setSending(true);
     setError(null);
     try {
+      const attachmentIds: string[] = [];
+      for (const file of pendingFiles) {
+        const uploaded = await api.uploadAttachment(file);
+        attachmentIds.push(uploaded.attachment.id);
+      }
       const result = await api.submitTask({
-        prompt: text,
+        ...(text ? { prompt: text } : {}),
         conversationId: conversationId ?? undefined,
+        ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
       });
       if (result.conversation_id) {
         setConversationId(result.conversation_id);
         await refresh(result.conversation_id);
       }
       setDraft('');
+      setPendingFiles([]);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'failed to send');
     } finally {
@@ -158,6 +167,7 @@ export function Chat() {
               ) : (
                 <p className="plain-text">{message.content}</p>
               )}
+              <Attachments attachments={message.attachments ?? []} />
             </li>
           ))}
         </ol>
@@ -178,7 +188,23 @@ export function Chat() {
             aria-label="Message"
           />
         </label>
-        <button type="submit" className="btn" disabled={sending || !draft.trim()}>
+        <label>
+          Attachments
+          <input
+            type="file"
+            multiple
+            aria-label="Attachments"
+            onChange={(e) => setPendingFiles([...(e.target.files ?? [])].slice(0, 4))}
+          />
+        </label>
+        {pendingFiles.length > 0 ? (
+          <span className="muted">{pendingFiles.map((f) => f.name).join(', ')}</span>
+        ) : null}
+        <button
+          type="submit"
+          className="btn"
+          disabled={sending || (!draft.trim() && pendingFiles.length === 0)}
+        >
           Send
         </button>
         <button type="button" className="btn" onClick={() => void submit('!status')}>

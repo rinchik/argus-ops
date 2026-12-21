@@ -118,12 +118,36 @@ export const api = {
   resources: () => apiFetch<ResourceInventory>('/v1/resources'),
   /** Web-chat write endpoints (Phase 7). Bearer token from localStorage
    *  when stored; never placed in a URL. */
-  submitTask: (body: { prompt: string; conversationId?: string }) =>
+  submitTask: (body: { prompt?: string; conversationId?: string; attachmentIds?: string[] }) =>
     apiWrite<{ task: Task; conversation_id: string | null }>('/v1/tasks', body),
   continueTask: (id: string, prompt: string) =>
     apiWrite<{ task: Task; conversation_id: string }>(`/v1/tasks/${id}/continue`, { prompt }),
   cancelTask: (id: string) =>
     apiWrite<{ ok: boolean; task_id: string }>(`/v1/tasks/${id}/cancel`, {}),
+  /** Phase 10: raw-byte upload; returns the stored attachment id. */
+  uploadAttachment: async (file: File) => {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/octet-stream',
+      'x-filename': file.name,
+      Accept: 'application/json',
+    };
+    const token = apiToken();
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const response = await fetch('/v1/attachments', { method: 'POST', headers, body: file });
+    if (!response.ok) {
+      let message = `upload failed (${response.status})`;
+      try {
+        const parsed = (await response.json()) as { error?: { message?: string } };
+        if (parsed.error?.message) message = parsed.error.message;
+      } catch {
+        /* non-JSON error body */
+      }
+      throw new ApiError(response.status, 'upload_failed', message);
+    }
+    return (await response.json()) as {
+      attachment: { id: string; filename: string; mimeType: string; sizeBytes: number };
+    };
+  },
 };
 
 export async function apiWrite<T>(path: string, body: Record<string, unknown>): Promise<T> {

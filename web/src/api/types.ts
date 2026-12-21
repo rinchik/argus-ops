@@ -68,6 +68,18 @@ export type MessageDirection = 'inbound' | 'outbound';
 export type MessageKind =
   'task' | 'command' | 'ack' | 'result' | 'error' | 'progress' | 'denied' | 'system';
 
+export interface Attachment {
+  id: string;
+  message_id: number;
+  task_id: string | null;
+  filename: string;
+  mime_type: string;
+  size_bytes: number;
+  sha256: string;
+  source: string;
+  created_at: string;
+}
+
 export interface Message {
   id: number;
   conversation_id: string;
@@ -81,6 +93,7 @@ export interface Message {
   sender_display_name: string | null;
   external_message_id: string | null;
   sent_at: string | null;
+  attachments?: Attachment[];
 }
 
 export interface Page<T> {
