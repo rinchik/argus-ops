@@ -90,12 +90,13 @@ This document distinguishes **implemented** baseline functionality from
   Discord is no longer treated as the primary source.
 - **Previous-conversation context**: bounded, redacted, same-conversation
   history injected on fresh sessions only (live `continueTask` sessions
-  unchanged); amends ADR-0014 in part (ADR-0022, proposed).
+  unchanged); amends ADR-0014 in part (ADR-0022, accepted; Phase 9
+  implemented).
 - **Images and media, both directions**: inbound attachments stored as
   files (DB metadata only) and sent to the model via Pi RPC `images`
   (vision models only) or as task-workspace file references; outbound
   media via a media-aware notifier and authenticated download route
-  (ADR-0022, proposed). No image generation — host-only MLX skill stays
+  (ADR-0022, accepted; Phases 10–11 implemented). No image generation — host-only MLX skill stays
   excluded.
 - **Implemented slice of the above plan (2026-12-21)**: `bash` by
   default plus a read-only `/host-workspace` mount (ADR-0021) — this

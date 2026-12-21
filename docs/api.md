@@ -48,7 +48,8 @@ SPA fallback) and calls `GET /v1/*` plus the three write endpoints.
 
 These go through the shared ingest pipeline (`src/ingest/service.ts`)
 with `source='web'`; Discord and web chat share task operations.
-`POST /v1/tasks` accepts `{prompt, conversationId?}` (1–8000 chars):
+`POST /v1/tasks` accepts `{prompt?, conversationId?, attachmentIds?}`
+(prompt 1–8000 chars, or at least one attachment id):
 `201 {task, conversation_id}` for a new task, `200 {conversation_id,
 reply}` for command text (`!status`, `!help`, `!abort <id>`), `422
 rejected` when the engine refuses. `POST /v1/tasks/:id/continue`
@@ -57,6 +58,21 @@ no body (`200 {ok, task_id}` / `409 not_cancellable`). Unconfigured
 write endpoints (no ingest injected) return `503`. All require the
 same auth as reads. No shell interpolation anywhere: prompts travel
 as JSON records.
+
+### Attachments (Phases 10–11)
+
+`POST /v1/attachments` stores raw file bytes (`Content-Type:
+application/octet-stream`, filename in the `x-filename` header — no
+multipart plugin). The type is sniffed from magic bytes, never the
+client-supplied type; caps are 10 MiB and 4 per message. Returns
+`201 {attachment: {id, filename, mimeType, sizeBytes, sha256}}`;
+invalid input returns `400`. `POST /v1/tasks` then references ids via
+`attachmentIds` (unknown ids → `400`). `GET /v1/attachments/:id`
+serves the stored bytes with the sniffed type and a sanitized
+`Content-Disposition: attachment` header (`404` when unknown).
+`GET /v1/conversations/:id/messages` items include an `attachments`
+array of metadata. All attachment routes require the same auth as
+reads (bearer token / loopback fail-closed).
 
 ## Endpoints
 

@@ -122,6 +122,10 @@ self-contained file.)
 (`docker run --rm -v argus-ops_argus-data:/data -v $PWD:/backup alpine
 tar czf /backup/argus-data.tgz -C /data .`). Copy `argus.db` together with
 its `-wal`/`-shm` sidecars if you copy while the service was running.
+The `media/` subdirectory (attachment bytes) is part of the same
+volume; a DB-only backup restores metadata whose files are gone, so
+back up the whole volume for media. No automatic media pruning exists
+(D13 open) — retention is an operator decision.
 
 **Restore**:
 

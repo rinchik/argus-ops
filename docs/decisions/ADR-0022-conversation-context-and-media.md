@@ -1,14 +1,16 @@
 # ADR-0022: Previous-conversation context and image/media handling
 
-- Status: **accepted in part** (2026-12-21): §1 bounded
-  same-conversation context implemented (Phase 9). Media (§2–§4,
-  Phases 10–11) remains **proposed** and not implemented.
+- Status: **accepted** (2026-12-21; §1 bounded same-conversation
+  context implemented in Phase 9; §2–§4 media implemented in Phases
+  10–11: `MediaStore` file store, ingest/dispatch attachment flow,
+  web upload + Discord download, `Notifier.sendMedia` outbound).
+  Retention/pruning remains an open operator decision (D13) — no
+  automatic deletion.
 - Related plan: `docs/plans/2026-12-21-interaction-visibility-and-capability-parity.md` (Phases 9–11)
-- Amends in part (if accepted): [ADR-0014](ADR-0014-history-vs-context.md)
+- Amends in part: [ADR-0014](ADR-0014-history-vs-context.md)
   ("stored history is NEVER fed back into the model") and the
   text-only assumptions in [ADR-0020](ADR-0020-web-chat-vpn-primary-discord-optional.md)
-  (Phase 6/7 types). Current behaviour is unchanged until this is
-  accepted and implemented.
+  (Phase 6/7 types).
 
 ## Context
 
@@ -33,7 +35,7 @@ Ollama model reports `vision` in its capabilities, but the seeded
 `docker/pi-config/models.json` declares no `input: ["text", "image"]`,
 so Pi currently treats it as text-only.
 
-## Decision (§1 accepted; §2–§4 proposed)
+## Decision (§1–§4 accepted and implemented)
 
 1. **Bounded same-conversation context.** On a fresh-session dispatch
    only, `TaskManager` injects a bounded, labelled block of prior

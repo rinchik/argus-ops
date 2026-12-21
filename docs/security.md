@@ -79,6 +79,12 @@ flowchart TB
   automatically ([ADR-0010](decisions/ADR-0010-task-lifecycle-recovery.md)).
 - The approvals table exists for a future explicit-authorization workflow;
   the baseline does not execute maintenance actions on its own.
+- Attachment bytes are stored as content-addressed files under
+  `/var/lib/argus/media/` with metadata only in SQLite. MIME type is
+  sniffed from magic bytes (client-supplied types are never trusted),
+  caps are 10 MiB / 4 per message, non-image files are never executed
+  and never placed on `/host-workspace`, and base64 appears only
+  transiently at the Pi RPC boundary (Phases 10–11, ADR-0022).
 
 ## Secrets and redaction
 

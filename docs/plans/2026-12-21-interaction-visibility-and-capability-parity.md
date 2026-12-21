@@ -1,11 +1,13 @@
 # Development plan: interaction visibility and capability parity
 
 - Status: **partially implemented** — Phases 1–2 (ADR-0018),
-  Phase 6 (ingest core), Phase 7 (web chat) and Phase 9 (context,
-  ADR-0022 in part) shipped 2026-12-21, as did the `bash` +
+  Phase 6 (ingest core), Phase 7 (web chat), Phase 9 (context,
+  ADR-0022), and Phases 10–11 (media inbound/outbound, ADR-0022)
+  shipped 2026-12-21, as did the `bash` +
   read-only `/host-workspace` slice (Phase 3/5 overlap) under
   [ADR-0021](../decisions/ADR-0021-bash-and-readonly-host-workspace.md);
-  Phases 3–5, 8, 10–11 remain gated on the decisions below.
+  Phases 3–5 and 8 remain gated on the decisions below (D1, D3–D6,
+  D9).
 - Date: 2026-12-21 (revised 2026-12-21 after verification against the
   `bash`/`/host-workspace` commits)
 - Triggering reports (operator, Discord, 2026-12-21):
@@ -180,8 +182,9 @@ explicit operator opt-in, instead of silently widening the default.
 
 No phase below D1–D13 may start without the relevant decision recorded
 as an accepted ADR (see `docs/decisions/ADR-0018-*.md`,
-`ADR-0019-*.md`, `ADR-0020-*.md`, and `ADR-0022-*.md`, all **proposed**
-except the ADR-0021 `bash` slice already accepted).
+`ADR-0019-*.md`, `ADR-0020-*.md`, and `ADR-0022-*.md` — ADR-0022 is
+accepted for Phases 9–11; ADR-0019/ADR-0020 removal parts remain
+proposed).
 
 ## 3. Phase 1 — Persist every interaction (who / what / when)
 

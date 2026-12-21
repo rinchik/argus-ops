@@ -124,7 +124,7 @@ agent directory (`docker/pi-config/models.json`, seeded into the
       "baseUrl": "http://host.docker.internal:11434/v1",
       "api": "openai-completions",
       "apiKey": "ollama",
-      "models": [{ "id": "muse-glimmer-1.5:30b-nvfp4" }]
+      "models": [{ "id": "muse-glimmer-1.5:30b-nvfp4", "input": ["text", "image"] }]
     }
   }
 }
@@ -140,6 +140,21 @@ agent directory (`docker/pi-config/models.json`, seeded into the
 - `apiKey`/headers in `models.json` support `$NAME`/`${NAME}` env
   interpolation; Ollama needs no real key (the dummy value satisfies the
   schema).
+- `"input": ["text", "image"]` declares vision support for the default
+  model (verified against `/api/show`). Without it Pi treats the model
+  as text-only and tasks with image attachments fail explicitly instead
+  of dropping the image (Phase 10, ADR-0022). Declare it for any other
+  vision-capable model the same way.
+
+## Images and media (Phases 10–11)
+
+Inbound images are sent via Pi's `images: [{type: 'image', data,
+ mimeType}]` field (base64 only at the RPC boundary, never persisted);
+non-image files are copied into a task-scoped workdir directory and
+named in the prompt for `read`/`bash` inspection. Assistant/tool-result
+image blocks are extracted, stored in the media file store, and
+delivered via `Notifier.sendMedia` (Discord native attachments; web
+via `GET /v1/attachments/:id`).
 
 ## Skills, extensions, prompt templates, and packages
 

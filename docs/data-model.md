@@ -109,11 +109,16 @@ including control-command text, remains searchable.
 
 ### message_attachments
 
-Reserved by migration v2 for Phase 10 media: attachment metadata only
-(`id`, `message_id` FK, `task_id` FK NULL, `filename`, sniffed
-`mime_type`, `size_bytes`, `sha256`, `source`, `created_at`). Attachment
-bytes live as files under `DATA_ROOT`, never in `messages.content` or
-this table. No writer exists yet.
+Attachment metadata for inbound (Discord/web upload) and outbound
+(result-image) media (Phases 10–11, ADR-0022): `id` (content-addressed
+sha256 + extension), `message_id` FK, `task_id` FK NULL, `filename`
+(sanitized), sniffed `mime_type`, `size_bytes`, `sha256`, `source`,
+`created_at`. Attachment bytes live as files under
+`/var/lib/argus/media/`, never in `messages.content` or this table.
+`Store.createAttachment`/`listAttachmentsForMessage`/
+`listAttachmentsForTask` are the writers/readers; `GET
+/v1/conversations/:id/messages` enriches each item with its
+attachments. No automatic pruning (D13 open).
 
 ### messages_fts (conditional)
 
