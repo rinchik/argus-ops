@@ -1,12 +1,19 @@
 import { Client, GatewayIntentBits, type Message } from 'discord.js';
 import type { Logger } from '../logging/logger.js';
 import type { MetricsRegistry } from '../metrics/registry.js';
-import type { AdapterState, ChannelAdapter, ConversationKey, Notifier } from '../core/types.js';
+import type {
+  AdapterState,
+  AttachmentRef,
+  ChannelAdapter,
+  ConversationKey,
+  Notifier,
+} from '../core/types.js';
 import type { MessageKind } from '../db/store.js';
 import type { NotifierRegistry } from '../core/notifier-registry.js';
 import { IngestService, type TaskOperations, type RecordMessageInput } from '../ingest/service.js';
 import { authorizeMessage, type Allowlists } from './authz.js';
 import { chunkMessage } from './format.js';
+import { MAX_ATTACHMENTS_PER_MESSAGE, type MediaStore } from '../media/store.js';
 
 /**
  * Discord channel adapter.
@@ -35,6 +42,8 @@ export interface DiscordAdapterOptions {
   readonly ingest?: IngestService;
   /** When set, this adapter registers itself per conversation on inbound. */
   readonly notifierRegistry?: NotifierRegistry;
+  /** Phase 10: download authorized attachments into the media store. */
+  readonly mediaStore?: MediaStore;
 }
 
 export class DiscordAdapter implements ChannelAdapter, Notifier {
@@ -161,6 +170,35 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
     }
   }
 
+  /** Download authorized attachments into the media store (Phase 10).
+   *  Fail-closed per file: a bad/oversized/unfetchable attachment is
+   *  skipped with a sanitized warning, never blocks the text. */
+  private async downloadAttachments(message: Message): Promise<AttachmentRef[] | undefined> {
+    if (!this.opts.mediaStore || message.attachments.size === 0) return undefined;
+    const refs: AttachmentRef[] = [];
+    for (const attachment of message.attachments.values()) {
+      if (refs.length >= MAX_ATTACHMENTS_PER_MESSAGE) break;
+      try {
+        const response = await fetch(attachment.url, { signal: AbortSignal.timeout(10_000) });
+        if (!response.ok) throw new Error(`download returned ${response.status}`);
+        const data = Buffer.from(await response.arrayBuffer());
+        const stored = this.opts.mediaStore.save(data, attachment.name, 'discord');
+        refs.push({
+          id: stored.id,
+          filename: stored.filename,
+          mimeType: stored.mimeType,
+          sizeBytes: stored.sizeBytes,
+        });
+      } catch (err) {
+        this.opts.logger.warn(
+          { err: err instanceof Error ? err.message : String(err) },
+          'discord attachment download/store failed; skipping attachment',
+        );
+      }
+    }
+    return refs.length > 0 ? refs : undefined;
+  }
+
   private record(input: RecordMessageInput): void {
     try {
       this.opts.ops.recordMessage(input);
@@ -216,6 +254,8 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
       typeof (channel as { send?: unknown }).send === 'function'
         ? (channel as { send(content: string): Promise<unknown> })
         : null;
+    // Phase 10: download attachments only after authorization passes.
+    const attachments = await this.downloadAttachments(message);
     await this.ingest.handle(
       {
         source: 'discord',
@@ -227,6 +267,7 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
         sentAt: message.createdAt.toISOString(),
         text: message.content,
         commandPrefix: this.opts.commandPrefix,
+        attachments,
       },
       (conversationId, text, kind) => this.sendTo(conversationId, text, kind),
       (conversationId) => {

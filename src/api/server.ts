@@ -15,6 +15,7 @@ import {
 } from '../pi/resources.js';
 import type { OllamaProbeResult } from '../pi/ollama.js';
 import type { IngestService, TaskOperations } from '../ingest/service.js';
+import { MAX_ATTACHMENTS_PER_MESSAGE, type MediaStore } from '../media/store.js';
 
 /**
  * Versioned REST API: read-only operational surface plus the three
@@ -54,6 +55,8 @@ export interface ApiServerOptions {
   readonly resourceConfig?: CollectResourcesOptions;
   /** Ollama connectivity probe for the overview. */
   readonly ollama?: () => Promise<OllamaProbeResult>;
+  /** Phase 10 media store for upload/download endpoints. */
+  readonly mediaStore?: MediaStore;
   /** Configured provider/model/tools for the overview. */
   readonly piInfo?: {
     readonly provider: string | null;
@@ -152,6 +155,13 @@ interface ErrorBody {
 
 export async function createApiServer(options: ApiServerOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
+
+  // Raw-byte upload transport for POST /v1/attachments (Phase 10): no
+  // multipart plugin dependency — the body is the file bytes, the
+  // filename travels in the x-filename header.
+  app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer' }, (_req, body, done) =>
+    done(null, body),
+  );
 
   const isLoopbackRequest = (req: FastifyRequest): boolean => {
     const addr = req.socket.remoteAddress ?? '';
@@ -425,10 +435,19 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
   // --- web-chat write endpoints (Phase 7) -------------------------------------
   // The only write paths in the API. They go through the same ingest
   // pipeline as channel adapters (source='web'); no second engine path.
-  const submitTaskSchema = z.object({
-    prompt: z.string().trim().min(1).max(8000),
-    conversationId: z.string().uuid().optional(),
-  });
+  const submitTaskSchema = z
+    .object({
+      prompt: z.string().trim().max(8000).optional(),
+      conversationId: z.string().uuid().optional(),
+      /** Phase 10: ids from POST /v1/attachments (never base64 in JSON). */
+      attachmentIds: z
+        .array(z.string().min(1).max(200))
+        .max(MAX_ATTACHMENTS_PER_MESSAGE)
+        .optional(),
+    })
+    .refine((value) => (value.prompt?.length ?? 0) > 0 || (value.attachmentIds?.length ?? 0) > 0, {
+      message: 'prompt or attachmentIds is required',
+    });
   const continueTaskSchema = z.object({
     prompt: z.string().trim().min(1).max(8000),
   });
@@ -451,6 +470,29 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
         },
       });
     }
+    // Phase 10: resolve uploaded attachment ids to stored refs; unknown
+    // or missing ids fail the request before any task is created.
+    let attachments:
+      { id: string; filename: string; mimeType: string; sizeBytes: number }[] | undefined;
+    if (parsed.data.attachmentIds?.length) {
+      if (!options.mediaStore) return reply.code(503).send(webIngestUnavailable());
+      attachments = [];
+      for (const id of parsed.data.attachmentIds) {
+        const row = options.store.getAttachment(id);
+        const read = row ? options.mediaStore.read(id) : null;
+        if (!row || !read) {
+          return reply.code(400).send({
+            error: { code: 'unknown_attachment', message: `attachment ${id} not found` },
+          });
+        }
+        attachments.push({
+          id: row.id,
+          filename: row.filename,
+          mimeType: row.mime_type,
+          sizeBytes: row.size_bytes,
+        });
+      }
+    }
     let conversationId: string | null = null;
     let lastReply: string | null = null;
     const result = await options.ingest.handle(
@@ -462,9 +504,10 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
         senderDisplayName: 'Web chat',
         externalMessageId: randomUUID(),
         sentAt: new Date().toISOString(),
-        text: parsed.data.prompt,
+        text: parsed.data.prompt ?? '',
         commandPrefix: '!',
         conversationId: parsed.data.conversationId,
+        attachments,
       },
       (id, text, kind) => {
         conversationId = id;
@@ -501,6 +544,60 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     }
     // Command reply (e.g. !status via the composer).
     return { conversation_id: conversationId, reply: lastReply };
+  });
+
+  // --- attachments (Phase 10/11) ---------------------------------------------------
+
+  app.post('/v1/attachments', async (req, reply) => {
+    if (!options.mediaStore) return reply.code(503).send(webIngestUnavailable());
+    if (!Buffer.isBuffer(req.body)) {
+      return reply.code(400).send({
+        error: { code: 'invalid_body', message: 'upload body must be raw file bytes' },
+      });
+    }
+    const filename = String(req.headers['x-filename'] ?? 'attachment');
+    try {
+      const stored = options.mediaStore.save(req.body, filename, 'web');
+      return reply.code(201).send({
+        attachment: {
+          id: stored.id,
+          filename: stored.filename,
+          mimeType: stored.mimeType,
+          sizeBytes: stored.sizeBytes,
+          sha256: stored.sha256,
+        },
+      });
+    } catch {
+      return reply.code(400).send({
+        error: {
+          code: 'invalid_attachment',
+          message: 'attachment rejected (empty, oversize, or unsupported type)',
+        },
+      });
+    }
+  });
+
+  app.get('/v1/attachments/:id', async (req, reply) => {
+    if (!options.mediaStore) return reply.code(503).send(webIngestUnavailable());
+    const params = z.object({ id: z.string().min(1).max(200) }).safeParse(req.params);
+    if (!params.success) {
+      return reply
+        .code(400)
+        .send({ error: { code: 'invalid_id', message: 'invalid attachment id' } });
+    }
+    const row = options.store.getAttachment(params.data.id);
+    const read = row ? options.mediaStore.read(params.data.id) : null;
+    if (!row || !read) {
+      return reply
+        .code(404)
+        .send({ error: { code: 'not_found', message: 'attachment not found' } });
+    }
+    reply.header('Content-Type', read.mimeType);
+    reply.header(
+      'Content-Disposition',
+      `attachment; filename="${row.filename.replace(/[^A-Za-z0-9._-]/g, '_')}"`,
+    );
+    return reply.send(read.data);
   });
 
   app.post('/v1/tasks/:id/continue', async (req, reply) => {

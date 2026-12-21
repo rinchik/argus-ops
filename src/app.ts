@@ -159,6 +159,7 @@ export async function createApp(
       ops: taskOps,
       ingest,
       notifierRegistry,
+      mediaStore: new MediaStore(MEDIA_DIR),
     });
   } else {
     logger.warn(
@@ -174,6 +175,7 @@ export async function createApp(
     token: config.api.token,
     ingest,
     taskOps,
+    mediaStore: new MediaStore(MEDIA_DIR),
     webRoot: resolveWebRoot(),
     startedAtMs,
     piInfo: {
