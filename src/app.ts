@@ -11,6 +11,7 @@ import { Store } from './db/store.js';
 import { SessionManager } from './sessions/manager.js';
 import { PiClient } from './pi/client.js';
 import { TaskManager } from './tasks/manager.js';
+import { DEFAULT_CONTEXT_MAX_BYTES, DEFAULT_CONTEXT_MESSAGES } from './tasks/context.js';
 import { DiscordAdapter, type DiscordTaskOperations } from './discord/adapter.js';
 import { createApiServer, type ReadinessChecks } from './api/server.js';
 import { collectResourceInventory } from './pi/resources.js';
@@ -110,6 +111,8 @@ export async function createApp(
     piTimeoutMs: config.pi.timeoutMs,
     redactSecrets: config.logging.redactSecrets,
     progressEnabled: config.discord.progress,
+    contextMessages: DEFAULT_CONTEXT_MESSAGES,
+    contextMaxBytes: DEFAULT_CONTEXT_MAX_BYTES,
   });
 
   let discord: DiscordAdapter | null = null;

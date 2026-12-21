@@ -2,10 +2,12 @@
 
 - Status: accepted
 - Date: 2026-12-20
-- Note (2026-12-21): bounded same-conversation context injection is
-  **proposed** in [ADR-0022](ADR-0022-conversation-context-and-media.md)
-  (plan Phases 9–11). It is not accepted and this ADR's behaviour is
-  unchanged until then.
+- Note (2026-12-21): bounded same-conversation context injection was
+  **accepted in part** by [ADR-0022](ADR-0022-conversation-context-and-media.md)
+  (Phase 9, implemented) — fresh-session dispatches now prepend a
+  bounded, redacted, kind-filtered history block. The media half of
+  ADR-0022 remains proposed. The "never fed back" rule below is
+  amended only for that bounded case.
 
 ## Context
 

@@ -596,6 +596,68 @@ describe('TaskManager: event persistence and redaction', () => {
   });
 });
 
+describe('TaskManager: previous-conversation context (Phase 9)', () => {
+  it('injects bounded history into a fresh dispatch, redacted', async () => {
+    const h = makeHarness();
+    h.manager.start();
+    const conversation = h.store.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
+    const first = await h.manager.submit({
+      conversationId: conversation.id,
+      source: 'discord',
+      prompt: 'the cam server is cam-1 with key sk-0123456789abcdef0123456789',
+      notifyKey: conversation.id,
+    });
+    await waitForStatus(h.store, first.task!.id, 'completed');
+    const second = await h.manager.submit({
+      conversationId: conversation.id,
+      source: 'discord',
+      prompt: 'which cam server did I mean?',
+      notifyKey: conversation.id,
+    });
+    await waitForStatus(h.store, second.task!.id, 'completed');
+    expect(h.pi.newSessionCalls).toBe(2);
+    const secondPrompt = h.pi.promptCalls[1] ?? '';
+    expect(secondPrompt).toContain('Previous conversation');
+    expect(secondPrompt).toContain('cam-1');
+    expect(secondPrompt).toContain('Current request:\nwhich cam server did I mean?');
+    // The secret in the earlier prompt is redacted before injection.
+    expect(secondPrompt).not.toContain('sk-0123456789abcdef0123456789');
+    expect(secondPrompt).toContain('redacted');
+  });
+
+  it('does not re-inject history into a live continuation', async () => {
+    const h = makeHarness();
+    h.manager.start();
+    const conversation = h.store.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
+    const first = await h.manager.submit({
+      conversationId: conversation.id,
+      source: 'discord',
+      prompt: 'original',
+      notifyKey: conversation.id,
+    });
+    await waitForStatus(h.store, first.task!.id, 'completed');
+    const followUp = await h.manager.continueTask(
+      {
+        conversationId: conversation.id,
+        source: 'discord',
+        prompt: 'follow up',
+        notifyKey: conversation.id,
+      },
+      first.task!.id,
+    );
+    await waitForStatus(h.store, followUp.task!.id, 'completed');
+    expect(h.pi.promptCalls[1]).toBe('follow up');
+  });
+});
+
 describe('TaskManager: interaction attribution (ADR-0018)', () => {
   it('persists sender attribution on the user message for a channel submit', async () => {
     const h = makeHarness();

@@ -1,7 +1,7 @@
 import type { Logger } from '../logging/logger.js';
 import type { MetricsRegistry } from '../metrics/registry.js';
 import type { Notifier } from '../core/types.js';
-import { redactValue } from '../logging/redact.js';
+import { redactText, redactValue } from '../logging/redact.js';
 import type { ExecutionRow, Store, TaskRow } from '../db/store.js';
 import { isTerminal, type TaskStatus } from '../domain/task.js';
 import type { PiEngine } from '../pi/engine.js';
@@ -14,6 +14,11 @@ import {
 import type { PiSessionEvent, PiUsage } from '../pi/protocol.js';
 import type { SessionManager } from '../sessions/manager.js';
 import { TaskQueue } from './queue.js';
+import {
+  buildContextBlock,
+  DEFAULT_CONTEXT_MAX_BYTES,
+  DEFAULT_CONTEXT_MESSAGES,
+} from './context.js';
 
 /**
  * Task lifecycle orchestration.
@@ -40,6 +45,9 @@ export interface TaskManagerOptions {
   readonly piTimeoutMs: number;
   readonly redactSecrets: boolean;
   readonly progressEnabled: boolean;
+  /** Phase 9 history injection; 0 disables (history-free dispatch). */
+  readonly contextMessages?: number;
+  readonly contextMaxBytes?: number;
 }
 
 export interface SubmitInput {
@@ -430,8 +438,11 @@ export class TaskManager {
       onEvent = (event) => this.onExecutionEvent(event);
       opts.pi.on('event', onEvent);
 
-      // 3. Prompt and wait for settlement.
-      const { disposition } = await opts.pi.prompt(task.prompt);
+      // 3. Prompt and wait for settlement. Fresh sessions only: rebuild
+      // bounded history from SQLite (Phase 9); live continuations keep
+      // the Pi session's own context and are never re-injected.
+      const prompt = continuationOf ? task.prompt : this.withContext(task);
+      const { disposition } = await opts.pi.prompt(prompt);
       if (disposition === 'handled') {
         this.detachEvent(onEvent);
         finish('failed', {
@@ -482,6 +493,44 @@ export class TaskManager {
       } else {
         finish('failed', { error: message, reason: 'execution error' });
       }
+    }
+  }
+
+  /**
+   * Prepend bounded, redacted, same-conversation history to a fresh
+   * dispatch. Returns the bare prompt when context is disabled, empty,
+   * or the history load fails (a failed load must not fail the task).
+   */
+  private withContext(task: TaskRow): string {
+    const maxMessages = this.opts.contextMessages ?? DEFAULT_CONTEXT_MESSAGES;
+    const maxBytes = this.opts.contextMaxBytes ?? DEFAULT_CONTEXT_MAX_BYTES;
+    if (maxMessages <= 0 || maxBytes <= 0) return task.prompt;
+    try {
+      // Fetch more than the budget so kind-filtering in the builder does
+      // not starve the block with command/ack noise.
+      const page = this.opts.store.listMessages(task.conversation_id, {
+        limit: Math.max(50, maxMessages * 4),
+      });
+      const messages = this.opts.redactSecrets
+        ? page.items.map((m) => ({ ...m, content: redactText(m.content) }))
+        : page.items;
+      const block = buildContextBlock(messages, {
+        currentTaskId: task.id,
+        maxMessages,
+        maxBytes,
+      });
+      if (!block) return task.prompt;
+      this.opts.logger.debug(
+        { taskId: task.id, conversationId: task.conversation_id },
+        'fresh dispatch rebuilt from stored conversation history',
+      );
+      return `${block}\n\nCurrent request:\n${task.prompt}`;
+    } catch (err) {
+      this.opts.logger.warn(
+        { err: err instanceof Error ? err.message : String(err), taskId: task.id },
+        'context history load failed; dispatching without history',
+      );
+      return task.prompt;
     }
   }
 

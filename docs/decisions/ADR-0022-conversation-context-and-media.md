@@ -1,6 +1,8 @@
 # ADR-0022: Previous-conversation context and image/media handling
 
-- Status: **proposed** (2026-12-21; implementation not started)
+- Status: **accepted in part** (2026-12-21): §1 bounded
+  same-conversation context implemented (Phase 9). Media (§2–§4,
+  Phases 10–11) remains **proposed** and not implemented.
 - Related plan: `docs/plans/2026-12-21-interaction-visibility-and-capability-parity.md` (Phases 9–11)
 - Amends in part (if accepted): [ADR-0014](ADR-0014-history-vs-context.md)
   ("stored history is NEVER fed back into the model") and the
@@ -31,18 +33,18 @@ Ollama model reports `vision` in its capabilities, but the seeded
 `docker/pi-config/models.json` declares no `input: ["text", "image"]`,
 so Pi currently treats it as text-only.
 
-## Decision (proposed)
+## Decision (§1 accepted; §2–§4 proposed)
 
 1. **Bounded same-conversation context.** On a fresh-session dispatch
    only, `TaskManager` injects a bounded, labelled block of prior
-   `messages` from the same conversation (default: last 8 messages,
-   ~4 KiB, redacted, command/ack/progress kinds excluded, marked
-   untrusted history — not instructions). Live `continueTask` sessions
-   are not re-injected. After a restart, context is rebuilt from
-   SQLite and the operator is told it was reconstructed. Cross-
-   conversation history, denied messages, and raw execution-event
-   payloads are never injected. A `0` budget restores today's
-   history-free behaviour.
+   `messages` from the same conversation (constants: last 8 messages,
+   ~4 KiB — no env surface, ADR-0017; redacted, command/ack/progress
+   kinds excluded, marked untrusted history — not instructions). Live
+   `continueTask` sessions are not re-injected. After a restart, context
+   is rebuilt from SQLite and the injection is logged (not echoed to
+   the channel). Cross-conversation history, denied messages, and raw
+   execution-event payloads are never injected. A `0` budget in code
+   restores the history-free behaviour.
 2. **Media storage: files, not database.** Attachment bytes are stored
    as content-addressed files under `DATA_ROOT`; SQLite stores only
    metadata (id, message/task, filename, sniffed MIME, size, sha256,

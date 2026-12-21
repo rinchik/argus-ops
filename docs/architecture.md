@@ -127,7 +127,12 @@ concerns ([ADR-0014](decisions/ADR-0014-history-vs-context.md)):
 
 - **Every independent task** issues a Pi `new_session` command before its
   prompt — a fresh model context each time. Historical tool calls and
-  reasoning are never replayed or injected.
+  reasoning are never replayed. Since Phase 9 (ADR-0022 in part), the
+  prompt is preceded by a bounded, redacted, kind-filtered block of
+  prior messages from the _same_ conversation (last 8, ~4 KiB,
+  `src/tasks/context.ts`), labelled as untrusted history, not
+  instructions; a load failure dispatches without history. Live
+  continuations are never re-injected.
 - **Follow-ups** (`!continue <taskId> <text>`) reuse the original task's
   session only while it is still the process's active session, matches what
   Pi reports via `get_state`, and is within the idle TTL
