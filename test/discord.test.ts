@@ -184,6 +184,7 @@ function makeAdapter(): { adapter: DiscordAdapter; ops: FakeOps } {
       listTasksForConversation: () => ({ items: [], total: 0, limit: 10, offset: 0 }),
       createConversation: () => ({ id: 'conv-1' }),
       findConversation: () => ({ id: 'conv-1' }),
+      getConversation: () => null,
       recordMessage: (input) => {
         ops.recorded.push(input);
       },

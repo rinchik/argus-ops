@@ -47,6 +47,7 @@ function makeOps(): FakeOps {
       return { id: 'conv-new' };
     },
     findConversation: () => fake.found,
+    getConversation: () => null,
     recordMessage: (input) => {
       fake.recorded.push(input);
     },

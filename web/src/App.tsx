@@ -10,6 +10,7 @@ import { ExecutionDetail } from './pages/ExecutionDetail.js';
 import { Audit } from './pages/Audit.js';
 import { Analytics } from './pages/Analytics.js';
 import { Resources } from './pages/Resources.js';
+import { Chat } from './pages/Chat.js';
 import { EmptyState } from './components/ui.js';
 
 export function App() {
@@ -18,6 +19,7 @@ export function App() {
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<Overview />} />
+          <Route path="chat" element={<Chat />} />
           <Route path="tasks" element={<Tasks />} />
           <Route path="tasks/:id" element={<TaskDetail />} />
           <Route path="conversations" element={<Conversations />} />

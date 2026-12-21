@@ -3,6 +3,7 @@ import { NavLink, Outlet } from 'react-router-dom';
 
 const NAV = [
   { to: '/', label: 'Overview', end: true },
+  { to: '/chat', label: 'Chat' },
   { to: '/tasks', label: 'Tasks' },
   { to: '/conversations', label: 'Conversations' },
   { to: '/executions', label: 'Executions' },

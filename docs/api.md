@@ -1,12 +1,15 @@
 # REST API (v1)
 
-Read-only operational surface. Versioned under `/v1`, implemented in
-`src/api/server.ts` (Fastify). Intentionally **no write endpoints** — task
-submission happens through the Discord adapter
-([ADR-0012](decisions/ADR-0012-readonly-rest-api.md)). The React dashboard
+Operational surface with three web-chat write endpoints (Phase 7,
+[ADR-0020](decisions/ADR-0020-web-chat-vpn-primary-discord-optional.md)).
+Versioned under `/v1`, implemented in `src/api/server.ts` (Fastify).
+All other endpoints are read-only — task submission through Discord
+([ADR-0012](decisions/ADR-0012-readonly-rest-api.md), superseded for
+the three write endpoints only) or through `POST /v1/tasks` below.
+The React dashboard
 ([dashboard.md](dashboard.md), [ADR-0015](decisions/ADR-0015-web-dashboard-same-origin.md))
 is served same-origin from the same container (`GET /`, static assets,
-SPA fallback) and only calls `GET /v1/*`.
+SPA fallback) and calls `GET /v1/*` plus the three write endpoints.
 
 ## Access control
 
@@ -21,8 +24,12 @@ SPA fallback) and only calls `GET /v1/*`.
 - When `ARGUS_API_TOKEN` is set, every endpoint **except** `/v1/health`
   requires `Authorization: Bearer <token>`; otherwise `401` with
   `{"error":{"code":"unauthorized",...}}`.
-- Without a token, the loopback-only binding is the access control. Do not
-  publish the port beyond loopback without setting a token.
+- Non-loopback requests (by socket address) are rejected `401` when
+  no token is configured — fail closed (D8). Publishing on a VPN
+  interface IP therefore requires `ARGUS_API_TOKEN`; the token is
+  never accepted in a URL (SSE is not used for write flows).
+- Without a token, loopback access is open by design (single-operator
+  local use). Do not publish the port beyond loopback without a token.
 
 ## Conventions
 
@@ -34,8 +41,22 @@ SPA fallback) and only calls `GET /v1/*`.
 - Errors always use the shape `{"error":{"code":"<snake_case>","message":"..."}}`
   with codes `invalid_query`, `invalid_id`, `unauthorized`, `not_found`,
   `internal_error`.
-- Request bodies are limited to 1 MiB (no write endpoints use bodies in the
-  baseline).
+- Request bodies are limited to 1 MiB; write endpoints validate with
+  zod and return `400 invalid_body` on bad input.
+
+## Write endpoints (web chat)
+
+These go through the shared ingest pipeline (`src/ingest/service.ts`)
+with `source='web'`; Discord and web chat share task operations.
+`POST /v1/tasks` accepts `{prompt, conversationId?}` (1–8000 chars):
+`201 {task, conversation_id}` for a new task, `200 {conversation_id,
+reply}` for command text (`!status`, `!help`, `!abort <id>`), `422
+rejected` when the engine refuses. `POST /v1/tasks/:id/continue`
+accepts `{prompt}` (`201`/`422`), `POST /v1/tasks/:id/cancel` takes
+no body (`200 {ok, task_id}` / `409 not_cancellable`). Unconfigured
+write endpoints (no ingest injected) return `503`. All require the
+same auth as reads. No shell interpolation anywhere: prompts travel
+as JSON records.
 
 ## Endpoints
 

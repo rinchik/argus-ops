@@ -110,31 +110,38 @@ export async function createApp(
     contextMaxBytes: DEFAULT_CONTEXT_MAX_BYTES,
   });
 
+  // Shared by every channel (Discord today, web chat via the API) and
+  // the API write endpoints — one task-operations instance, one ingest.
+  const taskOps: DiscordTaskOperations = {
+    submit: (input) => manager.submit(input),
+    continueTask: (input, taskId) => manager.continueTask(input, taskId),
+    cancel: (taskId, notifyKey) => manager.cancel(taskId, notifyKey),
+    getTask: (taskId) => store.getTask(taskId),
+    getConversation: (id) => {
+      const row = store.getConversation(id);
+      return row ? { id: row.id, source: row.source } : null;
+    },
+    listTasksForConversation: (conversationId, limit) => store.listTasks({ conversationId, limit }),
+    createConversation: (input) => store.createConversation(input),
+    findConversation: (source, channelId) => store.findConversation(source, channelId),
+    recordMessage: (input) =>
+      store.appendMessage({
+        conversationId: input.conversationId,
+        taskId: input.taskId,
+        role: input.role,
+        content: input.content,
+        direction: input.direction,
+        kind: input.kind,
+        senderId: input.senderId,
+        senderDisplayName: input.senderDisplayName,
+        externalMessageId: input.externalMessageId,
+        sentAt: input.sentAt,
+      }),
+  };
+  const ingest = new IngestService(taskOps, logger.child({ component: 'ingest' }));
+
   let discord: DiscordAdapter | null = null;
   if (config.discord.token) {
-    const taskOps: DiscordTaskOperations = {
-      submit: (input) => manager.submit(input),
-      continueTask: (input, taskId) => manager.continueTask(input, taskId),
-      cancel: (taskId, notifyKey) => manager.cancel(taskId, notifyKey),
-      getTask: (taskId) => store.getTask(taskId),
-      listTasksForConversation: (conversationId, limit) =>
-        store.listTasks({ conversationId, limit }),
-      createConversation: (input) => store.createConversation(input),
-      findConversation: (source, channelId) => store.findConversation(source, channelId),
-      recordMessage: (input) =>
-        store.appendMessage({
-          conversationId: input.conversationId,
-          taskId: input.taskId,
-          role: input.role,
-          content: input.content,
-          direction: input.direction,
-          kind: input.kind,
-          senderId: input.senderId,
-          senderDisplayName: input.senderDisplayName,
-          externalMessageId: input.externalMessageId,
-          sentAt: input.sentAt,
-        }),
-    };
     discord = new DiscordAdapter({
       token: config.discord.token,
       allowlists: {
@@ -147,7 +154,7 @@ export async function createApp(
       logger: logger.child({ component: 'discord' }),
       metrics,
       ops: taskOps,
-      ingest: new IngestService(taskOps, logger.child({ component: 'ingest' })),
+      ingest,
       notifierRegistry,
     });
   } else {
@@ -162,6 +169,8 @@ export async function createApp(
     metrics,
     logger: logger.child({ component: 'api' }),
     token: config.api.token,
+    ingest,
+    taskOps,
     webRoot: resolveWebRoot(),
     startedAtMs,
     piInfo: {

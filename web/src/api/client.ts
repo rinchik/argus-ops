@@ -116,4 +116,44 @@ export const api = {
   approvals: () => apiFetch<Page<Approval>>('/v1/approvals'),
   analytics: (days: number) => apiFetch<Analytics>('/v1/analytics', { days }),
   resources: () => apiFetch<ResourceInventory>('/v1/resources'),
+  /** Web-chat write endpoints (Phase 7). Bearer token from localStorage
+   *  when stored; never placed in a URL. */
+  submitTask: (body: { prompt: string; conversationId?: string }) =>
+    apiWrite<{ task: Task; conversation_id: string | null }>('/v1/tasks', body),
+  continueTask: (id: string, prompt: string) =>
+    apiWrite<{ task: Task; conversation_id: string }>(`/v1/tasks/${id}/continue`, { prompt }),
+  cancelTask: (id: string) =>
+    apiWrite<{ ok: boolean; task_id: string }>(`/v1/tasks/${id}/cancel`, {}),
 };
+
+export async function apiWrite<T>(path: string, body: Record<string, unknown>): Promise<T> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+  };
+  const token = apiToken();
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  let response: Response;
+  try {
+    response = await fetch(path, { method: 'POST', headers, body: JSON.stringify(body) });
+  } catch (err) {
+    throw new ApiError(
+      0,
+      'network_error',
+      err instanceof Error ? err.message : 'network request failed',
+    );
+  }
+  if (!response.ok) {
+    let code = 'http_error';
+    let message = `request failed (${response.status})`;
+    try {
+      const parsed = (await response.json()) as { error?: { code?: string; message?: string } };
+      if (parsed.error?.code) code = parsed.error.code;
+      if (parsed.error?.message) message = parsed.error.message;
+    } catch {
+      /* non-JSON error body */
+    }
+    throw new ApiError(response.status, code, message);
+  }
+  return (await response.json()) as T;
+}

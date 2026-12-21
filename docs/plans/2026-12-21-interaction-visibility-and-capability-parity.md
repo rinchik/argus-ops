@@ -1,14 +1,11 @@
 # Development plan: interaction visibility and capability parity
 
-- Status: **partially implemented** — Phases 1–2 shipped 2026-12-21
-  (ADR-0018 accepted; migration v2, adapter recording, dashboard
-  attribution), and the `bash` + read-only `/host-workspace` slice
-  (Phase 3/5 overlap) shipped 2026-12-21 under
+- Status: **partially implemented** — Phases 1–2 (ADR-0018),
+  Phase 6 (ingest core), Phase 7 (web chat) and Phase 9 (context,
+  ADR-0022 in part) shipped 2026-12-21, as did the `bash` +
+  read-only `/host-workspace` slice (Phase 3/5 overlap) under
   [ADR-0021](../decisions/ADR-0021-bash-and-readonly-host-workspace.md);
-  everything else below is documentation only until its gates are
-  decided.
-  Phases 9–11 (conversation context, media) were added 2026-12-21 under
-  proposed [ADR-0022](../decisions/ADR-0022-conversation-context-and-media.md).
+  Phases 3–5, 8, 10–11 remain gated on the decisions below.
 - Date: 2026-12-21 (revised 2026-12-21 after verification against the
   `bash`/`/host-workspace` commits)
 - Triggering reports (operator, Discord, 2026-12-21):

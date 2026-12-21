@@ -9,6 +9,11 @@ import { Store } from '../src/db/store.js';
 import { createLogger } from '../src/logging/logger.js';
 import { MetricsRegistry } from '../src/metrics/registry.js';
 import { createApiServer, type ReadinessChecks } from '../src/api/server.js';
+import {
+  IngestService,
+  type RecordMessageInput,
+  type TaskOperations,
+} from '../src/ingest/service.js';
 
 let dir: string;
 let store: Store;
@@ -267,6 +272,148 @@ describe('api: conversations and messages', () => {
       expect(res.statusCode).toBe(400);
       expect((res.json() as { error: { code: string } }).error.code).toBe('invalid_query');
     }
+  });
+});
+
+describe('api: web-chat write endpoints', () => {
+  const TASK_ID = '22222222-2222-4222-8222-222222222222';
+  const CONV_ID = '11111111-1111-4111-8111-111111111111';
+
+  async function makeWriteHarness() {
+    const h = await makeHarness();
+    const recorded: RecordMessageInput[] = [];
+    const taskOps: TaskOperations = {
+      submit: async (input) => ({
+        task: {
+          id: TASK_ID,
+          conversation_id: input.conversationId,
+          source: input.source,
+          status: 'queued',
+          prompt: input.prompt,
+          result: null,
+          error: null,
+          pi_session_id: null,
+          model: null,
+          follow_up_count: 0,
+          created_at: '2026-12-21T10:00:00.000Z',
+          started_at: null,
+          finished_at: null,
+          duration_ms: null,
+          input_tokens: null,
+          output_tokens: null,
+          cache_read_tokens: null,
+          cache_write_tokens: null,
+        },
+        rejection: null,
+      }),
+      continueTask: async () => ({ task: null, rejection: 'original task still active' }),
+      cancel: async () => ({ ok: false, reason: 'task already completed' }),
+      getTask: () => ({
+        id: TASK_ID,
+        conversation_id: CONV_ID,
+        source: 'web',
+        status: 'completed',
+        prompt: 'p',
+        result: null,
+        error: null,
+        pi_session_id: null,
+        model: null,
+        follow_up_count: 0,
+        created_at: '2026-12-21T10:00:00.000Z',
+        started_at: null,
+        finished_at: null,
+        duration_ms: null,
+        input_tokens: null,
+        output_tokens: null,
+        cache_read_tokens: null,
+        cache_write_tokens: null,
+      }),
+      getConversation: () => null,
+      listTasksForConversation: () => ({ items: [], total: 0, limit: 10, offset: 0 }),
+      createConversation: () => ({ id: CONV_ID }),
+      findConversation: () => null,
+      recordMessage: (input) => {
+        recorded.push(input);
+      },
+    };
+    const instance = await createApiServer({
+      store: h.store,
+      metrics: new MetricsRegistry(),
+      logger: createLogger({ level: 'fatal', service: 'test', sink: () => undefined }),
+      readiness: () => h.readiness.current,
+      startedAtMs: Date.now(),
+      ingest: new IngestService(
+        taskOps,
+        createLogger({ level: 'fatal', service: 'test', sink: () => undefined }),
+      ),
+      taskOps,
+    });
+    app = instance;
+    return { ...h, app: instance, recorded };
+  }
+
+  it('returns 503 when write endpoints are not configured', async () => {
+    const h = await makeHarness();
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/v1/tasks',
+      payload: { prompt: 'hi' },
+    });
+    expect(res.statusCode).toBe(503);
+  });
+
+  it('submits a task via ingest with source web', async () => {
+    const h = await makeWriteHarness();
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/v1/tasks',
+      payload: { prompt: 'is cam up?' },
+    });
+    expect(res.statusCode).toBe(201);
+    const body = res.json() as { task: { id: string; source: string }; conversation_id: string };
+    expect(body.task.id).toBe(TASK_ID);
+    expect(body.task.source).toBe('web');
+    expect(body.conversation_id).toBe(CONV_ID);
+  });
+
+  it('rejects empty prompts with 400', async () => {
+    const h = await makeWriteHarness();
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/v1/tasks',
+      payload: { prompt: '  ' },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it('records !status replies as outbound messages', async () => {
+    const h = await makeWriteHarness();
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/v1/tasks',
+      payload: { prompt: '!status' },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ reply: 'No tasks yet for this conversation.' });
+    expect(h.recorded).toContainEqual(
+      expect.objectContaining({ kind: 'command', direction: 'outbound' }),
+    );
+  });
+
+  it('continue rejection is 422; cancel of a terminal task is 409', async () => {
+    const h = await makeWriteHarness();
+    const cont = await h.app.inject({
+      method: 'POST',
+      url: `/v1/tasks/${TASK_ID}/continue`,
+      payload: { prompt: 'more' },
+    });
+    expect(cont.statusCode).toBe(422);
+    const cancel = await h.app.inject({
+      method: 'POST',
+      url: `/v1/tasks/${TASK_ID}/cancel`,
+      payload: {},
+    });
+    expect(cancel.statusCode).toBe(409);
   });
 });
 

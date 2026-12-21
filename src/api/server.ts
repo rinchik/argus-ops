@@ -1,5 +1,5 @@
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
-import { timingSafeEqual } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, sep } from 'node:path';
 import { z } from 'zod';
@@ -14,13 +14,17 @@ import {
   type ResourceInventory,
 } from '../pi/resources.js';
 import type { OllamaProbeResult } from '../pi/ollama.js';
+import type { IngestService, TaskOperations } from '../ingest/service.js';
 
 /**
- * Minimal versioned REST API (read-only operational surface).
+ * Versioned REST API: read-only operational surface plus the three
+ * web-chat write endpoints (POST /v1/tasks, …/continue, …/cancel),
+ * which go through the shared ingest pipeline (Phase 7, ADR-0020).
  *
- * Bound to loopback by default; when ARGUS_API_TOKEN is set, every endpoint
- * except /v1/health requires a bearer token. No frontend is part of this
- * baseline (see docs/api.md).
+ * Bound to loopback by default. When ARGUS_API_TOKEN is set, every
+ * endpoint except /v1/health requires a bearer token; non-loopback
+ * requests are rejected without a token even when none is configured
+ * (fail closed, D8).
  */
 
 export interface ReadinessChecks {
@@ -42,6 +46,10 @@ export interface ApiServerOptions {
   readonly webRoot?: string;
   /** Live Pi resource inventory provider (filesystem + RPC diagnostics). */
   readonly resources?: () => Promise<ResourceInventory>;
+  /** Shared ingest pipeline for the web-chat write endpoints (Phase 7). */
+  readonly ingest?: IngestService;
+  /** Task operations used by write endpoints (same instance as channels). */
+  readonly taskOps?: TaskOperations;
   /** Filesystem-only fallback configuration for /v1/resources. */
   readonly resourceConfig?: CollectResourcesOptions;
   /** Ollama connectivity probe for the overview. */
@@ -145,7 +153,26 @@ interface ErrorBody {
 export async function createApiServer(options: ApiServerOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
 
+  const isLoopbackRequest = (req: FastifyRequest): boolean => {
+    const addr = req.socket.remoteAddress ?? '';
+    return (
+      addr === '127.0.0.1' || addr === '::1' || addr.startsWith('::ffff:127.') || addr === '' // test inject without a socket address: treat as local
+    );
+  };
+
   const requireAuth = async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
+    // Fail closed off-loopback: without a configured token there is no
+    // way to authenticate a remote caller (Phase 7 / D8).
+    if (!options.token && !isLoopbackRequest(req)) {
+      const body: ErrorBody = {
+        error: {
+          code: 'unauthorized',
+          message: 'non-loopback requests require ARGUS_API_TOKEN',
+        },
+      };
+      await reply.code(401).send(body);
+      return;
+    }
     if (!options.token) return; // loopback-only binding is the baseline control
     const header = req.headers.authorization ?? '';
     const expected = `Bearer ${options.token}`;
@@ -393,6 +420,158 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
       limit: page.limit,
       offset: page.offset,
     };
+  });
+
+  // --- web-chat write endpoints (Phase 7) -------------------------------------
+  // The only write paths in the API. They go through the same ingest
+  // pipeline as channel adapters (source='web'); no second engine path.
+  const submitTaskSchema = z.object({
+    prompt: z.string().trim().min(1).max(8000),
+    conversationId: z.string().uuid().optional(),
+  });
+  const continueTaskSchema = z.object({
+    prompt: z.string().trim().min(1).max(8000),
+  });
+  const WEB_CHANNEL_ID = 'web-default';
+
+  function webIngestUnavailable(): ErrorBody {
+    return {
+      error: { code: 'write_api_unavailable', message: 'web chat write endpoints not configured' },
+    };
+  }
+
+  app.post('/v1/tasks', async (req, reply) => {
+    if (!options.ingest || !options.taskOps) return reply.code(503).send(webIngestUnavailable());
+    const parsed = submitTaskSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: {
+          code: 'invalid_body',
+          message: parsed.error.issues.map((i) => i.message).join('; '),
+        },
+      });
+    }
+    let conversationId: string | null = null;
+    let lastReply: string | null = null;
+    const result = await options.ingest.handle(
+      {
+        source: 'web',
+        externalChannelId: WEB_CHANNEL_ID,
+        externalGuildId: null,
+        senderId: 'web',
+        senderDisplayName: 'Web chat',
+        externalMessageId: randomUUID(),
+        sentAt: new Date().toISOString(),
+        text: parsed.data.prompt,
+        commandPrefix: '!',
+        conversationId: parsed.data.conversationId,
+      },
+      (id, text, kind) => {
+        conversationId = id;
+        lastReply = text;
+        try {
+          options.taskOps?.recordMessage({
+            conversationId: id,
+            taskId: null,
+            role: 'assistant',
+            content: text,
+            direction: 'outbound',
+            kind,
+            senderDisplayName: 'Argus Ops',
+          });
+        } catch {
+          /* recording is best-effort; the reply still goes out */
+        }
+        return Promise.resolve();
+      },
+      (id) => {
+        conversationId = id;
+      },
+    );
+    if (result?.rejection) {
+      return reply.code(422).send({
+        error: { code: 'rejected', message: result.rejection },
+      });
+    }
+    if (result?.task) {
+      return reply.code(201).send({
+        task: publicTask(result.task),
+        conversation_id: conversationId,
+      });
+    }
+    // Command reply (e.g. !status via the composer).
+    return { conversation_id: conversationId, reply: lastReply };
+  });
+
+  app.post('/v1/tasks/:id/continue', async (req, reply) => {
+    if (!options.ingest || !options.taskOps) return reply.code(503).send(webIngestUnavailable());
+    const params = z.object({ id: z.string().uuid() }).safeParse(req.params);
+    if (!params.success) {
+      return reply.code(400).send({
+        error: { code: 'invalid_id', message: 'task id must be a uuid' },
+      });
+    }
+    const parsed = continueTaskSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: {
+          code: 'invalid_body',
+          message: parsed.error.issues.map((i) => i.message).join('; '),
+        },
+      });
+    }
+    const original = options.taskOps.getTask(params.data.id);
+    if (!original) {
+      return reply.code(404).send({ error: { code: 'not_found', message: 'task not found' } });
+    }
+    const result = await options.ingest.handle(
+      {
+        source: 'web',
+        externalChannelId: WEB_CHANNEL_ID,
+        externalGuildId: null,
+        senderId: 'web',
+        senderDisplayName: 'Web chat',
+        externalMessageId: randomUUID(),
+        sentAt: new Date().toISOString(),
+        text: `!continue ${params.data.id} ${parsed.data.prompt}`,
+        commandPrefix: '!',
+        conversationId: original.conversation_id,
+      },
+      () => Promise.resolve(),
+    );
+    if (result?.rejection) {
+      return reply.code(422).send({
+        error: { code: 'rejected', message: result.rejection },
+      });
+    }
+    if (!result?.task) {
+      return reply.code(404).send({ error: { code: 'not_found', message: 'task not found' } });
+    }
+    return reply.code(201).send({
+      task: publicTask(result.task),
+      conversation_id: original.conversation_id,
+    });
+  });
+
+  app.post('/v1/tasks/:id/cancel', async (req, reply) => {
+    if (!options.taskOps) return reply.code(503).send(webIngestUnavailable());
+    const params = z.object({ id: z.string().uuid() }).safeParse(req.params);
+    if (!params.success) {
+      return reply.code(400).send({
+        error: { code: 'invalid_id', message: 'task id must be a uuid' },
+      });
+    }
+    const task = options.taskOps.getTask(params.data.id);
+    if (!task) {
+      return reply.code(404).send({ error: { code: 'not_found', message: 'task not found' } });
+    }
+    const result = await options.taskOps.cancel(params.data.id, task.conversation_id);
+    if (!result.ok) {
+      return reply.code(409).send({
+        error: { code: 'not_cancellable', message: result.reason ?? 'cannot cancel' },
+      });
+    }
+    return { ok: true, task_id: params.data.id };
   });
 
   // --- conversations ---------------------------------------------------------------

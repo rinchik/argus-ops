@@ -1,9 +1,9 @@
 # ADR-0020: Web chat over VPN as primary interface; Discord optional, then removed
 
-- Status: **accepted in part** (2026-12-21): Phase 6 ingest core
-  implemented (shared `IngestService`, generic `TaskOperations`,
-  `NotifierRegistry`, neutral `ARGUS_PROGRESS`). Phases 7–8 (web chat,
-  Discord deprecation/removal) remain proposed.
+- Status: **accepted in part** (2026-12-21): Phase 6 ingest core and
+  Phase 7 web chat implemented (write API through ingest, `Chat` page,
+  non-loopback token enforcement). Phase 8 (Discord deprecation/
+  removal) remains proposed, gated on a soak period (D9).
 - Related plan: `docs/plans/2026-12-21-interaction-visibility-and-capability-parity.md` (Phases 6–8)
 
 ## Context

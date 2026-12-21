@@ -41,6 +41,7 @@ export interface TaskOperations {
   continueTask(input: SubmitInput, originalTaskId: string): Promise<SubmitResult>;
   cancel(taskId: string, notifyKey: string | null): Promise<CancelResult>;
   getTask(taskId: string): TaskRow | null;
+  getConversation(id: string): { id: string; source: string } | null;
   listTasksForConversation(conversationId: string, limit: number): Page<TaskRow>;
   createConversation(input: { source: string; channelId: string; guildId: string | null }): {
     id: string;
@@ -62,6 +63,8 @@ export interface IngestInput {
   readonly sentAt: string;
   readonly text: string;
   readonly commandPrefix: string;
+  /** Pre-resolved conversation (web chat / continue); skips find/create. */
+  readonly conversationId?: string;
 }
 
 /** Adapter-supplied outbound sink; records the reply, then sends it. */
@@ -77,12 +80,16 @@ export class IngestService {
     private readonly logger: Logger,
   ) {}
 
+  /** Returns the task operation's result for message/continue inputs,
+   *  undefined for command replies. */
   async handle(
     input: IngestInput,
     reply: IngestReply,
     onConversation?: (conversationId: string) => void,
-  ): Promise<void> {
+  ): Promise<SubmitResult | undefined> {
+    const existing = input.conversationId ? this.ops.getConversation(input.conversationId) : null;
     const conversation =
+      existing ??
       this.ops.findConversation(input.source, input.externalChannelId) ??
       this.ops.createConversation({
         source: input.source,
@@ -116,24 +123,24 @@ export class IngestService {
     switch (command.kind) {
       case 'help':
         await reply(conversation.id, helpText(input.commandPrefix), 'command');
-        return;
+        return undefined;
       case 'status': {
         const page = this.ops.listTasksForConversation(conversation.id, 10);
         if (page.items.length === 0) {
           await reply(conversation.id, 'No tasks yet for this conversation.', 'command');
-          return;
+          return undefined;
         }
         const lines = page.items.map(
           (task) =>
             `${task.id}  ${task.status}  ${task.created_at}${task.error ? `  (${task.error})` : ''}`,
         );
         await reply(conversation.id, `Recent tasks:\n${lines.join('\n')}`, 'command');
-        return;
+        return undefined;
       }
       case 'abort': {
         if (!command.taskId) {
           await reply(conversation.id, `Usage: ${input.commandPrefix}abort <taskId>`, 'command');
-          return;
+          return undefined;
         }
         const task = this.ops.getTask(command.taskId);
         if (!task || task.conversation_id !== conversation.id) {
@@ -142,7 +149,7 @@ export class IngestService {
             `Task ${command.taskId} not found in this conversation.`,
             'command',
           );
-          return;
+          return undefined;
         }
         const result = await this.ops.cancel(command.taskId, conversation.id);
         await reply(
@@ -152,7 +159,7 @@ export class IngestService {
             : `Cannot cancel: ${result.reason}`,
           'command',
         );
-        return;
+        return undefined;
       }
       case 'continue': {
         if (!command.taskId || !command.text) {
@@ -161,7 +168,7 @@ export class IngestService {
             `Usage: ${input.commandPrefix}continue <taskId> <message>`,
             'command',
           );
-          return;
+          return undefined;
         }
         const task = this.ops.getTask(command.taskId);
         if (!task || task.conversation_id !== conversation.id) {
@@ -170,9 +177,9 @@ export class IngestService {
             `Task ${command.taskId} not found in this conversation.`,
             'command',
           );
-          return;
+          return undefined;
         }
-        await this.ops.continueTask(
+        return this.ops.continueTask(
           {
             conversationId: conversation.id,
             source: input.source,
@@ -182,19 +189,17 @@ export class IngestService {
           },
           command.taskId,
         );
-        return;
       }
       case 'message': {
         const text = command.text.trim();
-        if (text.length === 0) return;
-        await this.ops.submit({
+        if (text.length === 0) return undefined;
+        return this.ops.submit({
           conversationId: conversation.id,
           source: input.source,
           prompt: text,
           notifyKey: conversation.id,
           ...sender,
         });
-        return;
       }
     }
   }
