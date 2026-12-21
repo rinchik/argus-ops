@@ -83,6 +83,10 @@ This document distinguishes **implemented** baseline functionality from
   homelab runbook (`docs/runbook.md`) seeded into the agent context
   (ADR-0019, proposed). Reported gap: the container Pi cannot answer
   "is the cam server up?" (read-only tools, empty workspace).
+- **Web chat over VPN as primary interface**: channel-agnostic ingest
+  core, three authenticated write endpoints, and a chat UI in the
+  existing SPA; Discord deprecated, then removed (ADR-0020, proposed).
+  Discord is no longer treated as the primary source.
 
 ### Near-term
 

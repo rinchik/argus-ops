@@ -31,6 +31,13 @@ decision D6).
 | Agent tools (today) | `ARGUS_PI_TOOLS=read,grep,find,ls` only; workspace contains only `AGENTS.md`. **No shell, no HTTP, no service probes.** The runtime image _does_ contain `curl`/`git`/`rg` for operator use via `docker compose exec` — that is an operator action, not an agent capability |
 | Outbound today      | Ollama + Discord gateway only                                                                                                                                                                                                                                               |
 
+> **Interface direction (planned, not implemented):** Discord is being
+> demoted from primary chat interface to optional, then removed. The
+> primary interface will be a web chat in the existing SPA, reached over
+> VPN (see `docs/plans/2026-12-21-interaction-visibility-and-capability-parity.md`
+> Phases 6–8, ADR-0020 proposed). Until then Discord is still the only
+> way to submit work.
+
 **Consequence:** from inside the container, a "is X up?" question can
 only be answered for services reachable over the LAN/container network
 _and_ with a tool that can make the request. Today that tool does not
