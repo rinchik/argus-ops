@@ -124,7 +124,12 @@ Query: `q` (full-text search over message content), `from`, `to`
 ### `GET /v1/conversations/:id/messages`
 
 Message history, newest first. Query: `limit`, `offset`, `q` (search,
-≤500 chars), `from`, `to`.
+≤500 chars), `from`, `to`, `kind` (see
+[ADR-0018](decisions/ADR-0018-record-every-channel-interaction.md)),
+`direction` (`inbound`/`outbound`). Rows carry attribution fields
+(`direction`, `kind`, `sender_id`, `sender_display_name`,
+`external_message_id`, `sent_at`); pre-v2 rows have null sender fields
+and `sent_at`.
 Search uses FTS5 `MATCH` when the index exists and falls back to
 case-insensitive `LIKE` otherwise (see
 [ADR-0003](decisions/ADR-0003-fts5-graceful-degradation.md)). Search terms

@@ -64,6 +64,10 @@ export interface Conversation {
   message_count?: number;
 }
 
+export type MessageDirection = 'inbound' | 'outbound';
+export type MessageKind =
+  'task' | 'command' | 'ack' | 'result' | 'error' | 'progress' | 'denied' | 'system';
+
 export interface Message {
   id: number;
   conversation_id: string;
@@ -71,6 +75,12 @@ export interface Message {
   role: 'user' | 'assistant' | 'system';
   content: string;
   created_at: string;
+  direction: MessageDirection | null;
+  kind: MessageKind | null;
+  sender_id: string | null;
+  sender_display_name: string | null;
+  external_message_id: string | null;
+  sent_at: string | null;
 }
 
 export interface Page<T> {

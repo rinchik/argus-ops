@@ -595,3 +595,38 @@ describe('TaskManager: event persistence and redaction', () => {
     await h.manager.cancel(task!.id, conversation.id);
   });
 });
+
+describe('TaskManager: interaction attribution (ADR-0018)', () => {
+  it('persists sender attribution on the user message for a channel submit', async () => {
+    const h = makeHarness();
+    h.manager.start();
+    const conversation = h.store.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
+    const { task } = await h.manager.submit({
+      conversationId: conversation.id,
+      source: 'discord',
+      prompt: 'hello',
+      notifyKey: conversation.id,
+      senderId: 'user-1',
+      senderDisplayName: 'rinchik',
+      externalMessageId: 'msg-42',
+      sentAt: '2026-12-21T10:00:00.000Z',
+    });
+    await waitForStatus(h.store, task!.id, 'completed');
+    const messages = h.store.listMessages(conversation.id, { limit: 10 }).items;
+    const user = messages.find((m) => m.task_id === task!.id && m.role === 'user');
+    expect(user).toMatchObject({
+      direction: 'inbound',
+      kind: 'task',
+      sender_id: 'user-1',
+      sender_display_name: 'rinchik',
+      external_message_id: 'msg-42',
+      sent_at: '2026-12-21T10:00:00.000Z',
+    });
+    const assistant = messages.find((m) => m.role === 'assistant');
+    expect(assistant).toMatchObject({ direction: 'outbound', kind: 'result' });
+  });
+});

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDatabase } from '../src/db/connection.js';
-import { runMigrations } from '../src/db/migrations.js';
+import { MIGRATIONS, runMigrations } from '../src/db/migrations.js';
 import { Store, buildFtsQuery } from '../src/db/store.js';
 
 let dir: string;
@@ -28,8 +28,8 @@ describe('migrations', () => {
     const { db, fts5 } = openDatabase(join(dir, 'test.db'));
     expect(fts5).toBe(true);
     const first = runMigrations(db, fts5);
-    expect(first.applied).toEqual([1]);
-    expect(first.latestVersion).toBe(1);
+    expect(first.applied).toEqual([1, 2]);
+    expect(first.latestVersion).toBe(2);
     const second = runMigrations(db, fts5);
     expect(second.applied).toEqual([]);
     const tables = (
@@ -45,7 +45,54 @@ describe('migrations', () => {
     expect(tables).toContain('task_status_history');
     expect(tables).toContain('approvals');
     expect(tables).toContain('messages_fts');
+    expect(tables).toContain('message_attachments');
     expect(tables).toContain('schema_migrations');
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('upgrades a v1 database: attribution columns, backfill, attachment table', () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-db-'));
+    const { db, fts5 } = openDatabase(join(dir, 'test.db'));
+    // Simulate a pre-Phase-1 database: only migration v1 applied.
+    const v1 = MIGRATIONS[0];
+    if (!v1) throw new Error('migration v1 missing');
+    db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)`);
+    db.transaction(() => {
+      v1.up(db, { fts5 });
+      db.prepare('INSERT INTO schema_migrations VALUES (1, ?, ?)').run(
+        'baseline',
+        new Date().toISOString(),
+      );
+    })();
+    db.prepare(
+      `INSERT INTO conversations (id, source, channel_id, guild_id, title, created_at, last_activity_at)
+       VALUES ('conv-v1', 'discord', 'c1', NULL, NULL, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+    ).run();
+    db.prepare(
+      `INSERT INTO messages (conversation_id, task_id, role, content, created_at) VALUES ('conv-v1', NULL, 'user', 'old prompt', '2026-01-01T00:00:00.000Z')`,
+    ).run();
+    db.prepare(
+      `INSERT INTO messages (conversation_id, task_id, role, content, created_at) VALUES ('conv-v1', NULL, 'assistant', 'old answer', '2026-01-01T00:01:00.000Z')`,
+    ).run();
+
+    const result = runMigrations(db, fts5);
+    expect(result.applied).toEqual([2]);
+    const rows = db.prepare('SELECT * FROM messages ORDER BY id').all() as {
+      role: string;
+      direction: string;
+      kind: string;
+      sender_id: string | null;
+    }[];
+    expect(rows).toMatchObject([
+      { role: 'user', direction: 'inbound', kind: 'task', sender_id: null },
+      { role: 'assistant', direction: 'outbound', kind: 'result', sender_id: null },
+    ]);
+    const tables = (
+      db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]
+    ).map((r) => r.name);
+    expect(tables).toContain('message_attachments');
     db.close();
     rmSync(dir, { recursive: true, force: true });
   });
@@ -256,6 +303,59 @@ describe('store: messages and FTS search', () => {
     expect(found.total).toBe(2);
     const other = s.createConversation({ source: 'discord', channelId: 'c2', guildId: null });
     expect(s.listMessages(other.id, { q: 'nginx' }).total).toBe(0);
+  });
+
+  it('stores and filters attributed messages (direction/kind/sender)', () => {
+    const s = openTmp();
+    const conversation = s.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
+    const inbound = s.appendMessage({
+      conversationId: conversation.id,
+      taskId: null,
+      role: 'user',
+      content: '!status',
+      direction: 'inbound',
+      kind: 'command',
+      senderId: 'user-1',
+      senderDisplayName: 'rinchik',
+      externalMessageId: 'msg-42',
+      sentAt: '2026-12-21T10:00:00.000Z',
+    });
+    expect(inbound).toMatchObject({
+      direction: 'inbound',
+      kind: 'command',
+      sender_id: 'user-1',
+      sender_display_name: 'rinchik',
+      external_message_id: 'msg-42',
+      sent_at: '2026-12-21T10:00:00.000Z',
+    });
+    const reply = s.appendMessage({
+      conversationId: conversation.id,
+      taskId: null,
+      role: 'assistant',
+      content: 'No tasks yet.',
+      direction: 'outbound',
+      kind: 'command',
+    });
+    expect(reply.direction).toBe('outbound');
+    expect(reply.sender_id).toBeNull();
+    // Role defaults for legacy call sites.
+    const taskMsg = s.appendMessage({
+      conversationId: conversation.id,
+      taskId: null,
+      role: 'user',
+      content: 'plain task',
+    });
+    expect(taskMsg).toMatchObject({ direction: 'inbound', kind: 'task' });
+    expect(s.listMessages(conversation.id, { kind: 'command' }).total).toBe(2);
+    expect(s.listMessages(conversation.id, { direction: 'inbound' }).total).toBe(2);
+    expect(s.listMessages(conversation.id, { kind: 'command', direction: 'outbound' }).total).toBe(
+      1,
+    );
+    expect(s.listMessages(conversation.id, { kind: 'task' }).items[0]?.content).toBe('plain task');
   });
 
   it('falls back to LIKE search when FTS5 is unavailable', () => {

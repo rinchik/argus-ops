@@ -74,10 +74,28 @@ export function ConversationDetail() {
           {/* API returns newest first; display oldest first for reading. */}
           <ol className="thread">
             {[...messages.data.items].reverse().map((message) => (
-              <li key={message.id} className={`thread-message role-${message.role}`}>
+              <li
+                key={message.id}
+                className={`thread-message role-${message.role} direction-${message.direction ?? 'unknown'}`}
+              >
                 <header>
                   <span className="badge badge-role">{message.role}</span>
-                  <time className="muted">{formatDateTime(message.created_at)}</time>
+                  {message.kind ? <span className="badge">{message.kind}</span> : null}
+                  {message.direction ? <span className="badge">{message.direction}</span> : null}
+                  {message.sender_display_name || message.sender_id ? (
+                    <span>
+                      {message.sender_display_name ?? message.sender_id}
+                      {message.sender_id && message.sender_display_name
+                        ? ` (${message.sender_id})`
+                        : ''}
+                    </span>
+                  ) : null}
+                  <time className="muted" title={`Persisted ${formatDateTime(message.created_at)}`}>
+                    {formatDateTime(message.sent_at ?? message.created_at)}
+                  </time>
+                  {message.external_message_id ? (
+                    <span className="mono muted">ext: {message.external_message_id}</span>
+                  ) : null}
                   {message.task_id ? (
                     <Link to={`/tasks/${message.task_id}`} className="mono">
                       task {message.task_id.slice(0, 8)}…

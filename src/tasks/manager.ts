@@ -48,6 +48,12 @@ export interface SubmitInput {
   readonly prompt: string;
   /** Routing key passed to the notifier (conversation id in the baseline). */
   readonly notifyKey: string;
+  // Attribution for the persisted user message (Phase 1 / ADR-0018).
+  // Channel-supplied; absent for non-channel submissions.
+  readonly senderId?: string | null;
+  readonly senderDisplayName?: string | null;
+  readonly externalMessageId?: string | null;
+  readonly sentAt?: string | null;
 }
 
 export interface SubmitResult {
@@ -131,6 +137,10 @@ export class TaskManager {
       taskId: task.id,
       role: 'user',
       content: input.prompt,
+      senderId: input.senderId,
+      senderDisplayName: input.senderDisplayName,
+      externalMessageId: input.externalMessageId,
+      sentAt: input.sentAt,
     });
     this.opts.metrics.incCounter('argus_messages_total', { source: input.source });
     this.opts.metrics.incCounter('argus_tasks_total', { status: 'queued' });
@@ -207,6 +217,10 @@ export class TaskManager {
         taskId: task.id,
         role: 'user',
         content: input.prompt,
+        senderId: input.senderId,
+        senderDisplayName: input.senderDisplayName,
+        externalMessageId: input.externalMessageId,
+        sentAt: input.sentAt,
       });
       this.opts.store.incrementFollowUpCount(original.id);
       this.continuations.set(task.id, original.id);

@@ -95,6 +95,26 @@ messages reference their task; assistant messages are appended on
 completion), `role` CHECK in (`user`,`assistant`,`system`), `content`,
 `created_at`. Indexed by `conversation_id`.
 
+Migration v2 (ADR-0018, Phases 1–2) adds nullable attribution columns:
+`direction` (`inbound`/`outbound`), `kind`
+(`task`/`command`/`ack`/`result`/`error`/`progress`/`denied`/`system`),
+`sender_id`, `sender_display_name`, `external_message_id`
+(channel-native message id), and `sent_at` (sender-side timestamp,
+distinct from `created_at` = persisted time). Channel-agnostic by
+construction. Every authorised inbound message and every outbound
+reply is recorded (command-only interactions use `task_id = NULL`);
+denied messages record nothing (plan D2 default). Pre-v2 rows are
+backfilled from `role`. FTS5 indexing is unchanged: all content,
+including control-command text, remains searchable.
+
+### message_attachments
+
+Reserved by migration v2 for Phase 10 media: attachment metadata only
+(`id`, `message_id` FK, `task_id` FK NULL, `filename`, sniffed
+`mime_type`, `size_bytes`, `sha256`, `source`, `created_at`). Attachment
+bytes live as files under `DATA_ROOT`, never in `messages.content` or
+this table. No writer exists yet.
+
 ### messages_fts (conditional)
 
 External-content FTS5 virtual table over `messages.content`, created only

@@ -132,6 +132,47 @@ export const MIGRATIONS: readonly Migration[] = [
       }
     },
   },
+  {
+    // Phase 1 (ADR-0018): attribute every interaction — who sent what and
+    // when — without Discord-specific columns. Nullable/additive only, so
+    // existing rows and TaskManager paths keep working; pre-v2 rows are
+    // backfilled from `role` (direction/kind) and left sender-less.
+    version: 2,
+    name: 'message-attribution',
+    up(db) {
+      db.exec(`
+        ALTER TABLE messages ADD COLUMN direction TEXT
+          CHECK (direction IN ('inbound','outbound'));
+        ALTER TABLE messages ADD COLUMN kind TEXT
+          CHECK (kind IN ('task','command','ack','result','error','progress','denied','system'));
+        ALTER TABLE messages ADD COLUMN sender_id TEXT;
+        ALTER TABLE messages ADD COLUMN sender_display_name TEXT;
+        ALTER TABLE messages ADD COLUMN external_message_id TEXT;
+        ALTER TABLE messages ADD COLUMN sent_at TEXT;
+        CREATE INDEX idx_messages_kind ON messages(kind);
+
+        -- Reserved for Phase 10 (media): attachment bytes live in files
+        -- under DATA_ROOT, never in messages.content. Created now so the
+        -- attribution schema is not frozen text-only.
+        CREATE TABLE message_attachments (
+          id TEXT PRIMARY KEY,
+          message_id INTEGER NOT NULL REFERENCES messages(id),
+          task_id TEXT REFERENCES tasks(id),
+          filename TEXT NOT NULL,
+          mime_type TEXT NOT NULL,
+          size_bytes INTEGER NOT NULL,
+          sha256 TEXT NOT NULL,
+          source TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_message_attachments_message ON message_attachments(message_id);
+
+        UPDATE messages SET direction = CASE WHEN role = 'user' THEN 'inbound' ELSE 'outbound' END,
+          kind = CASE role WHEN 'user' THEN 'task' WHEN 'assistant' THEN 'result' ELSE 'system' END
+          WHERE direction IS NULL;
+      `);
+    },
+  },
 ];
 
 export interface MigrationResult {

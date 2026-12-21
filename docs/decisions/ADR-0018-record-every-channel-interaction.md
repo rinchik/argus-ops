@@ -1,6 +1,7 @@
 # ADR-0018: Record every channel interaction with attribution
 
-- Status: **proposed** (2026-12-21; implementation not started)
+- Status: **accepted** (2026-12-21; implemented: migration v2,
+  adapter choke-point recording, dashboard attribution)
 - Related plan: `docs/plans/2026-12-21-interaction-visibility-and-capability-parity.md` (Phases 1–2)
 
 ## Context
@@ -13,22 +14,31 @@ _who sent what and when_ — an operator-visible gap reported on
 2026-12-21 (`!status` answered correctly in Discord, invisible in the
 dashboard).
 
-## Decision (proposed)
+## Decision
 
 Persist **every** authorised inbound message and **every** outbound
 reply (including control-command replies) as `messages` rows, attributed
-with sender id/display name, Discord message id, sender-side timestamp
-(`sent_at`, distinct from persisted `created_at`), direction, and kind
-(`task`/`command`/`ack`/`result`/`error`/`progress`). Command-only
-interactions use `task_id = NULL`. Denied messages stay silent and
-unrecorded as messages; whether they get a redacted audit row is
-decision D2 in the plan, not assumed here.
+with sender id/display name, channel-native message id
+(`external_message_id`; a Discord snowflake today, a web client id
+later), sender-side timestamp (`sent_at`, distinct from persisted
+`created_at`), direction, and kind
+(`task`/`command`/`ack`/`result`/`error`/`progress`; `denied` and
+`system` reserved). Command-only interactions use `task_id = NULL`.
+Task-bound inputs are recorded once by `TaskManager` against the
+created task (sender fields passed through `SubmitInput`); command-only
+inbound rows and all outbound replies are recorded by the adapter at
+its single `sendTo` choke point. Denied messages stay silent and
+unrecorded (plan D2 default (a)); a redacted audit row (D2=b) remains
+a future, explicit decision.
 
 ## Consequences
 
-- Migration v2 (nullable additive columns only); FTS5 behaviour for
-  control-command text must be decided explicitly in the implementing
-  change.
+- Migration v2 (nullable additive columns only, backfilled from `role`);
+  FTS5 indexing is unchanged — control-command text (inbound and
+  outbound) remains searchable, `kind`/`direction` filters are available
+  on `GET /v1/conversations/:id/messages` for noise control instead.
+  Migration v2 also reserves the `message_attachments` metadata table
+  for Phase 10 media.
 - The dashboard Conversation/Overview views gain attribution; no new
   write paths and no API authentication changes.
 - Denials remain fail-closed and silent (ADR-0008 untouched).

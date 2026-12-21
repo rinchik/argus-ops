@@ -67,6 +67,16 @@ export interface ExecutionEventRow {
   created_at: string;
 }
 
+export type MessageDirection = 'inbound' | 'outbound';
+/**
+ * Why a message row exists. 'task' = user prompt bound to a task;
+ * 'command' = control-command inbound or its reply; 'ack'/'progress'/
+ * 'result'/'error' = task-lifecycle notifications; 'denied' reserved
+ * for redacted denial audit rows (D2=b, not recorded by default).
+ */
+export type MessageKind =
+  'task' | 'command' | 'ack' | 'result' | 'error' | 'progress' | 'denied' | 'system';
+
 export interface MessageRow {
   id: number;
   conversation_id: string;
@@ -74,6 +84,13 @@ export interface MessageRow {
   role: 'user' | 'assistant' | 'system';
   content: string;
   created_at: string;
+  direction: MessageDirection | null;
+  kind: MessageKind | null;
+  sender_id: string | null;
+  sender_display_name: string | null;
+  external_message_id: string | null;
+  /** Sender-side timestamp; distinct from created_at (persisted time). */
+  sent_at: string | null;
 }
 
 export interface ApprovalRow {
@@ -673,12 +690,40 @@ export class Store {
     taskId: string | null;
     role: MessageRow['role'];
     content: string;
+    direction?: MessageDirection;
+    kind?: MessageKind;
+    senderId?: string | null;
+    senderDisplayName?: string | null;
+    externalMessageId?: string | null;
+    sentAt?: string | null;
   }): MessageRow {
+    const now = new Date().toISOString();
+    // Defaults keep existing TaskManager call sites attributed by role;
+    // adapters pass explicit direction/kind/sender for commands and replies.
+    const direction: MessageDirection =
+      input.direction ?? (input.role === 'user' ? 'inbound' : 'outbound');
+    const kind: MessageKind =
+      input.kind ??
+      (input.role === 'user' ? 'task' : input.role === 'assistant' ? 'result' : 'system');
     const result = this.db
       .prepare(
-        'INSERT INTO messages (conversation_id, task_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)',
+        `INSERT INTO messages (conversation_id, task_id, role, content, created_at,
+         direction, kind, sender_id, sender_display_name, external_message_id, sent_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(input.conversationId, input.taskId, input.role, input.content, new Date().toISOString());
+      .run(
+        input.conversationId,
+        input.taskId,
+        input.role,
+        input.content,
+        now,
+        direction,
+        kind,
+        input.senderId ?? null,
+        input.senderDisplayName ?? null,
+        input.externalMessageId ?? null,
+        input.sentAt ?? null,
+      );
     this.touchConversation(input.conversationId);
     return {
       id: Number(result.lastInsertRowid),
@@ -686,13 +731,27 @@ export class Store {
       task_id: input.taskId,
       role: input.role,
       content: input.content,
-      created_at: new Date().toISOString(),
+      created_at: now,
+      direction,
+      kind,
+      sender_id: input.senderId ?? null,
+      sender_display_name: input.senderDisplayName ?? null,
+      external_message_id: input.externalMessageId ?? null,
+      sent_at: input.sentAt ?? null,
     };
   }
 
   listMessages(
     conversationId: string,
-    opts: { limit?: number; offset?: number; q?: string; from?: string; to?: string } = {},
+    opts: {
+      limit?: number;
+      offset?: number;
+      q?: string;
+      from?: string;
+      to?: string;
+      kind?: MessageKind;
+      direction?: MessageDirection;
+    } = {},
   ): Page<MessageRow> {
     const limit = clampLimit(opts.limit);
     const offset = opts.offset ?? 0;
@@ -702,50 +761,68 @@ export class Store {
     const dateParams: unknown[] = [];
     if (opts.from) dateParams.push(opts.from);
     if (opts.to) dateParams.push(opts.to);
+    const attrWhere = [opts.kind ? 'kind = ?' : null, opts.direction ? 'direction = ?' : null]
+      .filter(Boolean)
+      .join(' AND ');
+    const attrParams: unknown[] = [];
+    if (opts.kind) attrParams.push(opts.kind);
+    if (opts.direction) attrParams.push(opts.direction);
     if (opts.q && this.fts5 && !dateWhere) {
       const match = buildFtsQuery(opts.q);
+      const attrSql = attrWhere
+        ? ` AND ${attrWhere
+            .split(' AND ')
+            .map((w) => `messages.${w}`)
+            .join(' AND ')}`
+        : '';
       const total = (
         this.db
           .prepare(
             `SELECT COUNT(*) AS c FROM messages_fts JOIN messages ON messages.id = messages_fts.rowid
-             WHERE messages.conversation_id = ? AND messages_fts MATCH ?`,
+             WHERE messages.conversation_id = ? AND messages_fts MATCH ?${attrSql}`,
           )
-          .get(conversationId, match) as { c: number }
+          .get(conversationId, match, ...attrParams) as { c: number }
       ).c;
       const items = this.db
         .prepare(
           `SELECT messages.* FROM messages_fts
            JOIN messages ON messages.id = messages_fts.rowid
-           WHERE messages.conversation_id = ? AND messages_fts MATCH ?
+           WHERE messages.conversation_id = ? AND messages_fts MATCH ?${attrSql}
            ORDER BY messages.id DESC LIMIT ? OFFSET ?`,
         )
-        .all(conversationId, match, limit, offset) as MessageRow[];
+        .all(conversationId, match, ...attrParams, limit, offset) as MessageRow[];
       return { items, total, limit, offset };
     }
     // FTS unavailable, no query, or date filtering (FTS path has no date
     // support): plain listing (or best-effort LIKE fallback).
     if (opts.q) {
       const like = `%${opts.q.replaceAll('%', '\\%')}%`;
-      const extra = dateWhere ? ` AND ${dateWhere}` : '';
+      const extra = [dateWhere, attrWhere]
+        .filter(Boolean)
+        .map((w) => ` AND ${w}`)
+        .join('');
       const total = (
         this.db
           .prepare(
             `SELECT COUNT(*) AS c FROM messages WHERE conversation_id = ? AND content LIKE ?${extra}`,
           )
-          .get(conversationId, like, ...dateParams) as { c: number }
+          .get(conversationId, like, ...dateParams, ...attrParams) as { c: number }
       ).c;
       const items = this.db
         .prepare(
           `SELECT * FROM messages WHERE conversation_id = ? AND content LIKE ?${extra} ORDER BY id DESC LIMIT ? OFFSET ?`,
         )
-        .all(conversationId, like, ...dateParams, limit, offset) as MessageRow[];
+        .all(conversationId, like, ...dateParams, ...attrParams, limit, offset) as MessageRow[];
       return { items, total, limit, offset };
     }
-    const extra = dateWhere ? ` AND ${dateWhere}` : '';
+    const extra = [dateWhere, attrWhere]
+      .filter(Boolean)
+      .map((w) => ` AND ${w}`)
+      .join('');
     const total = (
       this.db
         .prepare(`SELECT COUNT(*) AS c FROM messages WHERE conversation_id = ?${extra}`)
-        .get(conversationId, ...dateParams) as {
+        .get(conversationId, ...dateParams, ...attrParams) as {
         c: number;
       }
     ).c;
@@ -753,7 +830,7 @@ export class Store {
       .prepare(
         `SELECT * FROM messages WHERE conversation_id = ?${extra} ORDER BY id DESC LIMIT ? OFFSET ?`,
       )
-      .all(conversationId, ...dateParams, limit, offset) as MessageRow[];
+      .all(conversationId, ...dateParams, ...attrParams, limit, offset) as MessageRow[];
     return { items, total, limit, offset };
   }
 

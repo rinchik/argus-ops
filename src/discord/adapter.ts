@@ -3,7 +3,7 @@ import type { Logger } from '../logging/logger.js';
 import type { MetricsRegistry } from '../metrics/registry.js';
 import type { AdapterState, ChannelAdapter, ConversationKey, Notifier } from '../core/types.js';
 import type { CancelResult, SubmitResult } from '../tasks/manager.js';
-import type { Page, TaskRow } from '../db/store.js';
+import type { Page, TaskRow, MessageKind } from '../db/store.js';
 import { authorizeMessage, type Allowlists } from './authz.js';
 import { parseCommand, HELP_TEXT } from './commands.js';
 import { chunkMessage } from './format.js';
@@ -17,15 +17,41 @@ import { chunkMessage } from './format.js';
  * channel. Raw reasoning, tool output, and logs are never sent here.
  */
 
+export interface RecordMessageInput {
+  readonly conversationId: string;
+  readonly taskId: string | null;
+  readonly role: 'user' | 'assistant' | 'system';
+  readonly content: string;
+  readonly direction: 'inbound' | 'outbound';
+  readonly kind: MessageKind;
+  readonly senderId?: string | null;
+  readonly senderDisplayName?: string | null;
+  readonly externalMessageId?: string | null;
+  readonly sentAt?: string | null;
+}
+
 export interface DiscordTaskOperations {
   submit(input: {
     conversationId: string;
     source: string;
     prompt: string;
     notifyKey: string;
+    senderId?: string | null;
+    senderDisplayName?: string | null;
+    externalMessageId?: string | null;
+    sentAt?: string | null;
   }): Promise<SubmitResult>;
   continueTask(
-    input: { conversationId: string; source: string; prompt: string; notifyKey: string },
+    input: {
+      conversationId: string;
+      source: string;
+      prompt: string;
+      notifyKey: string;
+      senderId?: string | null;
+      senderDisplayName?: string | null;
+      externalMessageId?: string | null;
+      sentAt?: string | null;
+    },
     originalTaskId: string,
   ): Promise<SubmitResult>;
   cancel(taskId: string, notifyKey: string | null): Promise<CancelResult>;
@@ -35,6 +61,9 @@ export interface DiscordTaskOperations {
     id: string;
   };
   findConversation(source: string, channelId: string): { id: string } | null;
+  /** Persist an interaction for the dashboard (ADR-0018). Best-effort: a
+   *  recording failure must never block a reply. */
+  recordMessage(input: RecordMessageInput): void;
 }
 
 export interface DiscordAdapterOptions {
@@ -121,25 +150,40 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
   // --- Notifier -----------------------------------------------------------------
 
   async sendAck(conversationKey: ConversationKey, text: string): Promise<void> {
-    await this.sendTo(conversationKey, text);
+    await this.sendTo(conversationKey, text, 'ack');
   }
   async sendProgress(conversationKey: ConversationKey, text: string): Promise<void> {
     if (!this.opts.progressEnabled) return;
-    await this.sendTo(conversationKey, text);
+    await this.sendTo(conversationKey, text, 'progress');
   }
   async sendResult(conversationKey: ConversationKey, text: string): Promise<void> {
-    await this.sendTo(conversationKey, text);
+    await this.sendTo(conversationKey, text, 'result');
   }
   async sendError(conversationKey: ConversationKey, text: string): Promise<void> {
-    await this.sendTo(conversationKey, text);
+    await this.sendTo(conversationKey, text, 'error');
   }
 
-  private async sendTo(conversationKey: ConversationKey, text: string): Promise<void> {
+  private async sendTo(
+    conversationKey: ConversationKey,
+    text: string,
+    kind: MessageKind = 'result',
+  ): Promise<void> {
     const channel = this.resolveChannel(conversationKey);
     if (!channel) {
       this.opts.logger.warn({ conversationKey }, 'cannot deliver notification: channel unknown');
       return;
     }
+    // Record once per logical reply (not per chunk), only once delivery is
+    // possible — a recorded reply that never left the container would lie.
+    this.record({
+      conversationId: conversationKey,
+      taskId: null,
+      role: 'assistant',
+      content: text,
+      direction: 'outbound',
+      kind,
+      senderDisplayName: 'Argus Ops',
+    });
     for (const chunk of chunkMessage(text)) {
       try {
         await channel.send(chunk);
@@ -149,6 +193,17 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
           'discord send failed',
         );
       }
+    }
+  }
+
+  private record(input: RecordMessageInput): void {
+    try {
+      this.opts.ops.recordMessage(input);
+    } catch (err) {
+      this.opts.logger.warn(
+        { err: err instanceof Error ? err.message : String(err), kind: input.kind },
+        'failed to record interaction',
+      );
     }
   }
 
@@ -203,26 +258,52 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
     }
 
     const command = parseCommand(message.content, this.opts.commandPrefix);
+    const sender = {
+      senderId: message.author.id,
+      senderDisplayName: message.author.displayName ?? message.author.username,
+      externalMessageId: message.id,
+      sentAt: message.createdAt.toISOString(),
+    };
+    // Command-only interactions (help/status/abort) are answered inline
+    // and never create a task, so record the inbound here. Task-bound
+    // inputs (plain messages, !continue) are recorded by TaskManager
+    // against the created task — recording here too would duplicate them.
+    // Denied messages (above) record nothing (plan D2 default).
+    if (command.kind === 'help' || command.kind === 'status' || command.kind === 'abort') {
+      this.record({
+        conversationId: conversation.id,
+        taskId: null,
+        role: 'user',
+        content: message.content,
+        direction: 'inbound',
+        kind: 'command',
+        ...sender,
+      });
+    }
     switch (command.kind) {
       case 'help':
-        await this.sendTo(conversation.id, HELP_TEXT);
+        await this.sendTo(conversation.id, HELP_TEXT, 'command');
         return;
       case 'status': {
         const page = this.opts.ops.listTasksForConversation(conversation.id, 10);
         if (page.items.length === 0) {
-          await this.sendTo(conversation.id, 'No tasks yet for this conversation.');
+          await this.sendTo(conversation.id, 'No tasks yet for this conversation.', 'command');
           return;
         }
         const lines = page.items.map(
           (task) =>
             `${task.id}  ${task.status}  ${task.created_at}${task.error ? `  (${task.error})` : ''}`,
         );
-        await this.sendTo(conversation.id, `Recent tasks:\n${lines.join('\n')}`);
+        await this.sendTo(conversation.id, `Recent tasks:\n${lines.join('\n')}`, 'command');
         return;
       }
       case 'abort': {
         if (!command.taskId) {
-          await this.sendTo(conversation.id, `Usage: ${this.opts.commandPrefix}abort <taskId>`);
+          await this.sendTo(
+            conversation.id,
+            `Usage: ${this.opts.commandPrefix}abort <taskId>`,
+            'command',
+          );
           return;
         }
         const task = this.opts.ops.getTask(command.taskId);
@@ -230,6 +311,7 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
           await this.sendTo(
             conversation.id,
             `Task ${command.taskId} not found in this conversation.`,
+            'command',
           );
           return;
         }
@@ -239,6 +321,7 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
           result.ok
             ? `Task ${command.taskId} cancellation requested.`
             : `Cannot cancel: ${result.reason}`,
+          'command',
         );
         return;
       }
@@ -247,6 +330,7 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
           await this.sendTo(
             conversation.id,
             `Usage: ${this.opts.commandPrefix}continue <taskId> <message>`,
+            'command',
           );
           return;
         }
@@ -255,6 +339,7 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
           await this.sendTo(
             conversation.id,
             `Task ${command.taskId} not found in this conversation.`,
+            'command',
           );
           return;
         }
@@ -264,6 +349,7 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
             source: 'discord',
             prompt: command.text,
             notifyKey: conversation.id,
+            ...sender,
           },
           command.taskId,
         );
@@ -277,6 +363,7 @@ export class DiscordAdapter implements ChannelAdapter, Notifier {
           source: 'discord',
           prompt: text,
           notifyKey: conversation.id,
+          ...sender,
         });
         return;
       }

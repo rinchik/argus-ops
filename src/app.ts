@@ -123,6 +123,19 @@ export async function createApp(
         store.listTasks({ conversationId, limit }),
       createConversation: (input) => store.createConversation(input),
       findConversation: (source, channelId) => store.findConversation(source, channelId),
+      recordMessage: (input) =>
+        store.appendMessage({
+          conversationId: input.conversationId,
+          taskId: input.taskId,
+          role: input.role,
+          content: input.content,
+          direction: input.direction,
+          kind: input.kind,
+          senderId: input.senderId,
+          senderDisplayName: input.senderDisplayName,
+          externalMessageId: input.externalMessageId,
+          sentAt: input.sentAt,
+        }),
     };
     discord = new DiscordAdapter({
       token: config.discord.token,

@@ -77,6 +77,10 @@ const messagesQuerySchema = paginationSchema.extend({
   q: z.string().max(500).optional(),
   from: z.string().max(32).optional(),
   to: z.string().max(32).optional(),
+  kind: z
+    .enum(['task', 'command', 'ack', 'result', 'error', 'progress', 'denied', 'system'])
+    .optional(),
+  direction: z.enum(['inbound', 'outbound']).optional(),
 });
 
 const dateQuery = z.string().max(32).optional();
@@ -440,6 +444,8 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
       q: query.data.q,
       from: query.data.from,
       to: query.data.to,
+      kind: query.data.kind,
+      direction: query.data.direction,
     });
     return { items: page.items, total: page.total, limit: page.limit, offset: page.offset };
   });

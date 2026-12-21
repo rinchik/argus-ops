@@ -190,8 +190,14 @@ export function Overview() {
               {data.recent_messages.map((message) => (
                 <li key={message.id}>
                   <span className="badge badge-role">{message.role}</span>
+                  {message.kind ? <span className="badge">{message.kind}</span> : null}
+                  {message.sender_display_name || message.sender_id ? (
+                    <span>{message.sender_display_name ?? message.sender_id}</span>
+                  ) : null}
                   <span>{truncate(message.content, 72)}</span>
-                  <span className="muted">{relativeTime(message.created_at)}</span>
+                  <span className="muted">
+                    {relativeTime(message.sent_at ?? message.created_at)}
+                  </span>
                   {message.task_id ? <MonoId value={message.task_id} /> : null}
                 </li>
               ))}
