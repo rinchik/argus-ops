@@ -39,6 +39,20 @@ export const PI_SHUTDOWN_TIMEOUT_MS = 10_000;
 export const SESSION_IDLE_TTL_MS = 1_800_000;
 export const TASK_CONCURRENCY = 1;
 
+/**
+ * Default Pi tool allowlist. `bash` enables command execution *inside
+ * the container only* (non-root, `cap_drop: ALL`, no host mounts except
+ * the read-only documentation workspace); `edit`/`write` stay excluded
+ * so the agent cannot mutate files. Operators may remove `bash` to
+ * return to read-only inspection. See ADR-0021.
+ */
+export const DEFAULT_PI_TOOLS = ['read', 'grep', 'find', 'ls', 'bash'] as const;
+
+/** Container path of the read-only host documentation mount (compose). */
+export const HOST_WORKSPACE_PATH = '/host-workspace';
+
+const TOOL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+
 const csvList = z
   .string()
   .optional()
@@ -88,12 +102,16 @@ const PiEnvSchema = z.object({
   tools: z
     .string()
     .trim()
-    .default('read,grep,find,ls')
+    .default(DEFAULT_PI_TOOLS.join(','))
     .transform((value) =>
-      value
-        .split(',')
-        .map((item) => item.trim())
-        .filter((item) => item.length > 0),
+      // De-duplicate, preserving first occurrence. Extension tool names
+      // are not enumerated here: --tools is the boundary, and Pi only
+      // enables a name it actually registers.
+      [...new Set(value.split(',').map((item) => item.trim()).filter((item) => item.length > 0))],
+    )
+    .refine(
+      (tools) => tools.every((tool) => TOOL_NAME_PATTERN.test(tool)),
+      'ARGUS_PI_TOOLS entries must be single tool names (letters, digits, "-" or "_")',
     ),
   // Fixed constants (not read from the environment); the number type
   // keeps the PiClient test fixture free to use shorter timeouts.

@@ -7,7 +7,7 @@ const minimalEnv: NodeJS.ProcessEnv = {};
 describe('loadConfig', () => {
   it('applies constants and defaults with an empty environment', () => {
     const config = loadConfig(minimalEnv);
-    expect(config.pi.tools).toEqual(['read', 'grep', 'find', 'ls']);
+    expect(config.pi.tools).toEqual(['read', 'grep', 'find', 'ls', 'bash']);
     // Fixed container layout: paths are constants, not variables.
     expect(config.pi.workdir).toBe('/var/lib/argus/workspace');
     expect(config.pi.agentDir).toBe('/var/lib/argus/pi-config');
@@ -111,6 +111,24 @@ describe('loadConfig', () => {
 
   it('rejects an empty tool allowlist', () => {
     expect(() => loadConfig({ ARGUS_PI_TOOLS: ' , ' })).toThrow(/ARGUS_PI_TOOLS/);
+  });
+
+  it('parses the tool allowlist, trims, and de-duplicates', () => {
+    expect(loadConfig({ ARGUS_PI_TOOLS: ' read, bash ,read,grep ' }).pi.tools).toEqual([
+      'read',
+      'bash',
+      'grep',
+    ]);
+  });
+
+  it('rejects malformed tool names (shell-shaped tokens)', () => {
+    expect(() => loadConfig({ ARGUS_PI_TOOLS: 'read,bash;rm' })).toThrow(/ARGUS_PI_TOOLS/);
+    expect(() => loadConfig({ ARGUS_PI_TOOLS: 'read tool' })).toThrow(/ARGUS_PI_TOOLS/);
+    expect(() => loadConfig({ ARGUS_PI_TOOLS: 'read,$(id)' })).toThrow(/ARGUS_PI_TOOLS/);
+  });
+
+  it('allows an explicit read-only allowlist without bash', () => {
+    expect(loadConfig({ ARGUS_PI_TOOLS: 'read,grep,find,ls' }).pi.tools).not.toContain('bash');
   });
 
   it('reports every validation issue in one error', () => {
