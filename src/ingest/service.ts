@@ -1,4 +1,5 @@
 import type { Logger } from '../logging/logger.js';
+import type { AttachmentRef } from '../core/types.js';
 import type { Page, TaskRow, MessageKind } from '../db/store.js';
 import type { CancelResult, SubmitResult } from '../tasks/manager.js';
 import { parseCommand, helpText } from '../core/commands.js';
@@ -34,6 +35,7 @@ export interface SubmitInput {
   readonly senderDisplayName?: string | null;
   readonly externalMessageId?: string | null;
   readonly sentAt?: string | null;
+  readonly attachments?: readonly AttachmentRef[];
 }
 
 export interface TaskOperations {
@@ -63,6 +65,8 @@ export interface IngestInput {
   readonly sentAt: string;
   readonly text: string;
   readonly commandPrefix: string;
+  /** Stored attachments (Phase 10); flow only on the plain-message path. */
+  readonly attachments?: readonly AttachmentRef[];
   /** Pre-resolved conversation (web chat / continue); skips find/create. */
   readonly conversationId?: string;
 }
@@ -192,13 +196,14 @@ export class IngestService {
       }
       case 'message': {
         const text = command.text.trim();
-        if (text.length === 0) return undefined;
+        if (text.length === 0 && !(input.attachments?.length ?? 0)) return undefined;
         return this.ops.submit({
           conversationId: conversation.id,
           source: input.source,
-          prompt: text,
+          prompt: text.length > 0 ? text : 'Please inspect the attached file(s).',
           notifyKey: conversation.id,
           ...sender,
+          attachments: input.attachments,
         });
       }
     }

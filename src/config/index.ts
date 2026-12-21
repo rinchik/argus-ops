@@ -32,6 +32,7 @@ export const DATA_ROOT = '/var/lib/argus';
 export const PI_WORKDIR = join(DATA_ROOT, 'workspace');
 export const PI_AGENT_DIR = join(DATA_ROOT, 'pi-config');
 export const DB_PATH = join(DATA_ROOT, 'argus.db');
+export const MEDIA_DIR = join(DATA_ROOT, 'media');
 export const API_HOST = '0.0.0.0';
 export const API_PORT = 8090;
 export const PI_TIMEOUT_MS = 900_000;

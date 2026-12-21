@@ -5,12 +5,25 @@
  * the agent engine never imports discord.js.
  */
 
+/** A stored attachment referenced by an inbound message (bytes live in
+ *  the media file store, never in this type or in message text). */
+export interface AttachmentRef {
+  /** Content-addressed media id (sha256 + extension). */
+  readonly id: string;
+  readonly filename: string;
+  /** Sniffed MIME type (never a client-supplied Content-Type alone). */
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+}
+
 /** A message received from any communication channel, normalized. */
 export interface InboundMessage {
   /** Channel-provided stable message id. */
   readonly id: string;
   /** Raw text content. Treated as UNTRUSTED input everywhere downstream. */
   readonly text: string;
+  /** Stored attachments accompanying the message, if any. */
+  readonly attachments?: readonly AttachmentRef[];
   /** Author identity as reported by the channel. */
   readonly authorId: string;
   readonly authorName: string;

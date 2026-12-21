@@ -1,6 +1,9 @@
 import type { Logger } from '../logging/logger.js';
 import type { MetricsRegistry } from '../metrics/registry.js';
-import type { Notifier } from '../core/types.js';
+import type { AttachmentRef, Notifier } from '../core/types.js';
+import { isImageMime, sanitizeFilename, type MediaStore } from '../media/store.js';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { redactText, redactValue } from '../logging/redact.js';
 import type { ExecutionRow, Store, TaskRow } from '../db/store.js';
 import { isTerminal, type TaskStatus } from '../domain/task.js';
@@ -11,7 +14,7 @@ import {
   toolExecutionStartInfo,
   usageOf,
 } from '../pi/events.js';
-import type { PiSessionEvent, PiUsage } from '../pi/protocol.js';
+import type { PiPromptImage, PiSessionEvent, PiUsage } from '../pi/protocol.js';
 import type { SessionManager } from '../sessions/manager.js';
 import { TaskQueue } from './queue.js';
 import {
@@ -48,6 +51,10 @@ export interface TaskManagerOptions {
   /** Phase 9 history injection; 0 disables (history-free dispatch). */
   readonly contextMessages?: number;
   readonly contextMaxBytes?: number;
+  /** Phase 10 media store; required to dispatch tasks with attachments. */
+  readonly mediaStore?: MediaStore;
+  /** Pi workdir; non-image attachments are copied under it per task. */
+  readonly workdir?: string;
 }
 
 export interface SubmitInput {
@@ -62,6 +69,8 @@ export interface SubmitInput {
   readonly senderDisplayName?: string | null;
   readonly externalMessageId?: string | null;
   readonly sentAt?: string | null;
+  /** Stored attachment refs (Phase 10); metadata is recorded on submit. */
+  readonly attachments?: readonly AttachmentRef[];
 }
 
 export interface SubmitResult {
@@ -140,7 +149,7 @@ export class TaskManager {
       source: input.source,
       prompt: input.prompt,
     });
-    this.opts.store.appendMessage({
+    const userMessage = this.opts.store.appendMessage({
       conversationId: input.conversationId,
       taskId: task.id,
       role: 'user',
@@ -150,6 +159,7 @@ export class TaskManager {
       externalMessageId: input.externalMessageId,
       sentAt: input.sentAt,
     });
+    this.recordAttachments(userMessage.id, task.id, input);
     this.opts.metrics.incCounter('argus_messages_total', { source: input.source });
     this.opts.metrics.incCounter('argus_tasks_total', { status: 'queued' });
     this.queue.enqueue(task.id);
@@ -220,7 +230,7 @@ export class TaskManager {
         source: input.source,
         prompt: input.prompt,
       });
-      this.opts.store.appendMessage({
+      const userMessage = this.opts.store.appendMessage({
         conversationId: input.conversationId,
         taskId: task.id,
         role: 'user',
@@ -230,6 +240,7 @@ export class TaskManager {
         externalMessageId: input.externalMessageId,
         sentAt: input.sentAt,
       });
+      this.recordAttachments(userMessage.id, task.id, input);
       this.opts.store.incrementFollowUpCount(original.id);
       this.continuations.set(task.id, original.id);
       this.opts.metrics.incCounter('argus_messages_total', { source: input.source });
@@ -441,8 +452,13 @@ export class TaskManager {
       // 3. Prompt and wait for settlement. Fresh sessions only: rebuild
       // bounded history from SQLite (Phase 9); live continuations keep
       // the Pi session's own context and are never re-injected.
-      const prompt = continuationOf ? task.prompt : this.withContext(task);
-      const { disposition } = await opts.pi.prompt(prompt);
+      const prepared = await this.prepareAttachments(task, state.model?.id ?? null);
+      if (prepared.error) {
+        finish('failed', { error: prepared.error, reason: 'attachment' });
+        return;
+      }
+      const prompt = continuationOf ? prepared.prompt : this.withContext(task, prepared.prompt);
+      const { disposition } = await opts.pi.prompt(prompt, prepared.images);
       if (disposition === 'handled') {
         this.detachEvent(onEvent);
         finish('failed', {
@@ -501,10 +517,108 @@ export class TaskManager {
    * dispatch. Returns the bare prompt when context is disabled, empty,
    * or the history load fails (a failed load must not fail the task).
    */
-  private withContext(task: TaskRow): string {
+  /** Record attachment metadata for a submitted task's user message.
+   *  Best-effort: a duplicate or bad ref must not lose the task itself. */
+  private recordAttachments(messageId: number, taskId: string, input: SubmitInput): void {
+    for (const attachment of input.attachments ?? []) {
+      try {
+        this.opts.store.createAttachment({
+          id: attachment.id,
+          messageId,
+          taskId,
+          filename: attachment.filename,
+          mimeType: attachment.mimeType,
+          sizeBytes: attachment.sizeBytes,
+          sha256: attachment.id.replace(/\.[^.]+$/, ''),
+          source: input.source,
+        });
+      } catch (err) {
+        this.opts.logger.warn(
+          { err: err instanceof Error ? err.message : String(err), taskId },
+          'failed to record attachment metadata',
+        );
+      }
+    }
+  }
+
+  /** Resolve a task's stored attachments for dispatch (Phase 10).
+   *  Images go inline via Pi's `images` field (vision-declared models
+   *  only); other files are copied to a task-scoped workdir directory
+   *  and named in the prompt. Returns an error string to fail the task. */
+  private async prepareAttachments(
+    task: TaskRow,
+    modelId: string | null,
+  ): Promise<{
+    prompt: string;
+    images?: readonly PiPromptImage[];
+    error?: string;
+  }> {
+    const rows = this.opts.store.listAttachmentsForTask(task.id);
+    if (rows.length === 0) return { prompt: task.prompt };
+    if (!this.opts.mediaStore) {
+      return {
+        prompt: task.prompt,
+        error: 'attachments received but media storage is not configured',
+      };
+    }
+    const images: PiPromptImage[] = [];
+    const fileNotes: string[] = [];
+    for (const row of rows) {
+      const read = this.opts.mediaStore.read(row.id);
+      if (!read)
+        return {
+          prompt: task.prompt,
+          error: `attachment ${row.id} is missing from the media store`,
+        };
+      if (isImageMime(row.mime_type)) {
+        images.push({
+          type: 'image',
+          data: read.data.toString('base64'),
+          mimeType: read.mimeType,
+        });
+      } else {
+        if (!this.opts.workdir) {
+          return {
+            prompt: task.prompt,
+            error: 'non-image attachments need a configured Pi workdir',
+          };
+        }
+        const dir = join(this.opts.workdir, 'attachments', task.id);
+        mkdirSync(dir, { recursive: true });
+        const dest = join(dir, sanitizeFilename(row.filename));
+        writeFileSync(dest, read.data);
+        fileNotes.push(`- ${dest} (${read.mimeType}, ${read.data.length} bytes)`);
+      }
+    }
+    if (images.length > 0 && modelId && typeof this.opts.pi.getAvailableModels === 'function') {
+      try {
+        const { models } = await this.opts.pi.getAvailableModels();
+        const model = models.find((m) => m.id === modelId);
+        if (model && !(model.input ?? []).includes('image')) {
+          return {
+            prompt: task.prompt,
+            error: `model ${modelId} does not declare image input; declare "input": ["text", "image"] for vision models`,
+          };
+        }
+      } catch (err) {
+        this.opts.logger.debug(
+          { err: err instanceof Error ? err.message : String(err) },
+          'model capability lookup failed; sending images anyway',
+        );
+      }
+    }
+    let prompt =
+      task.prompt.trim().length > 0 ? task.prompt : 'Please inspect the attached file(s).';
+    if (fileNotes.length > 0) {
+      prompt += `\n\nAttached files (inspect with read/bash; do not execute):\n${fileNotes.join('\n')}`;
+    }
+    return { prompt, ...(images.length > 0 ? { images } : {}) };
+  }
+
+  private withContext(task: TaskRow, basePrompt: string = task.prompt): string {
     const maxMessages = this.opts.contextMessages ?? DEFAULT_CONTEXT_MESSAGES;
     const maxBytes = this.opts.contextMaxBytes ?? DEFAULT_CONTEXT_MAX_BYTES;
-    if (maxMessages <= 0 || maxBytes <= 0) return task.prompt;
+    if (maxMessages <= 0 || maxBytes <= 0) return basePrompt;
     try {
       // Fetch more than the budget so kind-filtering in the builder does
       // not starve the block with command/ack noise.
@@ -519,18 +633,18 @@ export class TaskManager {
         maxMessages,
         maxBytes,
       });
-      if (!block) return task.prompt;
+      if (!block) return basePrompt;
       this.opts.logger.debug(
         { taskId: task.id, conversationId: task.conversation_id },
         'fresh dispatch rebuilt from stored conversation history',
       );
-      return `${block}\n\nCurrent request:\n${task.prompt}`;
+      return `${block}\n\nCurrent request:\n${basePrompt}`;
     } catch (err) {
       this.opts.logger.warn(
         { err: err instanceof Error ? err.message : String(err), taskId: task.id },
         'context history load failed; dispatching without history',
       );
-      return task.prompt;
+      return basePrompt;
     }
   }
 

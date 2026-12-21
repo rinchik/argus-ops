@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadConfig, type AppConfig, type ConfigOverrides } from './config/index.js';
+import { loadConfig, MEDIA_DIR, type AppConfig, type ConfigOverrides } from './config/index.js';
 import { createLogger, type Logger } from './logging/logger.js';
 import { MetricsRegistry } from './metrics/registry.js';
 import { openDatabase } from './db/connection.js';
@@ -17,6 +17,7 @@ import { IngestService } from './ingest/service.js';
 import { NotifierRegistry } from './core/notifier-registry.js';
 import { createApiServer, type ReadinessChecks } from './api/server.js';
 import { collectResourceInventory } from './pi/resources.js';
+import { MediaStore } from './media/store.js';
 import { probeOllama, resolveOllamaBaseUrl } from './pi/ollama.js';
 import type { Notifier } from './core/types.js';
 
@@ -108,6 +109,8 @@ export async function createApp(
     progressEnabled: config.progress.enabled,
     contextMessages: DEFAULT_CONTEXT_MESSAGES,
     contextMaxBytes: DEFAULT_CONTEXT_MAX_BYTES,
+    mediaStore: new MediaStore(MEDIA_DIR),
+    workdir: config.pi.workdir,
   });
 
   // Shared by every channel (Discord today, web chat via the API) and
