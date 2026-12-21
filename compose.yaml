@@ -42,6 +42,12 @@ services:
       # instructions). Seeded from the image on first use; never the host's
       # Pi configuration directory.
       - argus-pi-config:/var/lib/argus/pi-config
+      # Host project documentation, READ-ONLY. Host path defaults to
+      # /Volumes/Projects/workspace (macOS); override with HOST_WORKSPACE
+      # in .env on other hosts. Mounted at /host-workspace:ro so the
+      # agent can consult project docs but can never write to the host.
+      # The test service deliberately omits this mount.
+      - ${HOST_WORKSPACE:-/Volumes/Projects/workspace}:/host-workspace:ro
     cap_drop:
       - ALL
     security_opt:
@@ -73,6 +79,9 @@ services:
       - /app/web/node_modules
       - argus-data-dev:/var/lib/argus
       - argus-pi-config-dev:/var/lib/argus/pi-config
+      # Same read-only host documentation mount as production, so dev
+      # behaves like the deployed agent (see argus service above).
+      - ${HOST_WORKSPACE:-/Volumes/Projects/workspace}:/host-workspace:ro
     cap_drop:
       - ALL
     security_opt:
