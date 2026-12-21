@@ -2,6 +2,10 @@
 
 - Status: accepted
 - Date: 2026-12-20
+- Note (2026-12-21): bounded same-conversation context injection is
+  **proposed** in [ADR-0022](ADR-0022-conversation-context-and-media.md)
+  (plan Phases 9–11). It is not accepted and this ADR's behaviour is
+  unchanged until then.
 
 ## Context
 

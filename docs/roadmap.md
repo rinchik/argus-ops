@@ -81,12 +81,27 @@ This document distinguishes **implemented** baseline functionality from
   opt-in `full` profiles, extension parity for `pi-library`,
   `pi-life-index`, and `pi-web-search` inside the container, and a
   homelab runbook (`docs/runbook.md`) seeded into the agent context
-  (ADR-0019, proposed). Reported gap: the container Pi cannot answer
-  "is the cam server up?" (read-only tools, empty workspace).
+  (ADR-0019, proposed). Reported gap (2026-12-21, since partly closed
+  by ADR-0021 `bash` + `/host-workspace`): the container Pi could not
+  answer "is the cam server up?" (read-only tools, empty workspace).
 - **Web chat over VPN as primary interface**: channel-agnostic ingest
   core, three authenticated write endpoints, and a chat UI in the
   existing SPA; Discord deprecated, then removed (ADR-0020, proposed).
   Discord is no longer treated as the primary source.
+- **Previous-conversation context**: bounded, redacted, same-conversation
+  history injected on fresh sessions only (live `continueTask` sessions
+  unchanged); amends ADR-0014 in part (ADR-0022, proposed).
+- **Images and media, both directions**: inbound attachments stored as
+  files (DB metadata only) and sent to the model via Pi RPC `images`
+  (vision models only) or as task-workspace file references; outbound
+  media via a media-aware notifier and authenticated download route
+  (ADR-0022, proposed). No image generation — host-only MLX skill stays
+  excluded.
+- **Implemented slice of the above plan (2026-12-21)**: `bash` by
+  default plus a read-only `/host-workspace` mount (ADR-0021) — this
+  already answers simple health probes, but the allowlisted
+  `probe_http` diagnostics profile (Phase 3) and `edit`/`write`
+  (Phase 5) remain planned.
 
 ### Near-term
 
@@ -115,6 +130,11 @@ This document distinguishes **implemented** baseline functionality from
 
 ## Scope choices worth recording
 
+- **Conversation context is same-conversation and bounded only**
+  (planned, ADR-0022): history injection is an explicit amendment to
+  ADR-0014, not automatic replay; cross-conversation context and
+  auto-summarization are out of scope in v1.
+
 - **Dashboard is read-only**: write actions (task submission, approvals)
   still need an authorization design first; the API remains read-only.
 - **No commercial AI APIs**: all inference is local (host Ollama); the model
@@ -128,7 +148,7 @@ This document distinguishes **implemented** baseline functionality from
 
 ## Verification status
 
-- 155 automated mocked backend tests across 17 suites plus 17 frontend
+- 160 automated mocked backend tests across 17 suites plus 17 frontend
   tests (mocked Pi; no external services), plus 6 live integration tests
   (`test/integration/pi-live.test.ts`) gated on
   `ARGUS_INTEGRATION_TESTS=1` that run against the real containerized Pi
