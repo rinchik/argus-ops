@@ -12,6 +12,7 @@ import type {
   NewSessionResponseData,
   PiCommand,
   PiCommandResponse,
+  PiPromptImage,
   PiSessionEvent,
   PromptResponseData,
   StateResponseData,
@@ -203,11 +204,15 @@ export class PiClient extends EventEmitter<PiClientEvents> {
   }
 
   /** Prompt Pi. Resolves once the prompt is accepted/queued/handled. */
-  async prompt(message: string): Promise<PromptResponseData> {
+  async prompt(message: string, images?: readonly PiPromptImage[]): Promise<PromptResponseData> {
     // Each prompt starts a new run; a previous settlement must not satisfy
     // a waitForSettled registered for this one.
     this.lastSettled = null;
-    const response = await this.sendCommand<PromptResponseData>({ type: 'prompt', message });
+    const response = await this.sendCommand<PromptResponseData>({
+      type: 'prompt',
+      message,
+      ...(images && images.length > 0 ? { images } : {}),
+    });
     if (!response.success) {
       throw new Error(`prompt rejected: ${response.error ?? 'unknown error'}`);
     }

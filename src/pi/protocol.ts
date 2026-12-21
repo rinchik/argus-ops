@@ -65,6 +65,8 @@ export interface ModelSummary {
   readonly reasoning?: boolean;
   readonly contextWindow?: number;
   readonly maxTokens?: number;
+  /** Declared modalities, e.g. ['text', 'image'] for vision models. */
+  readonly input?: readonly string[];
   [key: string]: unknown;
 }
 
@@ -115,6 +117,14 @@ export interface PiSessionEvent {
   readonly aborted?: boolean;
   readonly willRetry?: boolean;
   readonly [key: string]: unknown;
+}
+
+/** Image attachment for a prompt (Pi 1.10 RPC `images` field). */
+export interface PiPromptImage {
+  readonly type: 'image';
+  /** Base64-encoded image data; transient at the RPC boundary only. */
+  readonly data: string;
+  readonly mimeType: string;
 }
 
 /** Dispositions reported by the prompt command. */

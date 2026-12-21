@@ -93,6 +93,18 @@ export interface MessageRow {
   sent_at: string | null;
 }
 
+export interface AttachmentRow {
+  id: string;
+  message_id: number;
+  task_id: string | null;
+  filename: string;
+  mime_type: string;
+  size_bytes: number;
+  sha256: string;
+  source: string;
+  created_at: string;
+}
+
 export interface ApprovalRow {
   id: string;
   task_id: string | null;
@@ -832,6 +844,68 @@ export class Store {
       )
       .all(conversationId, ...dateParams, ...attrParams, limit, offset) as MessageRow[];
     return { items, total, limit, offset };
+  }
+
+  // --- attachments (Phase 10: metadata only; bytes in MediaStore) --------
+
+  createAttachment(input: {
+    id: string;
+    messageId: number;
+    taskId: string | null;
+    filename: string;
+    mimeType: string;
+    sizeBytes: number;
+    sha256: string;
+    source: string;
+  }): AttachmentRow {
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO message_attachments (id, message_id, task_id, filename, mime_type, size_bytes, sha256, source, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.id,
+        input.messageId,
+        input.taskId,
+        input.filename,
+        input.mimeType,
+        input.sizeBytes,
+        input.sha256,
+        input.source,
+        now,
+      );
+    return {
+      id: input.id,
+      message_id: input.messageId,
+      task_id: input.taskId,
+      filename: input.filename,
+      mime_type: input.mimeType,
+      size_bytes: input.sizeBytes,
+      sha256: input.sha256,
+      source: input.source,
+      created_at: now,
+    };
+  }
+
+  getAttachment(id: string): AttachmentRow | null {
+    return (
+      (this.db
+        .prepare('SELECT * FROM message_attachments WHERE id = ?')
+        .get(id) as AttachmentRow) ?? null
+    );
+  }
+
+  listAttachmentsForTask(taskId: string): AttachmentRow[] {
+    return this.db
+      .prepare('SELECT * FROM message_attachments WHERE task_id = ? ORDER BY id ASC')
+      .all(taskId) as AttachmentRow[];
+  }
+
+  listAttachmentsForMessage(messageId: number): AttachmentRow[] {
+    return this.db
+      .prepare('SELECT * FROM message_attachments WHERE message_id = ? ORDER BY id ASC')
+      .all(messageId) as AttachmentRow[];
   }
 
   // --- overview / executions / audit / analytics (dashboard, read-only) ----
