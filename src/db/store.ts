@@ -97,6 +97,9 @@ export interface Page<T> {
 export interface ListTasksFilter {
   status?: TaskStatus;
   conversationId?: string;
+  q?: string;
+  from?: string;
+  to?: string;
   limit?: number;
   offset?: number;
 }
@@ -106,6 +109,56 @@ export interface TokenUsage {
   output: number;
   cacheRead: number;
   cacheWrite: number;
+}
+
+export interface ExecutionSummaryRow extends ExecutionRow {
+  readonly conversation_id: string;
+  readonly prompt: string;
+  readonly source: string;
+}
+
+export interface ListExecutionsFilter {
+  status?: ExecutionRow['status'];
+  model?: string;
+  taskId?: string;
+  conversationId?: string;
+  from?: string;
+  to?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface AuditFilter {
+  kind?: 'transition' | 'tool' | 'execution' | 'model' | 'approval';
+  eventType?: string;
+  status?: string;
+  model?: string;
+  taskId?: string;
+  conversationId?: string;
+  from?: string;
+  to?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface AuditEntry {
+  readonly kind: string;
+  /** 'tool' = actual tool execution; 'model' = model-generated content;
+   *  'system' = lifecycle/approval records; 'user' = user input. */
+  readonly origin: 'tool' | 'model' | 'system' | 'user';
+  readonly event_type: string;
+  readonly at: string;
+  readonly task_id: string | null;
+  readonly execution_id: string | null;
+  readonly conversation_id: string | null;
+  readonly model: string | null;
+  readonly status: string | null;
+  readonly payload: unknown;
+}
+
+export interface ConversationSummaryRow extends ConversationRow {
+  readonly task_count: number;
+  readonly message_count: number;
 }
 
 const clampLimit = (limit: number | undefined): number => Math.min(Math.max(limit ?? 50, 1), 200);
@@ -197,6 +250,84 @@ export class Store {
     return { items, total, limit: clampLimit(limit), offset };
   }
 
+  /**
+   * Searchable conversation browser: optional full-text (FTS5 or LIKE)
+   * query over message content and a last-activity date range. Purely
+   * historical — browsing never touches model context.
+   */
+  searchConversations(
+    opts: {
+      limit?: number;
+      offset?: number;
+      q?: string;
+      from?: string;
+      to?: string;
+    } = {},
+  ): Page<ConversationSummaryRow> {
+    const limit = clampLimit(opts.limit);
+    const offset = opts.offset ?? 0;
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+    if (opts.from) {
+      conditions.push('c.last_activity_at >= ?');
+      params.push(opts.from);
+    }
+    if (opts.to) {
+      conditions.push('c.last_activity_at <= ?');
+      params.push(opts.to);
+    }
+    const baseWhere = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const select = `SELECT c.*, (SELECT COUNT(*) FROM tasks t WHERE t.conversation_id = c.id) AS task_count,
+      (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count`;
+    let total: number;
+    let items: ConversationSummaryRow[];
+    if (opts.q && opts.q.trim()) {
+      // Match conversations containing at least one matching message.
+      let matchIds: string[];
+      if (this.fts5) {
+        const rows = this.db
+          .prepare(
+            `SELECT DISTINCT messages.conversation_id AS id FROM messages_fts
+           JOIN messages ON messages.id = messages_fts.rowid WHERE messages_fts MATCH ?`,
+          )
+          .all(buildFtsQuery(opts.q)) as { id: string }[];
+        matchIds = rows.map((r) => r.id);
+      } else {
+        const like = `%${opts.q.replaceAll('%', '\\%')}%`;
+        const rows = this.db
+          .prepare('SELECT DISTINCT conversation_id AS id FROM messages WHERE content LIKE ?')
+          .all(like) as { id: string }[];
+        matchIds = rows.map((r) => r.id);
+      }
+      if (matchIds.length === 0) return { items: [], total: 0, limit, offset };
+      const placeholders = matchIds.map(() => '?').join(', ');
+      total = (
+        this.db
+          .prepare(
+            `SELECT COUNT(*) AS c FROM conversations c ${baseWhere ? baseWhere + ' AND' : 'WHERE'} c.id IN (${placeholders})`,
+          )
+          .get(...params, ...matchIds) as { c: number }
+      ).c;
+      items = this.db
+        .prepare(
+          `${select} FROM conversations c ${baseWhere ? baseWhere + ' AND' : 'WHERE'} c.id IN (${placeholders}) ORDER BY c.last_activity_at DESC LIMIT ? OFFSET ?`,
+        )
+        .all(...params, ...matchIds, limit, offset) as ConversationSummaryRow[];
+    } else {
+      total = (
+        this.db
+          .prepare(`SELECT COUNT(*) AS c FROM conversations c ${baseWhere}`)
+          .get(...params) as { c: number }
+      ).c;
+      items = this.db
+        .prepare(
+          `${select} FROM conversations c ${baseWhere} ORDER BY c.last_activity_at DESC LIMIT ? OFFSET ?`,
+        )
+        .all(...params, limit, offset) as ConversationSummaryRow[];
+    }
+    return { items, total, limit, offset };
+  }
+
   // --- tasks -----------------------------------------------------------------
 
   createTask(input: { conversationId: string; source: string; prompt: string }): TaskRow {
@@ -255,6 +386,18 @@ export class Store {
     if (filter.conversationId) {
       conditions.push('conversation_id = ?');
       params.push(filter.conversationId);
+    }
+    if (filter.q) {
+      conditions.push('prompt LIKE ?');
+      params.push(`%${filter.q.replaceAll('%', '\\%')}%`);
+    }
+    if (filter.from) {
+      conditions.push('created_at >= ?');
+      params.push(filter.from);
+    }
+    if (filter.to) {
+      conditions.push('created_at <= ?');
+      params.push(filter.to);
     }
     const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     const total = (
@@ -497,7 +640,7 @@ export class Store {
 
   listExecutionEvents(
     executionId: string,
-    opts: { limit?: number; offset?: number; afterSeq?: number } = {},
+    opts: { limit?: number; offset?: number; afterSeq?: number; eventType?: string } = {},
   ): Page<ExecutionEventRow> {
     const limit = clampLimit(opts.limit);
     const offset = opts.offset ?? 0;
@@ -506,6 +649,10 @@ export class Store {
     if (opts.afterSeq !== undefined) {
       conditions.push('seq > ?');
       params.push(opts.afterSeq);
+    }
+    if (opts.eventType) {
+      conditions.push('event_type = ?');
+      params.push(opts.eventType);
     }
     const where = `WHERE ${conditions.join(' AND ')}`;
     const total = (
@@ -545,11 +692,17 @@ export class Store {
 
   listMessages(
     conversationId: string,
-    opts: { limit?: number; offset?: number; q?: string } = {},
+    opts: { limit?: number; offset?: number; q?: string; from?: string; to?: string } = {},
   ): Page<MessageRow> {
     const limit = clampLimit(opts.limit);
     const offset = opts.offset ?? 0;
-    if (opts.q && this.fts5) {
+    const dateWhere = [opts.from ? 'created_at >= ?' : null, opts.to ? 'created_at <= ?' : null]
+      .filter(Boolean)
+      .join(' AND ');
+    const dateParams: unknown[] = [];
+    if (opts.from) dateParams.push(opts.from);
+    if (opts.to) dateParams.push(opts.to);
+    if (opts.q && this.fts5 && !dateWhere) {
       const match = buildFtsQuery(opts.q);
       const total = (
         this.db
@@ -569,34 +722,499 @@ export class Store {
         .all(conversationId, match, limit, offset) as MessageRow[];
       return { items, total, limit, offset };
     }
-    // FTS unavailable or no query: plain listing (or best-effort LIKE fallback).
+    // FTS unavailable, no query, or date filtering (FTS path has no date
+    // support): plain listing (or best-effort LIKE fallback).
     if (opts.q) {
       const like = `%${opts.q.replaceAll('%', '\\%')}%`;
+      const extra = dateWhere ? ` AND ${dateWhere}` : '';
       const total = (
         this.db
           .prepare(
-            'SELECT COUNT(*) AS c FROM messages WHERE conversation_id = ? AND content LIKE ?',
+            `SELECT COUNT(*) AS c FROM messages WHERE conversation_id = ? AND content LIKE ?${extra}`,
           )
-          .get(conversationId, like) as { c: number }
+          .get(conversationId, like, ...dateParams) as { c: number }
       ).c;
       const items = this.db
         .prepare(
-          'SELECT * FROM messages WHERE conversation_id = ? AND content LIKE ? ORDER BY id DESC LIMIT ? OFFSET ?',
+          `SELECT * FROM messages WHERE conversation_id = ? AND content LIKE ?${extra} ORDER BY id DESC LIMIT ? OFFSET ?`,
         )
-        .all(conversationId, like, limit, offset) as MessageRow[];
+        .all(conversationId, like, ...dateParams, limit, offset) as MessageRow[];
       return { items, total, limit, offset };
     }
+    const extra = dateWhere ? ` AND ${dateWhere}` : '';
     const total = (
       this.db
-        .prepare('SELECT COUNT(*) AS c FROM messages WHERE conversation_id = ?')
-        .get(conversationId) as {
+        .prepare(`SELECT COUNT(*) AS c FROM messages WHERE conversation_id = ?${extra}`)
+        .get(conversationId, ...dateParams) as {
         c: number;
       }
     ).c;
     const items = this.db
-      .prepare('SELECT * FROM messages WHERE conversation_id = ? ORDER BY id DESC LIMIT ? OFFSET ?')
-      .all(conversationId, limit, offset) as MessageRow[];
+      .prepare(
+        `SELECT * FROM messages WHERE conversation_id = ?${extra} ORDER BY id DESC LIMIT ? OFFSET ?`,
+      )
+      .all(conversationId, ...dateParams, limit, offset) as MessageRow[];
     return { items, total, limit, offset };
+  }
+
+  // --- overview / executions / audit / analytics (dashboard, read-only) ----
+
+  /** Aggregate counts for the dashboard overview. No fabricated metrics:
+   *  every field is a direct SQL aggregate over persisted rows. */
+  getOverview(): {
+    tasksByStatus: Record<string, number>;
+    executionsByStatus: Record<string, number>;
+    totalTasks: number;
+    totalExecutions: number;
+    totalConversations: number;
+    totalMessages: number;
+    inputTokens: number | null;
+    outputTokens: number | null;
+    cacheReadTokens: number | null;
+    cacheWriteTokens: number | null;
+    executionsWithUsage: number;
+    avgDurationMs: number | null;
+    recentTasks: TaskRow[];
+    recentMessages: MessageRow[];
+  } {
+    const byStatus = (table: 'tasks' | 'executions'): Record<string, number> => {
+      const rows = this.db
+        .prepare(`SELECT status, COUNT(*) AS c FROM ${table} GROUP BY status`)
+        .all() as { status: string; c: number }[];
+      const out: Record<string, number> = {};
+      for (const r of rows) out[r.status] = r.c;
+      return out;
+    };
+    const count = (sql: string): number => (this.db.prepare(sql).get() as { c: number }).c;
+    const usage = this.db
+      .prepare(
+        `SELECT COALESCE(SUM(input_tokens),0) AS input_tokens,
+        COALESCE(SUM(output_tokens),0) AS output_tokens,
+        COALESCE(SUM(cache_read_tokens),0) AS cache_read,
+        COALESCE(SUM(cache_write_tokens),0) AS cache_write,
+        COUNT(*) AS with_usage, AVG(duration_ms) AS avg_duration
+      FROM executions WHERE input_tokens IS NOT NULL OR output_tokens IS NOT NULL OR duration_ms IS NOT NULL`,
+      )
+      .get() as {
+      input_tokens: number;
+      output_tokens: number;
+      cache_read: number;
+      cache_write: number;
+      with_usage: number;
+      avg_duration: number | null;
+    };
+    // Token sums must only count rows that actually reported usage.
+    const hasUsage = this.db
+      .prepare(
+        'SELECT COUNT(*) AS c FROM executions WHERE input_tokens IS NOT NULL OR output_tokens IS NOT NULL',
+      )
+      .get() as { c: number };
+    return {
+      tasksByStatus: byStatus('tasks'),
+      executionsByStatus: byStatus('executions'),
+      totalTasks: count('SELECT COUNT(*) AS c FROM tasks'),
+      totalExecutions: count('SELECT COUNT(*) AS c FROM executions'),
+      totalConversations: count('SELECT COUNT(*) AS c FROM conversations'),
+      totalMessages: count('SELECT COUNT(*) AS c FROM messages'),
+      inputTokens: hasUsage.c > 0 ? usage.input_tokens : null,
+      outputTokens: hasUsage.c > 0 ? usage.output_tokens : null,
+      cacheReadTokens: hasUsage.c > 0 ? usage.cache_read : null,
+      cacheWriteTokens: hasUsage.c > 0 ? usage.cache_write : null,
+      executionsWithUsage: hasUsage.c,
+      avgDurationMs: usage.avg_duration === null ? null : Math.round(usage.avg_duration),
+      recentTasks: this.db
+        .prepare('SELECT * FROM tasks ORDER BY created_at DESC LIMIT 10')
+        .all() as TaskRow[],
+      recentMessages: this.db
+        .prepare('SELECT * FROM messages ORDER BY id DESC LIMIT 10')
+        .all() as MessageRow[],
+    };
+  }
+
+  listExecutionSummaries(filter: ListExecutionsFilter = {}): Page<ExecutionSummaryRow> {
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+    if (filter.status) {
+      conditions.push('e.status = ?');
+      params.push(filter.status);
+    }
+    if (filter.model) {
+      conditions.push('e.model = ?');
+      params.push(filter.model);
+    }
+    if (filter.taskId) {
+      conditions.push('e.task_id = ?');
+      params.push(filter.taskId);
+    }
+    if (filter.conversationId) {
+      conditions.push('t.conversation_id = ?');
+      params.push(filter.conversationId);
+    }
+    if (filter.from) {
+      conditions.push('e.started_at >= ?');
+      params.push(filter.from);
+    }
+    if (filter.to) {
+      conditions.push('e.started_at <= ?');
+      params.push(filter.to);
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const total = (
+      this.db
+        .prepare(`SELECT COUNT(*) AS c FROM executions e JOIN tasks t ON t.id = e.task_id ${where}`)
+        .get(...params) as { c: number }
+    ).c;
+    const limit = clampLimit(filter.limit);
+    const offset = filter.offset ?? 0;
+    const items = this.db
+      .prepare(
+        `SELECT e.*, t.conversation_id, t.prompt, t.source FROM executions e JOIN tasks t ON t.id = e.task_id ${where} ORDER BY e.started_at DESC LIMIT ? OFFSET ?`,
+      )
+      .all(...params, limit, offset) as ExecutionSummaryRow[];
+    return { items, total, limit, offset };
+  }
+
+  getExecutionSummary(id: string): {
+    execution: ExecutionSummaryRow;
+    task: TaskRow;
+    conversation: ConversationRow | null;
+  } | null {
+    const row = this.db
+      .prepare(
+        `SELECT e.*, t.conversation_id, t.prompt, t.source FROM executions e JOIN tasks t ON t.id = e.task_id WHERE e.id = ?`,
+      )
+      .get(id) as ExecutionSummaryRow | undefined;
+    if (!row) return null;
+    return {
+      execution: row,
+      task: this.getTask(row.task_id) as TaskRow,
+      conversation: this.getConversation(row.conversation_id),
+    };
+  }
+
+  listAllApprovals(limit = 200): ApprovalRow[] {
+    return this.db
+      .prepare('SELECT * FROM approvals ORDER BY requested_at DESC LIMIT ?')
+      .all(clampLimit(limit)) as ApprovalRow[];
+  }
+
+  /**
+   * Unified audit feed over three persisted sources. Model-generated text
+   * (message_update/message_end) is origin='model'; only tool_execution_*
+   * events are origin='tool' and therefore evidence of an actual tool run.
+   * Authorization denials are not persisted (debug log only), so no auth
+   * kind is fabricated — callers surface that as unavailable.
+   */
+  listAudit(filter: AuditFilter = {}): Page<AuditEntry> {
+    const limit = clampLimit(filter.limit);
+    const offset = filter.offset ?? 0;
+    const from = filter.from ? `${filter.from}T00:00:00.000Z` : null;
+    const to = filter.to ? `${filter.to}T23:59:59.999Z` : null;
+    // Normalize full ISO inputs as-is when they already contain 'T'.
+    const fromVal = filter.from?.includes('T') ? filter.from : from;
+    const toVal = filter.to?.includes('T') ? filter.to : to;
+    const branches: string[] = [];
+    const params: unknown[] = [];
+    // Branch 1: status transitions
+    {
+      const conds: string[] = [];
+      const p: unknown[] = [];
+      if (filter.kind && !['transition'].includes(filter.kind)) conds.push('1=0');
+      if (filter.taskId) {
+        conds.push('h.task_id = ?');
+        p.push(filter.taskId);
+      }
+      if (filter.conversationId) {
+        conds.push('t.conversation_id = ?');
+        p.push(filter.conversationId);
+      }
+      if (filter.model) {
+        conds.push('t.model = ?');
+        p.push(filter.model);
+      }
+      if (filter.status) {
+        conds.push('h.to_status = ?');
+        p.push(filter.status);
+      }
+      if (fromVal) {
+        conds.push('h.at >= ?');
+        p.push(fromVal);
+      }
+      if (toVal) {
+        conds.push('h.at <= ?');
+        p.push(toVal);
+      }
+      branches.push(`SELECT 'transition' AS kind, 'system' AS origin, 'status_transition' AS event_type, h.at AS at,
+        h.task_id AS task_id, NULL AS execution_id, t.conversation_id AS conversation_id, t.model AS model,
+        h.to_status AS status,
+        json_object('from_status', h.from_status, 'to_status', h.to_status, 'reason', h.reason) AS payload
+        FROM task_status_history h JOIN tasks t ON t.id = h.task_id ${conds.length ? `WHERE ${conds.join(' AND ')}` : ''}`);
+      params.push(...p);
+    }
+    // Branch 2: execution events
+    {
+      const conds: string[] = [];
+      const p: unknown[] = [];
+      if (filter.kind && !['tool', 'execution', 'model'].includes(filter.kind)) conds.push('1=0');
+      if (filter.kind === 'tool') conds.push("ee.event_type LIKE 'tool\\_%' ESCAPE '\\'");
+      if (filter.kind === 'model')
+        conds.push("ee.event_type IN ('message_update', 'message_end', 'message_start')");
+      if (filter.kind === 'execution')
+        conds.push(
+          "ee.event_type NOT LIKE 'tool\\_%' ESCAPE '\\' AND ee.event_type NOT IN ('message_update', 'message_end', 'message_start')",
+        );
+      if (filter.eventType) {
+        conds.push('ee.event_type = ?');
+        p.push(filter.eventType);
+      }
+      if (filter.taskId) {
+        conds.push('e.task_id = ?');
+        p.push(filter.taskId);
+      }
+      if (filter.conversationId) {
+        conds.push('t.conversation_id = ?');
+        p.push(filter.conversationId);
+      }
+      if (filter.model) {
+        conds.push('e.model = ?');
+        p.push(filter.model);
+      }
+      if (filter.status) {
+        conds.push('e.status = ?');
+        p.push(filter.status);
+      }
+      if (fromVal) {
+        conds.push('ee.created_at >= ?');
+        p.push(fromVal);
+      }
+      if (toVal) {
+        conds.push('ee.created_at <= ?');
+        p.push(toVal);
+      }
+      branches.push(`SELECT CASE WHEN ee.event_type LIKE 'tool\\_%' ESCAPE '\\' THEN 'tool' WHEN ee.event_type IN ('message_update', 'message_end', 'message_start') THEN 'model' ELSE 'execution' END AS kind,
+        CASE WHEN ee.event_type LIKE 'tool\\_%' ESCAPE '\\' THEN 'tool' WHEN ee.event_type IN ('message_update', 'message_end', 'message_start') THEN 'model' ELSE 'system' END AS origin,
+        ee.event_type, ee.created_at AS at, e.task_id, ee.execution_id, t.conversation_id, e.model, e.status, ee.payload
+        FROM execution_events ee JOIN executions e ON e.id = ee.execution_id JOIN tasks t ON t.id = e.task_id ${conds.length ? `WHERE ${conds.join(' AND ')}` : ''}`);
+      params.push(...p);
+    }
+    // Branch 3: approvals
+    {
+      const conds: string[] = [];
+      const p: unknown[] = [];
+      if (filter.kind && filter.kind !== 'approval') conds.push('1=0');
+      if (filter.taskId) {
+        conds.push('a.task_id = ?');
+        p.push(filter.taskId);
+      }
+      if (filter.conversationId) {
+        conds.push('t.conversation_id = ?');
+        p.push(filter.conversationId);
+      }
+      if (filter.status) {
+        conds.push('a.status = ?');
+        p.push(filter.status);
+      }
+      if (fromVal) {
+        conds.push('a.requested_at >= ?');
+        p.push(fromVal);
+      }
+      if (toVal) {
+        conds.push('a.requested_at <= ?');
+        p.push(toVal);
+      }
+      branches.push(`SELECT 'approval' AS kind, 'system' AS origin, 'approval' AS event_type, a.requested_at AS at,
+        a.task_id, NULL AS execution_id, t.conversation_id, NULL AS model, a.status,
+        json_object('action', a.action, 'details', a.details, 'decided_at', a.decided_at, 'decided_by', a.decided_by) AS payload
+        FROM approvals a LEFT JOIN tasks t ON t.id = a.task_id ${conds.length ? `WHERE ${conds.join(' AND ')}` : ''}`);
+      params.push(...p);
+    }
+    const union = branches.join(' UNION ALL ');
+    const total = (
+      this.db.prepare(`SELECT COUNT(*) AS c FROM (${union})`).get(...params) as { c: number }
+    ).c;
+    const rows = this.db
+      .prepare(`SELECT * FROM (${union}) ORDER BY at DESC LIMIT ? OFFSET ?`)
+      .all(...params, limit, offset) as (AuditEntry & { payload: string })[];
+    const items: AuditEntry[] = rows.map((r) => {
+      let payload: unknown = r.payload;
+      try {
+        payload = JSON.parse(r.payload);
+      } catch {
+        /* keep raw string */
+      }
+      return { ...r, payload };
+    });
+    return { items, total, limit, offset };
+  }
+
+  /** Analytics computed only from persisted executions / events. */
+  getAnalytics(days = 30): {
+    days: number;
+    daily: {
+      date: string;
+      executions: number;
+      completed: number;
+      failed: number;
+      inputTokens: number;
+      outputTokens: number;
+      avgDurationMs: number | null;
+    }[];
+    byStatus: Record<string, number>;
+    byModel: {
+      model: string;
+      executions: number;
+      inputTokens: number;
+      outputTokens: number;
+      avgDurationMs: number | null;
+    }[];
+    toolUsage: {
+      tool: string;
+      starts: number;
+      ends: number;
+      errors: number;
+      avgDurationMs: number | null;
+    }[];
+    duration: { count: number; avgMs: number | null; p95Ms: number | null; maxMs: number | null };
+    successRate: number | null;
+    unavailable: string[];
+  } {
+    const safeDays = Math.min(Math.max(Math.trunc(days) || 30, 1), 365);
+    const cutoff = new Date(Date.now() - safeDays * 86_400_000).toISOString();
+    const dailyRows = this.db
+      .prepare(
+        `SELECT substr(started_at, 1, 10) AS date, COUNT(*) AS executions,
+      SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed,
+      SUM(CASE WHEN status IN ('failed', 'interrupted') THEN 1 ELSE 0 END) AS failed,
+      COALESCE(SUM(input_tokens), 0) AS input_tokens, COALESCE(SUM(output_tokens), 0) AS output_tokens,
+      AVG(duration_ms) AS avg_duration FROM executions WHERE started_at >= ? GROUP BY date ORDER BY date ASC`,
+      )
+      .all(cutoff) as {
+      date: string;
+      executions: number;
+      completed: number;
+      failed: number;
+      input_tokens: number;
+      output_tokens: number;
+      avg_duration: number | null;
+    }[];
+    const byDate = new Map(dailyRows.map((r) => [r.date, r]));
+    const daily: ReturnType<Store['getAnalytics']>['daily'] = [];
+    for (let i = safeDays - 1; i >= 0; i--) {
+      const date = new Date(Date.now() - i * 86_400_000).toISOString().slice(0, 10);
+      const row = byDate.get(date);
+      daily.push({
+        date,
+        executions: row?.executions ?? 0,
+        completed: row?.completed ?? 0,
+        failed: row?.failed ?? 0,
+        inputTokens: row?.input_tokens ?? 0,
+        outputTokens: row?.output_tokens ?? 0,
+        avgDurationMs:
+          row?.avg_duration === null || row?.avg_duration === undefined
+            ? null
+            : Math.round(row.avg_duration),
+      });
+    }
+    const byStatusRows = this.db
+      .prepare('SELECT status, COUNT(*) AS c FROM tasks GROUP BY status')
+      .all() as { status: string; c: number }[];
+    const byStatus: Record<string, number> = {};
+    for (const r of byStatusRows) byStatus[r.status] = r.c;
+    const modelRows = this.db
+      .prepare(
+        `SELECT COALESCE(model, '(unknown)') AS model, COUNT(*) AS executions,
+      COALESCE(SUM(input_tokens), 0) AS input_tokens, COALESCE(SUM(output_tokens), 0) AS output_tokens, AVG(duration_ms) AS avg_duration
+      FROM executions GROUP BY model ORDER BY executions DESC`,
+      )
+      .all() as {
+      model: string;
+      executions: number;
+      input_tokens: number;
+      output_tokens: number;
+      avg_duration: number | null;
+    }[];
+    const durations = (
+      this.db
+        .prepare(
+          'SELECT duration_ms FROM executions WHERE duration_ms IS NOT NULL ORDER BY duration_ms ASC',
+        )
+        .all() as { duration_ms: number }[]
+    ).map((r) => r.duration_ms);
+    const toolEvents = this.db
+      .prepare(
+        "SELECT event_type, payload FROM execution_events WHERE event_type IN ('tool_execution_start', 'tool_execution_end')",
+      )
+      .all() as { event_type: string; payload: string }[];
+    const toolMap = new Map<
+      string,
+      { starts: number; ends: number; errors: number; durations: number[] }
+    >();
+    for (const ev of toolEvents) {
+      let parsed: { toolName?: unknown; isError?: unknown; durationMs?: unknown } = {};
+      try {
+        parsed = JSON.parse(ev.payload) as typeof parsed;
+      } catch {
+        continue;
+      }
+      if (typeof parsed.toolName !== 'string') continue;
+      const entry = toolMap.get(parsed.toolName) ?? {
+        starts: 0,
+        ends: 0,
+        errors: 0,
+        durations: [],
+      };
+      if (ev.event_type === 'tool_execution_start') entry.starts += 1;
+      else {
+        entry.ends += 1;
+        if (parsed.isError === true) entry.errors += 1;
+        if (typeof parsed.durationMs === 'number') entry.durations.push(parsed.durationMs);
+      }
+      toolMap.set(parsed.toolName, entry);
+    }
+    const terminal =
+      (byStatus['completed'] ?? 0) +
+      (byStatus['failed'] ?? 0) +
+      (byStatus['cancelled'] ?? 0) +
+      (byStatus['interrupted'] ?? 0);
+    return {
+      days: safeDays,
+      daily,
+      byStatus,
+      byModel: modelRows.map((r) => ({
+        model: r.model,
+        executions: r.executions,
+        inputTokens: r.input_tokens,
+        outputTokens: r.output_tokens,
+        avgDurationMs: r.avg_duration === null ? null : Math.round(r.avg_duration),
+      })),
+      toolUsage: [...toolMap.entries()]
+        .map(([tool, v]) => ({
+          tool,
+          starts: v.starts,
+          ends: v.ends,
+          errors: v.errors,
+          avgDurationMs: v.durations.length
+            ? Math.round(v.durations.reduce((a, b) => a + b, 0) / v.durations.length)
+            : null,
+        }))
+        .sort((a, b) => b.starts - a.starts),
+      duration: {
+        count: durations.length,
+        avgMs: durations.length
+          ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)
+          : null,
+        p95Ms: durations.length
+          ? (durations[Math.min(durations.length - 1, Math.floor(durations.length * 0.95))] ?? null)
+          : null,
+        maxMs: durations.length ? (durations.at(-1) ?? null) : null,
+      },
+      successRate: terminal > 0 ? (byStatus['completed'] ?? 0) / terminal : null,
+      unavailable: [
+        ...(durations.length === 0 ? ['execution durations: no finished executions yet'] : []),
+        ...(modelRows.length === 0 ? ['model usage: no executions yet'] : []),
+        ...(toolMap.size === 0 ? ['tool usage: no tool executions recorded yet'] : []),
+      ],
+    };
   }
 
   // --- approvals ----------------------------------------------------------------------
