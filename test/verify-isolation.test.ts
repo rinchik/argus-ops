@@ -73,7 +73,7 @@ describe('00.0 isolated test/dev inputs', () => {
     const lib = read('scripts/lib-stage.sh');
     expect(lib).toContain('ls-files -z --cached --others --exclude-standard');
     expect(lib).toContain('COMPOSE_FILE=$ARGUS_STAGE_DIR/compose.test.yaml');
-    expect(lib).toContain("ARGUS_* | HOST_WORKSPACE | COMPOSE_* | DOCKER_*)");
+    expect(lib).toContain('ARGUS_* | HOST_WORKSPACE | COMPOSE_* | DOCKER_*)');
     expect(lib).toContain('path: .env');
     expect(lib).toContain('docker.sock');
     expect(lib).toContain('argus_is_rejected_path');
