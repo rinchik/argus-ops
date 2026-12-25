@@ -170,6 +170,18 @@ describe('loadConfig', () => {
     });
   });
 
+  describe('bridge (03.3)', () => {
+    it('defaults to disabled on port 8091', () => {
+      const config = loadConfig({});
+      expect(config.bridge.enabled).toBe(false);
+      expect(config.bridge.port).toBe(8091);
+    });
+
+    it('fails closed when enabled without TLS material', () => {
+      expect(() => loadConfig({ ARGUS_BRIDGE_ENABLED: 'true' })).toThrow(/ARGUS_BRIDGE_CERT_FILE/);
+    });
+  });
+
   it('parses the tool allowlist, trims, and de-duplicates', () => {
     expect(loadConfig({ ARGUS_PI_TOOLS: ' read, bash ,read,grep ' }).pi.tools).toEqual([
       'read',

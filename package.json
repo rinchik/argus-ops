@@ -12,9 +12,10 @@
     "esbuild"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "npm --prefix shared/runner-protocol ci --ignore-scripts && npm --prefix shared/runner-protocol run build && tsc -p tsconfig.build.json",
+    "typecheck": "npm --prefix shared/runner-protocol ci --ignore-scripts && npm --prefix shared/runner-protocol run build && tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
+    "prelint": "npm --prefix shared/runner-protocol ci --ignore-scripts && npm --prefix shared/runner-protocol run build",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",

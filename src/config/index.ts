@@ -150,6 +150,19 @@ const LoggingSchema = z.object({
   level: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
 });
 
+/** Internal bridge listener (task 03.3). Disabled by default;
+ * enabled only with TLS key/cert material present. */
+const BridgeEnvSchema = z.object({
+  enabled: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  port: z.number().int().min(1).max(65535).default(8091),
+  certFile: z.string().min(1).optional(),
+  keyFile: z.string().min(1).optional(),
+  caFile: z.string().min(1).optional(),
+});
+
 /** Channel-neutral progress lines (Phase 6). */
 const ProgressSchema = z.object({
   enabled: z
@@ -189,6 +202,13 @@ export interface AuthConfig {
   readonly idleTtlMs: number;
   readonly absoluteTtlMs: number;
 }
+export interface BridgeConfig {
+  readonly enabled: boolean;
+  readonly port: number;
+  readonly certFile?: string;
+  readonly keyFile?: string;
+  readonly caFile?: string;
+}
 export interface ProgressConfig {
   /** Channel-neutral: per-tool progress lines (tool name only). */
   readonly enabled: boolean;
@@ -206,6 +226,7 @@ export interface AppConfig {
   readonly db: DbConfig;
   readonly api: ApiConfig;
   readonly auth: AuthConfig;
+  readonly bridge: BridgeConfig;
   readonly progress: ProgressConfig;
   readonly logging: LoggingConfig;
 }
@@ -228,6 +249,7 @@ export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = 
       pi: PiEnvSchema,
       api: ApiEnvSchema,
       auth: AuthEnvSchema,
+      bridge: BridgeEnvSchema,
       progress: ProgressSchema,
       logging: LoggingSchema,
     })
@@ -262,6 +284,12 @@ export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = 
       auth: {
         mode: emptyToUndefined(env['ARGUS_AUTH_MODE']),
         sessionSecret: emptyToUndefined(env['ARGUS_WEB_SESSION_SECRET']),
+      },
+      bridge: {
+        enabled: env['ARGUS_BRIDGE_ENABLED'],
+        certFile: emptyToUndefined(env['ARGUS_BRIDGE_CERT_FILE']),
+        keyFile: emptyToUndefined(env['ARGUS_BRIDGE_KEY_FILE']),
+        caFile: emptyToUndefined(env['ARGUS_BRIDGE_CA_FILE']),
       },
       // ARGUS_PROGRESS is channel-neutral (Phase 6); ARGUS_DISCORD_PROGRESS
       // is accepted as a deprecated alias.
@@ -303,6 +331,13 @@ export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = 
       idleTtlMs: parsed.data.auth.idleTtlMs,
       absoluteTtlMs: parsed.data.auth.absoluteTtlMs,
     },
+    bridge: {
+      enabled: parsed.data.bridge.enabled,
+      port: parsed.data.bridge.port,
+      certFile: parsed.data.bridge.certFile,
+      keyFile: parsed.data.bridge.keyFile,
+      caFile: parsed.data.bridge.caFile,
+    },
     progress: { enabled: parsed.data.progress.enabled },
     logging: { level: parsed.data.logging.level, redactSecrets: true },
   };
@@ -327,6 +362,12 @@ function validateCrossField(config: AppConfig): void {
         );
       }
     }
+  }
+  // The bridge listener requires TLS key/cert material when enabled.
+  if (config.bridge.enabled && (!config.bridge.certFile || !config.bridge.keyFile)) {
+    throw new ConfigError(
+      'ARGUS_BRIDGE_CERT_FILE and ARGUS_BRIDGE_KEY_FILE are required when ARGUS_BRIDGE_ENABLED=true',
+    );
   }
   if (config.pi.tools.length === 0) {
     throw new ConfigError('ARGUS_PI_TOOLS must contain at least one tool name');

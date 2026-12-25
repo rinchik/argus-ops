@@ -211,6 +211,27 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 4,
+    name: 'bridge-enrollments',
+    up(db) {
+      db.exec(`
+        -- Bridge identity enrollment (task 03.3). Keyed by the
+        -- SHA-256 fingerprint of the peer certificate; roles are
+        -- separate per channel and never interchangeable.
+        CREATE TABLE bridge_identities (
+          fingerprint TEXT PRIMARY KEY,
+          role TEXT NOT NULL CHECK (role IN ('bridge-client', 'execution-client', 'execution-server')),
+          label TEXT NOT NULL,
+          worker_id TEXT,
+          epoch INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          revoked_at TEXT
+        );
+        CREATE INDEX idx_bridge_identities_role ON bridge_identities(role);
+      `);
+    },
+  },
 ];
 
 export interface MigrationResult {

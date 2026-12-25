@@ -33,7 +33,7 @@ Read architecture A–B,D, [X3 and X5](../plans/EXECUTION_EDGE_CASES_AND_GATES.m
       **Pass:** V31 synthetic topology and role tests: Pi subprocess cannot read relay or web identity,
       cannot reach controller bridge/API directly, worker's own cert/anonymous request rejected by
       execution endpoint, relay has no profile or Docker socket. Follow [ADR-0026](../../../../../docs/decisions/ADR-0026-isolate-pi-bridge-identity-and-shared-state-fence.md) and X3.
-- [ ] **03.3 — Enrollment and private listener.** `src/bridge/`, `src/config/index.ts`, `src/app.ts`,
+- [x] **03.3 — Enrollment and private listener.** `src/bridge/`, `src/config/index.ts`, `src/app.ts`,
       `src/db/migrations.ts`, `src/db/store.ts`, `compose.yaml`: separate internal Compose 8091 listener with no host publication and
       relay-only mTLS, separate execution-channel client/server role pins, cert fingerprint, register/version/epoch, revoke and safe status. Generate synthetic
       test CA/certs in temporary files (never commit keys). Test `backend test/bridge-auth.test.ts`.

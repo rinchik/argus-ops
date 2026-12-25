@@ -16,6 +16,7 @@ import { DiscordAdapter, type DiscordTaskOperations } from './discord/adapter.js
 import { IngestService } from './ingest/service.js';
 import { NotifierRegistry } from './core/notifier-registry.js';
 import { createApiServer, type ReadinessChecks } from './api/server.js';
+import { createBridgeListener } from './bridge/listener.js';
 import { collectResourceInventory } from './pi/resources.js';
 import { MediaStore } from './media/store.js';
 import { probeOllama, resolveOllamaBaseUrl } from './pi/ollama.js';
@@ -256,6 +257,21 @@ export async function createApp(
     }),
   });
 
+  const bridge =
+    config.bridge.enabled && config.bridge.certFile && config.bridge.keyFile
+      ? createBridgeListener(
+          store,
+          {
+            enabled: true,
+            port: config.bridge.port,
+            certFile: config.bridge.certFile,
+            keyFile: config.bridge.keyFile,
+            caFile: config.bridge.caFile,
+          },
+          logger.child({ component: 'bridge' }),
+        )
+      : null;
+
   return {
     config,
     logger,
@@ -273,14 +289,23 @@ export async function createApp(
       }
       await api.listen({ host: config.api.host, port: config.api.port });
       logger.info({ host: config.api.host, port: config.api.port }, 'api listening');
+      if (bridge) {
+        await new Promise<void>((resolve, reject) => {
+          bridge.once('error', reject);
+          bridge.listen(config.bridge.port, '0.0.0.0', () => {
+            logger.info({ port: config.bridge.port }, 'bridge listening (internal only)');
+            resolve();
+          });
+        });
+      }
     },
     async stop(): Promise<void> {
       logger.info({}, 'shutdown initiated');
-      const steps: [string, () => Promise<void>][] = [
-        ['api', () => api.close()],
-        ['tasks', () => manager.stop()],
-        ['pi', () => pi.stop()],
-      ];
+      const steps: [string, () => Promise<void>][] = [['api', () => api.close()]];
+      if (bridge) {
+        steps.push(['bridge', () => new Promise<void>((resolve) => bridge.close(() => resolve()))]);
+      }
+      steps.push(['tasks', () => manager.stop()], ['pi', () => pi.stop()]);
       if (discord) {
         const channel = discord;
         steps.push(['discord', () => channel.stop()]);

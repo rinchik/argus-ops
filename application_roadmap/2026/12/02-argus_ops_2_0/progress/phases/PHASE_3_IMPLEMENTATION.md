@@ -101,3 +101,37 @@ internal-only networks; disabled by default.
 Commit: 03.2a relay topology commit (this chunk).
 
 Next: 03.3 — Enrollment and private listener.
+
+### Task: 03.3 — Enrollment and private listener
+
+State: done
+
+Files changed:
+
+- `src/bridge/certs.ts` (pure-TS X.509 v3 self-signed identity
+  generation + SHA-256 fingerprints)
+- `src/bridge/listener.ts` (mTLS listener: fingerprint +
+  bridge-client role + epoch enforcement, register/status)
+- `src/db/migrations.ts` (v4 bridge_identities),
+  `src/db/store.ts` (enroll/get/revoke/list)
+- `src/config/index.ts` (ARGUS_BRIDGE_* fail-closed),
+  `src/app.ts` (start/stop bridge when enabled)
+- `test/bridge-auth.test.ts`, `test/config.test.ts`,
+  `test/db.test.ts` (v4 expectations)
+
+Acceptance: anonymous/unknown peers 401, execution-role 403,
+enrolled bridge client accepted, stale epoch 409, revocation
+invalidates. Listener binds only when enabled with TLS
+material; Compose keeps 8091 unpublished (internal network).
+
+Tests: bridge-auth.test.ts 4/4; full ./scripts/verify.sh
+exit 0 (backend 258 passed / 6 skipped, web 43 passed,
+runner 11 passed).
+
+Security: synthetic test identities only, generated in temp
+files; fingerprints + roles enforced server-side; no raw
+keys committed.
+
+Commit: 03.3 bridge enrollment commit (this chunk).
+
+Next: 03.4 — first bridge operations (see PHASE_03_TASKS.md).

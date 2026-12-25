@@ -200,6 +200,18 @@ export interface BrowserSessionRow {
   revoked_at: string | null;
 }
 
+export type BridgeIdentityRole = 'bridge-client' | 'execution-client' | 'execution-server';
+
+export interface BridgeIdentityRow {
+  fingerprint: string;
+  role: BridgeIdentityRole;
+  label: string;
+  worker_id: string | null;
+  epoch: number;
+  created_at: string;
+  revoked_at: string | null;
+}
+
 const clampLimit = (limit: number | undefined): number => Math.min(Math.max(limit ?? 50, 1), 200);
 
 export class Store {
@@ -1486,6 +1498,54 @@ export class Store {
     this.db
       .prepare('INSERT INTO auth_audit (event, created_at, detail) VALUES (?, ?, ?)')
       .run(event, new Date().toISOString(), detail ?? null);
+  }
+
+  // ---- Bridge identity enrollment (task 03.3) ----
+
+  enrollBridgeIdentity(input: {
+    fingerprint: string;
+    role: BridgeIdentityRole;
+    label: string;
+    workerId?: string;
+    epoch?: number;
+  }): void {
+    this.db
+      .prepare(
+        `INSERT INTO bridge_identities (fingerprint, role, label, worker_id, epoch, created_at, revoked_at)
+         VALUES (?, ?, ?, ?, ?, ?, NULL)
+         ON CONFLICT(fingerprint) DO UPDATE SET role = excluded.role, label = excluded.label,
+           worker_id = excluded.worker_id, epoch = excluded.epoch, revoked_at = NULL`,
+      )
+      .run(
+        input.fingerprint,
+        input.role,
+        input.label,
+        input.workerId ?? null,
+        input.epoch ?? 0,
+        new Date().toISOString(),
+      );
+  }
+
+  getBridgeIdentity(fingerprint: string): BridgeIdentityRow | null {
+    const row = this.db
+      .prepare('SELECT * FROM bridge_identities WHERE fingerprint = ?')
+      .get(fingerprint) as BridgeIdentityRow | undefined;
+    return row ?? null;
+  }
+
+  revokeBridgeIdentity(fingerprint: string): boolean {
+    const result = this.db
+      .prepare(
+        'UPDATE bridge_identities SET revoked_at = ? WHERE fingerprint = ? AND revoked_at IS NULL',
+      )
+      .run(new Date().toISOString(), fingerprint);
+    return result.changes > 0;
+  }
+
+  listBridgeIdentities(): BridgeIdentityRow[] {
+    return this.db
+      .prepare('SELECT * FROM bridge_identities ORDER BY created_at ASC')
+      .all() as BridgeIdentityRow[];
   }
 }
 
