@@ -132,6 +132,20 @@ const ApiEnvSchema = z.object({
   allowedHosts: csvList,
 });
 
+/**
+ * Web authentication (task 02.1). `legacy` is the 1.x mode:
+ * loopback + optional API bearer token, no browser login. `v2`
+ * is fail-closed: a dedicated session secret and a DB-stored
+ * scrypt owner credential are required; the API bearer token
+ * is never a fallback for v2 browser auth.
+ */
+const AuthEnvSchema = z.object({
+  mode: z.enum(['legacy', 'v2']).default('legacy'),
+  sessionSecret: z.string().trim().optional(),
+  idleTtlMs: z.number().int().positive().default(1_800_000),
+  absoluteTtlMs: z.number().int().positive().default(43_200_000),
+});
+
 const LoggingSchema = z.object({
   level: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
 });
@@ -168,6 +182,13 @@ export interface ApiConfig {
   readonly token?: string;
   readonly allowedHosts: readonly string[];
 }
+export interface AuthConfig {
+  readonly mode: 'legacy' | 'v2';
+  /** Present only in v2 mode; never the API bearer token. */
+  readonly sessionSecret?: string;
+  readonly idleTtlMs: number;
+  readonly absoluteTtlMs: number;
+}
 export interface ProgressConfig {
   /** Channel-neutral: per-tool progress lines (tool name only). */
   readonly enabled: boolean;
@@ -184,6 +205,7 @@ export interface AppConfig {
   readonly session: SessionConfig;
   readonly db: DbConfig;
   readonly api: ApiConfig;
+  readonly auth: AuthConfig;
   readonly progress: ProgressConfig;
   readonly logging: LoggingConfig;
 }
@@ -205,6 +227,7 @@ export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = 
       discord: DiscordSchema,
       pi: PiEnvSchema,
       api: ApiEnvSchema,
+      auth: AuthEnvSchema,
       progress: ProgressSchema,
       logging: LoggingSchema,
     })
@@ -235,6 +258,10 @@ export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = 
       api: {
         token: emptyToUndefined(env['ARGUS_API_TOKEN']),
         allowedHosts: env['ARGUS_API_ALLOWED_HOSTS'],
+      },
+      auth: {
+        mode: emptyToUndefined(env['ARGUS_AUTH_MODE']),
+        sessionSecret: emptyToUndefined(env['ARGUS_WEB_SESSION_SECRET']),
       },
       // ARGUS_PROGRESS is channel-neutral (Phase 6); ARGUS_DISCORD_PROGRESS
       // is accepted as a deprecated alias.
@@ -270,6 +297,12 @@ export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = 
       token: parsed.data.api.token,
       allowedHosts: parsed.data.api.allowedHosts,
     },
+    auth: {
+      mode: parsed.data.auth.mode,
+      sessionSecret: parsed.data.auth.sessionSecret,
+      idleTtlMs: parsed.data.auth.idleTtlMs,
+      absoluteTtlMs: parsed.data.auth.absoluteTtlMs,
+    },
     progress: { enabled: parsed.data.progress.enabled },
     logging: { level: parsed.data.logging.level, redactSecrets: true },
   };
@@ -297,6 +330,22 @@ function validateCrossField(config: AppConfig): void {
   }
   if (config.pi.tools.length === 0) {
     throw new ConfigError('ARGUS_PI_TOOLS must contain at least one tool name');
+  }
+  // v2 web auth is fail-closed: a dedicated, sufficiently long
+  // session secret is mandatory and must not be the API token.
+  if (config.auth.mode === 'v2') {
+    if (!config.auth.sessionSecret) {
+      throw new ConfigError('ARGUS_WEB_SESSION_SECRET is required when ARGUS_AUTH_MODE=v2');
+    }
+    if (config.auth.sessionSecret.length < 32) {
+      throw new ConfigError('ARGUS_WEB_SESSION_SECRET must be at least 32 characters');
+    }
+    if (config.api.token && config.auth.sessionSecret === config.api.token) {
+      throw new ConfigError('ARGUS_WEB_SESSION_SECRET must differ from ARGUS_API_TOKEN');
+    }
+    if (config.auth.absoluteTtlMs < config.auth.idleTtlMs) {
+      throw new ConfigError('auth absolute TTL must be >= idle TTL');
+    }
   }
 }
 

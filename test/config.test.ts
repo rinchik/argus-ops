@@ -130,6 +130,46 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ARGUS_PI_TOOLS: ' , ' })).toThrow(/ARGUS_PI_TOOLS/);
   });
 
+  describe('auth mode (02.1)', () => {
+    it('defaults to legacy with no session secret', () => {
+      const config = loadConfig({});
+      expect(config.auth.mode).toBe('legacy');
+      expect(config.auth.sessionSecret).toBeUndefined();
+    });
+
+    it('fails closed when v2 has no session secret', () => {
+      expect(() => loadConfig({ ARGUS_AUTH_MODE: 'v2' })).toThrow(/ARGUS_WEB_SESSION_SECRET/);
+    });
+
+    it('fails closed when the v2 session secret is too short', () => {
+      expect(() =>
+        loadConfig({ ARGUS_AUTH_MODE: 'v2', ARGUS_WEB_SESSION_SECRET: 'short' }),
+      ).toThrow(/at least 32/);
+    });
+
+    it('accepts v2 with a dedicated secret distinct from the API token', () => {
+      const secret = 's'.repeat(40);
+      const config = loadConfig({
+        ARGUS_AUTH_MODE: 'v2',
+        ARGUS_WEB_SESSION_SECRET: secret,
+        ARGUS_API_TOKEN: 'different-token',
+      });
+      expect(config.auth.mode).toBe('v2');
+      expect(config.auth.sessionSecret).toBe(secret);
+    });
+
+    it('rejects a session secret identical to the API token', () => {
+      const same = 'x'.repeat(40);
+      expect(() =>
+        loadConfig({
+          ARGUS_AUTH_MODE: 'v2',
+          ARGUS_WEB_SESSION_SECRET: same,
+          ARGUS_API_TOKEN: same,
+        }),
+      ).toThrow(/differ/);
+    });
+  });
+
   it('parses the tool allowlist, trims, and de-duplicates', () => {
     expect(loadConfig({ ARGUS_PI_TOOLS: ' read, bash ,read,grep ' }).pi.tools).toEqual([
       'read',

@@ -173,6 +173,44 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 3,
+    name: 'auth-identity',
+    up(db) {
+      db.exec(`
+        -- Single owner credential (task 02.1). Only a scrypt hash
+        -- is stored; the plaintext password never reaches the DB.
+        CREATE TABLE owner_credentials (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          password_hash TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        -- Hashed browser sessions (task 02.1). The raw token is
+        -- only ever in the client cookie; the DB stores its hash.
+        CREATE TABLE browser_sessions (
+          id TEXT PRIMARY KEY,
+          token_hash TEXT NOT NULL UNIQUE,
+          created_at TEXT NOT NULL,
+          last_seen_at TEXT NOT NULL,
+          idle_expires_at TEXT NOT NULL,
+          absolute_expires_at TEXT NOT NULL,
+          revoked_at TEXT
+        );
+        CREATE INDEX idx_browser_sessions_token_hash ON browser_sessions(token_hash);
+
+        -- Safe auth audit metadata only: event kinds and coarse
+        -- outcomes. Never passwords, tokens, or hashes.
+        CREATE TABLE auth_audit (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          event TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          detail TEXT
+        );
+        CREATE INDEX idx_auth_audit_created ON auth_audit(created_at);
+      `);
+    },
+  },
 ];
 
 export interface MigrationResult {

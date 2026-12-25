@@ -23,13 +23,38 @@ function openTmp(): Store {
 }
 
 describe('migrations', () => {
+  it('upgrades a v2 database to v3 auth tables without losing data', () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-db-'));
+    const { db, fts5 } = openDatabase(join(dir, 'test.db'));
+    // Simulate a database created by the pre-02.1 release.
+    db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)`);
+    for (const migration of MIGRATIONS.slice(0, 2)) {
+      db.transaction(() => {
+        migration.up(db, { fts5 });
+        db.prepare(
+          'INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)',
+        ).run(migration.version, migration.name, new Date().toISOString());
+      })();
+    }
+    const upgraded = runMigrations(db, fts5);
+    expect(upgraded.applied).toEqual([3]);
+    expect(upgraded.latestVersion).toBe(3);
+    const tables = (
+      db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]
+    ).map((row) => row.name);
+    expect(tables).toContain('owner_credentials');
+    expect(tables).toContain('browser_sessions');
+    expect(tables).toContain('auth_audit');
+  });
+
   it('creates the baseline schema and is idempotent', () => {
     dir = mkdtempSync(join(tmpdir(), 'argus-db-'));
     const { db, fts5 } = openDatabase(join(dir, 'test.db'));
     expect(fts5).toBe(true);
     const first = runMigrations(db, fts5);
-    expect(first.applied).toEqual([1, 2]);
-    expect(first.latestVersion).toBe(2);
+    expect(first.applied).toEqual([1, 2, 3]);
+    expect(first.latestVersion).toBe(3);
     const second = runMigrations(db, fts5);
     expect(second.applied).toEqual([]);
     const tables = (
@@ -78,7 +103,7 @@ describe('migrations', () => {
     ).run();
 
     const result = runMigrations(db, fts5);
-    expect(result.applied).toEqual([2]);
+    expect(result.applied).toEqual([2, 3]);
     const rows = db.prepare('SELECT * FROM messages ORDER BY id').all() as {
       role: string;
       direction: string;

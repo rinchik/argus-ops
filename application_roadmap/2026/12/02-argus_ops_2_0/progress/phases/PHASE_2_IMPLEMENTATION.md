@@ -2,7 +2,7 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_02_TASKS.md) · [Progress index](README.md)
 
-**Status:** pending. No implementation or validation evidence yet.
+**Status:** in progress. 02.1 done; next card 02.2.
 
 - Prerequisite: Phase 1 complete.
 - First card: 02.1.
@@ -14,3 +14,38 @@
 Use the format in [Start here](../../backlog/START_HERE.md#3-validate-document-commit). Record actual
 changed paths, acceptance, tests, risks, commit, and next card as each task finishes. Add only redacted
 evidence. Mark the phase complete only after its exit conditions and all applicable tests pass.
+
+## Task completion records
+
+### Task: 02.1 — Configuration and secure identity storage
+
+State: done
+
+Files changed:
+
+- `src/config/index.ts` (ARGUS_AUTH_MODE / ARGUS_WEB_SESSION_SECRET,
+  fail-closed v2 cross-field rules)
+- `src/db/migrations.ts` (v3 auth-identity: owner_credentials,
+  browser_sessions, auth_audit)
+- `src/db/store.ts` (hash-only credential/session/audit methods)
+- `src/api/auth/password.ts`, `src/api/auth/sessions.ts`
+  (scrypt + token hashing, Node built-ins only)
+- `src/auth-bootstrap.ts`, `package.json` (auth:bootstrap script)
+- `.env.example`, `docs/configuration.md`,
+  `docs/decisions/ADR-0028-web-auth-identity-storage.md`
+- `test/config.test.ts`, `test/db.test.ts`, `test/auth-store.test.ts`
+
+Acceptance: v2 without/short secret fails explicitly; v2 secret
+must differ from the API token; old (v2) databases upgrade to v3
+and fresh databases get v3; auth records store hashes only.
+
+Tests: focused auth/config/db tests 43 passed; full
+./scripts/verify.sh exit 0 (backend 219 passed / 6 skipped,
+web 42 passed).
+
+Security: Node built-in crypto only; raw passwords/tokens never
+stored or logged; bootstrap reads stdin only.
+
+Commit: 02.1 auth identity commit (this chunk).
+
+Next: 02.2 — Login/session/CSRF.

@@ -190,6 +190,16 @@ export interface ConversationSummaryRow extends ConversationRow {
   readonly message_count: number;
 }
 
+export interface BrowserSessionRow {
+  id: string;
+  token_hash: string;
+  created_at: string;
+  last_seen_at: string;
+  idle_expires_at: string;
+  absolute_expires_at: string;
+  revoked_at: string | null;
+}
+
 const clampLimit = (limit: number | undefined): number => Math.min(Math.max(limit ?? 50, 1), 200);
 
 export class Store {
@@ -1406,6 +1416,76 @@ export class Store {
     return this.db
       .prepare('SELECT * FROM approvals WHERE task_id = ? ORDER BY requested_at ASC')
       .all(taskId) as ApprovalRow[];
+  }
+
+  // ---- Auth identity (task 02.1). Hashes only; never raw
+  // passwords or session tokens. ----
+
+  getOwnerCredentialHash(): string | null {
+    const row = this.db
+      .prepare('SELECT password_hash FROM owner_credentials WHERE id = 1')
+      .get() as { password_hash: string } | undefined;
+    return row?.password_hash ?? null;
+  }
+
+  setOwnerCredentialHash(passwordHash: string): void {
+    this.db
+      .prepare(
+        `INSERT INTO owner_credentials (id, password_hash, updated_at) VALUES (1, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET password_hash = excluded.password_hash, updated_at = excluded.updated_at`,
+      )
+      .run(passwordHash, new Date().toISOString());
+  }
+
+  createBrowserSession(input: {
+    id: string;
+    tokenHash: string;
+    idleExpiresAt: string;
+    absoluteExpiresAt: string;
+  }): void {
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO browser_sessions
+           (id, token_hash, created_at, last_seen_at, idle_expires_at, absolute_expires_at, revoked_at)
+         VALUES (?, ?, ?, ?, ?, ?, NULL)`,
+      )
+      .run(input.id, input.tokenHash, now, now, input.idleExpiresAt, input.absoluteExpiresAt);
+  }
+
+  getBrowserSessionByTokenHash(tokenHash: string): BrowserSessionRow | null {
+    const row = this.db
+      .prepare('SELECT * FROM browser_sessions WHERE token_hash = ?')
+      .get(tokenHash) as BrowserSessionRow | undefined;
+    return row ?? null;
+  }
+
+  touchBrowserSession(id: string, idleExpiresAt: string): void {
+    this.db
+      .prepare(
+        'UPDATE browser_sessions SET last_seen_at = ?, idle_expires_at = ? WHERE id = ? AND revoked_at IS NULL',
+      )
+      .run(new Date().toISOString(), idleExpiresAt, id);
+  }
+
+  revokeBrowserSession(id: string): boolean {
+    const result = this.db
+      .prepare('UPDATE browser_sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL')
+      .run(new Date().toISOString(), id);
+    return result.changes > 0;
+  }
+
+  revokeAllBrowserSessions(): number {
+    const result = this.db
+      .prepare('UPDATE browser_sessions SET revoked_at = ? WHERE revoked_at IS NULL')
+      .run(new Date().toISOString());
+    return result.changes;
+  }
+
+  recordAuthAudit(event: string, detail?: string): void {
+    this.db
+      .prepare('INSERT INTO auth_audit (event, created_at, detail) VALUES (?, ?, ?)')
+      .run(event, new Date().toISOString(), detail ?? null);
   }
 }
 

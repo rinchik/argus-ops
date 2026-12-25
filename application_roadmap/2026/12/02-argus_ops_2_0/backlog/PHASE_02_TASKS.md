@@ -13,7 +13,7 @@ sequentially and close them only with acceptance evidence and the full gate.
 Read architecture B–C, [X4](../plans/EXECUTION_EDGE_CASES_AND_GATES.md) and security S3/S5 (V01–06). Keep runner and old execution path disabled in
 new private mode while validating auth against synthetic state.
 
-- [ ] **02.1 — Configuration and secure identity storage.** `src/config/index.ts`, `.env.example`,
+- [x] **02.1 — Configuration and secure identity storage.** `src/config/index.ts`, `.env.example`,
       `src/db/migrations.ts`, `src/db/store.ts`, `src/api/auth/`: define fail-closed production auth config, explicit legacy/v2 separation,
       owner credential hash/bootstrap via documented private Compose command, expiry/revoked browser sessions, separate secrets, no ambient real
       `.env` in dev/test. Add next migration for browser session and safe audit metadata after v2. Use

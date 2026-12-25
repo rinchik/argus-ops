@@ -70,11 +70,13 @@ derived from the `ollama` provider's `baseUrl` in the agent dir's
 
 ## API
 
-| Variable                  | Default     | Description                                                                                                                                                                                                                                    |
-| ------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ARGUS_API_BIND`          | `127.0.0.1` | **Compose-level.** Host interface the API is published on (`${ARGUS_API_BIND:-127.0.0.1}:8090:8090`). Set to the LAN/VPN interface IP for remote access. **Never `0.0.0.0`** ([ADR-0023](decisions/ADR-0023-lan-single-interface-publish.md)). |
-| `ARGUS_API_ALLOWED_HOSTS` | _(empty)_   | Comma-separated extra `Host`-header values accepted by the DNS-rebinding guard (loopback names are always allowed). Must include the `ARGUS_API_BIND` address when publishing off-loopback, or every request gets `421`.                       |
-| `ARGUS_API_TOKEN`         | _(unset)_   | Bearer token. When set, every `/v1/*` except `/v1/health` requires `Authorization: Bearer <token>`. **Required** whenever `ARGUS_API_BIND` is non-loopback: non-loopback requests without a configured token are `401` (fail closed).          |
+| Variable                   | Default     | Description                                                                                                                                                                                                                                    |
+| -------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ARGUS_API_BIND`           | `127.0.0.1` | **Compose-level.** Host interface the API is published on (`${ARGUS_API_BIND:-127.0.0.1}:8090:8090`). Set to the LAN/VPN interface IP for remote access. **Never `0.0.0.0`** ([ADR-0023](decisions/ADR-0023-lan-single-interface-publish.md)). |
+| `ARGUS_API_ALLOWED_HOSTS`  | _(empty)_   | Comma-separated extra `Host`-header values accepted by the DNS-rebinding guard (loopback names are always allowed). Must include the `ARGUS_API_BIND` address when publishing off-loopback, or every request gets `421`.                       |
+| `ARGUS_API_TOKEN`          | _(unset)_   | Bearer token. When set, every `/v1/*` except `/v1/health` requires `Authorization: Bearer <token>`. **Required** whenever `ARGUS_API_BIND` is non-loopback: non-loopback requests without a configured token are `401` (fail closed).          |
+| `ARGUS_AUTH_MODE`          | `legacy`    | `legacy` (1.x) or `v2` (browser login, ADR-0028). `v2` fails startup without a session secret and an owner credential.                                                                                                                         |
+| `ARGUS_WEB_SESSION_SECRET` | _(unset)_   | Dedicated v2 session secret, at least 32 characters and distinct from `ARGUS_API_TOKEN`. Required in `v2` mode.                                                                                                                                |
 
 LAN publishing is the three variables together; the server still binds
 `0.0.0.0:8090` inside the container (Docker forwarding needs it) — host
@@ -111,3 +113,17 @@ deployment they have no sensible variation, so they are constants in
   Discord tokens match a redaction pattern; the API token is never logged
   or echoed by the application. Redaction is best-effort (see
   docs/security.md), not a confidentiality guarantee.
+
+## Owner credential bootstrap (2.0 v2 auth)
+
+With `ARGUS_AUTH_MODE=v2` and `ARGUS_WEB_SESSION_SECRET` set, create
+or rotate the owner credential inside the running container. The
+password is read from stdin — never pass it on the command line:
+
+```sh
+printf '%s' "$OWNER_PASSWORD" | docker compose exec -T argus npm run auth:bootstrap
+```
+
+The command stores only a scrypt hash in `owner_credentials`
+(migration v3) and records a safe `auth_audit` event. It refuses to
+run in `legacy` mode or for passwords shorter than 8 characters.
