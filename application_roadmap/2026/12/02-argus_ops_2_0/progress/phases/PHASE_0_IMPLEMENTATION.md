@@ -2,7 +2,7 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_00_TASKS.md) · [Progress index](README.md)
 
-**Status:** in progress. Cards 00.0–00.3 done; next card 00.4.
+**Status:** in progress. Cards 00.0–00.4 done; next card 00.5.
 
 ## Current checkpoint
 
@@ -200,3 +200,34 @@ v0.9.3 unverified until 00.4 traces the affected routes.
 Commit: 00.3 candidate commit (this chunk).
 
 Next: 00.4 — review candidate file batches.
+
+### Task: 00.4 — Review candidate file batches
+
+State: done (classification pass; imports still blocked by 00.5/00.6)
+
+Files changed:
+
+- `application_roadmap/2026/12/02-argus_ops_2_0/progress/artifacts/phase-0/UPSTREAM_REVIEW_MATRIX.md`
+- `application_roadmap/2026/12/02-argus_ops_2_0/backlog/PHASE_00_TASKS.md`,
+  this note
+
+Acceptance: all top-level areas and all 68 API route files
+classified by batch (A manifest/build, B privileged endpoints,
+C security-sensitive lib, D pure helpers, E components/hooks,
+F non-runtime) with blob hashes, risk, decision, and Argus
+target. Privileged handlers default to exclude/rewrite; the
+two high GHSA skills-install routes are excluded outright.
+
+Tests: read-only git show/git grep tracing in quarantine;
+no code executed, no imports.
+
+Security: child_process/node-pty/eval/dangerouslySetInnerHTML
+surfaces located and excluded or marked rewrite; untraced
+files stay review required.
+
+Deviation / remaining risk: ~120 lib/component files not yet
+individually traced - they remain blocked from import.
+
+Commit: 00.4 matrix commit (this chunk).
+
+Next: 00.5 — lock and dependency qualification.

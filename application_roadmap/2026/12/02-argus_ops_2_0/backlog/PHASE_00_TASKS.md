@@ -59,7 +59,7 @@ metadata only. No host execution of quarantined code, no real Pi content copied 
       binary/submodule cases. Use ephemeral non-root public-source-only sandbox, no sensitive mounts or
       env. Create `UPSTREAM_CANDIDATE.md` containing commit/archive SHA, verified license, commands and
       advisory evidence. **Pass:** source is pinned and inert; no untrusted code executed or imported.
-- [ ] **00.4 — Review candidate file batches.** Follow S2 steps 3,5. Start manifest, package/build and
+- [x] **00.4 — Review candidate file batches.** Follow S2 steps 3,5. Start manifest, package/build and
       privileged endpoints; then separate UI features into small review batches. Trace imports and classify
       `adopt`, `rewrite`, `exclude`, `review required`. Record path, blob hash, risk, decision and planned
       Argus target in `UPSTREAM_REVIEW_MATRIX.md`. Expand feature matrix with any actual Pi Web functions
