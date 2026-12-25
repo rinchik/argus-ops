@@ -140,3 +140,19 @@ full ./scripts/verify.sh exit 0.
 Commit: 08.6 delivery decision commit (this chunk).
 
 Next: Phase 8 closeout.
+
+
+## Phase 8 complete
+
+Cards: 08.1–08.6 — all done in small validated commits.
+
+Decision: synthetic delivery GO; production cutover
+NO-GO pending live-only blockers (memory engine, CLI
+round-trip, VPN ingress, browser evidence, Discord
+removal). See RELEASE_CANDIDATE_REPORT.md.
+
+Final gate at close: ./scripts/verify.sh exit 0 — backend
+321 passed / 6 skipped, web 47 passed, runner 55 passed.
+
+Next: Phase 9 — Shared profile pilot (operator live scope;
+most cards require owner-approved live checks).
