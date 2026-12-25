@@ -90,7 +90,7 @@ local model endpoint. Existing host CLI is used only for synthetic handoff check
       unwrapped CLI workflow instructions. If cross-VM atomicity cannot be verified, only proven
       stopped-worker manual path with operator confirmation; otherwise live profile blocked. See shared
       profile P4 and [ADR-0026](../../../../../docs/decisions/ADR-0026-isolate-pi-bridge-identity-and-shared-state-fence.md).
-- [ ] **04.9 — Cross-VM store qualification.** Using matched pinned Linux worker and existing host CLI
+- [x] **04.9 — Cross-VM store qualification.** Using matched pinned Linux worker and existing host CLI
       with disposable same-layout profile, test real formats and extensions against synthetic session and
       memory data. Inventory SQLite/WAL, file locks, UID/GID, atomic writes and path mapping. Sequentially
       write/close/checkpoint through supported native APIs, reopen other runtime, read/write/reopen, compare

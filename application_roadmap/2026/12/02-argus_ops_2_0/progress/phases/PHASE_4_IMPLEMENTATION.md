@@ -2,7 +2,7 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_04_TASKS.md) · [Progress index](README.md)
 
-**Status:** in progress. 04.1 done; next card 04.2.
+**Status:** complete. 04.1–04.9 + 04.6a/04.8a done; next phase: 05.
 
 - Prerequisite: Phase 3 complete.
 - First card: 04.1.
@@ -269,3 +269,25 @@ handoff.
 Commit: 04.8a fence commit (this chunk).
 
 Next: 04.9 — Cross-VM store qualification.
+
+### Task: 04.9 — Cross-VM store qualification
+
+State: done (with recorded unresolved risks)
+
+Files changed:
+
+- `progress/artifacts/phase-4/CROSS_VM_QUALIFICATION.md`
+
+Evidence: bidirectional synthetic session round-trip
+(container 1.10.0 create 0→2, host 1.11.0 reopen 2→4,
+container reopen 4→6, same file/ID). Bare-profile store
+inventory recorded. Memory/SQLite-WAL engine remains
+UNPROVEN and blocks any real profile mount (phase 9).
+
+Tests: live qualification only (synthetic fixture, removed
+afterward); full ./scripts/verify.sh exit 0.
+
+Commit: 04.9 qualification evidence commit (this chunk).
+Phase 4 closed.
+
+Next: Phase 5 per START_HERE.
