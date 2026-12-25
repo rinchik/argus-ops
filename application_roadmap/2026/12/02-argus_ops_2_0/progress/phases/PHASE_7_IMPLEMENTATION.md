@@ -34,3 +34,26 @@ Tests: migration-preservation 1/1; full
 Commit: 07.1 migration preservation commit (this chunk).
 
 Next: 07.2 — Event projection and analytics correctness.
+
+
+### Task: 07.2 — Event projection and analytics correctness
+
+State: done
+
+Files changed:
+
+- `src/pi/analytics.ts` (epoch-independent dedup by
+  worker/run/sequence; per-message usage replacement,
+  never session-total summation)
+- `test/native-analytics.test.ts`
+
+Acceptance: reconnect replays (new epoch, same sequence)
+do not double-count; cumulative usage snapshots for one
+message id count once.
+
+Tests: native-analytics 2/2; full ./scripts/verify.sh
+exit 0.
+
+Commit: 07.2 analytics commit (this chunk).
+
+Next: 07.3 — next card in PHASE_07_TASKS.md.

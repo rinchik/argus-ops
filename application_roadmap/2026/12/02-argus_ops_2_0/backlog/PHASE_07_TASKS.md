@@ -19,7 +19,7 @@ this phase finalizes storage and reporting parity and removes duplicate accounti
       model/usage/attachment hashes. Test fresh DB and all new migrations from older schema; emulate
       failure transaction and backup restore. **Pass:** V23 exact legacy logical invariants, no destructive
       rewrite, no history loss, migrations idempotent and `foreign_key_check` passes.
-- [ ] **07.2 — Event projection and analytics correctness.** `src/pi/events.ts`, `src/tasks/manager.ts`,
+- [x] **07.2 — Event projection and analytics correctness.** `src/pi/events.ts`, `src/tasks/manager.ts`,
       `src/db/store.ts`, `src/metrics/registry.ts`: map native events idempotently by stable worker/run/sequence independent of connection epoch;
       render output vs actual tool results, per-turn token/cache usage, duration, model, error and approval;
       deduplicate cumulative usage by individual message ID and nested/auxiliary usage according to provider contract; never sum full session totals into Argus stats. Test `test/metrics.test.ts`,
