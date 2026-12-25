@@ -76,6 +76,44 @@ describe('v2 auth API (02.2)', () => {
     expect(cross.statusCode).toBe(403);
   });
 
+  it('rate-limits repeated failed logins', async () => {
+    const a = await makeV2App();
+    let lastStatus = 0;
+    for (let i = 0; i < 6; i++) {
+      lastStatus = (
+        await a.inject({ method: 'POST', url: '/v1/auth/login', payload: { password: 'bad' } })
+      ).statusCode;
+    }
+    expect(lastStatus).toBe(429);
+  });
+
+  it('invalidates existing sessions after revocation', async () => {
+    const a = await makeV2App();
+    const login = await a.inject({
+      method: 'POST',
+      url: '/v1/auth/login',
+      payload: { password: 'owner-password-1' },
+    });
+    const cookie = sessionCookie(login);
+    expect(
+      (await a.inject({ method: 'GET', url: '/v1/tasks', headers: { cookie } })).statusCode,
+    ).toBe(200);
+    expect(store.revokeAllBrowserSessions()).toBe(1);
+    expect(
+      (await a.inject({ method: 'GET', url: '/v1/tasks', headers: { cookie } })).statusCode,
+    ).toBe(401);
+  });
+
+  it('emits no CORS headers for cross-origin requests', async () => {
+    const a = await makeV2App();
+    const res = await a.inject({
+      method: 'OPTIONS',
+      url: '/v1/tasks',
+      headers: { origin: 'https://evil.example' },
+    });
+    expect(res.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
   it('logs in, serves reads, enforces CSRF on mutations, and logs out', async () => {
     const a = await makeV2App();
     const login = await a.inject({

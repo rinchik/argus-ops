@@ -134,3 +134,32 @@ profile mount, or secret inclusion is reintroduced.
 Commit: 02.4 ingress hygiene commit (this chunk).
 
 Next: 02.5 — Auth regression/guard review.
+
+### Task: 02.5 — Auth regression/guard review
+
+State: done
+
+Files changed:
+
+- `test/auth-api.test.ts` (rate limit, revocation, CORS denial)
+- `web/src/api/client.test.ts` (authenticated client fixture)
+
+Acceptance: 6th failed login returns 429; revoking all sessions
+invalidates a live cookie; cross-origin requests receive no CORS
+headers; the web client sends cookie credentials + in-memory
+CSRF on reads/writes and no legacy bearer when a session is
+held. Route inventory from 02.3 covers all privileged endpoints.
+
+Tests: auth-api.test.ts 7/7, client.test.ts 2/2; full
+./scripts/verify.sh exit 0 (backend 240 passed / 6 skipped,
+web 46 passed).
+
+Deviation / remaining risk: login at mobile viewport not
+captured in a real browser (host Firefox sandbox, 00.1
+finding); jsdom Login/client tests stand in. Retake at the
+Phase 3/4 browser checkpoint.
+
+Commit: 02.5 auth regression commit (this chunk).
+
+Phase 2 complete. Next phase: 03 (runner bridge) per
+PHASE_03_TASKS.md — read START_HERE.md first.

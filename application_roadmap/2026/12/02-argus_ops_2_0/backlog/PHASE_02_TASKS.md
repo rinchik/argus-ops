@@ -41,7 +41,7 @@ new private mode while validating auth against synthetic state.
       still pending actual configuration. Test controlled non-production ingress and fake secret checks
       V04–06. **Pass:** loopback and auth controls enforced in isolated deployment; no real credentials in
       test container. Separate relay client/worker server credentials added in phase 3.
-- [ ] **02.5 — Auth regression/guard review.** Verify existing `/v1` UI under authenticated fixture,
+- [x] **02.5 — Auth regression/guard review.** Verify existing `/v1` UI under authenticated fixture,
       rate-limit/CSRF/revocation cases, CORS denial and login/browser mobile. Route inventory test asserts
       all privileged endpoints use auth. **Pass:** all V01/03/04/05/06 cases applicable before runner
       implemented, full verify and docs describing new mode. V02 remote VPN proof remains phase 9.

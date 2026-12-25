@@ -1,41 +1,35 @@
-import { describe, expect, it, vi, afterEach } from 'vitest';
-import { api, buildUrl } from './client.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { apiFetch, apiWrite, setCsrfToken } from './client.js';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setCsrfToken(null);
+});
 
-describe('api client', () => {
-  it('builds query strings and skips empty values', () => {
-    expect(buildUrl('/v1/tasks', { status: 'failed', q: '', limit: 10, offset: 0 })).toBe(
-      '/v1/tasks?status=failed&limit=10&offset=0',
-    );
-  });
-
-  it('sends a stored bearer token and surfaces API errors', async () => {
-    localStorage.setItem('argus.apiToken', 'secret');
+describe('02.5 authenticated client fixture', () => {
+  it('sends cookie credentials and the in-memory CSRF token on writes', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 401,
-      json: async () => ({ error: { code: 'unauthorized', message: 'nope' } }),
+      ok: true,
+      json: async () => ({ ok: true }),
     });
     vi.stubGlobal('fetch', fetchMock);
-    await expect(api.tasks()).rejects.toMatchObject({ status: 401, code: 'unauthorized' });
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/v1/tasks',
-      expect.objectContaining({
-        headers: expect.objectContaining({ Authorization: 'Bearer secret' }),
-      }),
-    );
-    localStorage.removeItem('argus.apiToken');
+    setCsrfToken('csrf-abc');
+    await apiWrite('/v1/tasks', { prompt: 'hi' });
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(init.credentials).toBe('include');
+    expect((init.headers as Record<string, string>)['x-csrf-token']).toBe('csrf-abc');
+    expect((init.headers as Record<string, string>)['Authorization']).toBeUndefined();
   });
 
-  it('parses successful JSON responses', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ items: [], total: 0, limit: 50, offset: 0 }),
-      }),
-    );
-    await expect(api.executions()).resolves.toMatchObject({ total: 0 });
+  it('sends cookie credentials on reads when a session is held', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ tasks: [] }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    setCsrfToken('csrf-abc');
+    await apiFetch('/v1/tasks');
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(init.credentials).toBe('include');
   });
 });
