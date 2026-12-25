@@ -1,9 +1,9 @@
 # Security
 
 > **Version scope:** This is the implemented 1.x security model. The 2.0 security design is
-> planned under [ADR-0024](decisions/ADR-0024-native-pi-integration-and-reviewed-pi-web.md) and the
-> [active roadmap](../application_roadmap/README.md). Native Pi has the host account’s real authority;
-> the plan explicitly addresses its greater privilege and untrusted upstream code.
+> planned under [ADR-0025](decisions/ADR-0025-compose-shared-pi-profile-and-cli-handoff.md) and the
+> [active roadmap](../application_roadmap/README.md). The Pi worker has explicitly scoped shared-state access; the plan addresses writable mount risks,
+> cross-platform store ownership, network restrictions and untrusted upstream code.
 
 This document describes the trust boundaries, the authorization and
 redaction models, the container hardening posture, and what the baseline

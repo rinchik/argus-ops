@@ -1,14 +1,15 @@
 # Deployment
 
 > **Version scope:** The instructions below are for the implemented 1.x Compose release.
-> [ADR-0024](decisions/ADR-0024-native-pi-integration-and-reviewed-pi-web.md) approves a planned
-> 2.0 native Pi runner alongside the Compose control plane. The host installation and VPN-only
-> deployment procedure will be added with the implementing phases.
+> [ADR-0025](decisions/ADR-0025-compose-shared-pi-profile-and-cli-handoff.md) approves a planned
+> 2.0 Pi worker alongside the Compose control plane, with scoped host profile bind mounts.
+> All Argus builds and runtime remain in Compose. The VPN-only deployment and handoff procedure
+> will be added with the implementing phases.
 
 Docker + Docker Compose are the only host prerequisites
 ([ADR-0001](decisions/ADR-0001-compose-only-deployment.md)). The baseline
-does **not** create launchd/systemd services; if you ever want a bare-host
-process instead, see [docs/roadmap.md](roadmap.md).
+and 2.0 do **not** create launchd/systemd services. See the
+[roadmap](roadmap.md) for the shared-profile container design.
 
 ## Requirements
 

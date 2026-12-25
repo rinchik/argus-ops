@@ -1,6 +1,6 @@
 # ADR-0024: Native Pi integration and independently reviewed Pi Web adoption
 
-- Status: **accepted direction, implementation pending** (2026-12-25).
+- Status: **partially superseded** (2026-12-25) by [ADR-0025](ADR-0025-compose-shared-pi-profile-and-cli-handoff.md). The native host runner and prohibition on scoped profile mounts are superseded; reviewed Pi Web adoption and other accepted goals remain. No implementation shipped.
 - Decider: project owner.
 - Roadmap: [Argus Ops 2.0](../../application_roadmap/2026/12/02-argus_ops_2_0/plans/ARGUS_OPS_2_0_MASTER_PLAN.md).
 

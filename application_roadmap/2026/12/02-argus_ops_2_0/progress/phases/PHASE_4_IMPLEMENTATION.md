@@ -1,4 +1,4 @@
-# Phase 4 · Native Pi execution and safety gates
+# Phase 4 · Containerized Pi execution and safety gates
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_04_TASKS.md) · [Progress index](README.md)
 

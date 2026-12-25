@@ -3,12 +3,12 @@
 **Status:** planned, mandatory gates for 2.0. [Master plan](ARGUS_OPS_2_0_MASTER_PLAN.md) ·
 [Backlog](../backlog/ARGUS_OPS_2_0_BACKLOG.md) · [Validation](FEATURE_PARITY_AND_VALIDATION.md).
 
-The operator needs native Pi authority and full profile parity. This makes the reviewed native runner
-and existing Pi runtime a high-privilege trust domain. A private VPN limits ingress, but a malicious
-extension, prompt, webpage, attachment or dependency could still abuse that authority. No scanning
-process can prove an arbitrary package harmless; combine review, limited trust, isolation and testing.
-Never claim that native same-user execution is a sandbox or that an allowlist protects against arbitrary
-code already running with the host account's privileges.
+The operator needs a fully containerized Pi worker with real CLI profile parity. The worker's mount
+permissions give it power to alter shared sessions and memory, even while Linux execution is isolated
+from macOS. A VPN limits ingress, but malicious extension/dependency/tool content may still target
+shared data. Combine review, minimized bind mounts, strict network restrictions and tested ownership
+handoff. Scanning cannot prove arbitrary code harmless. Never claim a read-only mount protects
+confidentiality or that tool policy can constrain arbitrary code inside the worker's OS boundary.
 
 ## S1. Known upstream facts and intake decision
 
@@ -18,7 +18,7 @@ MIT license requires retention of copyright and permission notices. Upstream pro
 UI, embedded Pi SDK, session and package settings, project/file APIs, terminal and extension UI. It
 may manage the same Pi agent directory. We will independently adopt only reviewed delimited source
 and dependencies with per-file provenance. No upstream server or opaque binary is part of the
-production host runner. Record APIs/features observed from upstream docs versus verified in code.
+production Pi worker. Record APIs/features observed from upstream docs versus verified in code.
 
 Known published advisories reviewed 2026-12-25 (refresh at intake and release):
 
@@ -112,17 +112,17 @@ it is needed for the UI. Preserve feature by a separately reviewed implementatio
 | DNS rebinding/CSRF/clickjacking                | Exact Host and Origin allowlists at ingress and app; no permissive CORS; `frame-ancestors 'none'`; never infer trust from loopback header.                                                         | V03, V04      |
 | Credential exfiltration                        | Separate auth/runner identity, owner-only files/key store, no inherited API tokens/secret values in Pi env, redaction, no raw profile credential endpoints.                                        | V05, V06      |
 | Malicious imported code/lifecycle hooks        | Quarantine, pin, source/dependency review, safe port and offline execution; no upstream executable imports on host by default.                                                                     | V07, V08      |
-| Compromised runner/control channel             | mTLS pinned identity, epoch, commands allowlist, strict schema/size/expiry/scopes, local-only listener, independent authorization, emergency revoke.                                               | V09, V10      |
+| Compromised runner/control channel             | mTLS pinned identity, epoch, commands allowlist, strict schema/size/expiry/scopes, internal-only listener without host publish, independent authorization, emergency revoke.                       | V09, V10      |
 | Prompt injection/unsafe Bash/tool use          | Model text is never policy. Tool hooks mediated by runner, bind approvals to exact payload, unknown tools deny, request data classified. Native extension authority explicitly documented.         | V11, V12      |
 | External inference or data egress              | Explicit endpoint/provider validation and network policy independent of prompt; audit every nested/auxiliary inference and extension transport; no automatic downloads or external asset requests. | V13, V14      |
-| Session/memory poisoning, concurrent writer    | Native session ownership, native memory API, controlled data writes, previous memory is untrusted input, review on unexpected resource drift.                                                      | V15, V16      |
+| Session/memory poisoning, concurrent writer    | Exclusive profile ownership across CLI/worker, native memory API, verified shared-storage handoff, controlled data writes and drift checks.                                                        | V15, V16      |
 | Path traversal or unsafe preview               | Canonical roots and opaque handles, symlink/race-safe file ops, MIME/size restrictions, sanitized markup, separate sandboxed preview origin/frame, no raw HTML or active SVG on main origin.       | V17, V18      |
 | Terminal hijack or resource exhaustion         | Recent reauth, manual lease and per-input limits, no model input injection, bounded workers/output/attachments, kill and audit.                                                                    | V19, V20      |
 | Duplicate commands, uncertain effects, restart | Durable journal, epoch/cursor, no replay of dispatched effects; fail closed, explicit new request after interruption.                                                                              | V21, V22      |
 | Data corruption or privacy exposure            | Additive migrations, integrity/checksums, private backups, redacted logs, synthetic evidence, historical retention.                                                                                | V23, V24      |
 | Reappearance of Discord or cloud features      | Remove runtime and credential paths, frozen dependency allowlist, outbound network test, legacy read-only history.                                                                                 | V25           |
 
-## S4. Authorization policy for full native capability
+## S4. Authorization policy for shared-profile container capability
 
 Make the owner able to use every legitimate configured tool. The runner is fail-closed: freshly
 discovered unclassified capabilities can be listed but may not execute until classified. Classify
@@ -153,7 +153,7 @@ silently disabling the skills or memories the owner wants. Record changes and re
 - **Native implementation:** load the trusted Argus permission extension as an explicit CLI extension
   from owner-only runner files. Verify documented `tool_call` blocking, hook order/mutation semantics,
   nested tool calls, `ctx.executeTool`, extension command paths and process launch controls against
-  installed Pi. Pre/post hooks allow mediation only of operations routed through them. Test that a
+  pinned worker Pi. Pre/post hooks allow mediation only of operations routed through them. Test that a
   later hook cannot silently alter reviewed action. Where necessary use a reviewed tool-wrapper/SDK
   adapter with final execution-point checks, not only a prompt or name filter. Existing trusted
   extensions may inherently bypass normal tool hooks by executing code on startup or independently;
@@ -161,7 +161,7 @@ silently disabling the skills or memories the owner wants. Record changes and re
   or adapt it into a mediated interface. Do not load an unreviewed executable extension simply to
   meet a parity claim. Give the owner a visible status and path to restore legitimate access.
 - **Manual terminal:** authenticated owner's explicit command entry (no LLM tool binding) is equivalent
-  to using a local shell. Provide warning/reauth at terminal creation and a revocable lease, scope to
+  to using a shell within the worker container. Provide warning/reauth at terminal creation and a revocable lease, scope to
   chosen cwd and OS account, no root, command/output redaction and no shared clipboard or background
   command injection. Destructive agent actions cannot be rerouted via this UI to bypass approvals.
   Owner may issue manual shell text directly under their own authority; do not represent shell syntax
@@ -176,15 +176,16 @@ silently disabling the skills or memories the owner wants. Record changes and re
   auto fallback, model catalog downloads, upstream notifications/telemetry, web assets, updater and
   optional push relays. Use Pi-supported offline behavior or audited adapter; do not mutate its
   global host profile to force the policy.
-- Enforce technical network restriction independent of UI/model: prefer an operator-approved host
-  egress restriction for the runner/Pi process tree and explicit local-model proxy/endpoint allowlist.
-  Evaluate macOS-supported application/managed egress controls with synthetic runner. Do not assume
-  ordinary app firewall ingress controls, DNS filtering alone or a process env flag blocks all egress.
-  Require verified blocking of public cloud endpoints including redirects, resolved-IP changes,
-  proxies/alternate DNS, direct socket attempts and auxiliary inference. If available controls cannot
-  enforce this while preserving native capabilities, stop live activation and document exact gap and
-  a reviewed enforceable arrangement. Do not change Ollama or the host's global firewall/VPN settings
-  without the operator's explicit configuration action.
+- Enforce technical network restrictions independent of UI/model. Put `pi-worker` on an internal
+  Compose network without a default public route; connect only via separately reviewed narrowly
+  scoped egress proxy/gateway for approved local model and infrastructure endpoints. Verify Docker
+  Desktop routing, direct socket attempts, host gateway, resolved-IP changes, DNS, redirects and
+  proxy escapes from worker subprocesses and extension transports. Do not treat env flags or name
+  allowlists as network enforcement. Never publish worker/bridge ports or provide Docker socket.
+  If approved tools need external retrieval, mediate it through reviewed target-specific access.
+  Unenforceable inference/egress policy blocks live profile attachment until a safe container design
+  is verified. Do not install a host egress agent or change host Ollama/firewall/VPN settings without
+  the owner's explicit action.
 - Existing web search/fetch and infrastructure extensions are capabilities the user wants to preserve.
   Keep actual native configuration, but scope network access to approved service endpoints and make
   external retrieval explicit. Sanitize queries, enforce safe DNS/IP/redirect rules, never send internal
@@ -194,13 +195,23 @@ silently disabling the skills or memories the owner wants. Record changes and re
   and implement a safe equivalent or owner-approved constrained capability. Local network management
   calls use scoped credentials and explicit targets. No unrestricted SSH agent forwarding or docker
   control socket mounted into the web service.
-- The owner may view their actual private Pi sessions and memories through authorized native-backed
+- The owner may view their actual private Pi sessions and memories through authorized shared-profile-backed
   queries. Do not copy `auth.json`, OAuth tokens, API keys, SSH credentials, entire environment,
   memory DB or profile to SQLite or browser. Only approved content/metadata required for render and
   redacted audit is returned. Never send raw data to public tools/scanners. Redaction acts on all
   Argus persistence/log exports, including nested tool output, paths/headers, attachments metadata,
   errors, terminal and memory text. Separate reason about raw native Pi session storage as Pi-owned
   data. Prevent URLs in Markdown (images, fonts, embeds, tracking links) from automatically fetching.
+- **Shared mount security:** mount only the operator-selected real profile and approved project paths
+  into `pi-worker`. Root/config/resources are read-only with unused auth/cache paths masked or omitted;
+  only verified actual session/memory directories are read-write. Use separate worker Linux package
+  caches and control-plane volumes. Root read-only still allows reads, so never expose authentication
+  data or identity material unnecessarily. Validate mount existence, realpath, ownership, UID/GID and
+  write mode; reject symlink escape or auto-created empty data. No host home, SSH agent/keys, Docker
+  socket or profile access in the web service. Stop both CLI and worker for approved profile/package
+  maintenance. Use exclusive profile owner, closing every memory connection before handoff, and prove
+  safe cross-VM store semantics with synthetic records, including SQLite WAL limitations. Full
+  bidirectional live round-trip is mandatory after private backup. See [shared profile and handoff](SHARED_PI_PROFILE_AND_HANDOFF.md).
 - In live mode use private HTTPS and strict security headers (`default-src 'self'` with explicit
   minimal exceptions, `frame-ancestors 'none'`, `nosniff`, referrer policy, no permissive CORS).
   View unsafe HTML/SVG only via forced download or isolated sandboxed origin with no cookies/bridge
@@ -210,7 +221,7 @@ silently disabling the skills or memories the owner wants. Record changes and re
 
 ## S6. Incident, evidence and release controls
 
-- Emergency stop stops dispatch, aborts active tasks and terminates native child/terminal trees;
+- Emergency stop stops dispatch, aborts active tasks and terminates worker child/terminal trees;
   revoke runner certificate and browser sessions, remove private ingress, mark uncertain effects
   interrupted. Do not auto-start an alternative old agent or Discord. Inspect native process and
   local network state securely. Restore only from tested, privately held backups. Review already
@@ -221,7 +232,7 @@ silently disabling the skills or memories the owner wants. Record changes and re
   Do not commit real private prompts, memory text, credentials, infrastructure details, or screenshots
   containing them. Store sensitive operator-only evidence outside repository; record safe method and
   verdict here. No release until all required cases in the validation matrix are confirmed, critical
-  risk is remediated, and the operator accepts documented residual native privilege risks.
+  risk is remediated, and the operator accepts documented residual writable-profile and extension risks.
 
 ## References
 

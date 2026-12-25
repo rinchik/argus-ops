@@ -1,4 +1,4 @@
-# Phase 9 · Native profile and VPN pilot
+# Phase 9 · Shared profile and VPN pilot
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_09_TASKS.md) · [Progress index](README.md)
 

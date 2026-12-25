@@ -23,15 +23,15 @@ recorded results for all applicable V/F cases, including any findings and fixes 
       secrets and an adversarial tool/log fixture; inspect output and network capture only within permitted
       local test boundary. Fix findings in focused tasks. **Pass:** no unauthorized effect or data leak,
       documented native same-user residual risk; unresolved blockers prevent live enrollment.
-- [ ] **08.3 — Failure, capacity and session tests.** Run V15/16/20–22/26, synthetic concurrent
-      requests, lost ack, reconnect, duplicate commands, runner/crash/cancel, spool capacity, native child
+- [ ] **08.3 — Failure, capacity and session tests.** Run V15/16/20–22/26/27/28, synthetic concurrent
+      requests, lost ack, reconnect, duplicate commands, runner/crash/cancel, spool capacity, worker child
       termination, measured streaming/pagination targets in validation P3. Add `test/load-recovery.test.ts`
       or native fixtures with bounded workloads. **Pass:** measured targets or explicit accepted measured
       issue, no unsafe retry, no simultaneous native session writer, queue remains consistent.
 - [ ] **08.4 — Recovery and release-candidate rehearsal.** In disposable Compose project, backup v1/v2
       SQLite/media, restore, verify row counts/checksums and rollback using previous image. Rehearse native
       runner install/enrollment/revoke/stop/upgrades with throwaway profile, known certificates and no real
-      owner files. Verify `git diff --check`, full gate, V23/V26. **Pass:** reproducible install/recovery
+      owner files. Verify `git diff --check`, full gate, V23/V26/V27/V28. **Pass:** reproducible install/recovery
       steps, no real data in logs, rollback preserves consistency, uncertain runs interrupted.
 - [ ] **08.5 — Qualification report and go/no-go.** Consolidate browser evidence F01–17, all V cases
       possible in test environment, provenance, docs, SBOM, residual risks and gaps. Add

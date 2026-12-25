@@ -23,7 +23,8 @@ metadata only. No host execution of quarantined code, no real Pi content copied 
 - [ ] **00.2 — Inventory native Pi metadata, read-only.** Use trusted `command -v pi`, `pi --version`
       if appropriate, explicit owner-selected profile location and documentation to identify actual
       binary/version, candidate profile layout, configured local providers, custom resources and extension
-      integration requirements. Inventory metadata without printing auth values, memory/session contents,
+      integration requirements, actual session/memory store paths and storage engines, Darwin-only dependencies,
+      UID/GID, absolute project cwd mapping and expected Linux-compatible Pi version. Inventory metadata without printing auth values, memory/session contents,
       or private identifiers into logs; do not start real profile extensions for planning. Save safe
       counts/category/status plus a private operator-only manifest outside repo if needed. Write
       `NATIVE_CAPABILITY_INVENTORY.md` with gap/readiness and projected compatibility. **Pass:** actual

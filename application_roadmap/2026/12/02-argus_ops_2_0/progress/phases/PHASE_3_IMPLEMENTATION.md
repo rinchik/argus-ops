@@ -1,4 +1,4 @@
-# Phase 3 · Native runner and typed bridge
+# Phase 3 · Containerized Pi worker and typed bridge
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_03_TASKS.md) · [Progress index](README.md)
 

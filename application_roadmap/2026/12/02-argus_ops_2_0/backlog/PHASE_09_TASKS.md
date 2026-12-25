@@ -1,4 +1,4 @@
-# Phase 9 — Native profile parity and VPN pilot
+# Phase 9 — Shared profile parity and VPN pilot
 
 [Backlog index](ARGUS_OPS_2_0_BACKLOG.md) · [Start here](START_HERE.md) ·
 [Progress note](../progress/phases/PHASE_9_IMPLEMENTATION.md) ·
@@ -11,42 +11,39 @@
 sequentially and close them only with acceptance evidence and the full gate.
 
 Read live acceptance in validation P3 and security S3–S6. The operator must explicitly choose native
-profile, installed Pi version, approved local endpoints, project roots, VPN identity and authorized
+profile, host Pi version and compatible Linux worker image, approved local endpoints, project roots, VPN identity and authorized
 live tests. Never guess identifiers or start real-profile mutation without scope. Document safe
-metadata, not actual content. Native local inference and egress gate must already be proven.
+metadata, not actual content. Container local inference and egress gate must already be proven.
 
-- [ ] **09.1 — Controlled enrollment and compatibility audit.** Confirm exact actual Pi binary,
-      profile, fingerprint/version and resource manifest with owner. Use reviewed runner installation/
-      enrollment; compare actual skills, packages, extensions, contexts, models and authorized projects to
-      fixture coverage. Check supported native runtime flags/tool gate and memory compatibility without
-      copying auth/profile. Back up privately before any owner-approved native upgrade/migration. **Pass:**
-      all resources accounted for, owner confirms selected real profile, runner connected with scoped
-      identity and egress enforcement, unsupported resource gets an open remediation task, no private
-      profile committed. No unreviewed extension executes.
-- [ ] **09.2 — Real session continuity.** Use owner-selected inactive native session or explicitly
-      approved reversible test session, list/read real prior history from browser, resume safely and
-      perform harmless local chat. Confirm native CLI can later open resulting session, no concurrent
-      writer, same active local model and thinking/compaction state. Test remote abort/reconnect on
-      harmless turn. **Pass:** F02–05 real native session and context continuity, Argus task metric correct,
-      no unauthorized model or copied session data. Evidence safe summary only.
-- [ ] **09.3 — Real resource and memory parity.** Owner uses actual native skills/extensions,
-      commands and existing memory through Argus. Verify every discovered resource by metadata/status and
-      representative safe read-only invocation per category, specifically actual pi-memory/scratchpad or
-      installed equivalent, Library/LifeIndex/retrieval, repo-map, native-only workflows where present.
-      Existing personal record retrieval is owner-verified without committing its contents. Optional
-      harmless memory write only with owner approval, verify same native store via CLI after browser
-      action. For each gap add fix card and retest, no silent exclusions. **Pass:** F06–09 actual existing
-      records accessible and current resource coverage complete; operator disabled items documented, no
-      unknown unreviewed executable or unapproved external inference. Provide full capability manifest
-      in safe local evidence only.
+- [ ] **09.1 — Controlled shared profile attachment.** Confirm host Pi version, compatible pinned Linux
+      worker, actual profile/memory/session paths, mount modes, UID/GID and reviewed resource manifest.
+      Make a private consistent backup with CLI and worker stopped before enabling real RW state; test
+      restore safety and synthetic compatibility evidence from 04.9. Attach via long-syntax Compose bind
+      mounts, do not copy auth/profile or host dependency caches. No new host runtimes/services.
+      **Pass:** V27 actual scoped mount and no undeclared host path, resource inventory accounted for,
+      egress enforced, owner confirms CLI closed and web ownership. No unreviewed extension executes.
+- [ ] **09.2 — Real bidirectional session continuity.** Follow the shared profile P5 sequence. In CLI
+      select an inactive/reversible session and use a harmless exchange, close CLI, acquire web, resume
+      with same session ID and existing context and perform harmless local chat. Release worker fully,
+      reopen in CLI and verify browser turns, add CLI turn, close then reacquire browser, observe new turn
+      and existing config/project/branch identity. **Pass:** F02–05, V15/V28 exact bidirectional session
+      continuity across restart, no duplicate or concurrent writer, Argus browser turn stats correct.
+- [ ] **09.3 — Real resource and memory parity in both directions.** Owner verifies actual existing
+      skills/extensions/commands/memory via shared Pi. Check every discovered resource manifest item and
+      safe read-only representative invocation; test installed memory extension's existing records
+      without committing private details. With owner approval, add harmless memory record in browser,
+      release, verify it in CLI and add a harmless CLI record, close then acquire browser and verify
+      both records plus existing records and benign setting change; verify configured automatic memory
+      hooks run for browser sessions just as CLI sessions. Check supported store integrity.
+      **Pass:** F06–09 and V16/V28 actual records/config visible each way, same identity/storage, no
+      independent empty store, no host installs, explicit remediation for incompatible extensions.
 - [ ] **09.4 — Actual private VPN access and native diagnostics.** Owner chooses VPN/TLS/ACL, configure
       only approved private ingress; verify remote phone/laptop browser, login, model, tool results, stats,
-      reconnect and terminal/attachments in authorized harmless scope. Run read-only macOS tool and
-      operator-selected internal service probe, verify WAN/LAN/non-VPN denied and runner/bridge private.
+      reconnect and terminal/attachments in authorized harmless scope. Run a worker Linux tool and owner-selected existing approved host/infrastructure service probe, verify WAN/LAN/non-VPN denied and runner/bridge private.
       **Pass:** V02, F12/F17/F18 demonstrated from second device with authorized local inference, no
       credential or external network leak. Never enable a public tunnel. Record safe device/network
       verdicts without actual IPs or credentials in repo.
-- [ ] **09.5 — Pilot acceptance and remediation.** Confirm every F01–18 row and V01–24/V26 applicable
+- [ ] **09.5 — Pilot acceptance and remediation.** Confirm every F01–18 row and V01–24/V26–28 applicable
       to live deployment, except final Discord removal V25. Review resource gaps, browser usability,
       native compatibility, safety approvals and recovery; fix remaining issues in small cards. Owner
       verifies exact requested remote Pi experience and receives risk/rollback controls. **Pass:** real

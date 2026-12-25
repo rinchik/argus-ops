@@ -28,23 +28,23 @@ and deliberate operator release action for the production migration.
       check no Discord import/config/connection, legacy actual fixture rows readable, no task/API regression.
 - [ ] **10.3 — Final deployment/auth cleanup.** `compose.yaml`, `Dockerfile`, `.env.example`,
       `src/config/index.ts` and docs: remove container's legacy Pi engine/default workspace mount in new
-      native production mode after parity verified (retain fixture code only as needed), remove Discord
+      shared-profile worker production mode after parity verified (retain fixture code only as needed), remove Discord
       secrets/config/example/help, disable legacy non-private auth mode, require VPN/TLS/app login and
       enrolled runner. Version package/runner/UI `2.0.0` at release with pinned artifact/lock digest.
-      **Pass:** production default is private native mode and fails closed without required security config,
+      **Pass:** production default is private Compose-only shared-profile mode and fails closed without required security config,
       test fake engine remains possible, no hidden upstream update or Discord fallback. Owner rotates/
       revokes obsolete Discord token outside repo with explicit action.
-- [ ] **10.4 — Full release rehearsal and cutover.** Run full Compose and native verification, final
+- [ ] **10.4 — Full release rehearsal and cutover.** Run full Compose and CLI/web handoff verification, final
       SBOM/advisory check, migration/backup/restore, browser and security matrix. On owner-authorized
-      cutover stop old processes, install verified artifacts, enroll native runner if needed, configure
+      cutover stop old processes, install verified artifacts, enroll Pi worker if needed, configure
       VPN and authenticate, verify health and representative live read-only workflow, compare statistics,
       confirm no Discord/external inference traffic. Roll back to proven artifacts/data backup if necessary
-      with no auto-replay; do not re-enable Discord automatically. **Pass:** F01–18 and V01–26 completed or
+      with no auto-replay; do not re-enable Discord automatically. **Pass:** F01–18 and V01–28 completed or
       explicitly documented owner-approved residual limitation that does not negate a core requirement.
 - [ ] **10.5 — Release docs and handoff.** Update README, AGENTS, all docs in required set, ADRs,
       roadmap index and all relevant phase notes. Write `progress/artifacts/phase-10/RELEASE_REPORT.md`
       with installed versions, source/lock provenance, safe verification summary, data/metrics
       preservation, network boundary, emergency stop/revoke/recovery instructions and unresolved risks.
       Mark completed cards only with evidence. **Pass:** Argus Ops 2.0 fully deployable and operated using
-      documented commands, verified private browser Pi experience, actual native profile parity and
+      documented commands, verified private browser Pi experience, bidirectional shared CLI/profile parity and
       historical statistics, Discord removed. Commit release docs without pushing.

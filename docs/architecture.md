@@ -1,8 +1,8 @@
 # Architecture
 
 > **Version scope:** This document describes implemented 1.x architecture. The approved but
-> unimplemented 2.0 native runner, Pi Web adoption, and VPN-only architecture are governed by
-> [ADR-0024](decisions/ADR-0024-native-pi-integration-and-reviewed-pi-web.md) and the
+> unimplemented 2.0 containerized Pi worker, Pi Web adoption, and VPN-only architecture are governed by
+> [ADR-0025](decisions/ADR-0025-compose-shared-pi-profile-and-cli-handoff.md) and the
 > [active roadmap](../application_roadmap/README.md).
 
 Argus Ops is a single-process Node.js application (TypeScript, ESM) with a
