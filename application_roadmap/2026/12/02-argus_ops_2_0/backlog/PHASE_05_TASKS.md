@@ -39,7 +39,7 @@ Read architecture C,E,F and F02–09. All sessions/memories use synthetic native
       `web src/pages/Chat.test.tsx`. **Pass:** F02/F04, V22 reload/replay/delta/final stable order and no
       duplicate text/turn, browser/mobile state and error handling. Reuse the X6 split-secret fixture
       for V05/V24 live stream and replay.
-- [ ] **05.4 — Model/thinking/commands/skill controls.** `src/api/routes/native-resources.ts`,
+- [x] **05.4 — Model/thinking/commands/skill controls.** `src/api/routes/native-resources.ts`,
       `worker/src/resource-service.ts`, `web/src/features/chat/`: expose real fixture model list,
       thinking, compact, steer, follow-up, commands and skill execution via named allowed operations.
       Add native mock tests and `test/native-resources-api.test.ts`; web selector/completion tests.

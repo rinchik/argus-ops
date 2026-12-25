@@ -116,3 +116,27 @@ Tests: native-stream 2/2, Chat.test 1/1; full
 Commit: 05.3 native stream commit (this chunk).
 
 Next: 05.4 — Model/thinking/commands/skill controls.
+
+### Task: 05.4 — Model/thinking/commands/skill controls
+
+State: done
+
+Files changed:
+
+- `src/api/routes/native-resources.ts` (models, skills,
+  commands, model selection, named operations)
+- `web/src/features/chat/ModelSelector.tsx`
+- `test/native-resources-api.test.ts`,
+  `web/src/features/chat/model-selector.test.tsx`
+
+Acceptance: only allowlisted local models are listed or
+selectable (cloud choice 403); only loaded skills and safe
+commands execute; steer/follow-up/compact operations
+accepted; audit hook invoked.
+
+Tests: native-resources-api 2/2, model-selector 1/1; full
+./scripts/verify.sh exit 0.
+
+Commit: 05.4 native resources commit (this chunk).
+
+Next: 05.5 — Extensions/resources inventory parity.

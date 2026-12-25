@@ -22,6 +22,7 @@ import { registerApprovalRoutes } from './routes/approvals.js';
 import { registerPiProfileRoutes } from './routes/pi-profile.js';
 import { registerNativeSessionRoutes } from './routes/native-sessions.js';
 import { registerNativeStreamRoutes } from './routes/native-stream.js';
+import { registerNativeResourceRoutes } from './routes/native-resources.js';
 import type { OwnershipFence } from '../sessions/profile-ownership.js';
 
 const disabledFence: OwnershipFence = {
@@ -67,6 +68,10 @@ export interface ApiServerOptions {
   readonly allowedHosts?: readonly string[];
   /** Built frontend directory (dist/web). When present, served same-origin. */
   readonly webRoot?: string;
+  /** Native resource allowlists (task 05.4). */
+  readonly allowedModels?: readonly string[];
+  readonly allowedEndpoints?: readonly string[];
+  readonly skills?: readonly { name: string; description: string }[];
   /** Native session dispatch (task 05.2). */
   readonly nativeDispatch?: NativeDispatch;
   /** Directory of native session files for message counts (05.1). */
@@ -417,6 +422,11 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
   // Native session mapping (task 05.1).
   registerNativeSessionRoutes(app, { store: options.store, sessionDir: options.nativeSessionDir });
   registerNativeStreamRoutes(app, { store: options.store });
+  registerNativeResourceRoutes(app, {
+    allowedModels: options.allowedModels ?? [],
+    allowedEndpoints: options.allowedEndpoints ?? [],
+    skills: options.skills ?? [],
+  });
 
   app.get('/v1/ready', (_req, reply) => {
     const checks = options.readiness();
