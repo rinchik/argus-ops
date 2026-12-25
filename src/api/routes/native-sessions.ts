@@ -61,6 +61,43 @@ export function registerNativeSessionRoutes(
     return view(row);
   });
 
+  app.get('/v1/native-sessions/:ref/history', (req, reply) => {
+    const row = options.store.getNativeSessionByRef((req.params as { ref: string }).ref);
+    if (!row) {
+      return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
+    }
+    const file = files?.list().find((summary) => summary.id === row.native_id);
+    // Usage is reported only when actually measured; otherwise
+    // it is labeled unknown and never merged into Argus totals.
+    return {
+      ref: row.ref,
+      title: row.title,
+      messageCount: file?.messageCount ?? null,
+      usage: 'unknown',
+      source: 'native',
+      updatedAt: row.updated_at,
+    };
+  });
+
+  app.post('/v1/native-sessions/:ref/link-task', (req, reply) => {
+    const row = options.store.getNativeSessionByRef((req.params as { ref: string }).ref);
+    if (!row) {
+      return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
+    }
+    const parsed = z.object({ taskId: z.string().min(1).max(200) }).safeParse(req.body);
+    if (!parsed.success) {
+      return reply
+        .code(400)
+        .send({ error: { code: 'invalid_body', message: 'taskId is required' } });
+    }
+    const task = options.store.getTask(parsed.data.taskId);
+    if (!task) {
+      return reply.code(404).send({ error: { code: 'not_found', message: 'task not found' } });
+    }
+    options.store.setTaskPiSessionId(task.id, row.native_id);
+    return { ok: true, ref: row.ref };
+  });
+
   app.post('/v1/native-sessions', (req, reply) => {
     const parsed = createSchema.safeParse(req.body ?? {});
     if (!parsed.success) {

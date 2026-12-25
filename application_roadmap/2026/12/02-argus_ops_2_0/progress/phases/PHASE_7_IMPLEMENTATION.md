@@ -79,3 +79,25 @@ Tests: dashboard-api 1/1; full ./scripts/verify.sh exit 0.
 Commit: 07.3 dashboard commit (this chunk).
 
 Next: 07.4 — Native history projection/read access.
+
+### Task: 07.4 — Native history projection/read access
+
+State: done
+
+Files changed:
+
+- `src/api/routes/native-sessions.ts` (history with
+  unknown-usage labeling; link-task binding)
+- `web/src/features/chat/HistoryView.tsx`
+- `test/native-history.test.ts`
+
+Acceptance: historical sessions readable after restart;
+task links to the same native turn; usage never
+fabricated or merged into Argus aggregates; no native
+files duplicated into SQLite.
+
+Tests: native-history 1/1; full ./scripts/verify.sh exit 0.
+
+Commit: 07.4 history commit (this chunk).
+
+Next: 07.5 — Infrastructure operations workflow.

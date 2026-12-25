@@ -32,7 +32,7 @@ this phase finalizes storage and reporting parity and removes duplicate accounti
       timeline and errors, and original task/aggregate views. Add tests `test/dashboard-api.test.ts` and
       web Overview/Analytics/Audit fixtures. **Pass:** F16 preserved old stats/history and native search/
       drilldown, approvals/denials visible with exact safe audit, no fabricated reasoning or raw secrets.
-- [ ] **07.4 — Native history projection/read access.** `src/api/routes/native-sessions.ts`,
+- [x] **07.4 — Native history projection/read access.** `src/api/routes/native-sessions.ts`,
       `web/src/features/chat/`, native resource service: browse actual fixture pre-existing Pi sessions
       and usage metadata on demand with stable native IDs, distinguish CLI-only native session totals from
       Argus-dispatched turns, branch/fork scope and unknown usage. Never add full session totals to Argus aggregates. Do not duplicate native memories/session files into SQLite. Test linking
