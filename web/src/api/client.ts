@@ -1,4 +1,12 @@
 import type {
+  NativeMessage,
+  NativeModel,
+  NativeProject,
+  NativeResource,
+  NativeSession,
+  NativeTool,
+} from './native-types.js';
+import type {
   Analytics,
   Approval,
   AuditEntry,
@@ -180,4 +188,19 @@ export async function apiWrite<T>(path: string, body: Record<string, unknown>): 
     throw new ApiError(response.status, code, message);
   }
   return (await response.json()) as T;
+}
+
+/**
+ * Contract for a future authenticated native /v2 client (phases 3–5).
+ * Defined now so feature ports (01.1) have a stable target; no
+ * implementation exists in this phase — components use the mock
+ * ports in `web/src/features/`. Never points at upstream `/api/*`.
+ */
+export interface NativeClient {
+  listProjects(): Promise<NativeProject[]>;
+  listSessions(projectId?: string): Promise<NativeSession[]>;
+  listMessages(sessionId: string): Promise<NativeMessage[]>;
+  listModels(): Promise<NativeModel[]>;
+  listResources(): Promise<NativeResource[]>;
+  listTools(): Promise<NativeTool[]>;
 }

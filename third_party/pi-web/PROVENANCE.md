@@ -30,3 +30,11 @@ upstream `app/api/**` route, `bin/**` installer/launcher,
 plugin install code, self-update, or `dangerouslySetInnerHTML`
 component is included. The upstream `package-lock.json` and
 dependency graph are not adopted.
+
+## Adoption log
+
+- 01.1 (2026-12-25): no upstream UI files adopted. Only types and
+  mock ports were added (`web/src/api/native-types.ts`,
+  `web/src/features/chat/`, `web/src/features/workspace/`). The
+  two approved helpers above remain unimported until a phase
+  needs them.

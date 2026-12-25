@@ -12,7 +12,7 @@ sequentially and close them only with acceptance evidence and the full gate.
 
 Read architecture A, master plan §3, F01–F15. All data is synthetic; use fake API adapters only.
 
-- [ ] **01.1 — Typed frontend port scaffold.** `web/src/features/chat/`, `web/src/features/workspace/`,
+- [x] **01.1 — Typed frontend port scaffold.** `web/src/features/chat/`, `web/src/features/workspace/`,
       `web/src/api/types.ts` and `client.ts`: define view models and an interface for mock native projects,
       sessions, messages, models, resources, tools and stream states. Leave existing routes functional.
       Add `web/src/features/chat/chat-contract.test.ts`. **Pass:** strict typecheck, fake client fixtures,
