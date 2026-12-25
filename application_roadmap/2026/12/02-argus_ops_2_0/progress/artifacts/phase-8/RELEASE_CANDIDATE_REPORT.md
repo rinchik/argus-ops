@@ -50,3 +50,17 @@ production cutover.
 Clean-checkout Compose build/start, private ingress
 verification from VPN and non-VPN clients, and the
 final go/no-go decision. None of these are claimed here.
+
+## Delivery decision (08.6)
+
+- **Synthetic delivery: GO.** `worker`, `relay`, and
+  `egress` images build from a clean checkout
+  (`docker build --target worker|relay|egress`, exit 0)
+  and run disabled by default. The isolated full gate
+  passes end-to-end (backend 321/6 skipped, web 47,
+  runner 55). No host installs or real mounts were used.
+- **Production cutover: NO-GO.** Live-only blockers
+  above remain: memory-store engine proof, live CLI
+  round-trip, VPN/private-ingress verification, browser
+  screenshot evidence, and Discord removal. Revisit
+  only after those are proven with the owner's approval.

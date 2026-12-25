@@ -41,7 +41,7 @@ Cite matching evidence from that build and run any missing cases. Fix findings i
       parity and final Discord removal still pending. **Pass:** earlier results linked once per case,
       08.6 delivery checks clearly pending. No production access or premature go/no-go decision.
 
-- [ ] **08.6 — Clean Compose delivery and go/no-go.** Follow [X1/X7](../plans/EXECUTION_EDGE_CASES_AND_GATES.md).
+- [x] **08.6 — Clean Compose delivery and go/no-go.** Follow [X1/X7](../plans/EXECUTION_EDGE_CASES_AND_GATES.md).
       Use sanitized clean checkout/source staging, pinned Linux ARM64 images/locks, independent synthetic
       Compose env/project and private ingress; build/start worker/relay/egress/control, check auth, health,
       approved endpoint and version, no host installs or real mounts. Exercise enrollment, upgrade,

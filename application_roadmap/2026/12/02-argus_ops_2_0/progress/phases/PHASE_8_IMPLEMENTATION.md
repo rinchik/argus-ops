@@ -120,3 +120,24 @@ Tests: report only; full ./scripts/verify.sh exit 0.
 Commit: 08.5 qualification report commit (this chunk).
 
 Next: 08.6 — Clean Compose delivery and go/no-go.
+
+
+### Task: 08.6 — Clean Compose delivery and go/no-go
+
+State: done (synthetic GO, production NO-GO)
+
+Files changed:
+
+- `progress/artifacts/phase-8/RELEASE_CANDIDATE_REPORT.md`
+  (delivery decision recorded)
+
+Acceptance: worker/relay/egress images build clean and
+run disabled by default; decision recorded once with
+remaining live checks and operator scope.
+
+Tests: docker build --target worker|relay|egress exit 0;
+full ./scripts/verify.sh exit 0.
+
+Commit: 08.6 delivery decision commit (this chunk).
+
+Next: Phase 8 closeout.
