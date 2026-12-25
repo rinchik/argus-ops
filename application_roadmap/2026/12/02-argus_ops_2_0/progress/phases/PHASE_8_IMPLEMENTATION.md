@@ -141,7 +141,6 @@ Commit: 08.6 delivery decision commit (this chunk).
 
 Next: Phase 8 closeout.
 
-
 ## Phase 8 complete
 
 Cards: 08.1–08.6 — all done in small validated commits.
