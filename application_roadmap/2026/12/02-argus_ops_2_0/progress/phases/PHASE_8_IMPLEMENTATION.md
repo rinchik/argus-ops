@@ -121,7 +121,6 @@ Commit: 08.5 qualification report commit (this chunk).
 
 Next: 08.6 — Clean Compose delivery and go/no-go.
 
-
 ### Task: 08.6 — Clean Compose delivery and go/no-go
 
 State: done (synthetic GO, production NO-GO)
