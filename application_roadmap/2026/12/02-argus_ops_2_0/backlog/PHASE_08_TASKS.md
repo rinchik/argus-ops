@@ -14,7 +14,7 @@ Use only the validation rows and security sections relevant to the current card.
 synthetic. Each scenario has one lead card here. V36 splits data recovery and deployment.
 Cite matching evidence from that build and run any missing cases. Fix findings in focused commits.
 
-- [ ] **08.1 — Final source and dependency audit.** Recompute adopted file and lock manifest; inspect
+- [x] **08.1 — Final source and dependency audit.** Recompute adopted file and lock manifest; inspect
       exact changes since 00.5, pinned tools, signatures where available, SBOM/advisories, package hooks,
       offline synthetic behavior, outbound requests and binary origin. Update third-party notices and
       `progress/artifacts/phase-8/SUPPLY_CHAIN_REPORT.md`. **Pass:** V07–08 and updated advisory tests,
