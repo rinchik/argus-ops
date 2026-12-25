@@ -118,6 +118,12 @@ const PiEnvSchema = z.object({
       (tools) => tools.every((tool) => TOOL_NAME_PATTERN.test(tool)),
       'ARGUS_PI_TOOLS entries must be single tool names (letters, digits, "-" or "_")',
     ),
+  // Local provider allowlists (task 04.3): exact endpoint origins
+  // and model ids permitted for inference. Empty lists mean no
+  // provider is allowlisted at the control plane; the worker
+  // enforces its own WORKER_PROVIDER_* lists.
+  allowedEndpoints: csvList,
+  allowedModels: csvList,
   // Fixed constants (not read from the environment); the number type
   // keeps the PiClient test fixture free to use shorter timeouts.
   timeoutMs: z.number().int().positive().default(PI_TIMEOUT_MS),
@@ -276,6 +282,8 @@ export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = 
         noSkills: env['ARGUS_PI_NO_SKILLS'],
         noPromptTemplates: env['ARGUS_PI_NO_PROMPT_TEMPLATES'],
         tools: env['ARGUS_PI_TOOLS'],
+        allowedEndpoints: env['ARGUS_PI_ALLOWED_ENDPOINTS'],
+        allowedModels: env['ARGUS_PI_ALLOWED_MODELS'],
       },
       api: {
         token: emptyToUndefined(env['ARGUS_API_TOKEN']),

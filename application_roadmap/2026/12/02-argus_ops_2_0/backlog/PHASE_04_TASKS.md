@@ -24,7 +24,7 @@ local model endpoint. Existing host CLI is used only for synthetic handoff check
       list/new/resume/fork, session lock plus profile ownership as specified in shared profile plan. Start one active turn.
       Add native session tests and `backend test/session-manager.test.ts`. **Pass:** V15 same-session overlap rejected, idle exit preserves shared history, no mtime-only lock claim.
       Profile-wide CLI ownership implemented separately in 04.8.
-- [ ] **04.3 — Local provider policy.** `worker/src/egress-policy.ts`, `policy.ts`,
+- [x] **04.3 — Local provider policy.** `worker/src/egress-policy.ts`, `policy.ts`,
       `src/config/index.ts`, shared schemas: enumerate allowed local endpoints/models and input modality,
       validate saved-session providers and all model/auxiliary requests. Use worker-only endpoint mapping
       for host loopback Ollama/services while preserving the actual host settings on disk. Test fake local success and cloud,

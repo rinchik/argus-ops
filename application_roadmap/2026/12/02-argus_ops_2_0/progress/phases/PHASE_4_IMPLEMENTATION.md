@@ -63,3 +63,29 @@ Security: synthetic temp dirs only; no real profile read.
 Commit: 04.2 session registry commit (this chunk).
 
 Next: 04.3 — Local provider policy.
+
+### Task: 04.3 — Local provider policy
+
+State: done
+
+Files changed:
+
+- `shared/runner-protocol/src/provider-policy.ts` (Zod policy
+  - validateModelRequest), `worker/src/policy.ts` (env loader,
+    loopback mapping), `worker/src/egress-policy.ts`
+- `src/config/index.ts` (ARGUS_PI_ALLOWED_ENDPOINTS/MODELS)
+- `worker/test/policy.test.ts`
+
+Acceptance: exact-origin allowlist only; cloud/unknown-model/
+suffix tricks denied; embedding/title/summary/discovery,
+redirects, unapproved fallbacks denied; host loopback maps
+to the Docker gateway inside the worker only.
+
+Tests: worker policy 5/5; verify:runner 25 passed; full
+./scripts/verify.sh exit 0.
+
+Security: no secret output; host settings untouched.
+
+Commit: 04.3 provider policy commit (this chunk).
+
+Next: 04.4 — Technical egress enforcement.
