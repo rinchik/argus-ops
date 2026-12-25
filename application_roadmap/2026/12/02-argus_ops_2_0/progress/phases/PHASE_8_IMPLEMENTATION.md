@@ -102,7 +102,6 @@ Commit: 08.4 rollback commit (this chunk).
 
 Next: 08.5 — Qualification report.
 
-
 ### Task: 08.5 — Qualification report
 
 State: done
