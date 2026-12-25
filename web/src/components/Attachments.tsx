@@ -1,57 +1,28 @@
-import { useEffect, useState } from 'react';
-import type { Attachment } from '../api/types.js';
-import { apiToken } from '../api/client.js';
-
-/** One stored attachment, fetched as an authenticated blob (never an
- *  external URL). Images render inline; other files become a download
- *  link. Phase 10/11 display. */
-function AttachmentItem({ attachment }: { attachment: Attachment }) {
-  const [blobUrl, setBlobUrl] = useState<string | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    let objectUrl: string | null = null;
-    const headers: Record<string, string> = {};
-    const token = apiToken();
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-    fetch(`/v1/attachments/${encodeURIComponent(attachment.id)}`, { headers })
-      .then((res) => (res.ok ? res.blob() : null))
-      .then((blob) => {
-        if (blob && !cancelled) {
-          objectUrl = URL.createObjectURL(blob);
-          setBlobUrl(objectUrl);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [attachment.id]);
-
-  const isImage = attachment.mime_type.startsWith('image/');
-  return (
-    <figure className="attachment">
-      {isImage && blobUrl ? <img src={blobUrl} alt={attachment.filename} /> : null}
-      {blobUrl ? (
-        <a href={blobUrl} download={attachment.filename}>
-          {attachment.filename} ({attachment.mime_type}, {attachment.size_bytes} bytes)
-        </a>
-      ) : (
-        <span className="muted">
-          {attachment.filename} ({attachment.mime_type}, {attachment.size_bytes} bytes) — loading…
-        </span>
-      )}
-    </figure>
-  );
+export interface AttachmentView {
+  readonly id: string;
+  readonly taskId: string;
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+  readonly sha256: string;
 }
 
-export function Attachments({ attachments }: { attachments: Attachment[] }) {
-  if (attachments.length === 0) return null;
+/**
+ * Attachment list (task 06.2). Downloads use the
+ * authenticated attachment endpoint; only raster images
+ * are ever previewed inline, and never as raw HTML/SVG.
+ */
+export function Attachments({ attachments }: { attachments: readonly AttachmentView[] }) {
+  if (attachments.length === 0) return <p className="muted">No attachments.</p>;
   return (
-    <div className="attachments">
+    <ul className="attachment-list">
       {attachments.map((attachment) => (
-        <AttachmentItem key={attachment.id} attachment={attachment} />
+        <li key={attachment.id} className="attachment-item">
+          {attachment.mimeType} ({attachment.sizeBytes} bytes){' '}
+          <a href={`/v1/native-media/${attachment.taskId}/${attachment.id}`} download>
+            Download
+          </a>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }

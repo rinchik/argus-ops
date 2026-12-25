@@ -39,3 +39,30 @@ verify:runner 50 passed; full ./scripts/verify.sh exit 0.
 Commit: 06.1 secure files commit (this chunk).
 
 Next: 06.2 — Media bridge and previews.
+
+### Task: 06.2 — Media bridge and previews
+
+State: done
+
+Files changed:
+
+- `worker/src/media-staging.ts` (per-task staging, MIME
+  sniffing, size bounds, abandonment sweep)
+- `src/api/routes/native-media.ts` (raw-byte upload,
+  attachment download with nosniff)
+- `web/src/components/Attachments.tsx`
+- `worker/test/media-staging.test.ts`,
+  `test/native-media.test.ts`
+
+Acceptance: staged media round-trips with hash/MIME;
+binary/oversize rejected; downloads forced to
+attachment; abandoned staging swept. Reuses the 05.1a
+transport model and the existing MediaStore for legacy
+media (preserved).
+
+Tests: media-staging 1/1, native-media 1/1; full
+./scripts/verify.sh exit 0.
+
+Commit: 06.2 media bridge commit (this chunk).
+
+Next: 06.3 — Manual container terminal.

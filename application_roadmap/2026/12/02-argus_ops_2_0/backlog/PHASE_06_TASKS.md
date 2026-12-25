@@ -19,7 +19,7 @@ against intake procedure before copying. Implement each domain and test with syn
       gated edit/move/delete. Add `test/native-files-api.test.ts` and native symlink/TOCTOU tests, web panel
       tests. **Pass:** F10/V17 valid fixture browse and file operations work, traversal/secret/foreign
       paths denied, writes approved and audited, no arbitrary host paths in UI DTOs.
-- [ ] **06.2 — Media bridge and previews.** `src/media/store.ts`, attachment routes,
+- [x] **06.2 — Media bridge and previews.** `src/media/store.ts`, attachment routes,
       `worker/src/file-service.ts`, `web/src/components/Attachments.tsx` and preview UI. Add bounded
       transfer with hash/MIME/limits, per-task native staging, cleanup and safe display/download, image and
       vision support with fixture model. Use no raw HTML/SVG execution, sandbox supported previews.
