@@ -13,7 +13,7 @@ sequentially and close them only with acceptance evidence and the full gate.
 Read architecture E,G, [X5/X7](../plans/EXECUTION_EDGE_CASES_AND_GATES.md), F16–17, V21–24/V34/V36. Existing task pipeline remained in use through previous phases;
 this phase finalizes storage and reporting parity and removes duplicate accounting hazards.
 
-- [ ] **07.1 — Legacy migration preservation.** `src/db/migrations.ts`, `src/db/store.ts`,
+- [x] **07.1 — Legacy migration preservation.** `src/db/migrations.ts`, `src/db/store.ts`,
       `test/db.test.ts`: create deterministic v1/v2 fixtures with Discord/web tasks, statuses, events,
       messages, approvals, token totals and media metadata; compare upgrade rows and source/status/time/
       model/usage/attachment hashes. Test fresh DB and all new migrations from older schema; emulate

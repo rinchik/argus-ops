@@ -2,7 +2,7 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_07_TASKS.md) · [Progress index](README.md)
 
-**Status:** pending. No implementation or validation evidence yet.
+**Status:** in progress (07.1 done).
 
 - Prerequisite: Phase 6 complete.
 - First card: 07.1.
@@ -14,3 +14,23 @@
 Use the format in [Start here](../../backlog/START_HERE.md#3-validate-document-commit). Record actual
 changed paths, acceptance, tests, risks, commit, and next card as each task finishes. Add only redacted
 evidence. Mark the phase complete only after its exit conditions and all applicable tests pass.
+
+### Task: 07.1 — Legacy migration preservation
+
+State: done
+
+Files changed:
+
+- `test/migration-preservation.test.ts` (deterministic v2
+  fixture built from MIGRATIONS 1-2, then upgraded to v9)
+
+Acceptance: legacy task/message rows preserved exactly
+(status, tokens, model, content); migrations 3-9 apply
+once; foreign_key_check clean; second run idempotent.
+
+Tests: migration-preservation 1/1; full
+./scripts/verify.sh exit 0.
+
+Commit: 07.1 migration preservation commit (this chunk).
+
+Next: 07.2 — Event projection and analytics correctness.
