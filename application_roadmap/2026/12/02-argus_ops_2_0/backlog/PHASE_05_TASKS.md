@@ -52,7 +52,7 @@ Read architecture C,E,F and F02–09. All sessions/memories use synthetic native
       pathway. Tests `test/resources.test.ts`, native resources tests and web resources view. **Pass:**
       F06/07, V16 all synthetic discovered rows accounted for, unknown changed executable fails
       classification, no auth files/credentials exposed, no package automatically installed or startup attempted; all resource fingerprints and actual resolver context recorded.
-- [ ] **05.6 — Shared Pi memory access.** `worker/src/resource-service.ts` or dedicated
+- [x] **05.6 — Shared Pi memory access.** `worker/src/resource-service.ts` or dedicated
       `memory-service.ts`, `src/api/routes/native-memory.ts`, `web/src/features/workspace/MemoryPanel.tsx`:
       enumerate installed memory tool API on selected profile, use verified native extension operations
       for list/search/recall and authorized updates. Build a synthetic persistence fixture with an

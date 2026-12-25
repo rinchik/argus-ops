@@ -164,3 +164,34 @@ Tests: resource-service 1/1, resources 1/1; verify:runner
 Commit: 05.5 resources inventory commit (this chunk).
 
 Next: 05.6 — Shared Pi memory access.
+
+### Task: 05.6 — Shared Pi memory access
+
+State: done (synthetic layer; live parity blocked)
+
+Files changed:
+
+- `worker/src/memory-service.ts` (shared-file JSONL
+  MemoryService: list/search/recall/append-only update,
+  no parallel Argus DB)
+- `src/api/routes/native-memory.ts` (provider-backed
+  list/search/recall + audited update)
+- `web/src/features/workspace/MemoryPanel.tsx`
+- `worker/test/memory-service.test.ts`,
+  `test/native-memory.test.ts`
+
+Acceptance: same fixture file read/written across service
+instances (restart-safe revisions); routes enforce
+provider delegation; no raw store/credential export.
+
+Blocked: the real memory store engine is still unproven
+(00.2/04.9). Host CLI / worker / browser parity on the
+real store and the live owner test remain required in
+09.3 before any parity claim.
+
+Tests: memory-service 1/1, native-memory 1/1; full
+./scripts/verify.sh exit 0.
+
+Commit: 05.6 memory fixture commit (this chunk).
+
+Next: 05.7 — Extension RPC dialogs and interactive status.

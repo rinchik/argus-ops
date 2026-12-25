@@ -23,6 +23,7 @@ import { registerPiProfileRoutes } from './routes/pi-profile.js';
 import { registerNativeSessionRoutes } from './routes/native-sessions.js';
 import { registerNativeStreamRoutes } from './routes/native-stream.js';
 import { registerNativeResourceRoutes } from './routes/native-resources.js';
+import { registerNativeMemoryRoutes, type MemoryRecord } from './routes/native-memory.js';
 import type { OwnershipFence } from '../sessions/profile-ownership.js';
 
 const disabledFence: OwnershipFence = {
@@ -72,6 +73,13 @@ export interface ApiServerOptions {
   readonly allowedModels?: readonly string[];
   readonly allowedEndpoints?: readonly string[];
   readonly skills?: readonly { name: string; description: string }[];
+  /** Native memory provider (task 05.6); defaults to an empty store. */
+  readonly memoryProvider?: () => {
+    list(): MemoryRecord[];
+    search(query: string): MemoryRecord[];
+    recall(id: string): MemoryRecord | null;
+    update(id: string, text: string): MemoryRecord;
+  };
   /** Native session dispatch (task 05.2). */
   readonly nativeDispatch?: NativeDispatch;
   /** Directory of native session files for message counts (05.1). */
@@ -426,6 +434,18 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     allowedModels: options.allowedModels ?? [],
     allowedEndpoints: options.allowedEndpoints ?? [],
     skills: options.skills ?? [],
+  });
+  registerNativeMemoryRoutes(app, {
+    provider:
+      options.memoryProvider ??
+      (() => ({
+        list: () => [],
+        search: () => [],
+        recall: () => null,
+        update: () => {
+          throw new Error('memory provider not configured');
+        },
+      })),
   });
 
   app.get('/v1/ready', (_req, reply) => {
