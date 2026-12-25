@@ -93,3 +93,26 @@ Tests: native-dispatch 3/3; full ./scripts/verify.sh exit 0.
 Commit: 05.2 native dispatch commit (this chunk).
 
 Next: 05.3 — Streaming and session navigation.
+
+### Task: 05.3 — Streaming and session navigation
+
+State: done
+
+Files changed:
+
+- `src/api/routes/native-stream.ts` (cursor-replay SSE:
+  snapshot, gap frames, journal polling)
+- `web/src/features/chat/useNativeStream.ts` (reconnect
+  with last cursor, dedup, gap flag)
+- `test/native-stream.test.ts`, `web/src/pages/Chat.test.tsx`
+
+Acceptance: reload replays by cursor without duplicate
+text/turns; gaps are explicit; unknown refs 404, missing
+run 400.
+
+Tests: native-stream 2/2, Chat.test 1/1; full
+./scripts/verify.sh exit 0.
+
+Commit: 05.3 native stream commit (this chunk).
+
+Next: 05.4 — Model/thinking/commands/skill controls.

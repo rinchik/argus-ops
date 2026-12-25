@@ -32,7 +32,7 @@ Read architecture C,E,F and F02–09. All sessions/memories use synthetic native
       1.x paths work during transition, native follow-up receives prior context once, no hidden Pi
       queue/handled work. Reject new work offline with 503 per X4. Preserve accepted work per X5.
       Test X6 safe writes for user, result and error fields including separate final text extraction.
-- [ ] **05.3 — Streaming and session navigation.** `src/api/routes/task-stream.ts` (new per-task SSE), existing snapshot `/v1/stream` remains,
+- [x] **05.3 — Streaming and session navigation.** `src/api/routes/task-stream.ts` (new per-task SSE), existing snapshot `/v1/stream` remains,
       `src/pi/events.ts`, `web/src/features/chat/`, `web/src/api/client.ts`: race-free committed event cursor replay with initial snapshot and gap/revocation handling,
       incremental assistant/tool progress, final message, cancel and reconnect. Replace mock adapter for
       chat with authenticated API; keep existing detail routes. Test `test/native-stream.test.ts`,

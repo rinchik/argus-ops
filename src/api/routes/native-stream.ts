@@ -1,0 +1,79 @@
+import type { FastifyInstance } from 'fastify';
+import type { Store } from '../../db/store.js';
+import { pollEvents } from '../../bridge/events.js';
+
+export interface NativeStreamOptions {
+  readonly store: Store;
+  readonly pollMs?: number;
+}
+
+/**
+ * Cursor-replay native session stream (task 05.3).
+ * Sends an initial snapshot, then polls the bridge event
+ * journal for cursors above `after`. A cursor jump emits a
+ * `gap` frame before the newer events so clients can
+ * reconcile instead of silently missing work.
+ */
+export function registerNativeStreamRoutes(
+  app: FastifyInstance,
+  options: NativeStreamOptions,
+): void {
+  app.get('/v1/native-sessions/:ref/stream', async (req, reply) => {
+    const { ref } = req.params as { ref: string };
+    const session = options.store.getNativeSessionByRef(ref);
+    if (!session) {
+      return reply
+        .code(404)
+        .send({ error: { code: 'not_found', message: 'native session not found' } });
+    }
+    const query = req.query as { run?: string; after?: string };
+    const runId = query.run ?? '';
+    if (!runId) {
+      return reply
+        .code(400)
+        .send({ error: { code: 'invalid_body', message: 'run query parameter is required' } });
+    }
+    let cursor = Number(query.after ?? '0');
+    if (!Number.isInteger(cursor) || cursor < 0) cursor = 0;
+
+    reply.hijack();
+    const raw = reply.raw;
+    raw.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    const write = (event: string, data: unknown): void => {
+      raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+    let closed = false;
+    write('snapshot', { ref, busy: session.busy, after: cursor });
+    const poll = (): void => {
+      if (closed) return;
+      try {
+        const { events, nextCursor } = pollEvents(options.store, runId, cursor);
+        for (const event of events) {
+          if (event.cursor > cursor + 1) write('gap', { from: cursor, to: event.cursor });
+          write('event', {
+            cursor: event.cursor,
+            type: event.type,
+            payload: JSON.parse(event.payload_json),
+          });
+          cursor = event.cursor;
+        }
+        void nextCursor;
+      } catch {
+        closed = true;
+        raw.end();
+      }
+    };
+    const timer = setInterval(poll, options.pollMs ?? 250);
+    timer.unref?.();
+    req.raw.on('close', () => {
+      closed = true;
+      clearInterval(timer);
+    });
+    return reply;
+  });
+}

@@ -1,0 +1,95 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createApiServer } from '../src/api/server.js';
+import { openDatabase } from '../src/db/connection.js';
+import { runMigrations } from '../src/db/migrations.js';
+import { Store } from '../src/db/store.js';
+import { appendEvent } from '../src/bridge/events.js';
+import { refForNativeId } from '../src/sessions/native-refs.js';
+import { MetricsRegistry } from '../src/metrics/registry.js';
+import { createLogger } from '../src/logging/logger.js';
+
+let dir: string;
+let store: Store;
+let app: Awaited<ReturnType<typeof createApiServer>> | undefined;
+
+afterEach(async () => {
+  await app?.close();
+  app = undefined;
+  store?.close();
+  if (dir) rmSync(dir, { recursive: true, force: true });
+});
+
+async function makeApp() {
+  dir = mkdtempSync(join(tmpdir(), 'argus-stream-'));
+  const { db, fts5 } = openDatabase(join(dir, 'test.db'));
+  runMigrations(db, fts5);
+  store = new Store(db, fts5);
+  store.upsertNativeSession({ nativeId: 'native-1', ref: refForNativeId('native-1') });
+  app = await createApiServer({
+    store,
+    metrics: new MetricsRegistry(),
+    logger: createLogger({ level: 'fatal', service: 'test', sink: () => undefined }),
+    readiness: () => ({ database: 'ok', pi: 'running', discord: 'disabled' }),
+    startedAtMs: Date.now(),
+  });
+  return app;
+}
+
+describe('native session stream (05.3)', () => {
+  it('404s unknown refs and 400s missing run', async () => {
+    const a = await makeApp();
+    expect(
+      (await a.inject({ method: 'GET', url: '/v1/native-sessions/ns_nope/stream?run=r1' }))
+        .statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await a.inject({
+          method: 'GET',
+          url: `/v1/native-sessions/${refForNativeId('native-1')}/stream`,
+        })
+      ).statusCode,
+    ).toBe(400);
+  });
+
+  it('replays events by cursor and emits a gap frame on a jump', async () => {
+    const a = await makeApp();
+    appendEvent(store, {
+      runId: 'r1',
+      cursor: 1,
+      type: 'message',
+      payloadJson: '{"text":"hi"}',
+      epoch: 1,
+    });
+    appendEvent(store, { runId: 'r1', cursor: 3, type: 'done', payloadJson: '{}', epoch: 1 });
+    await a.listen({ host: '127.0.0.1', port: 0 });
+    const address = a.server.address();
+    if (!address || typeof address === 'string') throw new Error('no address');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
+    const res = await fetch(
+      `http://127.0.0.1:${address.port}/v1/native-sessions/${refForNativeId('native-1')}/stream?run=r1`,
+      { signal: controller.signal },
+    );
+    expect(res.status).toBe(200);
+    const reader = res.body?.getReader();
+    if (!reader) throw new Error('no body');
+    const decoder = new TextDecoder();
+    let text = '';
+    while (!text.includes('event: done') && !text.includes('"type":"done"')) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value, { stream: true });
+      if (text.length > 4000) break;
+    }
+    clearTimeout(timer);
+    controller.abort();
+    expect(text).toContain('event: snapshot');
+    expect(text).toContain('event: gap');
+    expect(text).toContain('"type":"message"');
+    expect(text).toContain('"type":"done"');
+  });
+});

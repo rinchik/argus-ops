@@ -21,6 +21,7 @@ import { DispatchError, type NativeDispatch } from '../ingest/native-dispatch.js
 import { registerApprovalRoutes } from './routes/approvals.js';
 import { registerPiProfileRoutes } from './routes/pi-profile.js';
 import { registerNativeSessionRoutes } from './routes/native-sessions.js';
+import { registerNativeStreamRoutes } from './routes/native-stream.js';
 import type { OwnershipFence } from '../sessions/profile-ownership.js';
 
 const disabledFence: OwnershipFence = {
@@ -415,6 +416,7 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
 
   // Native session mapping (task 05.1).
   registerNativeSessionRoutes(app, { store: options.store, sessionDir: options.nativeSessionDir });
+  registerNativeStreamRoutes(app, { store: options.store });
 
   app.get('/v1/ready', (_req, reply) => {
     const checks = options.readiness();
