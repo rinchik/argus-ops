@@ -4,7 +4,7 @@
   Phase 7 web chat implemented (write API through ingest, `Chat` page,
   non-loopback token enforcement). Phase 8 (Discord deprecation/
   removal) remains proposed, gated on a soak period (D9).
-- Related plan: `docs/plans/2026-12-21-interaction-visibility-and-capability-parity.md` (Phases 6–8)
+- Related plan: `application_roadmap/2026/12/01-interaction_visibility_and_capability_parity/plans/INTERACTION_VISIBILITY_AND_CAPABILITY_PARITY_MASTER_PLAN.md` (Phases 6–8)
 
 ## Context
 

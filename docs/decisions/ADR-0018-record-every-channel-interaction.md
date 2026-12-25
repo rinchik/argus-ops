@@ -2,7 +2,7 @@
 
 - Status: **accepted** (2026-12-21; implemented: migration v2,
   adapter choke-point recording, dashboard attribution)
-- Related plan: `docs/plans/2026-12-21-interaction-visibility-and-capability-parity.md` (Phases 1–2)
+- Related plan: `application_roadmap/2026/12/01-interaction_visibility_and_capability_parity/plans/INTERACTION_VISIBILITY_AND_CAPABILITY_PARITY_MASTER_PLAN.md` (Phases 1–2)
 
 ## Context
 

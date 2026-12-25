@@ -86,22 +86,22 @@ Conventions and agent instructions: [AGENTS.md](AGENTS.md).
 
 ## Documentation
 
-| Document                                         | Contents                                                              |
-| ------------------------------------------------ | --------------------------------------------------------------------- |
-| [docs/architecture.md](docs/architecture.md)     | Components, data flow, task lifecycle, session model (diagrams)       |
-| [docs/configuration.md](docs/configuration.md)   | Every environment variable, defaults, validation rules                |
-| [docs/discord-setup.md](docs/discord-setup.md)   | Creating the bot, intents, permissions, allowlists                    |
-| [docs/pi-integration.md](docs/pi-integration.md) | RPC protocol, framing rules, events, models, tool policy              |
-| [docs/dashboard.md](docs/dashboard.md)           | Web dashboard: navigation, live updates, authentication, dev workflow |
-| [docs/pi-resources.md](docs/pi-resources.md)     | Skills, extensions, prompt templates, packages (container-scoped)     |
-| [docs/data-model.md](docs/data-model.md)         | Tables, indexes, FTS5, state transitions, retention                   |
-| [docs/api.md](docs/api.md)                       | REST endpoints, errors, pagination, auth, metrics                     |
-| [docs/security.md](docs/security.md)             | Trust boundaries, authz model, redaction, container hardening         |
-| [docs/deployment.md](docs/deployment.md)         | Install, upgrade, backup/recovery, troubleshooting                    |
-| [docs/roadmap.md](docs/roadmap.md)               | Implemented vs planned; next steps                                    |
-| [docs/runbook.md](docs/runbook.md)               | Homelab inventory, container reachability, read-only diagnostics      |
-| [docs/plans/](docs/plans/)                       | Development plans (planned work, not yet implemented)                 |
-| [docs/decisions/](docs/decisions/)               | Architecture Decision Records (ADRs)                                  |
+| Document                                              | Contents                                                              |
+| ----------------------------------------------------- | --------------------------------------------------------------------- |
+| [docs/architecture.md](docs/architecture.md)          | Components, data flow, task lifecycle, session model (diagrams)       |
+| [docs/configuration.md](docs/configuration.md)        | Every environment variable, defaults, validation rules                |
+| [docs/discord-setup.md](docs/discord-setup.md)        | Creating the bot, intents, permissions, allowlists                    |
+| [docs/pi-integration.md](docs/pi-integration.md)      | RPC protocol, framing rules, events, models, tool policy              |
+| [docs/dashboard.md](docs/dashboard.md)                | Web dashboard: navigation, live updates, authentication, dev workflow |
+| [docs/pi-resources.md](docs/pi-resources.md)          | Skills, extensions, prompt templates, packages (container-scoped)     |
+| [docs/data-model.md](docs/data-model.md)              | Tables, indexes, FTS5, state transitions, retention                   |
+| [docs/api.md](docs/api.md)                            | REST endpoints, errors, pagination, auth, metrics                     |
+| [docs/security.md](docs/security.md)                  | Trust boundaries, authz model, redaction, container hardening         |
+| [docs/deployment.md](docs/deployment.md)              | Install, upgrade, backup/recovery, troubleshooting                    |
+| [docs/roadmap.md](docs/roadmap.md)                    | Implemented vs planned; next steps                                    |
+| [docs/runbook.md](docs/runbook.md)                    | Homelab inventory, container reachability, read-only diagnostics      |
+| [application_roadmap/](application_roadmap/README.md) | Development tracks, backlogs, and progress                            |
+| [docs/decisions/](docs/decisions/)                    | Architecture Decision Records (ADRs)                                  |
 
 ## Repository layout
 

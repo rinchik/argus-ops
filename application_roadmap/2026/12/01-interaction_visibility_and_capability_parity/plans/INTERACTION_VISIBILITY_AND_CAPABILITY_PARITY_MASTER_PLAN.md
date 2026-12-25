@@ -1,11 +1,14 @@
 # Development plan: interaction visibility and capability parity
 
+> Historical Argus Ops 1.x track. The original implementation claims and decisions below
+> are preserved as of 2026-12-21. For the next release, consult the [roadmap index](../../../../README.md).
+
 - Status: **partially implemented** — Phases 1–2 (ADR-0018),
   Phase 6 (ingest core), Phase 7 (web chat), Phase 9 (context,
   ADR-0022), and Phases 10–11 (media inbound/outbound, ADR-0022)
   shipped 2026-12-21, as did the `bash` +
   read-only `/host-workspace` slice (Phase 3/5 overlap) under
-  [ADR-0021](../decisions/ADR-0021-bash-and-readonly-host-workspace.md);
+  [ADR-0021](../../../../../docs/decisions/ADR-0021-bash-and-readonly-host-workspace.md);
   Phases 3–5 and 8 remain gated on the decisions below (D1, D3–D6,
   D9).
 - Date: 2026-12-21 (revised 2026-12-21 after verification against the
@@ -129,7 +132,7 @@ Verified 2026-12-21 against `src/tasks/manager.ts` and
   a prompt. `SessionManager` only decides whether a `continueTask`
   follow-up may reuse the live Pi session (same original task, same
   process, within `ARGUS_SESSION_IDLE_TTL_MS`); on expiry/restart it
-  falls back to a fresh, history-free task. This is [ADR-0014](../decisions/ADR-0014-history-vs-context.md)
+  falls back to a fresh, history-free task. This is [ADR-0014](../../../../../docs/decisions/ADR-0014-history-vs-context.md)
   working as designed — the operator now wants it amended in part
   (see Phase 9 / ADR-0022).
 - There is no history loader, context budget, or summarization step

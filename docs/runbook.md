@@ -15,7 +15,7 @@ container** and therefore cannot see host processes, host files, or
 loopback-only host services — knows what exists, where it lives, and
 which probes are legitimate. It is also the source for the distilled
 context that should be seeded into the container Pi (see
-`docs/plans/2026-12-21-interaction-visibility-and-capability-parity.md`,
+`application_roadmap/2026/12/01-interaction_visibility_and_capability_parity/plans/INTERACTION_VISIBILITY_AND_CAPABILITY_PARITY_MASTER_PLAN.md`,
 decision D6).
 
 ## 1. The container's vantage point (Argus Ops itself)
@@ -34,7 +34,7 @@ decision D6).
 > **Interface direction (planned, not implemented):** Discord is being
 > demoted from primary chat interface to optional, then removed. The
 > primary interface will be a web chat in the existing SPA, reached over
-> VPN (see `docs/plans/2026-12-21-interaction-visibility-and-capability-parity.md`
+> VPN (see `application_roadmap/2026/12/01-interaction_visibility_and_capability_parity/plans/INTERACTION_VISIBILITY_AND_CAPABILITY_PARITY_MASTER_PLAN.md`
 > Phases 6–8, ADR-0020 proposed). Until then Discord is still the only
 > way to submit work.
 
