@@ -242,3 +242,30 @@ exit 0. Live access disabled; fake fence only.
 Commit: 04.8 ownership commit (this chunk).
 
 Next: 04.8a — Cooperative cross-context fence and CLI helper.
+
+### Task: 04.8a — Cooperative cross-context fence and CLI helper
+
+State: done
+
+Files changed:
+
+- `src/sessions/fence.ts` (atomic-mkdir FileFence with
+  owner/nonce/generation metadata), `test/fence.test.ts`
+- `scripts/pi-handoff.sh` (clean-release check, worker stop,
+  fence acquisition, structured-argv host Pi, signal
+  forwarding, exit-status preservation)
+
+Acceptance: racing acquires yield one winner; release needs
+exact owner+nonce; generation increments; partial metadata
+is uncertain and fails closed. Helper never auto-starts the
+worker and leaves the fence held on uncertain closure.
+
+Tests: fence 4/4; shell syntax check; full
+./scripts/verify.sh exit 0. Docker Desktop synchronized-
+share atomicity remains to be proven live in phase 9; until
+then the stopped-worker manual path is the only proven
+handoff.
+
+Commit: 04.8a fence commit (this chunk).
+
+Next: 04.9 — Cross-VM store qualification.

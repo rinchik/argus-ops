@@ -79,7 +79,7 @@ local model endpoint. Existing host CLI is used only for synthetic handoff check
       and worker shutdown fixture. **Pass:** V15 ownership cases reject unknown/overlap, drain closes
       processes, interrupted release stays uncertain. Helper and actual fence belong to 04.8a,
       V28 store checks to 04.9.
-- [ ] **04.8a — Cooperative cross-context fence and CLI helper.** Implement atomic acquisition on
+- [x] **04.8a — Cooperative cross-context fence and CLI helper.** Implement atomic acquisition on
       dedicated shared coordination dir, nonce/owner and immutable generation metadata, journal/fence
       agreement and safe release. Test actual Docker Desktop file-sharing mode for atomicity and races;
       no time/PID-based stale break, mismatch/uncertain fails closed. `scripts/pi-handoff.sh` uses only
