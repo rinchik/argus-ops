@@ -35,7 +35,6 @@ Commit: 07.1 migration preservation commit (this chunk).
 
 Next: 07.2 — Event projection and analytics correctness.
 
-
 ### Task: 07.2 — Event projection and analytics correctness
 
 State: done
