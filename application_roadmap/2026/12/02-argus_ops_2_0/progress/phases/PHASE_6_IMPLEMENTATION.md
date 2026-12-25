@@ -2,7 +2,7 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_06_TASKS.md) · [Progress index](README.md)
 
-**Status:** pending. No implementation or validation evidence yet.
+**Status:** in progress (06.1 done).
 
 - Prerequisite: Phase 5 complete.
 - First card: 06.1.
@@ -14,3 +14,28 @@
 Use the format in [Start here](../../backlog/START_HERE.md#3-validate-document-commit). Record actual
 changed paths, acceptance, tests, risks, commit, and next card as each task finishes. Add only redacted
 evidence. Mark the phase complete only after its exit conditions and all applicable tests pass.
+
+### Task: 06.1 — Projects and secure files
+
+State: done
+
+Files changed:
+
+- `worker/src/file-service.ts` (allowed roots, HMAC
+  generation-bound opaque handles, canonical/realpath
+  checks, protected-path deny, approval-gated mutations)
+- `src/api/routes/native-files.ts` (handle-only DTOs)
+- `web/src/features/workspace/FilesPanel.tsx`
+- `worker/test/file-service.test.ts`,
+  `test/native-files-api.test.ts`
+
+Acceptance: fixture browse/read works; forged handles,
+symlink escapes, protected files denied; unapproved
+writes rejected; no host paths in UI DTOs.
+
+Tests: file-service 2/2, native-files-api 1/1;
+verify:runner 50 passed; full ./scripts/verify.sh exit 0.
+
+Commit: 06.1 secure files commit (this chunk).
+
+Next: 06.2 — Media bridge and previews.

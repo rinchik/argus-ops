@@ -13,7 +13,7 @@ sequentially and close them only with acceptance evidence and the full gate.
 Read architecture C,F, [X4/X6](../plans/EXECUTION_EDGE_CASES_AND_GATES.md), security S4/S5, feature rows F01–15/F20. Always review imported UI file batches
 against intake procedure before copying. Implement each domain and test with synthetic fixtures first.
 
-- [ ] **06.1 — Projects and secure files.** `worker/src/file-service.ts`,
+- [x] **06.1 — Projects and secure files.** `worker/src/file-service.ts`,
       `src/api/routes/native-files.ts`, `web/src/features/workspace/FilesPanel.tsx`: explicit allowed
       roots/cwd, opaque handles, canonical path/ownership, protected path deny and handle generation binding, safe bounded listing/read/preview, permission
       gated edit/move/delete. Add `test/native-files-api.test.ts` and native symlink/TOCTOU tests, web panel

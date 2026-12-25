@@ -25,6 +25,7 @@ import { registerNativeStreamRoutes } from './routes/native-stream.js';
 import { registerNativeResourceRoutes } from './routes/native-resources.js';
 import { registerNativeMemoryRoutes, type MemoryRecord } from './routes/native-memory.js';
 import { registerNativeDialogRoutes, type DialogRequest } from './routes/native-dialogs.js';
+import { registerNativeFileRoutes } from './routes/native-files.js';
 import type { OwnershipFence } from '../sessions/profile-ownership.js';
 
 const disabledFence: OwnershipFence = {
@@ -80,6 +81,22 @@ export interface ApiServerOptions {
     search(query: string): MemoryRecord[];
     recall(id: string): MemoryRecord | null;
     update(id: string, text: string): MemoryRecord;
+  };
+  /** Native file provider (task 06.1). */
+  readonly fileProvider?: () => {
+    rootHandles(): readonly {
+      name: string;
+      handle: string;
+      kind: string;
+      sizeBytes: number | null;
+    }[];
+    list(
+      handle: string,
+    ): readonly { name: string; handle: string; kind: string; sizeBytes: number | null }[];
+    read(handle: string): { handle: string; content: string; sizeBytes: number };
+    write(handle: string, content: string): void;
+    move(fromHandle: string, toHandle: string): void;
+    remove(handle: string): void;
   };
   /** Native dialog provider (task 05.7). */
   readonly dialogProvider?: () => {
@@ -462,6 +479,13 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
         answer: () => ({ ok: false, reason: 'no dialog provider configured' }),
         abortAll: () => 0,
       })),
+  });
+  registerNativeFileRoutes(app, {
+    provider:
+      options.fileProvider ??
+      (() => {
+        throw new Error('file provider not configured');
+      }),
   });
 
   app.get('/v1/ready', (_req, reply) => {
