@@ -85,6 +85,28 @@ USER worker
 EXPOSE 8092
 ENTRYPOINT ["node", "dist/src/main.js"]
 
+# ---- Pi relay (Phase 3, ADR-0026) -------------------------------------------
+# Credential-isolated bridge client. No profile mounts, no
+# Pi runtime, no listening socket. Non-root uid 10003.
+FROM node:24-bookworm-slim AS relay-build
+WORKDIR /app
+COPY relay/package.json relay/package-lock.json ./relay/
+RUN npm --prefix relay ci --ignore-scripts && npm cache clean --force
+COPY relay/tsconfig.json ./relay/
+COPY relay/src ./relay/src
+RUN npm --prefix relay run build
+
+FROM node:24-bookworm-slim AS relay
+ENV NODE_ENV=production
+RUN groupadd --system --gid 10003 relay \
+  && useradd --system --uid 10003 --gid relay --home-dir /var/lib/argus --create-home relay
+WORKDIR /app/relay
+COPY relay/package.json relay/package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+COPY --from=relay-build --chown=relay:relay /app/relay/dist ./dist
+USER relay
+ENTRYPOINT ["node", "dist/src/main.js"]
+
 # ---- production runtime --------------------------------------------------------
 FROM node:24-bookworm-slim AS runtime
 ENV NODE_ENV=production

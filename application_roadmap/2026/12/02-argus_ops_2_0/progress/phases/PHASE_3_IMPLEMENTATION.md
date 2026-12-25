@@ -65,3 +65,39 @@ handlers enabled.
 Commit: 03.2 worker scaffold commit (this chunk).
 
 Next: 03.2a — Credential-isolated relay and network topology.
+
+### Task: 03.2a — Credential-isolated relay and network topology
+
+State: done
+
+Files changed:
+
+- `relay/` (package + lock, config rejecting profile/server/
+  browser secrets, no-listener bridge-client stub, disabled
+  main, tests)
+- `egress/` (package + lock, allowlist-only policy + tests)
+- `compose.yaml` (pi-relay/pi-worker profile-gated services,
+  bridge/execution/worker-egress internal networks, no ports
+  or volumes)
+- `Dockerfile` (relay-build/relay targets, non-root uid 10003)
+- `test/bridge-topology.test.ts` (V31 invariants)
+- `package.json` (verify:runner covers relay + egress),
+  `eslint.config.js` (worker/relay/egress/shared override)
+
+Acceptance: relay rejects forbidden identity/profile env;
+worker holds no relay/bridge secrets; relay never listens;
+egress allowlist only; compose config renders; relay image
+builds and runs disabled by default. mTLS transport itself
+is 03.3.
+
+Tests: relay 4/4, egress 3/3, topology 5/5; docker build
+--target relay exit 0; full ./scripts/verify.sh exit 0
+(backend 252 passed / 6 skipped, web 43 passed, runner
+11 passed).
+
+Security: no profile/Docker-socket mounts; no host ports;
+internal-only networks; disabled by default.
+
+Commit: 03.2a relay topology commit (this chunk).
+
+Next: 03.3 — Enrollment and private listener.

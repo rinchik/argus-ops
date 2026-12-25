@@ -44,7 +44,7 @@ export default tseslint.config(
     // The worker package is type-checked by its own gate
     // (verify:runner); its node_modules are not installed at the
     // repo root, so type-aware rules cannot resolve its imports.
-    files: ['worker/**/*.ts'],
+    files: ['worker/**/*.ts', 'relay/**/*.ts', 'egress/**/*.ts', 'shared/**/*.ts'],
     extends: [tseslint.configs.disableTypeChecked],
   },
 );

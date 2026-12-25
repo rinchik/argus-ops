@@ -24,7 +24,7 @@ Read architecture A–B,D, [X3 and X5](../plans/EXECUTION_EDGE_CASES_AND_GATES.m
       Compose-only worker test command and reviewed Linux Pi image target. Validate image executable/profile selection with
       fake paths and minimal env; no host profile needed. **Pass:** runner unit/build gates, V05–06 fake
       secret environment isolation, no listening port/startup effect.
-- [ ] **03.2a — Credential-isolated relay and network topology.** `relay/`, `egress/`, `compose.yaml`,
+- [x] **03.2a — Credential-isolated relay and network topology.** `relay/`, `egress/`, `compose.yaml`,
       `Dockerfile`, `shared/runner-protocol/`: scaffold `pi-relay` with no profile mount and `pi-worker`
       execution server, separate `bridge`, `execution`, and `worker-egress` internal networks; relay is
       sole bridge client with separate execution client credentials, worker has only execution server

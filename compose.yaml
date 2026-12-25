@@ -39,6 +39,7 @@ services:
       # Docker Desktop for macOS resolves host.docker.internal automatically;
       # this keeps the same name working on Linux hosts.
       - 'host.docker.internal:host-gateway'
+    networks: [bridge]
     volumes:
       # All persistent state lives outside the writable container layer:
       # SQLite database, logs, artifacts, workspace. Rebuilding or replacing
@@ -58,6 +59,57 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # Phase 3 (ADR-0026): credential-isolated relay + worker. Both
+  # are profile-gated (start only with --profile bridge) and
+  # disabled by default; neither publishes a host port. The
+  # relay holds only bridge/execution client identities; the
+  # worker holds only its execution server identity. No profile
+  # mounts in 03.2a (shared-profile mounts arrive at phase 9).
+  pi-relay:
+    build:
+      context: .
+      target: relay
+    image: argus-relay:isolated
+    init: true
+    profiles: [bridge]
+    restart: 'no'
+    environment:
+      RELAY_ENABLED: 'false'
+      RELAY_BRIDGE_URL: https://argus:8091
+    networks: [bridge, execution]
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  pi-worker:
+    build:
+      context: .
+      target: worker
+    image: argus-worker:isolated
+    init: true
+    profiles: [bridge]
+    restart: 'no'
+    environment:
+      WORKER_ENABLED: 'false'
+      WORKER_ID: worker-1
+    networks: [execution, worker-egress]
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
 volumes:
   argus-data:
   argus-pi-config:
+
+networks:
+  # Internal-only topologies (ADR-0026). `bridge` reaches only
+  # the control plane; `execution` connects relay to worker;
+  # `worker-egress` is the worker's sole outbound path.
+  bridge:
+    internal: true
+  execution:
+    internal: true
+  worker-egress:
+    internal: true
