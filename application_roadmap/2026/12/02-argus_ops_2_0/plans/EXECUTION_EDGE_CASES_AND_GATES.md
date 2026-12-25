@@ -25,24 +25,32 @@ symlinks) in a temporary directory outside the repo, pass verified absolute stag
 `ARGUS_TEST_SOURCE_DIR`, set explicit synthetic env, and invoke Compose. Test service source bind is
 required staging directory, never defaults to the live source tree. Preserve exit code, clean temporary
 staging on exit, and optionally accept exact argv after `--` for focused test/format commands, no `eval`.
-Test wrapper with fake secrets, ignored files and untracked source. Document formatting workflow that
+Use a dedicated `compose.test.yaml` with only synthetic services. Run from the staged directory.
+The wrapper sets `COMPOSE_FILE` itself to the absolute staged manifest after clearing inherited
+Compose overrides. Pass only required Docker client settings and explicit synthetic inputs.
+Do not inherit application variables, integration flags or a caller-supplied staging path.
+Use the same staged tree as build context and source bind. Use a test-only image identity tied to
+reviewed build inputs, independent of production and old dev tags. Production must render without
+test variables. See Docker's [interpolation precedence](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/)
+and [Compose file selection](https://docs.docker.com/compose/how-tos/multiple-compose-files/merge/).
+
+Test with fake secrets, ignored files, intended untracked source, a stray override file and conflicting
+shell values. Assert the staged configuration before starting containers and inspect the built image
+without the source bind as well as the running fixture. Document formatting workflow that
 writes only intended workspace files back, so format does not silently modify only a discardable staging
 copy. Target commands:
 
 ```sh
 ./scripts/verify.sh
 ./scripts/verify.sh -- npm run test -- test/pi-client.test.ts
-# Internal invocation by wrapper, from repo with ARGUS_TEST_SOURCE_DIR set:
+# Inside the wrapper, in sanitized staging with ARGUS_TEST_SOURCE_DIR set by the wrapper:
+export COMPOSE_FILE="$ARGUS_TEST_SOURCE_DIR/compose.test.yaml"
 docker compose --env-file docker/test.env -p argus-ops-test --profile test run --rm --no-deps test npm run verify
 ```
 
-The repo source bind itself can expose `.env` despite removing `env_file`. Prefer building/testing
-from a sanitized staging projection of tracked and intentionally included untracked source, with explicit
-exclusion of ignored runtime/secrets files and protected profile/resource paths. For development with
-live source mounts, use a separately scoped source checkout/fixture config or verified secret-file
-masks, not the private production tree by default. Verify both source context and environment with safe
-sentinel assertions. Keep this exact test path in AGENTS and docs once implemented. Initial validation of 00.0 can use the
-new command before committing. Assert environment/Mounts/Networks contain no actual `.env`, production
+Use a separate sanitized checkout or projection for dev watch, with synthetic fixtures and its own
+Compose project. Keep the wrapper commands in AGENTS and docs. Initial validation of 00.0 can use the
+new command before committing. Assert environment, mounts and networks contain no actual `.env`, production
 volumes, host workspace/profile, socket or secret values. `--build` on service/image/lock changes,
 with pinned reviewed image and build dependency lifecycle allowlist; separate named volumes and no
 `--renew-anon-volumes` on production. Inspect `.dockerignore` build context with synthetic sentinel
@@ -150,8 +158,8 @@ accept arbitrary forwarded Host/Proto/IP headers; if reverse proxy used, exact t
 header normalization, upstream port loopback only; don't expose plaintext on a VPN or LAN interface.
 Use exact allowed source/identity VPN policy plus independent application auth. Session invalidation
 terminates attached SSE/terminal leases and cancels pending approvals, prevents newly dispatched
-operations; active agent can be explicitly aborted by owner, or fail closed per documented revoke
-policy. Test actual disconnection behavior rather than assuming cookie revocation closes old streams.
+operations for that session. Apply X5 cancellation to its active work. Test actual disconnection
+behavior rather than assuming cookie revocation closes old streams.
 
 Profile release means no shared mutable state reads even for browse/discovery. Serve only existing
 redacted Argus history/analytics and clearly labeled cached safe resource metadata; no raw native
@@ -181,24 +189,42 @@ Use stable identifiers with distinct purposes:
 
 - `clientRequestId` scopes to operator + native/legacy conversation and canonical request digest;
   same key/same digest returns original task, same key/different digest `409`, unique DB constraint.
-- `runId`/execution ID and `dispatchId` are allocated durably before any delivery. `commandId` unique
-  within the permanent dispatch ledger and never reassigned. Connection/ownership `epochId` is a
+- Allocate `runId` for turns and `dispatchId` for each dispatch before delivery. Each `commandId`
+  is unique in the permanent dispatch ledger and never reassigned. Connection/ownership `epochId` is a
   lease fence, not an event identity. A command is potentially executed as soon as it is handed out,
   even if no ack returns. Record handing out and intent before delivering. Journal worker claim with
   digest before execution, accept at most once, cancel/expire before effect if possible; uncertain
   after delivery is `interrupted`, never re-dispatch by retry. Safe retransmission only of a proven
   known-unexecuted command in same live epoch using worker idempotency, otherwise explicit new task.
-- Event `eventId` or `(stable worker enrollment ID, runId, seq)` unique across transport reconnects.
+- Use the stable worker, scope kind, scope ID and sequence from [protocol D](ARCHITECTURE_AND_PROTOCOL.md#d-bridge-envelope-and-operation-allowlist)
+  across reconnects. The scope ID is the run ID for turns and the command ID for standalone controls.
   Persist stable originating epoch, digest, cursor atomically with DB updates. New authenticated
-  epoch may retransmit previously committed/uncommitted events for the same original run only during
+  epoch may retransmit previously committed/uncommitted events for the same original scope only during
   explicit reconciliation; never accept a stream from unrecognized old epoch as active command.
   Duplicate equal digest acknowledged without changing state, conflicting duplicate/gap blocks
   projection and requests missing range; unrecoverable gap marks execution interrupted/incomplete with
   audit; do not synthesize missing final response or stats. Queue size/retention must be bounded;
   keep receipts for retained run history or tombstone to prevent old IDs from being accepted after
   pruning. Late events may append labeled audit evidence, do not revive terminal task or recalculate
-  terminal aggregates from uncertain effects. Ack only after commit. Worker spool stores sanitized
-  bounded event payload, not new copy of native history; delete after verified acknowledgement.
+  terminal aggregates from uncertain effects. Ack only after commit. Worker spool stores bounded
+  sanitized events and control receipts. Exclude private read bodies and terminal bytes.
+  Delete spooled events after verified acknowledgement.
+
+**Loss of authority (03.5, 04.5–04.7, 06.3).** The controller owns renewals. Relay forwards
+them only for the current authorized epoch. Relay connectivity alone cannot renew a worker lease.
+Enforce a local monotonic deadline at the worker, bounded by the controller grant and at most three
+heartbeat intervals from the last fresh renewal. Reject delayed, duplicate or old renewals that
+would extend expired authority. Bind terminal and approval grants to their originating session.
+On explicit revocation or detected loss of either authenticated hop, stop accepting effects, expire
+pending decisions, close PTYs and abort active work as below. A silent partition must trigger the
+same behavior by the deadline. Keep ownership uncertain until confirmed close and reconciliation.
+Browser SSE reconnect alone does not imply loss of worker authority.
+
+Serialize approval consumption against revocation in the controller transaction. The existing
+one-use consumption authorizes execution at the point of use without a second owner prompt. If revocation
+wins or the worker receives no grant, deny. If grant delivery might have preceded revocation, treat the action
+as potentially executed, attempt cancellation and reconcile. Never promise a disconnected worker
+can observe revocation instantly. Reject expired grants even if the command itself remains valid.
 
 Pi latest documented RPC `prompt` may return `started`, `queued`, or `handled`. An extension command
 can execute immediately and independently even during streaming. `steer` and Pi `follow_up` queued
@@ -249,6 +275,20 @@ session total to those counters. Identify forks/branches scope, incomplete stats
 
 ## X6. Data and interactive transport contracts (05.1a, 05.2, 05.3, 06.2, 06.3)
 
+**Safe projections (02.3, 03.5, 05.2–05.3).** Existing 1.x event routes return stored payloads.
+The 1.x manager redacts individual events but also extracts final text and errors separately.
+Preserve historical rows and counters. In v2 expose only allowed fields through a shared safe
+projection for legacy detail, audit, search, exports and replay. Exclude raw events, reasoning,
+unknown fields and protected values. Do not depend on a collapsed UI to hide them.
+
+Drop reasoning and unsupported fields before worker spooling. Buffer incomplete sensitive text
+across deltas within a fixed bound, withholding ambiguous tails on truncation, disconnect or error.
+Use the same sanitization rules before controller writes for prompts, results, errors, tool output
+and messages, including the final text path. Publish only sanitized committed deltas for replay.
+Test a fake secret split across frames, a reasoning event, a final result and a historical raw
+payload. Inspect reassembled live and replay output, worker spool, new DB rows and exports. Verify
+old rows unchanged. Pi's own session files remain outside this projection.
+
 Existing `/v1/stream` is an overview snapshot SSE contract. Preserve it for existing dashboard and
 clients or version explicitly; do not silently convert it to chat-event SSE. Use dedicated
 `GET /v1/tasks/:id/stream?after=<committed-cursor>` with `id`, `event`, JSON `data` fields, sanitized
@@ -288,10 +328,18 @@ readiness. Record `docker compose config` assertions without real values, source
 worker Pi version, no host dependency installers, exact create/start/stop/revoke commands and health.
 Use Compose/container-provided tooling to generate credentials, run migrations and backup/restore.
 Never require host npm/sqlite/openssl or an extra host service. Production Compose default cannot
-secretly start Discord or legacy/public auth once v2 is chosen; pilot 2.0 uses no Discord token or
-network path, even while older live 1.x exists separately. Offer operator a documented way to turn off
-1.x Discord ingress and revoke its token before final cutover if they choose; planning does not mutate
-existing deployment. No automatic gateway re-enable in rollback.
+secretly start Discord or legacy/public auth once v2 is chosen. Pilot 2.0 uses no Discord token or
+network path. No automatic gateway re-enable in rollback.
+
+**Pilot history (08.4, 09.1, 10.1, 10.4).** Use one writable Argus history across the pilot and
+release. Before the first real pilot turn, obtain approval for a maintenance window including the
+1.x pause. Drain and stop legacy writers, disable automatic restart, take the consistent Argus
+backup below and restore it to private pilot volumes. Keep the old volumes stopped and unchanged.
+Run additive migrations on the pilot copy. Retain that DB and media through release. Verify the
+original history plus pilot tasks, audit, metrics and media exactly once. Never restore the old
+snapshot over pilot work. If a pause is unavailable, block live attachment until a separate
+reconciliation design passes a two-history rehearsal. On aborted pilot, preserve the pilot volumes
+and reconcile new records before permitting an older writer. Discord retirement stays in phase 10.
 
 Backup domains:
 

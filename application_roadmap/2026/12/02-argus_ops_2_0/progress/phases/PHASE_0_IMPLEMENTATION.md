@@ -4,6 +4,13 @@
 
 **Status:** pending. No implementation or validation evidence yet.
 
+## Current checkpoint
+
+00.0 is pending owner request for implementation. Begin at step 1 of
+[00.0](../../backlog/PHASE_00_TASKS.md). No tests or package commands until isolation is in place.
+Replace this paragraph with the [checkpoint](../../backlog/START_HERE.md#4-when-context-is-small-or-a-session-ends)
+when work starts.
+
 - Prerequisite: owner requests implementation. Do not run old test/dev Compose config before 00.0.
 - First card: 00.0.
 - Validation: pending the card-specific checks and full verification gate.

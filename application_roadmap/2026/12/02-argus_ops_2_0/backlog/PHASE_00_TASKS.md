@@ -10,28 +10,29 @@
 **Test shorthand:** see the [backlog index](ARGUS_OPS_2_0_BACKLOG.md#test-commands). Complete cards
 sequentially and close them only with acceptance evidence and the full gate.
 
-Read master plan §2 and security S1–S2. Artifacts go to `progress/artifacts/phase-0/` with safe
+Use master plan §2 for 00.1 and security S1–S2 for 00.3–00.6. Artifacts go to `progress/artifacts/phase-0/` with safe
 metadata only. No host execution of quarantined code, no real Pi content copied into repository.
 
-- [ ] **00.0 — Isolate test/dev inputs before running any tests.** Read `compose.yaml`, `Dockerfile`,
-      `.dockerignore`, `.gitignore`, `package.json`, `test/integration/pi-live.test.ts` statically; do not
-      read real `.env`. Remove actual `.env` service injection and host workspace bind in test/dev defaults;
-      create `docker/test.env` synthetic fake values and separate test project/volume invocation,
-      no profile/host socket/production dependency/private data. Protect build context from secret and DB
-      sidecars, and ensure `.env` not readable via test source mount (test requires sanitized staging source directory;
-      dev requires isolated source or specifically verified protected-file overlays). Do not start production Argus. Use/record
-      exact commands from [X1](../plans/EXECUTION_EDGE_CASES_AND_GATES.md#x1-safe-baseline-and-repeatable-compose-workflow-000-001-084-086).
-      Add a Compose configuration/mount guard test using fake sentinels and mandatory repo-owned `scripts/verify.sh`, then run first isolated full gate. **Pass:** V06/V29 actual rendered test/dev config,
-      mounts and environment sanitized; no real credentials/Discord/model/host workspace; full gate runs via `./scripts/verify.sh`, which creates a sanitized temporary source projection and invokes
-      Compose `--env-file docker/test.env -p argus-ops-test --no-deps` with mandatory staging path; update
-      AGENTS/docs commands in same commit. No shell script evaluates user content.
-- [ ] **00.1 — Record current baseline.** Run `git status --short`, `git rev-parse HEAD`, isolated Compose
-      verify from 00.0, read `src/app.ts`, `src/pi/engine.ts`, `src/tasks/manager.ts`, `src/db/migrations.ts`,
+- [ ] **00.0 — Isolate test/dev inputs before running any tests.** Follow
+      [X1](../plans/EXECUTION_EDGE_CASES_AND_GATES.md#x1-safe-baseline-and-repeatable-compose-workflow-000-001-084-086)
+      and V06/V29. Keep the following steps in one commit. Save the step number if interrupted.
+  1. Inspect the X1 files statically, starting with the dev/test services and Docker build inputs.
+     Move dev/test into `compose.test.yaml`, add `docker/test.env` and isolate build and runtime
+     inputs. Keep the production service unchanged. Do not read real `.env` or run tests yet.
+  2. Implement `scripts/verify.sh` and the isolated dev workflow. Add one synthetic fixture that
+     tests staging, Compose selection, image contents, mounts and environment. Check the staged
+     configuration before permitting a build or run. Never run the old gate.
+  3. Run the focused isolation fixture, update AGENTS and workflow docs, then run
+     `./scripts/verify.sh` once. **Pass:** V06/V29 isolation evidence and the first full gate pass.
+     Clean release deployment proof remains in 08.6.
+- [ ] **00.1 — Record current baseline.** Run `git rev-parse HEAD` and cite 00.0 isolation evidence.
+      Read `src/app.ts`, `src/pi/engine.ts`, `src/tasks/manager.ts`, `src/db/migrations.ts`,
       `src/api/server.ts`, `web/src/App.tsx`, `compose.yaml`. Record current component/route/schema/test
       coverage and old workspace mount/secret inheritance. With synthetic fixtures take basic desktop and
       mobile browser evidence of current Argus chat/analytics and save baseline metrics counts. Write
       `BASELINE_INVENTORY.md` and phase note. **Pass:** actual baseline hash, commands/counts and gaps
-      recorded, no changes to runtime or secrets; verify passes or baseline blocker precisely recorded.
+      recorded, no changes to runtime or secrets. Record this card's full gate as its baseline run.
+      A failing gate leaves the card blocked.
 - [ ] **00.2 — Inventory native Pi metadata, read-only.** Use trusted `command -v pi`, `pi --version`
       if appropriate, explicit owner-selected profile location and documentation to identify actual
       binary/version, candidate profile layout, configured local providers, custom resources and extension

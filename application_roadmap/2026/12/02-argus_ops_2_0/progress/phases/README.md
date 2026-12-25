@@ -1,8 +1,8 @@
 # Argus Ops 2.0 phase progress
 
-**Planning complete. Implementation has not started.** This index is the small-model handoff. Read
-[Start here](../../backlog/START_HERE.md) and the first unchecked card in the
-[backlog](../../backlog/ARGUS_OPS_2_0_BACKLOG.md) when implementation is requested.
+Read [Start here](../../backlog/START_HERE.md) before implementation. The
+[closure checklist](../../backlog/ARGUS_OPS_2_0_BACKLOG.md#phase-closure-checklist) and ordered
+cards determine the next task. Check the active phase note for a blocker or saved step before work.
 
 | Phase                                                                | State   | First card / evidence |
 | -------------------------------------------------------------------- | ------- | --------------------- |
@@ -18,7 +18,5 @@
 | [9 — Actual shared profile and VPN pilot](PHASE_9_IMPLEMENTATION.md) | Pending | 09.1                  |
 | [10 — Discord retirement and release](PHASE_10_IMPLEMENTATION.md)    | Pending | 10.1                  |
 
-Next task **00.0**. The roadmap reorganization and gap review are planning changes. No upstream source, native
-profile, host configuration, application code or deployment changes have been made by creating this
-track. Phase notes start intentionally blank of implementation evidence. Update them and the checked
-backlog together after each task.
+The final column identifies the first card of each phase. Update the phase state and evidence
+link at phase closure. Keep the current checkpoint and task records in the linked phase note.

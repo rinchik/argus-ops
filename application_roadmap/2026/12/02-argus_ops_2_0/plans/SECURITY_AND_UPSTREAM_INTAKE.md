@@ -144,7 +144,8 @@ silently disabling the skills or memories the owner wants. Record changes and re
   executable requires a fresh scoped operator approval. Show the normalized exact proposed action,
   target, tool, args or diff, impact and run/session identity. Require recent reauth for destructive,
   high-impact or privileged actions. Never run as root or request blanket sudo. Denial, timeout,
-  revoked session, version drift, or changed args prevents effect. No auto-approved destructive calls.
+  revoked session, version drift, or changed args before grant consumption prevents authorization.
+  Apply X5 reconciliation to revocation after the grant. No auto-approved destructive calls.
 - **Approval flow:** trusted tool boundary emits `approval_requested` with ID, hash of canonical full
   machine-readable action (redacted human view), target scope, run/session, runner epoch and deadline.
   Controller persists. Owner decides via authenticated CSRF-protected endpoint with digest and action

@@ -166,8 +166,8 @@ need operator authorization. Routine reviewed work inside the workspace proceeds
   extension dialogs, nested tools, native session switching, malformed and oversized frames, attachment
   rejection, duplicate delivery, approval refusal/expiry and crash after a possible side effect.
 - One task card per small meaningful commit with the model/harness prefix from AGENTS. Update docs
-  and a phase progress note in the same commit. Run focused checks first, then full verification.
-  Record actual commands and outcome, not assumed counts. No weakening of lint, auth or tests.
+  and a phase progress note in the same commit. Follow the [check and evidence rules](../backlog/ARGUS_OPS_2_0_BACKLOG.md#test-commands).
+  Record actual commands and outcome. No weakening of lint, auth or tests.
 - End each task with the first remaining task ID, one-sentence handoff and blocker if present. The
   local implementation model must use the [start-here protocol](../backlog/START_HERE.md) rather than
   loading the entire roadmap into context. New tasks or research belong in this track only when
@@ -175,7 +175,9 @@ need operator authorization. Routine reviewed work inside the workspace proceeds
 
 ## 6. Release and rollback
 
-Backup Argus SQLite using its backup API or stopped-container consistent copy including media volume;
+Before the first live pilot turn, follow [X7](EXECUTION_EDGE_CASES_AND_GATES.md#x7-cutover-two-backup-domains-and-recovery-071-084-086-101105)
+for the owner-approved pause of legacy writes and promotion of pilot history through release.
+Back up Argus SQLite using its backup API or stopped-container consistent copy including media volume,
 verify checksum/count and restoration into a disposable instance. Preserve original image and config
 securely, retain the current Compose release, and use additive migrations plus a separately tested
 rollback restoration. Never reset, overwrite or bulk-import the owner's Pi memory/profile. A private consistent backup taken

@@ -98,6 +98,16 @@ Additional gap-review cases (mandatory):
 | V35 | Authenticated staged artifact upload/download, wrong run/epoch/owner, partial transfer, duplicate/conflicting chunks, MIME/hash error, abort/restart, persistent file ref and CLI resume. Subscribe to task and terminal streams, reconnect/revoke. | Scope/hash/size/cleanup enforced, no raw path/base64 log/cross-profile disclosure, race-free cursor replay, old snapshot SSE intact, CLI artifact reference visible or explicit unavailable reason. |
 | V36 | Rehearse clean Compose release, separate backups/restore, old binary compatibility, profile data written after backup, rollback with Discord disabled, relay credential rotate/revoke.                                                              | Restore tested on disposable instance, preserve latest shared Pi state by default and reconcile new Argus records, no auto old gateway/replay/host install, operational recovery steps documented.  |
 
+Apply these cases to the existing rows. Use one fixture across the indicated checks where possible.
+
+- **V05/V24** cover X6 split secrets, reasoning, separate final result writes and legacy raw events.
+- **V10/V22** cover protocol D standalone control results and deduplication without a run ID.
+- **V12/V26** cover X5 revocation racing one-use approval consumption, each disconnected hop,
+  missed renewals, PTY shutdown and delayed responses. Include a browser-only reconnect as a control.
+- **V29** covers X1 conflicting shell settings, automatic overrides and image contents hidden by
+  a source mount.
+- **V36** covers X7 single-writer pilot promotion, failed pilot recovery and post-backup records.
+
 ## P3. Gates and evidence
 
 ### Continuous automated gate

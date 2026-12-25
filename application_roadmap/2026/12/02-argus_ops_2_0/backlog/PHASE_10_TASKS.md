@@ -14,8 +14,9 @@ Preserve the database and historical source attributes. Only start cutover after
 and deliberate operator release action for the production migration.
 
 - [ ] **10.1 — Prepare cutover and backup.** `docs/deployment.md`, `docs/runbook.md`,
-      `application_roadmap/.../progress/artifacts/phase-10/`: plan drain/stop old dispatch and Discord
-      adapter, private consistent backup of Argus database/media/config and separately verified owner profile storage while released, verify restore in isolated instance, compare
+      `application_roadmap/.../progress/artifacts/phase-10/`: keep 1.x stopped per X7. Drain pilot
+      dispatch. Back up the current pilot database/media/config and separately verify owner
+      profile storage while released, verify restore in isolated instance, compare
       historical analytics counts, retain old image/digest and tested rollback preserving shared profile and not re-enabling Discord. Confirm no active or
       uncertain session will be replayed. **Pass:** migration/backup and rollback rehearsed, owner has
       explicit cutover plan. No production deletion/remediation by default.
@@ -36,7 +37,8 @@ and deliberate operator release action for the production migration.
       revokes obsolete Discord token outside repo with explicit action.
 - [ ] **10.4 — Full release rehearsal and cutover.** Run full Compose and CLI/web handoff verification, final
       SBOM/advisory check, migration/backup/restore, browser and security matrix. On owner-authorized
-      cutover stop old processes, install verified artifacts, enroll Pi worker if needed, configure
+      cutover stop pilot processes, preserve the current pilot DB/media and verify legacy plus pilot
+      totals and media hashes exactly once per X7. Install verified artifacts, enroll Pi worker if needed, configure
       VPN and authenticate, verify health and representative live read-only workflow, compare statistics,
       confirm no Discord/external inference traffic. Roll back to proven artifacts/data backup if necessary, preserve latest profile by default and reconcile new Argus records; no auto-replay or Discord re-enable. **Pass:** F01–20 and V01–36 completed or
       explicitly documented owner-approved residual limitation that does not negate a core requirement.

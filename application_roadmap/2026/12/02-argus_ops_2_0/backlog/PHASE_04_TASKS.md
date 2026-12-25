@@ -40,14 +40,16 @@ local model endpoint. Existing host CLI is used only for synthetic handoff check
       `src/tasks/approvals.ts`, `src/api/routes/approvals.ts`, shared protocol: additive approval fields,
       pending/decide/consume with exact canonical action digest, epoch/run scope, expiry, one-use,
       reauth/audit, controller auth route. Unit/API tests `test/approvals.test.ts` and redaction fixtures.
-      **Pass:** V11–12 forged/expired/modified/reused decisions denied; historical approvals remain readable.
+      **Pass:** V11–12 forged/expired/modified/reused decisions denied. Exercise X5 revocation before
+      and after grant issuance, including a lost reply. Historical approvals remain readable.
 - [ ] **04.6 — Native Pi execution-point gate.** `worker/src/pi-extension/`, `policy.ts`,
       `pi-process.ts`: verify pinned worker Pi tool-call interception and hook order, nested tools, custom
       commands and argument mutation. Implement exact approval/deny, reviewed safe read commands, unknown
       tool classification; state-changing effects wait. Fixture has destructive marker action, nested and
       altered args. Classify existing extension capability categories without loading real profile. **Pass:**
       V11/12/16 gates block fake destructive effect, approved action exactly once, denial/timeout/cancel
-      safe. No bypass for terminal or extension command. Residual shared-data and extension trust recorded; unknown
+      safe. No start without a valid one-use grant. No bypass for extension commands. Verify the real
+      manual terminal boundary in 06.3. Residual shared-data and extension trust recorded; unknown
       mechanism blocked, no claim of OS sandboxing.
 - [ ] **04.6a — Classify Pi command and retry surfaces.** `worker/src/policy.ts`,
       `worker/src/pi-process.ts`, command DTOs and fake extension fixtures: implement exact `prompt`
@@ -61,20 +63,22 @@ local model endpoint. Existing host CLI is used only for synthetic handoff check
 - [ ] **04.7 — Lifecycle and abort recovery.** `src/pi/native-engine.ts`, `src/tasks/manager.ts`,
       runner process supervisor: prevent old `agent_settled` satisfying new turn, ack/disconnect/timeouts,
       clear Pi pending queue before abort, kill bounded child process tree, pending approvals,
-      release only after confirmed native close and no hidden continuation. Tests
+      signal readiness for release only after confirmed native close and no hidden continuation.
+      Use a fake ownership transition here. Tests
       `backend test/task-manager.test.ts`, `test/runner-recovery.test.ts`, native failure fixture.
       **Pass:** V21/22/26 crash-after-effect never replayed, never-dispatched queue paused on profile release, old active/possibly-started never replayed, canceled task cannot
       later settle incorrectly. Synthetic native RPC local model smoke only; phase 4 ADR/security gate.
 
 - [ ] **04.8 — Profile-wide acquire/release and CLI handoff.** Add `worker/src/profile-ownership.ts`,
       `src/sessions/profile-ownership.ts`, `src/db/migrations.ts`, `src/db/store.ts`,
-      `src/api/routes/pi-profile.ts`, Compose lifecycle docs and optional repo-only `scripts/pi-handoff.sh`.
+      `src/api/routes/pi-profile.ts` and Compose lifecycle docs.
       Implement controller ownership journal `released/browser/cli/uncertain`, matching nonce/epoch, authenticated acquire after owner confirms
       CLI closed, drain/close all worker Pi/extension/terminal handles, explicit release and no automatic
-      acquire after restart, and reject work while CLI owns profile. Helper uses existing `docker compose`
-      and `pi` only; no host installation or automatic alias. Test `test/profile-ownership.test.ts` and
-      worker shutdown fixture. **Pass:** V15/V28 unknown/overlap rejected, safe drain closes processes,
-      interrupted release uncertain, worker never resurrects behind CLI. Document explicit CLI handoff.
+      acquire after restart, and reject work while CLI owns profile. Use a fake fence for these
+      state transition tests only. Keep live access disabled. Test `test/profile-ownership.test.ts`
+      and worker shutdown fixture. **Pass:** V15 ownership cases reject unknown/overlap, drain closes
+      processes, interrupted release stays uncertain. Helper and actual fence belong to 04.8a,
+      V28 store checks to 04.9.
 - [ ] **04.8a — Cooperative cross-context fence and CLI helper.** Implement atomic acquisition on
       dedicated shared coordination dir, nonce/owner and immutable generation metadata, journal/fence
       agreement and safe release. Test actual Docker Desktop file-sharing mode for atomicity and races;

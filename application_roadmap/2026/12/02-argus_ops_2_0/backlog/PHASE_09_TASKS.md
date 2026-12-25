@@ -17,11 +17,14 @@ metadata, not actual content. Container local inference and egress gate must alr
 
 - [ ] **09.1 — Controlled shared profile attachment.** Confirm host Pi version, compatible pinned Linux
       worker, actual profile/memory/session paths, mount modes, UID/GID and reviewed resource manifest.
+      After preflight, apply the owner-approved 1.x pause and Argus history procedure in
+      [X7](../plans/EXECUTION_EDGE_CASES_AND_GATES.md#x7-cutover-two-backup-domains-and-recovery-071-084-086-101105).
+      Pass V36 single-writer and restored baseline checks before any pilot turn. Pilot starts released.
       Make a private consistent backup with CLI and worker stopped before enabling real RW state; test
       restore safety and synthetic compatibility evidence from 04.9. Attach via long-syntax Compose bind
       mounts, do not copy auth/profile or host dependency caches. No new host runtimes/services.
       **Pass:** V27/V29/V31 actual scoped mount and verified relay-only identity and no undeclared host path, resource inventory accounted for,
-      egress enforced, owner confirms CLI closed and web ownership. No unreviewed extension executes.
+      egress enforced, worker has no active ownership before 09.2 starts in CLI. No unreviewed extension executes.
 - [ ] **09.2 — Real bidirectional session continuity.** Follow the shared profile P5 sequence. In CLI
       select an inactive/reversible session and use a harmless exchange, close CLI, acquire web, resume
       with same session ID and existing context and perform harmless local chat. Release worker fully,

@@ -32,7 +32,9 @@ against intake procedure before copying. Implement each domain and test with syn
       duration, resize, input/close, terminal output safe render, child cleanup). Never model-callable.
       Test fake PTY and temporary Linux worker terminal, `test/native-terminal-api.test.ts`. **Pass:** F12/V19/20
       approved manual commands/resize/output/close work, revoked/malformed/forged input denied, no orphan
-      child or secret in audit. Container OS verified; existing macOS service interfaces only if reviewed and available.
+      child or secret in audit. Test V26 with a running child during silent loss of controller
+      renewals per X5. Verify closure by the lease deadline. Container OS verified. Use only reviewed
+      existing macOS service interfaces.
 - [ ] **06.4 — Git/worktrees and session actions.** `worker/src/git-service.ts`,
       named native actions routes, `web/src/features/workspace/GitPanel.tsx`: status/diff/branch,
       checkout selection, worktree creation/removal, project cwd and safe rename/archive/delete/export.

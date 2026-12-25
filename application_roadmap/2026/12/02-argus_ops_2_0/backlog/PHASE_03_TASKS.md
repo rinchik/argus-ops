@@ -14,7 +14,8 @@ Read architecture A–B,D, [X3 and X5](../plans/EXECUTION_EDGE_CASES_AND_GATES.m
 
 - [ ] **03.1 — Versioned protocol.** Create `shared/runner-protocol/` pure TS and Zod discriminated
       envelopes/operation/event schemas, limits, digest/cursor validation and fixtures. Add first subset
-      register/discover/submit/abort/events; do not enable unimplemented handlers. Extend `tsconfig`/build
+      register/discover/submit/abort/events with separate run and standalone response schemas per D.
+      Do not enable unimplemented handlers. Extend `tsconfig`/build
       only as required; add `test/runner-protocol.test.ts`. **Pass:** malformed/oversized/unknown,
       expiry/epoch, duplicate semantics, Unicode payload cases; no fs/exec imports.
 - [ ] **03.2 — Worker package scaffold.** `worker/package.json`, `tsconfig.json`, `src/main.ts`,
@@ -42,11 +43,15 @@ Read architecture A–B,D, [X3 and X5](../plans/EXECUTION_EDGE_CASES_AND_GATES.m
       `src/db/store.ts` next migrations, implement claim, expiry, ack/started, bounded poll, cursor, per-run
       stable run/event/command receipt/digest and deduplication across reconnect epochs (X5). Test `backend test/bridge-delivery.test.ts`. **Pass:** expired/
       duplicate changed body/epoch mismatch unavailable, exact event retry idempotent even after authorized re-registration, conflicting digest denied, no uncertain command
-      replay. Align existing task graph but do not spawn real Pi.
+      replay. Test two standalone commands each returning sequence 1, a mismatched response and
+      a duplicate after reconnect. Both correct results apply once without synthetic tasks or usage.
+      Align existing task graph but do not spawn real Pi.
 - [ ] **03.5 — Relay connection and worker execution client.** `relay/src/bridge-client.ts`,
       `relay/src/execution-client.ts`, `worker/src/execution-server.ts`, dispatch handlers,
       durable worker command journal before effect, heartbeat, pinned role identities, exponential capped backoff, explicit stop
-      and safe event spool. Tests with synthetic server disconnect/duplicate/expiry. **Pass:** V09/10/21/22
+      and safe event spool. Apply X6 projection before spooling and test fragmented text with V05.
+      Test X5 loss of authority with each hop cut separately, a silent timeout
+      and a late renewal using fake time. **Pass:** V09/10/21/22/26
       bridge-scoped cases, no credential leaks, reconnection only replays stable events, not uncertain commands, worker responses tied to assigned run; V31 relay never proxies arbitrary worker calls.
 - [ ] **03.6 — End-to-end fake Pi bridge.** `src/pi/native-engine.ts`, `src/pi/engine.ts`, fake connector
       in `test/fixtures/`, integration test uses existing mock Pi behind fake relay/worker and `/v1/tasks`. Limit this pre-ownership test path to explicit synthetic mode; v2 production dispatch requires profile gate (04.8). Keep

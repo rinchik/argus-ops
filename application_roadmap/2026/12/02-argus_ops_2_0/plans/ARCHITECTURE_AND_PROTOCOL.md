@@ -115,7 +115,8 @@ Separate bridge listener accepts only enrolled relays with correct mTLS client r
 - `POST /bridge/v1/ack` — command ID, run ID, epoch, disposition (`accepted`, `rejected`, `started`),
   and execution start marker. Acknowledgement is distinct from successful operation.
 - `POST /bridge/v1/events` — ordered, bounded event batch, runner/epoch/run identity, seq per run,
-  normalized event type/payload, monotonic event cursor. Return committed cursor; re-send events only,
+  normalized event type/payload, monotonic event cursor. For commands outside a run, use the command
+  sequence described below. Return committed cursor. Re-send events only,
   never re-execute a command on retry.
 - `POST /bridge/v1/heartbeat` — active sessions/operations, lease renewal and safe health values;
   malformed/nonmatching epoch rejected. Separate control-plane admin endpoint issues revoke/stop.
@@ -140,7 +141,7 @@ interface RunnerEvent<T> {
   protocolVersion: 1;
   runnerId: string;
   epochId: string;
-  runId: string;
+  runId: string | null;
   commandId: string;
   seq: number;
   kind: EventKind;
@@ -148,6 +149,14 @@ interface RunnerEvent<T> {
   payload: T;
 }
 ```
+
+The assigned command determines response scope. Turn events require its non-null run ID and
+run-wide sequence. For a control operation outside a run, require null run ID and sequence per
+command, including a typed success or failure after ack. Use a non-null receipt key of stable worker,
+scope kind (`run` or `command`), scope ID and sequence. Validate command membership before applying
+a result. Never create a task or add usage for a profile status read. Private read bodies and PTY
+bytes are ephemeral. Journal only safe metadata for them and require a fresh authorized read if
+the body is lost. Reconcile uncertain mutations without replay. See X5 for receipt handling.
 
 Use discriminated unions and `z.strictObject` or equivalent strict Zod behavior; reject unknown keys
 and operations, duplicate IDs across different payloads, inconsistent schema sizes, dates and IDs.
@@ -251,7 +260,7 @@ target tables/columns (names can be adjusted in implementing ADR without droppin
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `native_sessions`           | Stable opaque ref + runner/profile ID + native session ID, branch/parent metadata, project ID, last observed timestamp/availability. Keep native path only in runner registry, not public DB fields. |
 | `task_dispatches`           | One dispatch ID per attempt, task/execution FK, command and epoch IDs, payload digest, status/ack timestamps, unique idempotence.                                                                    |
-| `runner_event_receipts`     | Unique `(stable worker enrollment, run, seq)` + event digest, committed timestamp, FK to execution when applicable. Supports deduplication/ordered replay.                                           |
+| `runner_event_receipts`     | Unique `(stable worker enrollment, scope kind, scope ID, seq)` + event digest, committed timestamp, FK to execution when applicable. See D.                                                          |
 | `browser_sessions`          | Hashed session secret/reference, identity, expiry/revocation, CSRF data stored safely; no raw token in logs.                                                                                         |
 | `runner_enrollments`        | Relay identity and assigned worker ID, device certificate fingerprint, policy version, revoked time, capability metadata. Private key never stored in SQLite.                                        |
 | `approvals` additive fields | Scoped action hash, tool/command/target, run/session/epoch, actor, expiry, consumption timestamp, decision metadata. Existing rows continue readable. Consume once transactionally.                  |

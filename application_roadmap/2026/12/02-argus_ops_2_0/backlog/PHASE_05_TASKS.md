@@ -29,14 +29,16 @@ Read architecture C,E,F and F02–09. All sessions/memories use synthetic native
       session id and optional model/thinking/attachments; native context from Pi, no duplicate 1.x history
       injection. Define disposition/canonical task rules from X5: steer is attributed active-run message, follow-up separate durable Argus task, auxiliary compact/commands attributed; reject native requests while CLI owns profile. Add tests `test/native-dispatch.test.ts`, `test/context.test.ts`, `test/task-manager.test.ts`.
       **Pass:** F04 one submit/continue one persisted task per request, repeat same key idempotent, existing
-      1.x paths work during transition, native follow-up receives prior context once, no hidden Pi queue/handled work, offline 503/queued
-      explicit with no lost intent.
+      1.x paths work during transition, native follow-up receives prior context once, no hidden Pi
+      queue/handled work. Reject new work offline with 503 per X4. Preserve accepted work per X5.
+      Test X6 safe writes for user, result and error fields including separate final text extraction.
 - [ ] **05.3 — Streaming and session navigation.** `src/api/routes/task-stream.ts` (new per-task SSE), existing snapshot `/v1/stream` remains,
       `src/pi/events.ts`, `web/src/features/chat/`, `web/src/api/client.ts`: race-free committed event cursor replay with initial snapshot and gap/revocation handling,
       incremental assistant/tool progress, final message, cancel and reconnect. Replace mock adapter for
       chat with authenticated API; keep existing detail routes. Test `test/native-stream.test.ts`,
       `web src/pages/Chat.test.tsx`. **Pass:** F02/F04, V22 reload/replay/delta/final stable order and no
-      duplicate text/turn, browser/mobile state and error handling.
+      duplicate text/turn, browser/mobile state and error handling. Reuse the X6 split-secret fixture
+      for V05/V24 live stream and replay.
 - [ ] **05.4 — Model/thinking/commands/skill controls.** `src/api/routes/native-resources.ts`,
       `worker/src/resource-service.ts`, `web/src/features/chat/`: expose real fixture model list,
       thinking, compact, steer, follow-up, commands and skill execution via named allowed operations.
@@ -68,7 +70,8 @@ Read architecture C,E,F and F02–09. All sessions/memories use synthetic native
 - [ ] **05.8 — Browser/CLI handoff UI and synthetic round-trip.** `web/src/features/workspace/ProfileOwnership.tsx`,
       `web/src/api/client.ts`, profile ownership endpoints, shared session/memory integration tests. Show
       current owner and pending release, block new browser execution/read of mutable state while CLI/uncertain/released with explicit 409 and safe cached metadata,
-      close terminal/turns and display next CLI or browser acquisition action. On acquire reload config,
+      close turns and display next CLI or browser acquisition action. Use a terminal lease fixture here
+      until 06.3 provides the real PTY. On acquire reload config,
       sessions and memory (no stale cache). Run CLI → browser → CLI → browser synthetic session+memory+setting
       scenario using the existing CLI and Compose fixtures. **Pass:** V28/V32 and F02/F08/F19, exact record IDs and
       new turns/memories visible in both interfaces, old context preserved, no new host dependencies. V32 fence state visibly enforced and never optimistically released.

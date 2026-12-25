@@ -39,6 +39,10 @@ Each card also runs `./scripts/verify.sh` before its commit.
 New test files named in cards are planned, add them in the indicated slice. Worker fixture test commands
 are introduced in 03.2 and thereafter run via the newly wired verified script. Phase closure requires
 all referenced F/V acceptance cases from the validation plan that are applicable to that scope.
+Reference one result wherever the same case, build, fixture and environment apply. Repeat a
+specialized check for a changed input, a new boundary (mock, integrated, live), a required recovery
+scenario or a time-sensitive release check. Record the difference. Keep the per-commit full gate.
+Run orchestration checks from the wrapper using Compose. Never give the test container a Docker socket.
 
 ## Phase closure checklist
 
