@@ -170,3 +170,25 @@ authority (recorded in AGENTS.md constraint 5).
 Commit: 04.6 tool gate commit (this chunk).
 
 Next: 04.6a — Classify Pi command and retry surfaces.
+
+### Task: 04.6a — Classify Pi command and retry surfaces
+
+State: done
+
+Files changed:
+
+- `worker/src/command-policy.ts`, `worker/test/command-policy.test.ts`
+
+Acceptance: only reviewed slash commands (/help) and
+documented safe RPC ops proceed; !/!! shortcuts, /share,
+/bug, installers, cloud login, unknown extension commands,
+and raw RPC denied; started/queued/handled dispositions map
+to start/queue/record-only; auto-retry capped and blocked
+during active runs.
+
+Tests: command-policy 5/5; verify:runner 40 passed; full
+./scripts/verify.sh exit 0.
+
+Commit: 04.6a command policy commit (this chunk).
+
+Next: 04.7 — Lifecycle and abort recovery.

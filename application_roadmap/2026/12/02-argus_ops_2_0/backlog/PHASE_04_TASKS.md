@@ -51,7 +51,7 @@ local model endpoint. Existing host CLI is used only for synthetic handoff check
       safe. No start without a valid one-use grant. No bypass for extension commands. Verify the real
       manual terminal boundary in 06.3. Residual shared-data and extension trust recorded; unknown
       mechanism blocked, no claim of OS sandboxing.
-- [ ] **04.6a — Classify Pi command and retry surfaces.** `worker/src/policy.ts`,
+- [x] **04.6a — Classify Pi command and retry surfaces.** `worker/src/policy.ts`,
       `worker/src/pi-process.ts`, command DTOs and fake extension fixtures: implement exact `prompt`
       disposition handling, reviewed slash commands and allowed skill/template expansion, reject unknown
       extension commands, direct `!`/`!!` shell shortcuts, `/share`, `/bug` upload, installers/updaters,
