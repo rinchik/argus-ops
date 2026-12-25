@@ -16,6 +16,7 @@ export interface RelayConfig {
   readonly executionClientCertFile: string;
   readonly executionClientKeyFile: string;
   readonly executionCaFile: string;
+  readonly workerUrl: string;
 }
 
 const FORBIDDEN_ENV_KEYS = [
@@ -43,6 +44,7 @@ const ConfigSchema = z.object({
   executionClientCertFile: z.string().min(1).default('/run/secrets/relay-execution-client-cert'),
   executionClientKeyFile: z.string().min(1).default('/run/secrets/relay-execution-client-key'),
   executionCaFile: z.string().min(1).default('/run/secrets/execution-ca'),
+  workerUrl: z.string().min(1).default('https://pi-worker:8092'),
 });
 
 export function loadRelayConfig(env: NodeJS.ProcessEnv): RelayConfig {
@@ -60,6 +62,7 @@ export function loadRelayConfig(env: NodeJS.ProcessEnv): RelayConfig {
     executionClientCertFile: env['RELAY_EXECUTION_CLIENT_CERT_FILE'],
     executionClientKeyFile: env['RELAY_EXECUTION_CLIENT_KEY_FILE'],
     executionCaFile: env['RELAY_EXECUTION_CA_FILE'],
+    workerUrl: env['RELAY_WORKER_URL'],
   });
   if (!parsed.success) {
     throw new Error(

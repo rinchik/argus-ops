@@ -15,6 +15,10 @@ export interface WorkerConfig {
   readonly piAgentDir: string;
   readonly piSessionDir: string;
   readonly executionPort: number;
+  readonly executionCertFile?: string;
+  readonly executionKeyFile?: string;
+  readonly allowedClientFingerprints: readonly string[];
+  readonly journalDir: string;
 }
 
 const ConfigSchema = z.object({
@@ -27,6 +31,9 @@ const ConfigSchema = z.object({
   piAgentDir: z.string().min(1).default('/var/lib/argus/pi-agent'),
   piSessionDir: z.string().min(1).default('/var/lib/argus/pi-sessions'),
   executionPort: z.number().int().min(1).max(65535).default(8092),
+  executionCertFile: z.string().min(1).optional(),
+  executionKeyFile: z.string().min(1).optional(),
+  journalDir: z.string().min(1).default('/var/lib/argus/journal'),
 });
 
 export function loadWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
@@ -38,11 +45,18 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
     piAgentDir: env['WORKER_PI_AGENT_DIR'],
     piSessionDir: env['WORKER_PI_SESSION_DIR'],
     executionPort: port,
+    executionCertFile: env['WORKER_EXECUTION_CERT_FILE'],
+    executionKeyFile: env['WORKER_EXECUTION_KEY_FILE'],
+    journalDir: env['WORKER_JOURNAL_DIR'],
   });
   if (!parsed.success) {
     throw new Error(
       `invalid worker configuration: ${parsed.error.issues.map((i) => i.message).join('; ')}`,
     );
   }
-  return parsed.data;
+  const fingerprints = (env['WORKER_EXECUTION_CLIENT_FINGERPRINTS'] ?? '')
+    .split(',')
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean);
+  return { ...parsed.data, allowedClientFingerprints: fingerprints };
 }

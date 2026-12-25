@@ -103,7 +103,14 @@ export function generateSelfSignedIdentity(
       0xa3,
       seq(
         extension([2, 5, 29, 19], true, seq(tlv(0x01, Buffer.from([0xff])))), // basicConstraints CA:TRUE
-        extension([2, 5, 29, 15], false, bitString(Buffer.from([0x86, 0x00]))), // keyUsage
+        // SubjectAltName: DNS:localhost + IP:127.0.0.1 (synthetic
+        // loopback identities only; production certs are issued
+        // with real service names by the operator).
+        extension(
+          [2, 5, 29, 17],
+          false,
+          seq(tlv(0x82, Buffer.from('localhost', 'utf8')), tlv(0x87, Buffer.from([127, 0, 0, 1]))),
+        ),
         extension(
           [2, 5, 29, 14],
           false,

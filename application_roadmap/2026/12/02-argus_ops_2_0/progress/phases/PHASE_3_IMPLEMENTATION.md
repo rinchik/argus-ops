@@ -164,3 +164,34 @@ relay/worker clients).
 Commit: 03.4 delivery journal commit (this chunk).
 
 Next: 03.5 — Relay connection and worker execution client.
+
+### Task: 03.5 — Relay connection and worker execution client
+
+State: done
+
+Files changed:
+
+- `worker/src/command-journal.ts` (JSONL write-ahead journal),
+  `worker/src/execution-server.ts` (HTTPS + fingerprint
+  allowlist, /commands dispatch, /events spool, /heartbeat)
+- `relay/src/tls-client.ts` (pinned-CA mTLS), `bridge-client.ts`
+  (register/status + capped exponential reconnect, explicit
+  stop), `execution-client.ts`, `projection.ts` (X6: drops
+  reasoning, buffers split deltas until commit)
+- `worker/test/dispatch.test.ts`, `relay/test/execution-client.test.ts`
+
+Acceptance: journal written before effect; pending commands
+never silently re-executed; mTLS fingerprint allowlist
+enforced; projected events only (no reasoning, no partial
+tails); explicit stop withholds buffered tail.
+
+Tests: verify:runner 16 passed (worker 6, relay 7, egress 3);
+full ./scripts/verify.sh exit 0.
+
+Security: fake Pi only; no real profile, no host ports, no
+bridge/API access from the worker.
+
+Commit: 03.5 transport commit (this chunk).
+
+Next: 03.6 — Recovery, duplicate suppression, and restart
+evidence.

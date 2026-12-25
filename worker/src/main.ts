@@ -13,7 +13,11 @@ function main(): void {
     console.log(`worker ${config.workerId} disabled (WORKER_ENABLED is not 'true')`);
     return;
   }
-  const server = createExecutionServer(config);
+  const server = createExecutionServer({
+    ...config,
+    certFile: config.executionCertFile,
+    keyFile: config.executionKeyFile,
+  });
   server.listen(config.executionPort, '127.0.0.1', () => {
     console.log(`worker ${config.workerId} listening on 127.0.0.1:${config.executionPort}`);
   });

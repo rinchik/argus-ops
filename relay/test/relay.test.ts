@@ -35,13 +35,12 @@ describe('relay config (03.2a)', () => {
   });
 });
 
-describe('bridge client (03.2a)', () => {
-  it('never listens and reports transport as not implemented', () => {
+describe('bridge client (03.5)', () => {
+  it('never listens and exposes explicit start/stop reconnect control', () => {
     const client = createBridgeClient(loadRelayConfig({} as NodeJS.ProcessEnv));
     expect('listen' in client).toBe(false);
-    expect(client.connect()).toEqual({
-      connected: false,
-      reason: 'mTLS bridge transport not implemented (03.3)',
-    });
+    expect(client.bridgeUrl).toBe('https://argus:8091');
+    client.startReconnect(() => undefined);
+    client.stop();
   });
 });

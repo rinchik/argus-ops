@@ -45,50 +45,23 @@ describe('fake Pi process (03.2)', () => {
   });
 });
 
-describe('execution server scaffold (03.2)', () => {
-  it('accepts register and returns 501 for unimplemented operations', async () => {
-    const server = createExecutionServer(loadWorkerConfig({} as NodeJS.ProcessEnv));
+describe('execution server (03.2/03.5)', () => {
+  it('serves health and rejects unknown routes', async () => {
+    const config = loadWorkerConfig({} as NodeJS.ProcessEnv);
+    const server = createExecutionServer({
+      ...config,
+      journalDir: '/tmp/argus-worker-test-journal',
+    });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('no address');
     try {
-      const register = await fetch(`http://127.0.0.1:${address.port}/`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          protocolVersion: 1,
-          kind: 'request',
-          id: 'r1',
-          epoch: 1,
-          op: 'register',
-          workerId: 'worker-1',
-          version: '0.1.0',
-          capabilities: [],
-        }),
-      });
-      expect(register.status).toBe(200);
-      expect((await register.json()) as { accepted: boolean }).toMatchObject({ accepted: true });
+      const health = await fetch(`http://127.0.0.1:${address.port}/health`);
+      expect(health.status).toBe(200);
+      expect((await health.json()) as { ok: boolean }).toMatchObject({ ok: true });
 
-      const submit = await fetch(`http://127.0.0.1:${address.port}/`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          protocolVersion: 1,
-          kind: 'request',
-          id: 'r2',
-          epoch: 1,
-          op: 'submit',
-          sessionId: 's1',
-          prompt: 'hi',
-        }),
-      });
-      expect(submit.status).toBe(501);
-
-      const bad = await fetch(`http://127.0.0.1:${address.port}/`, {
-        method: 'POST',
-        body: 'not json',
-      });
-      expect(bad.status).toBe(400);
+      const unknown = await fetch(`http://127.0.0.1:${address.port}/`, { method: 'POST' });
+      expect(unknown.status).toBe(404);
     } finally {
       server.close();
     }

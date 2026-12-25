@@ -46,7 +46,7 @@ Read architecture A–B,D, [X3 and X5](../plans/EXECUTION_EDGE_CASES_AND_GATES.m
       replay. Test two standalone commands each returning sequence 1, a mismatched response and
       a duplicate after reconnect. Both correct results apply once without synthetic tasks or usage.
       Align existing task graph but do not spawn real Pi.
-- [ ] **03.5 — Relay connection and worker execution client.** `relay/src/bridge-client.ts`,
+- [x] **03.5 — Relay connection and worker execution client.** `relay/src/bridge-client.ts`,
       `relay/src/execution-client.ts`, `worker/src/execution-server.ts`, dispatch handlers,
       durable worker command journal before effect, heartbeat, pinned role identities, exponential capped backoff, explicit stop
       and safe event spool. Apply X6 projection before spooling and test fragmented text with V05.

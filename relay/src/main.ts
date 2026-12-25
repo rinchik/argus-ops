@@ -13,8 +13,16 @@ function main(): void {
     return;
   }
   const client = createBridgeClient(config);
-  const result = client.connect();
-  console.log(`relay connect to ${client.bridgeUrl}: ${result.reason}`);
+  console.log(`relay enabled; bridge target ${client.bridgeUrl} (reconnect loop starts on demand)`);
+  client.startReconnect(() => {
+    console.log('relay reconnect attempt scheduled');
+  });
+  const shutdown = (): void => {
+    client.stop();
+    process.exit(0);
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }
 
 main();
