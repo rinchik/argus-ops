@@ -2,19 +2,16 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_00_TASKS.md) · [Progress index](README.md)
 
-**Status:** in progress. Cards 00.0–00.2 done; next card 00.2a.
+**Status:** in progress. Cards 00.0–00.3 done; next card 00.4.
 
 ## Current checkpoint
 
-00.0–00.2 are complete. Next single action: 00.2a — early
-shared-profile feasibility spike (blocking UI adoption): pinned
-Linux Pi candidate in Compose vs host CLI on explicit synthetic
-profile/session fixtures only. If network or storage assumptions
-cannot be proven, record the exact blocker and stop — do not claim
-parity.
+00.0–00.3 are complete. Next single action: 00.4 — review
+candidate file batches (manifest, package/build, privileged
+endpoints first); classify every proposed file, no imports yet.
 
-- Prerequisite for 00.2a: none beyond 00.2 (met).
-- First card remaining: 00.2a.
+- Prerequisite for 00.4: none beyond 00.3 (met).
+- First card remaining: 00.4.
 - Validation: full gate passes (see 00.1 record).
 - Deviations or blockers: host Pi 1.11.0 vs container pin 1.10.0;
   memory store engine unverified; browser screenshots blocked by
@@ -173,3 +170,33 @@ extension fixture loaded — phase 4/5 blockers for parity claims.
 Commit: 00.2a spike commit (this chunk).
 
 Next: 00.3 — acquire exact Pi Web source in quarantine.
+
+### Task: 00.3 — Acquire exact Pi Web source in quarantine
+
+State: done
+
+Files changed:
+
+- `application_roadmap/2026/12/02-argus_ops_2_0/progress/artifacts/phase-0/UPSTREAM_CANDIDATE.md`
+- `application_roadmap/2026/12/02-argus_ops_2_0/backlog/PHASE_00_TASKS.md`,
+  this note
+
+Acceptance: pinned v0.9.3 commit 0876cf4e acquired in a disposable
+non-root quarantine container (hooks disabled, no submodules,
+--no-checkout); 570 blobs, no symlinks/submodules, single
+executable bin/pi-web.js; MIT license verified; unsigned tag
+recorded with compensating review. No upstream code executed or
+imported. Three advisories recorded, two high (skills-install RCE).
+
+Tests: git ls-remote / ls-tree / cat-file metadata only; GitHub
+API release and advisory lookups.
+
+Security: quarantine had no profile, .env, SSH, Docker socket, or
+Argus volumes; upstream AGENTS.md not followed.
+
+Deviation / remaining risk: unsigned tag; advisory fixes in
+v0.9.3 unverified until 00.4 traces the affected routes.
+
+Commit: 00.3 candidate commit (this chunk).
+
+Next: 00.4 — review candidate file batches.

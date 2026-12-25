@@ -53,7 +53,7 @@ metadata only. No host execution of quarantined code, no real Pi content copied 
       limits, no real data/profile, no host install. **Pass:** V27/V28/V30 early critical assumptions proven
       or concrete gap resolved before UI phase starts. Save `PI_COMPATIBILITY_SPIKE.md` with exact version,
       commands, storage/mount mode, evidence and remaining phase-4 tests. Do not claim actual user parity.
-- [ ] **00.3 — Acquire exact Pi Web source in quarantine.** Follow security S2 steps 1–2. Resolve
+- [x] **00.3 — Acquire exact Pi Web source in quarantine.** Follow security S2 steps 1–2. Resolve
       official repository, exact commit/tag and license, check published advisories, record acquisition
       fingerprint, signatures where available and file tree before extraction. Inspect executable/symlink/
       binary/submodule cases. Use ephemeral non-root public-source-only sandbox, no sensitive mounts or
