@@ -212,6 +212,33 @@ export interface BridgeIdentityRow {
   revoked_at: string | null;
 }
 
+export interface BridgeCommandRow {
+  id: string;
+  run_id: string;
+  op: string;
+  payload_digest: string;
+  payload_json: string;
+  epoch: number;
+  status: 'pending' | 'claimed' | 'started' | 'done' | 'expired';
+  claimed_by: string | null;
+  created_at: string;
+  expires_at: string;
+  acked_at: string | null;
+  completed_at: string | null;
+  response_digest: string | null;
+}
+
+export interface BridgeEventRow {
+  id: number;
+  run_id: string;
+  cursor: number;
+  type: string;
+  payload_json: string;
+  digest: string;
+  epoch: number;
+  created_at: string;
+}
+
 const clampLimit = (limit: number | undefined): number => Math.min(Math.max(limit ?? 50, 1), 200);
 
 export class Store {
@@ -1546,6 +1573,127 @@ export class Store {
     return this.db
       .prepare('SELECT * FROM bridge_identities ORDER BY created_at ASC')
       .all() as BridgeIdentityRow[];
+  }
+
+  // ---- Bridge delivery journal (task 03.4) ----
+
+  getBridgeCommand(id: string): BridgeCommandRow | null {
+    const row = this.db.prepare('SELECT * FROM bridge_commands WHERE id = ?').get(id) as
+      BridgeCommandRow | undefined;
+    return row ?? null;
+  }
+
+  insertBridgeCommand(input: {
+    id: string;
+    runId: string;
+    op: string;
+    payloadDigest: string;
+    payloadJson: string;
+    epoch: number;
+    expiresAt: string;
+  }): void {
+    this.db
+      .prepare(
+        `INSERT INTO bridge_commands
+           (id, run_id, op, payload_digest, payload_json, epoch, status, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+      )
+      .run(
+        input.id,
+        input.runId,
+        input.op,
+        input.payloadDigest,
+        input.payloadJson,
+        input.epoch,
+        new Date().toISOString(),
+        input.expiresAt,
+      );
+  }
+
+  claimNextBridgeCommand(workerId: string): BridgeCommandRow | null {
+    const tx = this.db.transaction(() => {
+      const row = this.db
+        .prepare(
+          `SELECT * FROM bridge_commands
+           WHERE status = 'pending' AND expires_at > ?
+           ORDER BY created_at ASC LIMIT 1`,
+        )
+        .get(new Date().toISOString()) as BridgeCommandRow | undefined;
+      if (!row) return null;
+      this.db
+        .prepare(
+          "UPDATE bridge_commands SET status = 'claimed', claimed_by = ? WHERE id = ? AND status = 'pending'",
+        )
+        .run(workerId, row.id);
+      return { ...row, status: 'claimed' as const, claimed_by: workerId };
+    });
+    return tx();
+  }
+
+  ackBridgeCommand(id: string, workerId: string): boolean {
+    const result = this.db
+      .prepare(
+        "UPDATE bridge_commands SET status = 'started', acked_at = ? WHERE id = ? AND status = 'claimed' AND claimed_by = ?",
+      )
+      .run(new Date().toISOString(), id, workerId);
+    return result.changes > 0;
+  }
+
+  completeBridgeCommand(id: string, workerId: string, responseDigest: string): boolean {
+    const result = this.db
+      .prepare(
+        "UPDATE bridge_commands SET status = 'done', completed_at = ?, response_digest = ? WHERE id = ? AND status = 'started' AND claimed_by = ?",
+      )
+      .run(new Date().toISOString(), responseDigest, id, workerId);
+    return result.changes > 0;
+  }
+
+  expireBridgeCommands(): number {
+    const result = this.db
+      .prepare(
+        "UPDATE bridge_commands SET status = 'expired' WHERE status IN ('pending', 'claimed') AND expires_at <= ?",
+      )
+      .run(new Date().toISOString());
+    return result.changes;
+  }
+
+  getBridgeEvent(runId: string, cursor: number): BridgeEventRow | null {
+    const row = this.db
+      .prepare('SELECT * FROM bridge_events WHERE run_id = ? AND cursor = ?')
+      .get(runId, cursor) as BridgeEventRow | undefined;
+    return row ?? null;
+  }
+
+  insertBridgeEvent(input: {
+    runId: string;
+    cursor: number;
+    type: string;
+    payloadJson: string;
+    digest: string;
+    epoch: number;
+  }): void {
+    this.db
+      .prepare(
+        `INSERT INTO bridge_events (run_id, cursor, type, payload_json, digest, epoch, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.runId,
+        input.cursor,
+        input.type,
+        input.payloadJson,
+        input.digest,
+        input.epoch,
+        new Date().toISOString(),
+      );
+  }
+
+  pollBridgeEvents(runId: string, afterCursor: number, limit: number): BridgeEventRow[] {
+    return this.db
+      .prepare(
+        'SELECT * FROM bridge_events WHERE run_id = ? AND cursor > ? ORDER BY cursor ASC LIMIT ?',
+      )
+      .all(runId, afterCursor, limit) as BridgeEventRow[];
   }
 }
 

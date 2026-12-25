@@ -39,7 +39,7 @@ Read architecture A–B,D, [X3 and X5](../plans/EXECUTION_EDGE_CASES_AND_GATES.m
       test CA/certs in temporary files (never commit keys). Test `backend test/bridge-auth.test.ts`.
       **Pass:** V09/V31 bad/unknown/revoked/wrong-role/client-browser rejected; valid enrolled relay and assigned fake worker join, internal-network-only bridge, no raw
       Pi RPC/public route. Add transport/enrollment ADR and docs; real enrollment deferred.
-- [ ] **03.4 — Command delivery and event journal.** `src/bridge/commands.ts`, `events.ts`,
+- [x] **03.4 — Command delivery and event journal.** `src/bridge/commands.ts`, `events.ts`,
       `src/db/store.ts` next migrations, implement claim, expiry, ack/started, bounded poll, cursor, per-run
       stable run/event/command receipt/digest and deduplication across reconnect epochs (X5). Test `backend test/bridge-delivery.test.ts`. **Pass:** expired/
       duplicate changed body/epoch mismatch unavailable, exact event retry idempotent even after authorized re-registration, conflicting digest denied, no uncertain command

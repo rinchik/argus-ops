@@ -135,3 +135,32 @@ keys committed.
 Commit: 03.3 bridge enrollment commit (this chunk).
 
 Next: 03.4 — first bridge operations (see PHASE_03_TASKS.md).
+
+### Task: 03.4 — Command delivery and event journal
+
+State: done
+
+Files changed:
+
+- `src/db/migrations.ts` (v5 bridge_commands + bridge_events),
+  `src/db/store.ts` (claim/ack/complete/expire + event journal
+  methods)
+- `src/bridge/commands.ts`, `src/bridge/events.ts` (digest
+  deduplication, expiry, idempotent append, cursor polling)
+- `test/bridge-delivery.test.ts`, `test/db.test.ts` (v5)
+
+Acceptance: duplicate identical commands are idempotent;
+changed bodies conflict; expired commands are unavailable,
+never replayed; completion is once-only by the claimant;
+event retries with identical digest are idempotent, digest
+conflicts denied; two runs each start at cursor 1.
+
+Tests: bridge-delivery 5/5; full ./scripts/verify.sh exit 0
+(backend 263 passed / 6 skipped, web 43, runner 11).
+
+Security: no Pi spawned; no HTTP surface yet (03.5 wires the
+relay/worker clients).
+
+Commit: 03.4 delivery journal commit (this chunk).
+
+Next: 03.5 — Relay connection and worker execution client.

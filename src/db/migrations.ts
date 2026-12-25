@@ -232,6 +232,49 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 5,
+    name: 'bridge-delivery',
+    up(db) {
+      db.exec(`
+        -- Durable command journal (task 03.4). A command is
+        -- claimed once, acked once, and completed once; expiry
+        -- makes it unavailable rather than replayable.
+        CREATE TABLE bridge_commands (
+          id TEXT PRIMARY KEY,
+          run_id TEXT NOT NULL,
+          op TEXT NOT NULL,
+          payload_digest TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          epoch INTEGER NOT NULL,
+          status TEXT NOT NULL CHECK (status IN ('pending', 'claimed', 'started', 'done', 'expired')),
+          claimed_by TEXT,
+          created_at TEXT NOT NULL,
+          expires_at TEXT NOT NULL,
+          acked_at TEXT,
+          completed_at TEXT,
+          response_digest TEXT
+        );
+        CREATE INDEX idx_bridge_commands_status ON bridge_commands(status, created_at);
+
+        -- Event journal keyed by (run_id, cursor). Retries with
+        -- the same digest are idempotent; a different digest at
+        -- the same cursor is a conflict and is denied.
+        CREATE TABLE bridge_events (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          run_id TEXT NOT NULL,
+          cursor INTEGER NOT NULL,
+          type TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          digest TEXT NOT NULL,
+          epoch INTEGER NOT NULL,
+          created_at TEXT NOT NULL,
+          UNIQUE (run_id, cursor)
+        );
+        CREATE INDEX idx_bridge_events_run ON bridge_events(run_id, cursor);
+      `);
+    },
+  },
 ];
 
 export interface MigrationResult {
