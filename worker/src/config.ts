@@ -19,6 +19,7 @@ export interface WorkerConfig {
   readonly executionKeyFile?: string;
   readonly allowedClientFingerprints: readonly string[];
   readonly journalDir: string;
+  readonly profileManifest?: string;
 }
 
 const ConfigSchema = z.object({
@@ -34,6 +35,7 @@ const ConfigSchema = z.object({
   executionCertFile: z.string().min(1).optional(),
   executionKeyFile: z.string().min(1).optional(),
   journalDir: z.string().min(1).default('/var/lib/argus/journal'),
+  profileManifest: z.string().min(1).optional(),
 });
 
 export function loadWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
@@ -48,6 +50,7 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
     executionCertFile: env['WORKER_EXECUTION_CERT_FILE'],
     executionKeyFile: env['WORKER_EXECUTION_KEY_FILE'],
     journalDir: env['WORKER_JOURNAL_DIR'],
+    profileManifest: env['WORKER_PROFILE_MANIFEST'],
   });
   if (!parsed.success) {
     throw new Error(

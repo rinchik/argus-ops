@@ -1,0 +1,39 @@
+# Synthetic shared-profile mount fixture (task 03.7). Overlay
+# only; never use with real profile paths. Bind sources are
+# explicit and create_host_path is false, so a missing source
+# fails instead of creating an empty store.
+#
+#   docker compose -f compose.yaml -f compose.worker-fixture.yaml \
+#     --profile bridge up -d pi-worker
+#
+services:
+  pi-worker:
+    environment:
+      WORKER_PROFILE_MANIFEST: /synthetic/argus-fence/manifest.json
+    volumes:
+      - type: bind
+        source: ${ARGUS_PI_FIXTURE_PROFILE:?synthetic fixture profile required}
+        target: /synthetic/pi-agent
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ARGUS_PI_FIXTURE_SESSIONS:?synthetic fixture sessions required}
+        target: /synthetic/pi-agent/sessions
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ARGUS_PI_FIXTURE_MEMORY:?synthetic fixture memory required}
+        target: /synthetic/pi-agent/memory
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ARGUS_PI_FIXTURE_PROJECT:?synthetic fixture project required}
+        target: /synthetic/project
+        read_only: true
+        bind:
+          create_host_path: false
+    # Dedicated cooperative fence directory, independent of the
+    # profile and not accessible to the relay.
+    tmpfs:
+      - /synthetic/argus-fence

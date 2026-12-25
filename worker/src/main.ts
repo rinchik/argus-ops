@@ -1,4 +1,5 @@
 import { loadWorkerConfig } from './config.js';
+import { assertMountManifest, loadMountManifest } from './mount-policy.js';
 import { createExecutionServer } from './execution-server.js';
 
 /**
@@ -9,6 +10,9 @@ import { createExecutionServer } from './execution-server.js';
  */
 function main(): void {
   const config = loadWorkerConfig(process.env);
+  if (config.profileManifest) {
+    assertMountManifest(loadMountManifest(config.profileManifest));
+  }
   if (!config.enabled) {
     console.log(`worker ${config.workerId} disabled (WORKER_ENABLED is not 'true')`);
     return;

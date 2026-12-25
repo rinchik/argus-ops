@@ -1,0 +1,23 @@
+{
+  "agentDir": {
+    "source": "/synthetic/pi-agent",
+    "target": "/synthetic/pi-agent",
+    "readOnly": true
+  },
+  "sessionsDir": {
+    "source": "/synthetic/pi-agent/sessions",
+    "target": "/synthetic/pi-agent/sessions",
+    "readOnly": false
+  },
+  "memoryDirs": [
+    {
+      "source": "/synthetic/pi-agent/memory",
+      "target": "/synthetic/pi-agent/memory",
+      "readOnly": false
+    }
+  ],
+  "projectRoots": [
+    { "source": "/synthetic/project", "target": "/synthetic/project", "readOnly": true }
+  ],
+  "fenceDir": "/synthetic/argus-fence"
+}

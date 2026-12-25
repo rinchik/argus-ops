@@ -59,7 +59,7 @@ Read architecture A–B,D, [X3 and X5](../plans/EXECUTION_EDGE_CASES_AND_GATES.m
       task ack/events/final/cancel. **Pass:** no real native profile, one accepted run yields one task and
       one execution, disconnected runner cannot dispatch. Record worker smoke instructions and limitations.
 
-- [ ] **03.7 — Scoped shared profile mount fixture.** `compose.yaml`, `Dockerfile`, `.env.example`,
+- [x] **03.7 — Scoped shared profile mount fixture.** `compose.yaml`, `Dockerfile`, `.env.example`,
       `worker/src/config.ts`, new `test/worker-mount-policy.test.ts`: implement manifest validation,
       explicitly selected agent directory, verified matching absolute session/project paths, read-only
       profile/resources with protected credential masks and actual writable subdirectory fixture mounts,

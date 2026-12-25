@@ -2,7 +2,7 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_03_TASKS.md) · [Progress index](README.md)
 
-**Status:** in progress. 03.1 done; next card 03.2.
+**Status:** complete. 03.1–03.7 + 03.2a done; next phase: 04.
 
 ## Task completion records
 
@@ -221,3 +221,34 @@ Security: synthetic mode only; no real profile, no Pi spawn.
 Commit: 03.6 native engine commit (this chunk).
 
 Next: 03.7 — Scoped shared profile mount fixture.
+
+### Task: 03.7 — Scoped shared profile mount fixture
+
+State: done
+
+Files changed:
+
+- `worker/src/mount-policy.ts` (manifest validation),
+  `worker/src/config.ts` + `main.ts` (manifest validation at
+  startup)
+- `docker/worker-fixture/manifest.json` (synthetic),
+  `compose.worker-fixture.yaml` (long-syntax binds,
+  create_host_path: false, RO profile, RW sessions/memory,
+  tmpfs fence), `.env.example`, `docker/test.env`
+- `test/worker-mount-policy.test.ts`
+
+Acceptance: synthetic manifest validates; missing/relative
+sources, path mismatches, writable profile, home/SSH/Docker
+socket sources, and fence-inside-profile are all rejected.
+Actual owner manifest deferred (outside Git).
+
+Tests: worker-mount-policy 6/6; full ./scripts/verify.sh
+exit 0.
+
+Security: no real profile paths; no host ports; fence is
+independent of the profile and not relay-accessible.
+
+Commit: 03.7 mount fixture commit (this chunk).
+
+Next: Phase 3 closure — update backlog phase checkbox and
+phase record status; then Phase 4 per START_HERE.

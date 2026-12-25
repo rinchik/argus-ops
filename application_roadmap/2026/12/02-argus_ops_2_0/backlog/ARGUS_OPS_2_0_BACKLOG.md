@@ -49,7 +49,7 @@ Run orchestration checks from the wrapper using Compose. Never give the test con
 - [x] Phase 0 — Baseline and quarantine. All [task cards](PHASE_00_TASKS.md) complete and evidence recorded.
 - [x] Phase 1 — Independent frontend foundation. All [task cards](PHASE_01_TASKS.md) complete and evidence recorded.
 - [x] Phase 2 — Private authenticated control plane. All [task cards](PHASE_02_TASKS.md) complete and evidence recorded.
-- [ ] Phase 3 — Containerized Pi worker and typed bridge. All [task cards](PHASE_03_TASKS.md) complete and evidence recorded.
+- [x] Phase 3 — Containerized Pi worker and typed bridge. All [task cards](PHASE_03_TASKS.md) complete and evidence recorded.
 - [ ] Phase 4 — Containerized Pi execution and safety gates. All [task cards](PHASE_04_TASKS.md) complete and evidence recorded.
 - [ ] Phase 5 — Live sessions, chat, resources and memory. All [task cards](PHASE_05_TASKS.md) complete and evidence recorded.
 - [ ] Phase 6 — Complete Pi Web parity. All [task cards](PHASE_06_TASKS.md) complete and evidence recorded.
