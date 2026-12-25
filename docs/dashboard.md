@@ -102,3 +102,27 @@ static assets and falls back to `index.html` for client-side routes.
   running Pi process; filesystem inventory is shown regardless.
 - Dashboard bundle includes syntax highlighting (~280 kB gzip); no code
   splitting yet.
+
+## 2.0 Phase 1 — mock frontend shape (implemented, mock only)
+
+The following 2.0 frontend shapes exist as presentational,
+mock-backed code and are **not** wired to a live bridge yet
+(live bridge is phases 3–5):
+
+- Typed native view models and mock ports:
+  `web/src/api/native-types.ts`, `web/src/features/chat/chat-port.ts`,
+  `web/src/features/workspace/workspace-port.ts`.
+- Session/project sidebar and Tools/Files panel toggles in
+  `web/src/components/Layout.tsx` (mock data only).
+- Mock composer and conversation list with fake streaming:
+  `web/src/features/chat/Composer.tsx`, `MessageList.tsx`,
+  `MockChat.tsx`.
+- Mock resource browser and settings preview:
+  `web/src/features/resources/ResourceBrowser.tsx`,
+  `SettingsPanel.tsx`, `extension-config.ts`.
+
+Existing 1.x routes (`/`, `/chat`, `/tasks`, `/conversations`,
+`/executions`, `/audit`, `/analytics`, `/resources`) keep their
+live API behavior and remain the operational dashboard. No
+upstream Pi Web code was adopted in Phase 1
+(see `third_party/pi-web/PROVENANCE.md`).

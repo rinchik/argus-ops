@@ -34,7 +34,7 @@ Read architecture A, master plan §3, F01–F15. All data is synthetic; use fake
       commands, resource/status panels, dialogs, settings and keyboard navigation with mock data.
       Add focused component tests per control. **Pass:** F02/03/05/06/07/09 controls render only typed
       mock data and show unavailable states. No fake claims of successful live actions.
-- [ ] **01.5 — Browser shell checkpoint.** Run existing web tests/build and synthetic browser actions
+- [x] **01.5 — Browser shell checkpoint.** Run existing web tests/build and synthetic browser actions
       for F01/F04/F15 at desktop/mobile. Capture redacted images/evidence. Review port provenance and
       dependencies again (V08), fix errors and ensure every current dashboard route/metric still works.
       **Pass:** reviewed standalone Argus UI shape and functional mock interactions, no external resource

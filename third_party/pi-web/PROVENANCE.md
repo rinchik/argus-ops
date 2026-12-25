@@ -38,3 +38,23 @@ dependency graph are not adopted.
   `web/src/features/chat/`, `web/src/features/workspace/`). The
   two approved helpers above remain unimported until a phase
   needs them.
+
+## Phase 1 port (tasks 01.1-01.5)
+
+Phase 1 adopted **no upstream files**. All new frontend code is
+Argus-authored against the 01.1 typed ports:
+
+- `web/src/api/native-types.ts`, `web/src/api/client.ts`
+  (`NativeClient` contract only)
+- `web/src/features/chat/*` (ports, Composer, MessageList, MockChat)
+- `web/src/features/workspace/*` (WorkspacePort, Sidebar)
+- `web/src/features/resources/*` (ResourceBrowser, SettingsPanel,
+  extension-config validation)
+
+Presentational layout concepts (session sidebar, panel toggles,
+composer shape) follow the reviewed matrix categories only.
+No upstream `/api/*`, `lib/terminal-manager.ts`, `lib/npx.ts`,
+auth/model-config/skill/plugin install, self-update, or
+`dangerouslySetInnerHTML` components were copied. No new runtime
+or dev dependencies were added in Phase 1 (`package.json` and
+`web/package.json` unchanged since 301c4f8).

@@ -153,3 +153,30 @@ file access or execution.
 Commit: 01.4 resources commit (this chunk).
 
 Next: 01.5 — Phase 1 integration and browser evidence.
+
+### Task: 01.5 — Browser shell checkpoint
+
+State: done with browser-evidence deviation
+
+Evidence:
+
+- Isolated-container HTTP probe (verify.sh, Discord disabled,
+  web dist built): /, /chat, /analytics, /resources, /tasks,
+  /executions, /audit, /conversations, /healthz all 200.
+- Full ./scripts/verify.sh exit 0 (backend 213 passed /
+  6 skipped, web 42 passed) - no route/metric regressions.
+- Provenance re-reviewed: Phase 1 adopted no upstream files,
+  no dependency changes; PROVENANCE.md and docs/dashboard.md
+  updated with planned-vs-implemented state.
+
+Deviation / remaining risk: desktop/mobile browser screenshots
+could not be captured - Firefox headless fails in this sandbox
+(00.1 finding: profile/sandbox xattr error, reproduced at
+01.5). jsdom tests (F01 shell/sidebar, F04 composer/streaming,
+F15 resources/settings) stand in; retake browser evidence
+with approved tooling at Phase 2/3 checkpoint.
+
+Commit: 01.5 checkpoint commit (this chunk).
+
+Phase 1 complete. Next phase: 02 (bridge contract) per
+PHASE_02_TASKS.md - read START_HERE.md first.
