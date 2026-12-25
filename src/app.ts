@@ -174,6 +174,15 @@ export async function createApp(
     logger: logger.child({ component: 'api' }),
     token: config.api.token,
     allowedHosts: config.api.allowedHosts,
+    ...(config.auth.mode === 'v2' && config.auth.sessionSecret
+      ? {
+          auth: {
+            sessionSecret: config.auth.sessionSecret,
+            idleTtlMs: config.auth.idleTtlMs,
+            absoluteTtlMs: config.auth.absoluteTtlMs,
+          },
+        }
+      : {}),
     ingest,
     taskOps,
     mediaStore: new MediaStore(MEDIA_DIR),

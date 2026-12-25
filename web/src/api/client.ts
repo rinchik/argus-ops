@@ -46,6 +46,62 @@ export function apiToken(): string | null {
   }
 }
 
+/**
+ * v2 browser auth (task 02.2): the session cookie carries identity
+ * (credentials: 'include'); the CSRF token is kept in memory only,
+ * never in localStorage. When a CSRF token is held, the legacy
+ * bearer token is not sent.
+ */
+let csrfToken: string | null = null;
+
+export function setCsrfToken(token: string | null): void {
+  csrfToken = token;
+}
+
+export function authHeaders(): Record<string, string> {
+  if (csrfToken) return { 'x-csrf-token': csrfToken };
+  const token = apiToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+export interface SessionStatus {
+  mode: 'legacy' | 'v2';
+  authenticated: boolean;
+  csrfToken?: string;
+}
+
+export async function sessionStatus(): Promise<SessionStatus> {
+  const response = await fetch('/v1/auth/status', { credentials: 'include' });
+  if (!response.ok) return { mode: 'legacy', authenticated: false };
+  const status = (await response.json()) as SessionStatus;
+  if (status.mode === 'v2' && status.authenticated && status.csrfToken) {
+    setCsrfToken(status.csrfToken);
+  }
+  return status;
+}
+
+export async function login(password: string): Promise<boolean> {
+  const response = await fetch('/v1/auth/login', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password }),
+  });
+  if (!response.ok) return false;
+  const body = (await response.json()) as { ok: boolean; csrfToken?: string };
+  if (body.ok && body.csrfToken) setCsrfToken(body.csrfToken);
+  return body.ok;
+}
+
+export async function logout(): Promise<void> {
+  await fetch('/v1/auth/logout', {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+  }).catch(() => undefined);
+  setCsrfToken(null);
+}
+
 export function buildUrl(path: string, query: Record<string, QueryValue> = {}): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
@@ -60,12 +116,10 @@ export async function apiFetch<T>(
   path: string,
   query: Record<string, QueryValue> = {},
 ): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
-  const token = apiToken();
-  if (token) headers['Authorization'] = `Bearer ${token}`;
+  const headers: Record<string, string> = { Accept: 'application/json', ...authHeaders() };
   let response: Response;
   try {
-    response = await fetch(buildUrl(path, query), { headers });
+    response = await fetch(buildUrl(path, query), { headers, credentials: 'include' });
   } catch (err) {
     throw new ApiError(
       0,
@@ -138,10 +192,14 @@ export const api = {
       'Content-Type': 'application/octet-stream',
       'x-filename': file.name,
       Accept: 'application/json',
+      ...authHeaders(),
     };
-    const token = apiToken();
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-    const response = await fetch('/v1/attachments', { method: 'POST', headers, body: file });
+    const response = await fetch('/v1/attachments', {
+      method: 'POST',
+      headers,
+      body: file,
+      credentials: 'include',
+    });
     if (!response.ok) {
       let message = `upload failed (${response.status})`;
       try {
@@ -162,12 +220,16 @@ export async function apiWrite<T>(path: string, body: Record<string, unknown>): 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     Accept: 'application/json',
+    ...authHeaders(),
   };
-  const token = apiToken();
-  if (token) headers['Authorization'] = `Bearer ${token}`;
   let response: Response;
   try {
-    response = await fetch(path, { method: 'POST', headers, body: JSON.stringify(body) });
+    response = await fetch(path, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      credentials: 'include',
+    });
   } catch (err) {
     throw new ApiError(
       0,

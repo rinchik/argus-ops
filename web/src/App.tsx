@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { sessionStatus } from './api/client.js';
 import { Layout } from './components/Layout.js';
 import { Overview } from './pages/Overview.js';
 import { Tasks } from './pages/Tasks.js';
@@ -11,9 +13,37 @@ import { Audit } from './pages/Audit.js';
 import { Analytics } from './pages/Analytics.js';
 import { Resources } from './pages/Resources.js';
 import { Chat } from './pages/Chat.js';
+import { Login } from './pages/Login.js';
 import { EmptyState } from './components/ui.js';
 
+type AuthGate = 'checking' | 'legacy' | 'login' | 'ready';
+
 export function App() {
+  const [gate, setGate] = useState<AuthGate>('checking');
+  useEffect(() => {
+    let cancelled = false;
+    sessionStatus()
+      .then((status) => {
+        if (cancelled) return;
+        setGate(status.mode === 'v2' ? (status.authenticated ? 'ready' : 'login') : 'legacy');
+      })
+      .catch(() => {
+        if (!cancelled) setGate('legacy');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  if (gate === 'checking') return <p className="muted">Loading…</p>;
+  if (gate === 'login') {
+    return (
+      <BrowserRouter>
+        <Routes>
+          <Route path="*" element={<Login />} />
+        </Routes>
+      </BrowserRouter>
+    );
+  }
   return (
     <BrowserRouter>
       <Routes>

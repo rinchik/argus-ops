@@ -49,3 +49,36 @@ stored or logged; bootstrap reads stdin only.
 Commit: 02.1 auth identity commit (this chunk).
 
 Next: 02.2 — Login/session/CSRF.
+
+### Task: 02.2 — Login/session/CSRF
+
+State: done
+
+Files changed:
+
+- `src/api/auth/session-auth.ts` (cookie parsing, HMAC CSRF,
+  session issue/validate)
+- `src/api/server.ts` (v2 guard in onRequest, login/logout/status
+  routes, login rate limit + origin check)
+- `src/app.ts` (pass auth config in v2 mode)
+- `web/src/api/client.ts` (cookie credentials, in-memory CSRF,
+  sessionStatus/login/logout; legacy bearer preserved)
+- `web/src/pages/Login.tsx`, `web/src/App.tsx` (login gate in
+  v2 only)
+- `test/auth-api.test.ts`, `web/src/pages/Login.test.tsx`
+
+Acceptance: login issues httpOnly SameSite=Lax cookie; protected
+reads require a session; mutations require the session-bound
+CSRF token; logout revokes; wrong password and cross-origin
+login rejected; rate limit returns 429 after 5 attempts.
+
+Tests: auth-api.test.ts 4/4, Login.test.tsx 2/2; full
+./scripts/verify.sh exit 0 (backend 228 passed / 6 skipped,
+web 44 passed).
+
+Security: raw tokens never stored; CSRF is session-bound HMAC;
+login rate-limited; no localStorage credential storage.
+
+Commit: 02.2 login/session/CSRF commit (this chunk).
+
+Next: 02.3 — Guard every route and stream.

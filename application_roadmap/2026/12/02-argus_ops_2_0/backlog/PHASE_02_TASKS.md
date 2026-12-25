@@ -20,7 +20,7 @@ new private mode while validating auth against synthetic state.
       reviewed crypto (Node built-ins preferred); no raw credential DB/log. Test `backend test/config.test.ts`,
       `test/db.test.ts` and new auth-store test. **Pass:** invalid/missing prod settings fail explicitly;
       old migrations upgrade and new DB works, auth record redacted. Add auth ADR.
-- [ ] **02.2 — Login/session/CSRF.** `src/api/auth/`, `src/api/server.ts`, `web/src/api/client.ts`,
+- [x] **02.2 — Login/session/CSRF.** `src/api/auth/`, `src/api/server.ts`, `web/src/api/client.ts`,
       login view and route gate. Implement login/logout/session status, hashed credential verification,
       rate limit, cookie attributes, idle/absolute expiry, rotation/revocation, reauth and CSRF, including login origin. Remove browser reliance
       on stored `argus.apiToken` for new auth mode while maintaining a isolated legacy mode during

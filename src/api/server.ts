@@ -16,6 +16,16 @@ import {
 import type { OllamaProbeResult } from '../pi/ollama.js';
 import type { IngestService, TaskOperations } from '../ingest/service.js';
 import { MAX_ATTACHMENTS_PER_MESSAGE, type MediaStore } from '../media/store.js';
+import { verifyPassword } from './auth/password.js';
+import {
+  clearSessionCookieHeader,
+  csrfTokenFor,
+  issueSession,
+  parseCookie,
+  SESSION_COOKIE,
+  sessionCookieHeader,
+  validateSession,
+} from './auth/session-auth.js';
 
 /**
  * Versioned REST API: read-only operational surface plus the three
@@ -62,6 +72,12 @@ export interface ApiServerOptions {
     readonly provider: string | null;
     readonly model: string | null;
     readonly tools: readonly string[];
+  };
+  /** v2 browser auth (task 02.2). Absent = legacy bearer/loopback mode. */
+  readonly auth?: {
+    readonly sessionSecret: string;
+    readonly idleTtlMs: number;
+    readonly absoluteTtlMs: number;
   };
 }
 
@@ -196,6 +212,36 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     }
   };
 
+  const secureCookies = process.env['NODE_ENV'] === 'production';
+
+  /** v2 browser-session guard: cookie session + CSRF on mutations. */
+  const requireSessionAuth = async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
+    const auth = options.auth;
+    if (!auth) return;
+    const path = req.url.split('?')[0] ?? req.url;
+    // Login and status are reachable without a session; login checks
+    // Origin itself, status reports unauthenticated honestly.
+    if (path === '/v1/auth/login' || path === '/v1/auth/status') return;
+    const session = validateSession(
+      options.store,
+      parseCookie(req.headers.cookie, SESSION_COOKIE),
+      auth.sessionSecret,
+      auth.idleTtlMs,
+    );
+    if (!session) {
+      await reply.code(401).send({
+        error: { code: 'unauthorized', message: 'browser session required' },
+      });
+      return;
+    }
+    const mutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method);
+    if (mutating && req.headers['x-csrf-token'] !== session.csrfToken) {
+      await reply.code(403).send({
+        error: { code: 'csrf', message: 'missing or invalid CSRF token' },
+      });
+    }
+  };
+
   const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
   const allowedHosts = new Set([
     ...LOOPBACK_HOSTS,
@@ -232,7 +278,11 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
       return;
     }
     if (req.url.startsWith('/v1/') && !req.url.startsWith('/v1/health')) {
-      await requireAuth(req, reply);
+      if (options.auth) {
+        await requireSessionAuth(req, reply);
+      } else {
+        await requireAuth(req, reply);
+      }
     }
   });
 
@@ -338,6 +388,98 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     }
     return body;
   });
+
+  // --- v2 browser auth (task 02.2) ------------------------------------------------
+  // Only registered in v2 mode; legacy deployments never expose login.
+  if (options.auth) {
+    const loginAttempts = new Map<string, { count: number; windowStart: number }>();
+    const loginSchema = z.object({ password: z.string().min(1).max(1024) });
+
+    app.post('/v1/auth/login', async (req, reply) => {
+      const auth = options.auth;
+      if (!auth)
+        return reply.code(404).send({ error: { code: 'not_found', message: 'auth disabled' } });
+      // Login origin check: a cross-origin form POST must not be able
+      // to log in (or plant a session) from another site.
+      const origin = req.headers.origin;
+      if (origin) {
+        let originHost = '';
+        try {
+          originHost = new URL(origin).hostname.toLowerCase();
+        } catch {
+          originHost = '';
+        }
+        if (!allowedHosts.has(originHost)) {
+          return reply
+            .code(403)
+            .send({ error: { code: 'forbidden_origin', message: 'origin not allowed' } });
+        }
+      }
+      const key = req.socket.remoteAddress ?? 'unknown';
+      const now = Date.now();
+      const window = loginAttempts.get(key) ?? { count: 0, windowStart: now };
+      if (now - window.windowStart > 60_000) {
+        window.count = 0;
+        window.windowStart = now;
+      }
+      window.count += 1;
+      loginAttempts.set(key, window);
+      if (window.count > 5) {
+        options.store.recordAuthAudit('login_rate_limited');
+        return reply
+          .code(429)
+          .send({ error: { code: 'rate_limited', message: 'too many login attempts' } });
+      }
+      const parsed = loginSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply
+          .code(400)
+          .send({ error: { code: 'invalid_body', message: 'password required' } });
+      }
+      const stored = options.store.getOwnerCredentialHash();
+      if (!stored || !verifyPassword(parsed.data.password, stored)) {
+        options.store.recordAuthAudit('login_failed', 'reason:bad_password');
+        return reply
+          .code(401)
+          .send({ error: { code: 'unauthorized', message: 'invalid credentials' } });
+      }
+      const { token, sessionId } = issueSession(options.store, auth.idleTtlMs, auth.absoluteTtlMs);
+      options.store.recordAuthAudit('login_succeeded');
+      reply.header('Set-Cookie', sessionCookieHeader(token, secureCookies));
+      return { ok: true, csrfToken: csrfTokenFor(auth.sessionSecret, sessionId) };
+    });
+
+    app.get('/v1/auth/status', (req) => {
+      const auth = options.auth;
+      if (!auth) return { mode: 'legacy' as const, authenticated: false };
+      const session = validateSession(
+        options.store,
+        parseCookie(req.headers.cookie, SESSION_COOKIE),
+        auth.sessionSecret,
+        auth.idleTtlMs,
+      );
+      return session
+        ? { mode: 'v2' as const, authenticated: true, csrfToken: session.csrfToken }
+        : { mode: 'v2' as const, authenticated: false };
+    });
+
+    app.post('/v1/auth/logout', async (req, reply) => {
+      const auth = options.auth;
+      if (!auth) {
+        return reply.code(404).send({ error: { code: 'not_found', message: 'auth disabled' } });
+      }
+      const session = validateSession(
+        options.store,
+        parseCookie(req.headers.cookie, SESSION_COOKIE),
+        auth.sessionSecret,
+        auth.idleTtlMs,
+      );
+      if (session) options.store.revokeBrowserSession(session.id);
+      options.store.recordAuthAudit('logout');
+      reply.header('Set-Cookie', clearSessionCookieHeader(secureCookies));
+      return { ok: true };
+    });
+  }
 
   // --- tasks --------------------------------------------------------------------
 
