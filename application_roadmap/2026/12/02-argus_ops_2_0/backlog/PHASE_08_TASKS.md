@@ -24,7 +24,7 @@ Cite matching evidence from that build and run any missing cases. Fix findings i
       secrets and an adversarial tool/log fixture; inspect output and network capture only within permitted
       local test boundary. Fix findings in focused tasks. **Pass:** no unauthorized effect or data leak,
       documented native same-user residual risk; unresolved blockers prevent live enrollment.
-- [ ] **08.3 — Failure, capacity and session tests.** Close V15–16, V20–22, V26–28 and V32–34 with synthetic concurrent
+- [x] **08.3 — Failure, capacity and session tests.** Close V15–16, V20–22, V26–28 and V32–34 with synthetic concurrent
       requests, lost ack, reconnect, duplicate commands, runner/crash/cancel, spool capacity, worker child
       termination, measured streaming/pagination targets in validation P3. Add `test/load-recovery.test.ts`
       or native fixtures with bounded workloads. **Pass:** measured targets or explicit accepted measured

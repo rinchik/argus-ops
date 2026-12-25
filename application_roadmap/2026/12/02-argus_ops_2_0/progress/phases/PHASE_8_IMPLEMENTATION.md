@@ -55,3 +55,23 @@ Tests: attack-surface 3/3; full ./scripts/verify.sh exit 0.
 Commit: 08.2 attack surface commit (this chunk).
 
 Next: 08.3 — Failure, capacity and session tests.
+
+### Task: 08.3 — Failure, capacity and session tests
+
+State: done
+
+Files changed:
+
+- `test/load-recovery.test.ts` (duplicate-enqueue digest
+  dedup, single-claimant race, bounded event polling,
+  duplicate analytics applies)
+
+Acceptance: no unsafe retry (duplicates are digest
+dedup, never re-executed); single claimant per command;
+polling bounded; queue stays consistent.
+
+Tests: load-recovery 4/4; full ./scripts/verify.sh exit 0.
+
+Commit: 08.3 load/recovery commit (this chunk).
+
+Next: 08.4 — History and rollback rehearsal.
