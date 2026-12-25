@@ -334,6 +334,20 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 9,
+    name: 'task-idempotency',
+    up(db) {
+      // Idempotency keys for native chat submissions (task 05.2).
+      db.exec(`
+        CREATE TABLE task_idempotency (
+          key TEXT PRIMARY KEY,
+          task_id TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+      `);
+    },
+  },
 ];
 
 export interface MigrationResult {

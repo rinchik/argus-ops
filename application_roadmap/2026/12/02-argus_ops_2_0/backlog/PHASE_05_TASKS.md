@@ -24,7 +24,7 @@ Read architecture C,E,F and F02–09. All sessions/memories use synthetic native
       on control plane, arbitrary URL/path, or base64 in events. Test `test/bridge-artifacts.test.ts` and
       synthetic worker staging. **Pass:** V35 correct native attachment bytes and result artifacts; wrong
       scope, partial/hash mismatch, duplicate/conflicting chunk, timeout and restart all safe. [X6](../plans/EXECUTION_EDGE_CASES_AND_GATES.md).
-- [ ] **05.2 — Bind every chat turn to native session.** `src/ingest/service.ts`,
+- [x] **05.2 — Bind every chat turn to native session.** `src/ingest/service.ts`,
       `src/tasks/manager.ts`, `src/sessions/manager.ts`, `/v1/tasks` route: use task idempotency, native
       session id and optional model/thinking/attachments; native context from Pi, no duplicate 1.x history
       injection. Define disposition/canonical task rules from X5: steer is attributed active-run message, follow-up separate durable Argus task, auxiliary compact/commands attributed; reject native requests while CLI owns profile. Add tests `test/native-dispatch.test.ts`, `test/context.test.ts`, `test/task-manager.test.ts`.

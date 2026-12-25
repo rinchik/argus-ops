@@ -1,0 +1,79 @@
+import type { Store } from '../db/store.js';
+import type { TaskOperations } from './service.js';
+
+/**
+ * Native chat dispatch (task 05.2). Every native turn binds to
+ * a mapped native session and is idempotent by key. Native
+ * context comes from Pi itself — no 1.x history injection.
+ * Work is rejected (503) while the runner is offline or the
+ * CLI owns the profile.
+ */
+export class DispatchError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'DispatchError';
+  }
+}
+
+export type TurnKind = 'steer' | 'follow-up' | 'auxiliary';
+
+export function classifyTurn(input: { activeRun: boolean; auxiliary?: boolean }): TurnKind {
+  if (input.auxiliary) return 'auxiliary';
+  return input.activeRun ? 'steer' : 'follow-up';
+}
+
+export interface NativeDispatchOptions {
+  readonly runnerConnected: () => boolean;
+  readonly canDispatch: () => boolean;
+}
+
+export class NativeDispatch {
+  constructor(
+    private readonly store: Store,
+    private readonly ops: TaskOperations,
+    private readonly options: NativeDispatchOptions,
+  ) {}
+
+  async submit(input: {
+    nativeSessionRef: string;
+    prompt: string;
+    idempotencyKey?: string;
+    model?: string;
+    thinking?: string;
+    conversationId?: string;
+  }): Promise<{ taskId: string; idempotent: boolean; nativeSessionId: string }> {
+    if (!this.options.runnerConnected()) {
+      throw new DispatchError(503, 'runner is offline');
+    }
+    if (!this.options.canDispatch()) {
+      throw new DispatchError(503, 'profile is not owned by the browser');
+    }
+    const session = this.store.getNativeSessionByRef(input.nativeSessionRef);
+    if (!session) throw new DispatchError(404, 'native session not found');
+    if (input.idempotencyKey) {
+      const existing = this.store.getIdempotentTask(input.idempotencyKey);
+      if (existing)
+        return { taskId: existing, idempotent: true, nativeSessionId: session.native_id };
+    }
+    const conversation =
+      input.conversationId && this.ops.getConversation(input.conversationId)
+        ? { id: input.conversationId }
+        : (this.ops.findConversation('web', 'web-default') ??
+          this.ops.createConversation({ source: 'web', channelId: 'web-default', guildId: null }));
+    const result = await this.ops.submit({
+      conversationId: conversation.id,
+      source: 'web',
+      prompt: input.prompt,
+      notifyKey: conversation.id,
+    });
+    if (!result.task || result.rejection) {
+      throw new DispatchError(503, result.rejection ?? 'submission rejected');
+    }
+    this.store.setTaskPiSessionId(result.task.id, session.native_id);
+    if (input.idempotencyKey) this.store.recordIdempotency(input.idempotencyKey, result.task.id);
+    return { taskId: result.task.id, idempotent: false, nativeSessionId: session.native_id };
+  }
+}

@@ -69,3 +69,27 @@ verify:runner 44 passed; full ./scripts/verify.sh exit 0.
 Commit: 05.1a artifact transport commit (this chunk).
 
 Next: 05.2 — Bind every chat turn to native session.
+
+### Task: 05.2 — Bind every chat turn to native session
+
+State: done
+
+Files changed:
+
+- `src/db/migrations.ts` (v9 task_idempotency), `src/db/store.ts`
+  (idempotency + setTaskPiSessionId)
+- `src/ingest/native-dispatch.ts` (NativeDispatch, turn
+  classification), `src/api/server.ts` (nativeSessionRef
+  branch in POST /v1/tasks)
+- `test/native-dispatch.test.ts`
+
+Acceptance: native turns bind pi_session_id and are
+idempotent by key; offline or CLI-owned profiles reject
+with 503; steer/follow-up/auxiliary classification; 1.x
+path untouched without a native ref.
+
+Tests: native-dispatch 3/3; full ./scripts/verify.sh exit 0.
+
+Commit: 05.2 native dispatch commit (this chunk).
+
+Next: 05.3 — Streaming and session navigation.

@@ -1,0 +1,110 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { openDatabase } from '../src/db/connection.js';
+import { runMigrations } from '../src/db/migrations.js';
+import { Store } from '../src/db/store.js';
+import { NativeDispatch, classifyTurn } from '../src/ingest/native-dispatch.js';
+import type { TaskOperations } from '../src/ingest/service.js';
+import { refForNativeId } from '../src/sessions/native-refs.js';
+
+let dir: string;
+let store: Store;
+
+afterEach(() => {
+  store?.close();
+  if (dir) rmSync(dir, { recursive: true, force: true });
+});
+
+function fakeOps(submitted: { prompt: string }[]): TaskOperations {
+  let counter = 0;
+  return {
+    async submit(input) {
+      counter += 1;
+      submitted.push({ prompt: input.prompt });
+      return { task: { id: `task-${counter}` } as never, rejection: null };
+    },
+    async continueTask() {
+      throw new Error('not used');
+    },
+    async cancel() {
+      return { ok: true, reason: null };
+    },
+    getTask() {
+      return null;
+    },
+    getConversation(id) {
+      return { id, source: 'web' };
+    },
+    listTasksForConversation() {
+      return { items: [], total: 0, limit: 50, offset: 0 };
+    },
+    createConversation() {
+      return { id: 'conv-1' };
+    },
+    findConversation() {
+      return null;
+    },
+    recordMessage() {
+      // no-op
+    },
+  };
+}
+
+describe('native dispatch (05.2)', () => {
+  it('binds a turn to the native session and is idempotent by key', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-dispatch-'));
+    const { db, fts5 } = openDatabase(join(dir, 'test.db'));
+    runMigrations(db, fts5);
+    store = new Store(db, fts5);
+    store.upsertNativeSession({ nativeId: 'native-1', ref: refForNativeId('native-1') });
+    const submitted: { prompt: string }[] = [];
+    const dispatch = new NativeDispatch(store, fakeOps(submitted), {
+      runnerConnected: () => true,
+      canDispatch: () => true,
+    });
+    const first = await dispatch.submit({
+      nativeSessionRef: refForNativeId('native-1'),
+      prompt: 'hello',
+      idempotencyKey: 'key-1',
+    });
+    const second = await dispatch.submit({
+      nativeSessionRef: refForNativeId('native-1'),
+      prompt: 'hello',
+      idempotencyKey: 'key-1',
+    });
+    expect(first.idempotent).toBe(false);
+    expect(second).toMatchObject({ idempotent: true, taskId: first.taskId });
+    expect(submitted).toHaveLength(1);
+    expect(first.nativeSessionId).toBe('native-1');
+  });
+
+  it('rejects offline and CLI-owned profiles with 503', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-dispatch-'));
+    const { db, fts5 } = openDatabase(join(dir, 'test.db'));
+    runMigrations(db, fts5);
+    store = new Store(db, fts5);
+    store.upsertNativeSession({ nativeId: 'native-1', ref: refForNativeId('native-1') });
+    const offline = new NativeDispatch(store, fakeOps([]), {
+      runnerConnected: () => false,
+      canDispatch: () => true,
+    });
+    await expect(
+      offline.submit({ nativeSessionRef: refForNativeId('native-1'), prompt: 'x' }),
+    ).rejects.toMatchObject({ status: 503 });
+    const cliOwned = new NativeDispatch(store, fakeOps([]), {
+      runnerConnected: () => true,
+      canDispatch: () => false,
+    });
+    await expect(
+      cliOwned.submit({ nativeSessionRef: refForNativeId('native-1'), prompt: 'x' }),
+    ).rejects.toMatchObject({ status: 503 });
+  });
+
+  it('classifies steer, follow-up, and auxiliary turns', () => {
+    expect(classifyTurn({ activeRun: true })).toBe('steer');
+    expect(classifyTurn({ activeRun: false })).toBe('follow-up');
+    expect(classifyTurn({ activeRun: true, auxiliary: true })).toBe('auxiliary');
+  });
+});

@@ -17,6 +17,7 @@ import type { OllamaProbeResult } from '../pi/ollama.js';
 import type { IngestService, TaskOperations } from '../ingest/service.js';
 import { MAX_ATTACHMENTS_PER_MESSAGE, type MediaStore } from '../media/store.js';
 import { verifyPassword } from './auth/password.js';
+import { DispatchError, type NativeDispatch } from '../ingest/native-dispatch.js';
 import { registerApprovalRoutes } from './routes/approvals.js';
 import { registerPiProfileRoutes } from './routes/pi-profile.js';
 import { registerNativeSessionRoutes } from './routes/native-sessions.js';
@@ -65,6 +66,8 @@ export interface ApiServerOptions {
   readonly allowedHosts?: readonly string[];
   /** Built frontend directory (dist/web). When present, served same-origin. */
   readonly webRoot?: string;
+  /** Native session dispatch (task 05.2). */
+  readonly nativeDispatch?: NativeDispatch;
   /** Directory of native session files for message counts (05.1). */
   readonly nativeSessionDir?: string;
   /** Profile ownership fence + live-access flag (04.8). */
@@ -623,6 +626,11 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
         .array(z.string().min(1).max(200))
         .max(MAX_ATTACHMENTS_PER_MESSAGE)
         .optional(),
+      /** Native session binding (task 05.2); routes via NativeDispatch. */
+      nativeSessionRef: z.string().min(1).max(200).optional(),
+      model: z.string().min(1).max(200).optional(),
+      thinking: z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']).optional(),
+      idempotencyKey: z.string().min(1).max(200).optional(),
     })
     .refine((value) => (value.prompt?.length ?? 0) > 0 || (value.attachmentIds?.length ?? 0) > 0, {
       message: 'prompt or attachmentIds is required',
@@ -648,6 +656,35 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
           message: parsed.error.issues.map((i) => i.message).join('; '),
         },
       });
+    }
+    // Native dispatch (task 05.2): bind the turn to a mapped
+    // native session with idempotency; 1.x path is untouched
+    // when no nativeSessionRef is supplied.
+    if (parsed.data.nativeSessionRef) {
+      if (!options.nativeDispatch) return reply.code(503).send(webIngestUnavailable());
+      if (!parsed.data.prompt) {
+        return reply.code(400).send({
+          error: { code: 'invalid_body', message: 'prompt is required for native dispatch' },
+        });
+      }
+      try {
+        const result = await options.nativeDispatch.submit({
+          nativeSessionRef: parsed.data.nativeSessionRef,
+          prompt: parsed.data.prompt,
+          idempotencyKey: parsed.data.idempotencyKey,
+          model: parsed.data.model,
+          thinking: parsed.data.thinking,
+          conversationId: parsed.data.conversationId,
+        });
+        return reply.code(result.idempotent ? 200 : 201).send(result);
+      } catch (error) {
+        if (error instanceof DispatchError) {
+          return reply
+            .code(error.status)
+            .send({ error: { code: 'dispatch_rejected', message: error.message } });
+        }
+        throw error;
+      }
     }
     // Phase 10: resolve uploaded attachment ids to stored refs; unknown
     // or missing ids fail the request before any task is created.

@@ -1852,6 +1852,25 @@ export class Store {
     return result.changes > 0;
   }
 
+  getIdempotentTask(key: string): string | null {
+    const row = this.db.prepare('SELECT task_id FROM task_idempotency WHERE key = ?').get(key) as
+      { task_id: string } | undefined;
+    return row?.task_id ?? null;
+  }
+
+  recordIdempotency(key: string, taskId: string): void {
+    this.db
+      .prepare('INSERT OR IGNORE INTO task_idempotency (key, task_id, created_at) VALUES (?, ?, ?)')
+      .run(key, taskId, new Date().toISOString());
+  }
+
+  setTaskPiSessionId(taskId: string, piSessionId: string): boolean {
+    const result = this.db
+      .prepare('UPDATE tasks SET pi_session_id = ? WHERE id = ?')
+      .run(piSessionId, taskId);
+    return result.changes > 0;
+  }
+
   getProfileOwnership(): ProfileOwnershipRow {
     return this.db
       .prepare('SELECT * FROM profile_ownership WHERE id = 1')
