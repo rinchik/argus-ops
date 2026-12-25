@@ -2,16 +2,19 @@ name: argus-ops
 
 # Argus Ops — Docker Compose deployment.
 #
-# Primary lifecycle management. The production service (`argus`) is the only
-# one started by `docker compose up -d --build`; `dev` and `test` are opt-in
-# profiles for development workflows (see docs/deployment.md).
+# Production only. The `argus` service is started by
+# `docker compose up -d --build`. Test and development services live in
+# `compose.test.yaml` and run only through `scripts/verify.sh` /
+# `scripts/dev.sh`, which stage a sanitized copy of the source tree and
+# inject only the committed synthetic `docker/test.env` — never the
+# real `.env`, the host workspace, or the host Pi profile.
 #
 # Container security posture (baseline):
 #   - dedicated non-root user (uid 10001) inside the image
 #   - all Linux capabilities dropped
 #   - no privileged mode, no host network, no host PID namespace
 #   - no Docker socket, no host home/Pi/SSH mounts
-#   - REST API published to host loopback only
+#   - REST API published on a single configured interface only
 #   - Discord connectivity is outbound-only (no inbound ports)
 #   - graceful shutdown via stop_grace_period + init (tini) for signal routing
 
@@ -49,74 +52,12 @@ services:
       # /Volumes/Projects/workspace (macOS); override with HOST_WORKSPACE
       # in .env on other hosts. Mounted at /host-workspace:ro so the
       # agent can consult project docs but can never write to the host.
-      # The test service deliberately omits this mount.
       - ${HOST_WORKSPACE:-/Volumes/Projects/workspace}:/host-workspace:ro
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
-
-  # Development environment: source bind mount, watch mode, same volumes as
-  # production (separate named volumes so dev never touches prod data).
-  # Usage: docker compose --profile dev run --rm dev npm run dev
-  dev:
-    profiles: [dev]
-    build:
-      context: .
-      target: dev
-    image: argus-ops-dev:latest
-    init: true
-    env_file:
-      - path: .env
-        required: false
-    ports:
-      - '127.0.0.1:8090:8090'
-      - '127.0.0.1:5173:5173'
-    extra_hosts:
-      - 'host.docker.internal:host-gateway'
-    volumes:
-      - .:/app
-      # Anonymous volumes: keep image-built node_modules hidden by the source
-      # bind mount, seeded from the image on first use.
-      - /app/node_modules
-      - /app/web/node_modules
-      - argus-data-dev:/var/lib/argus
-      - argus-pi-config-dev:/var/lib/argus/pi-config
-      # Same read-only host documentation mount as production, so dev
-      # behaves like the deployed agent (see argus service above).
-      - ${HOST_WORKSPACE:-/Volumes/Projects/workspace}:/host-workspace:ro
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-    command: npm run dev
-
-  # Test environment: same image as dev, runs the automated suite.
-  # Usage: docker compose --profile test run --rm test
-  # One-off gates: docker compose --profile test run --rm test npm run typecheck
-  #                docker compose --profile test run --rm test npm run lint
-  #                docker compose --profile test run --rm test npm run build
-  test:
-    profiles: [test]
-    build:
-      context: .
-      target: dev
-    image: argus-ops-dev:latest
-    env_file:
-      - path: .env
-        required: false
-    volumes:
-      - .:/app
-      - /app/node_modules
-      - /app/web/node_modules
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-    command: npm run verify
 
 volumes:
   argus-data:
   argus-pi-config:
-  argus-data-dev:
-  argus-pi-config-dev:

@@ -1,0 +1,79 @@
+# Isolated test/dev Compose project (Argus Ops 2.0 task 00.0, plan X1).
+#
+# Run only through scripts/verify.sh and scripts/dev.sh. The wrapper stages
+# a sanitized copy of the source tree outside the repository, exports the
+# staging directory as ARGUS_TEST_SOURCE_DIR, and selects this file with
+# COMPOSE_FILE. The bind mount and build context therefore REQUIRE that
+# variable and can never default to the live source tree, the real `.env`,
+# the host workspace, or the host Pi profile.
+#
+# All environment comes from the committed synthetic docker/test.env
+# (fake values only) plus explicit environment below. Integration tests
+# are disabled by default (ARGUS_INTEGRATION_TESTS=0). Production volumes
+# and the production image are never used.
+
+name: argus-ops-test
+
+services:
+  test:
+    profiles: [test]
+    build:
+      context: ${ARGUS_TEST_SOURCE_DIR:?ARGUS_TEST_SOURCE_DIR is required}
+      target: dev
+    image: argus-ops-test:isolated
+    init: true
+    env_file:
+      - path: docker/test.env
+        required: true
+    environment:
+      NODE_ENV: development
+      ARGUS_INTEGRATION_TESTS: '0'
+    volumes:
+      # Staged source only; anonymous volumes keep the image-built
+      # node_modules hidden behind the bind mount.
+      - ${ARGUS_TEST_SOURCE_DIR:?ARGUS_TEST_SOURCE_DIR is required}:/app
+      - /app/node_modules
+      - /app/web/node_modules
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    command: npm run verify
+
+  # Isolated development watch mode. Same staging and synthetic env as
+  # test; the only workspace mount is the committed synthetic fixture
+  # inside the staged tree, never the host workspace.
+  dev:
+    profiles: [dev]
+    build:
+      context: ${ARGUS_TEST_SOURCE_DIR:?ARGUS_TEST_SOURCE_DIR is required}
+      target: dev
+    image: argus-ops-test-dev:isolated
+    init: true
+    env_file:
+      - path: docker/test.env
+        required: true
+    environment:
+      NODE_ENV: development
+      ARGUS_INTEGRATION_TESTS: '0'
+    ports:
+      - '127.0.0.1:8090:8090'
+      - '127.0.0.1:5173:5173'
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    volumes:
+      - ${ARGUS_TEST_SOURCE_DIR:?ARGUS_TEST_SOURCE_DIR is required}:/app
+      - /app/node_modules
+      - /app/web/node_modules
+      - argus-test-data-dev:/var/lib/argus
+      - argus-test-pi-config-dev:/var/lib/argus/pi-config
+      - ${ARGUS_TEST_SOURCE_DIR:?ARGUS_TEST_SOURCE_DIR is required}/docker/test-workspace:/host-workspace:ro
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    command: npm run dev
+
+volumes:
+  argus-test-data-dev:
+  argus-test-pi-config-dev:

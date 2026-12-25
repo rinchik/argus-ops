@@ -8,6 +8,20 @@ data
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+**/*.sqlite
+**/*.sqlite-*
+*.db
+*.db-wal
+*.db-shm
+*.db-*
+**/*.db
+**/*.db-*
+*.pem
+*.key
+**/*.pem
+**/*.key
+quarantine
+**/quarantine
 .env
 .env.*
 !.env.example
@@ -16,3 +30,4 @@ data
 docs
 web/node_modules
 web/dist
+application_roadmap/**/progress/artifacts
