@@ -66,3 +66,32 @@ Tests: media-staging 1/1, native-media 1/1; full
 Commit: 06.2 media bridge commit (this chunk).
 
 Next: 06.3 — Manual container terminal.
+
+### Task: 06.3 — Manual container terminal
+
+State: done (pipe-based; no PTY dependency adopted)
+
+Files changed:
+
+- `worker/src/terminal.ts` (lease-gated bounded shell:
+  recent-auth flag, root-checked cwd, byte/duration
+  bounds, kill-on-close/expiry)
+- `src/api/routes/native-terminals.ts`
+- `web/src/features/workspace/TerminalPanel.tsx`
+- `worker/test/terminal.test.ts`,
+  `test/native-terminal-api.test.ts`
+
+Acceptance: opens only authenticated and inside roots;
+children killed on close/expiry; byte bounds enforced.
+
+Deferral: no PTY library is adopted (supply-chain review
+pending); output is pipe-based and rendered as text.
+True PTY support is a follow-up if a reviewed dependency
+is approved.
+
+Tests: terminal 2/2, native-terminal-api 1/1; full
+./scripts/verify.sh exit 0.
+
+Commit: 06.3 terminal commit (this chunk).
+
+Next: 06.4 — Git/worktrees and session actions.

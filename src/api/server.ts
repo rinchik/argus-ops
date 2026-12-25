@@ -27,6 +27,7 @@ import { registerNativeMemoryRoutes, type MemoryRecord } from './routes/native-m
 import { registerNativeDialogRoutes, type DialogRequest } from './routes/native-dialogs.js';
 import { registerNativeFileRoutes } from './routes/native-files.js';
 import { registerNativeMediaRoutes } from './routes/native-media.js';
+import { registerNativeTerminalRoutes } from './routes/native-terminals.js';
 import type { OwnershipFence } from '../sessions/profile-ownership.js';
 
 const disabledFence: OwnershipFence = {
@@ -82,6 +83,13 @@ export interface ApiServerOptions {
     search(query: string): MemoryRecord[];
     recall(id: string): MemoryRecord | null;
     update(id: string, text: string): MemoryRecord;
+  };
+  /** Native terminal provider (task 06.3). */
+  readonly terminalProvider?: () => {
+    open(id: string, cwd: string): void;
+    input(id: string, data: string): void;
+    close(id: string): boolean;
+    active(): readonly string[];
   };
   /** Native media provider (task 06.2). */
   readonly mediaProvider?: () => {
@@ -501,6 +509,13 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
       options.mediaProvider ??
       (() => {
         throw new Error('media provider not configured');
+      }),
+  });
+  registerNativeTerminalRoutes(app, {
+    provider:
+      options.terminalProvider ??
+      (() => {
+        throw new Error('terminal provider not configured');
       }),
   });
 

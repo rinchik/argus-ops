@@ -26,7 +26,7 @@ against intake procedure before copying. Implement each domain and test with syn
       Test `test/attachments-api.test.ts`, `test/attachments-dispatch.test.ts`, `test/media.test.ts`,
       new native media test, exercise prior 05.1a transport and ensure CLI-resumable artifacts use stable authorized shared project path or explicit unavailable reference. **Pass:** F11/V17/18/V35 existing media preserved, native transfer/generation
       works, unsafe mime/oversize rejected, abandoned transfer cleanup.
-- [ ] **06.3 — Manual container terminal.** `worker/src/terminal.ts`,
+- [x] **06.3 — Manual container terminal.** `worker/src/terminal.ts`,
       `src/api/routes/native-terminals.ts`, `web/src/features/workspace/TerminalPanel.tsx`, reviewed PTY
       dependency with provenance. Define explicit manual lease (recent auth, cwd, bounded bytes/rate/
       duration, resize, input/close, terminal output safe render, child cleanup). Never model-callable.
