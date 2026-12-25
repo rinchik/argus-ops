@@ -125,3 +125,22 @@ exit 0.
 Commit: 07.5 ops commit (this chunk).
 
 Next: Phase 7 closeout.
+
+## Phase 7 complete
+
+Cards: 07.1–07.5 — all done in small validated commits.
+
+Delivered: verified v2→v9 migration preservation (07.1),
+epoch-independent event projection/analytics (07.2),
+dashboard aggregate (07.3), native history projection
+with task linking (07.4), and read-only diagnostics with
+exact-approval maintenance (07.5).
+
+Open gaps carried forward: real memory parity (09.3),
+live CLI round-trip, browser screenshot evidence, Pi
+version drift, custom TUI/side chat (06.6).
+
+Final gate at close: ./scripts/verify.sh exit 0 — backend
+313 passed / 6 skipped, web 47 passed, runner 55 passed.
+
+Next: Phase 8 — Discord retirement (08.1 onward).

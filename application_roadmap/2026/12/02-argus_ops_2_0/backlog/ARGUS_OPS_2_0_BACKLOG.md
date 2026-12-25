@@ -53,7 +53,7 @@ Run orchestration checks from the wrapper using Compose. Never give the test con
 - [ ] Phase 4 — Containerized Pi execution and safety gates. All [task cards](PHASE_04_TASKS.md) complete and evidence recorded.
 - [x] Phase 5 — Live sessions, chat, resources and memory. All [task cards](PHASE_05_TASKS.md) complete and evidence recorded.
 - [x] Phase 6 — Complete Pi Web parity. All [task cards](PHASE_06_TASKS.md) complete and evidence recorded.
-- [ ] Phase 7 — Durable Argus history and operational features. All [task cards](PHASE_07_TASKS.md) complete and evidence recorded.
+- [x] Phase 7 — Durable Argus history and operational features. All [task cards](PHASE_07_TASKS.md) complete and evidence recorded.
 - [ ] Phase 8 — Security and resilience qualification. All [task cards](PHASE_08_TASKS.md) complete and evidence recorded.
 - [ ] Phase 9 — Shared profile parity and VPN pilot. All [task cards](PHASE_09_TASKS.md) complete and evidence recorded.
 - [ ] Phase 10 — Discord retirement and release. All [task cards](PHASE_10_TASKS.md) complete and evidence recorded.
