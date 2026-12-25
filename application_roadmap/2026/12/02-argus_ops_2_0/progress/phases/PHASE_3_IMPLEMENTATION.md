@@ -195,3 +195,29 @@ Commit: 03.5 transport commit (this chunk).
 
 Next: 03.6 — Recovery, duplicate suppression, and restart
 evidence.
+
+### Task: 03.6 — End-to-end fake Pi bridge
+
+State: done
+
+Files changed:
+
+- `src/pi/native-engine.ts` (synthetic-only PiEngine over
+  bridge journals), `src/api/server.ts` (/v1/runner/status)
+- `test/fixtures/fake-relay-worker.ts`,
+  `test/native-engine.test.ts`, `src/db/store.ts`
+  (hasPendingBridgeCommand), `docs/deployment.md` (worker
+  smoke instructions + limitations)
+
+Acceptance: non-synthetic construction throws; disconnected
+runner rejects dispatch cleanly; one accepted prompt yields
+one fake start and settlement; abort settles aborted; runner
+status exposed. 1.x PiClient retained.
+
+Tests: native-engine 5/5; full ./scripts/verify.sh exit 0.
+
+Security: synthetic mode only; no real profile, no Pi spawn.
+
+Commit: 03.6 native engine commit (this chunk).
+
+Next: 03.7 — Scoped shared profile mount fixture.

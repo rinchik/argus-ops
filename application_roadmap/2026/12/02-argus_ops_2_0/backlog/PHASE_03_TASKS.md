@@ -53,7 +53,7 @@ Read architecture A–B,D, [X3 and X5](../plans/EXECUTION_EDGE_CASES_AND_GATES.m
       Test X5 loss of authority with each hop cut separately, a silent timeout
       and a late renewal using fake time. **Pass:** V09/10/21/22/26
       bridge-scoped cases, no credential leaks, reconnection only replays stable events, not uncertain commands, worker responses tied to assigned run; V31 relay never proxies arbitrary worker calls.
-- [ ] **03.6 — End-to-end fake Pi bridge.** `src/pi/native-engine.ts`, `src/pi/engine.ts`, fake connector
+- [x] **03.6 — End-to-end fake Pi bridge.** `src/pi/native-engine.ts`, `src/pi/engine.ts`, fake connector
       in `test/fixtures/`, integration test uses existing mock Pi behind fake relay/worker and `/v1/tasks`. Limit this pre-ownership test path to explicit synthetic mode; v2 production dispatch requires profile gate (04.8). Keep
       old 1.x engine available during migration. Show runner status in API/dashboard, offline clean error,
       task ack/events/final/cancel. **Pass:** no real native profile, one accepted run yields one task and

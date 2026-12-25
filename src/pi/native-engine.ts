@@ -1,0 +1,193 @@
+import { randomUUID } from 'node:crypto';
+import type { Store } from '../db/store.js';
+import { TaskError } from '../core/errors.js';
+import { enqueueCommand, payloadDigest } from '../bridge/commands.js';
+import { pollEvents } from '../bridge/events.js';
+import type {
+  AvailableModelsResponseData,
+  CommandsResponseData,
+  NewSessionResponseData,
+  PiPromptImage,
+  PiSessionEvent,
+  PromptResponseData,
+  StateResponseData,
+} from './protocol.js';
+import type { PiEngine, PiProcessExitInfo } from './engine.js';
+
+/**
+ * Native engine over the bridge journals (task 03.6). This is a
+ * pre-ownership synthetic-only path: constructing it without
+ * `synthetic: true` throws, and v2 production dispatch still
+ * requires the profile gate (04.8). The 1.x PiClient remains
+ * available during migration.
+ */
+export interface NativeEngineOptions {
+  readonly store: Store;
+  readonly synthetic: boolean;
+  readonly runnerConnected: () => boolean;
+  readonly commandTtlMs?: number;
+}
+
+export class NativeEngine implements PiEngine {
+  private readonly store: Store;
+  private readonly runnerConnected: () => boolean;
+  private readonly commandTtlMs: number;
+  private activeRunId: string | null = null;
+  private readonly listeners = new Map<string, Set<(value: unknown) => void>>();
+  private epoch = 1;
+
+  constructor(options: NativeEngineOptions) {
+    if (!options.synthetic) {
+      throw new TaskError(
+        'synthetic_mode_required',
+        'NativeEngine is a synthetic-only pre-ownership path; production dispatch requires the profile gate (04.8)',
+      );
+    }
+    this.store = options.store;
+    this.runnerConnected = options.runnerConnected;
+    this.commandTtlMs = options.commandTtlMs ?? 60_000;
+  }
+
+  getRunnerStatus(): { connected: boolean; synthetic: true } {
+    return { connected: this.runnerConnected(), synthetic: true };
+  }
+
+  private emit(event: string, value: unknown): void {
+    for (const listener of this.listeners.get(event) ?? []) listener(value);
+  }
+
+  on(event: 'event', listener: (event: PiSessionEvent) => void): unknown;
+  on(event: 'exit', listener: (info: PiProcessExitInfo) => void): unknown;
+  on(event: 'ready', listener: (info: { pid: number; restartAttempt: number }) => void): unknown;
+  on(event: string, listener: (value: never) => void): unknown {
+    const set = this.listeners.get(event) ?? new Set<(value: unknown) => void>();
+    set.add(listener as (value: unknown) => void);
+    this.listeners.set(event, set);
+    return this;
+  }
+
+  off(event: 'event', listener: (event: PiSessionEvent) => void): unknown;
+  off(event: 'exit', listener: (info: PiProcessExitInfo) => void): unknown;
+  off(event: 'ready', listener: (info: { pid: number; restartAttempt: number }) => void): unknown;
+  off(event: string, listener: (value: never) => void): unknown {
+    this.listeners.get(event)?.delete(listener as (value: unknown) => void);
+    return this;
+  }
+
+  newSession(): Promise<NewSessionResponseData> {
+    this.activeRunId = null;
+    return Promise.resolve({ cancelled: false });
+  }
+
+  getState(): Promise<StateResponseData> {
+    return Promise.resolve({
+      sessionId: this.activeRunId ?? undefined,
+      isStreaming: this.activeRunId !== null,
+    });
+  }
+
+  prompt(message: string, _images?: readonly PiPromptImage[]): Promise<PromptResponseData> {
+    try {
+      if (!this.runnerConnected()) {
+        throw new TaskError('runner_offline', 'runner is disconnected; dispatch is unavailable');
+      }
+      const runId = randomUUID();
+      const commandId = randomUUID();
+      const result = enqueueCommand(this.store, {
+        id: commandId,
+        runId,
+        op: 'submit',
+        payloadJson: JSON.stringify({ prompt: message }),
+        epoch: this.epoch,
+        ttlMs: this.commandTtlMs,
+      });
+      if (result === 'conflict') {
+        throw new TaskError('command_conflict', 'duplicate command id with a different body');
+      }
+      this.activeRunId = runId;
+      return Promise.resolve({ disposition: 'queued' });
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+    }
+  }
+
+  async waitForSettled(timeoutMs: number): Promise<{ aborted: boolean }> {
+    const runId = this.activeRunId;
+    if (!runId) return { aborted: false };
+    const deadline = Date.now() + timeoutMs;
+    let cursor = 0;
+    while (Date.now() < deadline) {
+      const { events, nextCursor } = pollEvents(this.store, runId, cursor, 200);
+      cursor = nextCursor;
+      for (const event of events) {
+        this.emit('event', mapBridgeEvent(event.type, event.payload_json));
+        if (event.type === 'run.done') {
+          this.activeRunId = null;
+          return { aborted: false };
+        }
+        if (event.type === 'run.aborted') {
+          this.activeRunId = null;
+          return { aborted: true };
+        }
+      }
+      if (!this.runnerConnected()) {
+        throw new TaskError('runner_offline', 'runner disconnected during run');
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new TaskError('run_timeout', 'run did not settle within the timeout');
+  }
+
+  abort(): Promise<void> {
+    if (!this.activeRunId || !this.runnerConnected()) return Promise.resolve();
+    enqueueCommand(this.store, {
+      id: randomUUID(),
+      runId: this.activeRunId,
+      op: 'abort',
+      payloadJson: '{}',
+      epoch: this.epoch,
+      ttlMs: this.commandTtlMs,
+    });
+    return Promise.resolve();
+  }
+
+  getCommands(): Promise<CommandsResponseData> {
+    return Promise.resolve({ commands: [] });
+  }
+
+  getAvailableModels(): Promise<AvailableModelsResponseData> {
+    return Promise.resolve({ models: [] });
+  }
+
+  isRunning(): boolean {
+    return this.activeRunId !== null;
+  }
+
+  completeDigest(response: string): string {
+    return payloadDigest(response);
+  }
+}
+
+function mapBridgeEvent(type: string, payloadJson: string): PiSessionEvent {
+  let parsed: { text?: string } = {};
+  try {
+    parsed = JSON.parse(payloadJson) as typeof parsed;
+  } catch {
+    parsed = {};
+  }
+  switch (type) {
+    case 'run.started':
+      return { type: 'session.started' };
+    case 'run.delta':
+      return {
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_delta', delta: parsed.text ?? '' },
+      };
+    case 'run.done':
+      return { type: 'agent_settled' };
+    case 'run.aborted':
+      return { type: 'agent_settled' };
+    default:
+      return { type };
+  }
+}

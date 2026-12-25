@@ -1657,6 +1657,15 @@ export class Store {
     return result.changes;
   }
 
+  hasPendingBridgeCommand(runId: string, op: string): boolean {
+    const row = this.db
+      .prepare(
+        "SELECT 1 FROM bridge_commands WHERE run_id = ? AND op = ? AND status = 'pending' LIMIT 1",
+      )
+      .get(runId, op);
+    return row !== undefined;
+  }
+
   getBridgeEvent(runId: string, cursor: number): BridgeEventRow | null {
     const row = this.db
       .prepare('SELECT * FROM bridge_events WHERE run_id = ? AND cursor = ?')

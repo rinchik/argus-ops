@@ -55,6 +55,8 @@ export interface ApiServerOptions {
   readonly allowedHosts?: readonly string[];
   /** Built frontend directory (dist/web). When present, served same-origin. */
   readonly webRoot?: string;
+  /** Runner (bridge) status provider for /v1/runner/status (03.6). */
+  readonly runnerStatus?: () => { connected: boolean; synthetic: boolean };
   /** Live Pi resource inventory provider (filesystem + RPC diagnostics). */
   readonly resources?: () => Promise<ResourceInventory>;
   /** Shared ingest pipeline for the web-chat write endpoints (Phase 7). */
@@ -375,6 +377,13 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     status: 'ok',
     uptime_seconds: Math.round((Date.now() - options.startedAtMs) / 1000),
   }));
+
+  // Runner status (task 03.6). Only present when a runner
+  // status provider is wired (synthetic bridge path); offline
+  // runners report a clean disconnected state, never an error.
+  if (options.runnerStatus) {
+    app.get('/v1/runner/status', () => options.runnerStatus?.());
+  }
 
   app.get('/v1/ready', (_req, reply) => {
     const checks = options.readiness();

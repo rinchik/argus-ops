@@ -298,3 +298,23 @@ The production contract is private by default:
   image (`.gitignore`/`.dockerignore` exclude it; `!.env.example`
   only). Test/dev runs use only the synthetic `docker/test.env`
   via `scripts/verify.sh` / `scripts/dev.sh` (task 00.0).
+
+## Worker smoke (synthetic, Phase 3)
+
+The `pi-worker` and `pi-relay` services are profile-gated
+(`--profile bridge`) and disabled by default. Smoke-test them
+only with synthetic fixtures:
+
+```sh
+docker compose --profile bridge build pi-worker pi-relay
+docker compose --profile bridge up -d pi-worker pi-relay
+docker compose --profile bridge ps   # verify no host ports published
+docker compose --profile bridge down
+```
+
+Limitations: the worker currently runs a fake Pi process
+(`FakePiProcess`); real Pi execution requires the shared-profile
+mount fixture (03.7) and the profile gate (04.8). Do not mount
+the owner's real Pi profile into these services until 03.7/04.8
+pass. The control plane never exposes the worker or relay on a
+host port.
