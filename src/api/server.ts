@@ -17,6 +17,7 @@ import type { OllamaProbeResult } from '../pi/ollama.js';
 import type { IngestService, TaskOperations } from '../ingest/service.js';
 import { MAX_ATTACHMENTS_PER_MESSAGE, type MediaStore } from '../media/store.js';
 import { verifyPassword } from './auth/password.js';
+import { registerApprovalRoutes } from './routes/approvals.js';
 import {
   clearSessionCookieHeader,
   csrfTokenFor,
@@ -384,6 +385,9 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
   if (options.runnerStatus) {
     app.get('/v1/runner/status', () => options.runnerStatus?.());
   }
+
+  // Approval decisions (task 04.5).
+  registerApprovalRoutes(app, { store: options.store });
 
   app.get('/v1/ready', (_req, reply) => {
     const checks = options.readiness();

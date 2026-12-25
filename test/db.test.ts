@@ -38,8 +38,8 @@ describe('migrations', () => {
       })();
     }
     const upgraded = runMigrations(db, fts5);
-    expect(upgraded.applied).toEqual([3, 4, 5]);
-    expect(upgraded.latestVersion).toBe(5);
+    expect(upgraded.applied).toEqual([3, 4, 5, 6]);
+    expect(upgraded.latestVersion).toBe(6);
     const tables = (
       db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]
     ).map((row) => row.name);
@@ -53,8 +53,8 @@ describe('migrations', () => {
     const { db, fts5 } = openDatabase(join(dir, 'test.db'));
     expect(fts5).toBe(true);
     const first = runMigrations(db, fts5);
-    expect(first.applied).toEqual([1, 2, 3, 4, 5]);
-    expect(first.latestVersion).toBe(5);
+    expect(first.applied).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(first.latestVersion).toBe(6);
     const second = runMigrations(db, fts5);
     expect(second.applied).toEqual([]);
     const tables = (
@@ -103,7 +103,7 @@ describe('migrations', () => {
     ).run();
 
     const result = runMigrations(db, fts5);
-    expect(result.applied).toEqual([2, 3, 4, 5]);
+    expect(result.applied).toEqual([2, 3, 4, 5, 6]);
     const rows = db.prepare('SELECT * FROM messages ORDER BY id').all() as {
       role: string;
       direction: string;

@@ -36,7 +36,7 @@ local model endpoint. Existing host CLI is used only for synthetic handoff check
       policy and an acceptance test harness; no production firewall changes. **Pass:** V13/V14 evidence
       for tested worker restriction, actual mechanism and setup documented; if no enforceable path, block
       phase 9 and record operator decision instead of weakening the global local-inference rule.
-- [ ] **04.5 — Approval policy and persistence.** `src/db/migrations.ts`, `src/db/store.ts`,
+- [x] **04.5 — Approval policy and persistence.** `src/db/migrations.ts`, `src/db/store.ts`,
       `src/tasks/approvals.ts`, `src/api/routes/approvals.ts`, shared protocol: additive approval fields,
       pending/decide/consume with exact canonical action digest, epoch/run scope, expiry, one-use,
       reauth/audit, controller auth route. Unit/API tests `test/approvals.test.ts` and redaction fixtures.

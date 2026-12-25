@@ -114,6 +114,12 @@ export interface ApprovalRow {
   requested_at: string;
   decided_at: string | null;
   decided_by: string | null;
+  // 2.0 grant fields (task 04.5); NULL for historical rows.
+  action_digest: string | null;
+  epoch: number | null;
+  run_id: string | null;
+  expires_at: string | null;
+  consumed_at: string | null;
 }
 
 export interface Page<T> {
@@ -1433,6 +1439,11 @@ export class Store {
       requested_at: new Date().toISOString(),
       decided_at: null,
       decided_by: null,
+      action_digest: null,
+      epoch: null,
+      run_id: null,
+      expires_at: null,
+      consumed_at: null,
     };
     this.db
       .prepare(
@@ -1455,6 +1466,84 @@ export class Store {
     return this.db
       .prepare('SELECT * FROM approvals WHERE task_id = ? ORDER BY requested_at ASC')
       .all(taskId) as ApprovalRow[];
+  }
+
+  getApproval(id: string): ApprovalRow | null {
+    const row = this.db.prepare('SELECT * FROM approvals WHERE id = ?').get(id) as
+      ApprovalRow | undefined;
+    return row ?? null;
+  }
+
+  createApprovalWithGrant(input: {
+    taskId: string | null;
+    action: string;
+    details?: string | null;
+    actionDigest: string;
+    epoch: number;
+    runId: string;
+    expiresAt: string;
+  }): ApprovalRow {
+    const row: ApprovalRow = {
+      id: randomUUID(),
+      task_id: input.taskId,
+      action: input.action,
+      status: 'pending',
+      details: input.details ?? null,
+      requested_at: new Date().toISOString(),
+      decided_at: null,
+      decided_by: null,
+      action_digest: input.actionDigest,
+      epoch: input.epoch,
+      run_id: input.runId,
+      expires_at: input.expiresAt,
+      consumed_at: null,
+    };
+    this.db
+      .prepare(
+        `INSERT INTO approvals (id, task_id, action, status, details, requested_at, action_digest, epoch, run_id, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        row.id,
+        row.task_id,
+        row.action,
+        row.status,
+        row.details,
+        row.requested_at,
+        row.action_digest,
+        row.epoch,
+        row.run_id,
+        row.expires_at,
+      );
+    return row;
+  }
+
+  /**
+   * One-use grant consumption (task 04.5). Succeeds exactly
+   * once, only for an approved, unexpired grant whose digest,
+   * epoch, and run scope all match. Forged, modified, expired,
+   * or reused grants are denied.
+   */
+  consumeApproval(
+    approvalId: string,
+    grant: { digest: string; epoch: number; runId: string },
+  ): boolean {
+    const result = this.db
+      .prepare(
+        `UPDATE approvals SET consumed_at = ?
+         WHERE id = ? AND status = 'approved' AND consumed_at IS NULL
+           AND action_digest = ? AND epoch = ? AND run_id = ?
+           AND expires_at IS NOT NULL AND expires_at > ?`,
+      )
+      .run(
+        new Date().toISOString(),
+        approvalId,
+        grant.digest,
+        grant.epoch,
+        grant.runId,
+        new Date().toISOString(),
+      );
+    return result.changes > 0;
   }
 
   // ---- Auth identity (task 02.1). Hashes only; never raw

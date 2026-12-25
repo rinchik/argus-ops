@@ -118,3 +118,29 @@ re-validate with real Pi before owner-profile use.
 Commit: 04.4 egress gateway commit (this chunk).
 
 Next: 04.5 — Approval policy and persistence.
+
+### Task: 04.5 — Approval policy and persistence
+
+State: done
+
+Files changed:
+
+- `src/db/migrations.ts` (v6 additive grant fields),
+  `src/db/store.ts` (grant creation, one-use consumeApproval)
+- `src/tasks/approvals.ts` (canonical digest, request/decide/
+  consume), `src/api/routes/approvals.ts` (decide route)
+- `test/approvals.test.ts`, `test/db.test.ts` (v6)
+
+Acceptance: one-use consumption only for approved, unexpired
+grants with matching digest+epoch+run; forged/modified/
+expired/reused/pending denied; historical rows readable,
+never consumable.
+
+Tests: approvals 4/4; full ./scripts/verify.sh exit 0.
+
+Security: decisions bind to exact action digest; no blanket
+approvals.
+
+Commit: 04.5 approval grants commit (this chunk).
+
+Next: 04.6 — Native Pi execution-point gate.

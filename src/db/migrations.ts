@@ -275,6 +275,22 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 6,
+    name: 'approval-grants',
+    up(db) {
+      // Additive 2.0 grant fields (task 04.5). Historical rows
+      // keep NULLs and remain readable; only rows with a digest,
+      // epoch, run scope, and expiry are consumable.
+      db.exec(`
+        ALTER TABLE approvals ADD COLUMN action_digest TEXT;
+        ALTER TABLE approvals ADD COLUMN epoch INTEGER;
+        ALTER TABLE approvals ADD COLUMN run_id TEXT;
+        ALTER TABLE approvals ADD COLUMN expires_at TEXT;
+        ALTER TABLE approvals ADD COLUMN consumed_at TEXT;
+      `);
+    },
+  },
 ];
 
 export interface MigrationResult {
