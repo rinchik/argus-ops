@@ -195,3 +195,29 @@ Tests: memory-service 1/1, native-memory 1/1; full
 Commit: 05.6 memory fixture commit (this chunk).
 
 Next: 05.7 — Extension RPC dialogs and interactive status.
+
+### Task: 05.7 — Extension RPC dialogs and interactive status
+
+State: done
+
+Files changed:
+
+- `worker/src/dialogs.ts` (exact id+epoch correlation,
+  authorization never conflated with confirmation,
+  reconnect abort)
+- `src/api/routes/native-dialogs.ts` (pending/answer/
+  abort)
+- `web/src/features/chat/ExtensionDialog.tsx` (safe text
+  UI for select/confirm/input/notify/status/widget)
+- `worker/test/dialogs.test.ts`, `test/native-dialogs.test.ts`
+
+Acceptance: forged/stale answers rejected; authorization
+dialogs route to the approval flow; reconnect aborts all
+pending dialogs without replay.
+
+Tests: dialogs 2/2, native-dialogs 1/1; full
+./scripts/verify.sh exit 0.
+
+Commit: 05.7 dialogs commit (this chunk).
+
+Next: 05.8 — Browser/CLI handoff UI and synthetic round-trip.

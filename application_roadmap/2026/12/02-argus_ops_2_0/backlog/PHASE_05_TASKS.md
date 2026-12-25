@@ -60,7 +60,7 @@ Read architecture C,E,F and F02–09. All sessions/memories use synthetic native
       memory tool. **Pass:** F08/V16 same fixture record via host CLI/worker and browser, normal shared update
       visible after restart, no empty parallel memory DB, no raw DB/credential export. Record live owner
       test required in 09.3. Never copy real store.
-- [ ] **05.7 — Extension RPC dialogs and interactive status.** `worker/src/pi-process.ts`,
+- [x] **05.7 — Extension RPC dialogs and interactive status.** `worker/src/pi-process.ts`,
       shared protocol, `src/api/routes/native-dialogs.ts`, `web/src/features/chat/ExtensionDialog.tsx`:
       map checked Pi select/confirm/input/notify/status/widget APIs; exact request/response correlation,
       timeout/abort, safe data. Authorization dialog never conflated with tool confirmation. Test fake

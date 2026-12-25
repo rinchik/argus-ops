@@ -24,6 +24,7 @@ import { registerNativeSessionRoutes } from './routes/native-sessions.js';
 import { registerNativeStreamRoutes } from './routes/native-stream.js';
 import { registerNativeResourceRoutes } from './routes/native-resources.js';
 import { registerNativeMemoryRoutes, type MemoryRecord } from './routes/native-memory.js';
+import { registerNativeDialogRoutes, type DialogRequest } from './routes/native-dialogs.js';
 import type { OwnershipFence } from '../sessions/profile-ownership.js';
 
 const disabledFence: OwnershipFence = {
@@ -79,6 +80,12 @@ export interface ApiServerOptions {
     search(query: string): MemoryRecord[];
     recall(id: string): MemoryRecord | null;
     update(id: string, text: string): MemoryRecord;
+  };
+  /** Native dialog provider (task 05.7). */
+  readonly dialogProvider?: () => {
+    pendingList(): readonly DialogRequest[];
+    answer(id: string, epoch: number, answer: unknown): { ok: boolean; reason?: string };
+    abortAll(reason?: string): number;
   };
   /** Native session dispatch (task 05.2). */
   readonly nativeDispatch?: NativeDispatch;
@@ -445,6 +452,15 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
         update: () => {
           throw new Error('memory provider not configured');
         },
+      })),
+  });
+  registerNativeDialogRoutes(app, {
+    provider:
+      options.dialogProvider ??
+      (() => ({
+        pendingList: () => [],
+        answer: () => ({ ok: false, reason: 'no dialog provider configured' }),
+        abortAll: () => 0,
       })),
   });
 
