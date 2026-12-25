@@ -17,8 +17,8 @@ parity.
 - First card remaining: 00.2a.
 - Validation: full gate passes (see 00.1 record).
 - Deviations or blockers: host Pi 1.11.0 vs container pin 1.10.0;
-memory store engine unverified; browser screenshots blocked by
-host Firefox sandbox.
+  memory store engine unverified; browser screenshots blocked by
+  host Firefox sandbox.
 
 ## Task completion records
 
