@@ -272,3 +272,29 @@ publish, outbound-only Discord.
   Compose; inference happens in the host Ollama.
 - Logs go to stdout (JSON) and are collected by the Docker log driver;
   configure log rotation per your Docker daemon defaults if desired.
+
+## Private ingress and TLS (2.0, task 02.4)
+
+The production contract is private by default:
+
+- The API is published on exactly one configured interface
+  (`${ARGUS_API_BIND:-127.0.0.1}:8090:8090`). Wildcard publishing
+  (`0.0.0.0`), host networking, and privileged mode are forbidden
+  and guarded by `test/ingress-hygiene.test.ts`.
+- In `ARGUS_AUTH_MODE=v2` (ADR-0028), browser access requires a
+  hashed session cookie plus CSRF on mutations; the legacy API
+  bearer token is not a fallback. Legacy mode remains
+  loopback/API-token only.
+- The server emits `Content-Security-Policy: default-src 'self'`,
+  `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and
+  no CORS headers (same-origin only).
+- TLS/VPN: **product choice still pending operator configuration.**
+  No public tunnel is used. The planned 2.0 ingress is a VPN-only
+  path (existing owner VPN) in front of the single-interface
+  publish; do not publish the port publicly or add a tunnel until
+  that decision is recorded. The 1.x LAN-IP publish above is the
+  interim, token-gated fallback.
+- Secret hygiene: `.env` is never committed or copied into the
+  image (`.gitignore`/`.dockerignore` exclude it; `!.env.example`
+  only). Test/dev runs use only the synthetic `docker/test.env`
+  via `scripts/verify.sh` / `scripts/dev.sh` (task 00.0).

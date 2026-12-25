@@ -106,3 +106,31 @@ Security: no v2 bearer fallback; stream guarded like reads.
 Commit: 02.3 guard inventory commit (this chunk).
 
 Next: 02.4 — Private ingress and secret hygiene.
+
+### Task: 02.4 — Private ingress and secret hygiene
+
+State: done
+
+Files changed:
+
+- `test/ingress-hygiene.test.ts` (static deployment-file
+  invariants + live security-header assertions)
+- `docs/deployment.md` (private ingress/TLS/VPN section)
+
+Acceptance: single-interface publish only, no wildcard/host
+network/privileged mode, no Docker socket or host profile
+mounts, .env/DB/key excluded from build context and git,
+CSP/X-Frame-Options/nosniff/no-CORS on responses. Audit found
+compose.yaml/Dockerfile/.dockerignore/.gitignore already
+compliant; no changes needed there. VPN product choice
+documented as pending actual configuration.
+
+Tests: ingress-hygiene.test.ts 4/4; full ./scripts/verify.sh
+exit 0 (backend 237 passed / 6 skipped, web 44 passed).
+
+Security: regression test fails if a wildcard publish, host
+profile mount, or secret inclusion is reintroduced.
+
+Commit: 02.4 ingress hygiene commit (this chunk).
+
+Next: 02.5 — Auth regression/guard review.

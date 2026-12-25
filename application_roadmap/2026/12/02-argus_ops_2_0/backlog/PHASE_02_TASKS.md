@@ -35,7 +35,7 @@ new private mode while validating auth against synthetic state.
       attempts cannot mutate/read, valid stream resumes, auth revoked closes active connection. Preserve
       existing `/v1/stream` snapshot contract. Apply X6 safe projections to v2 legacy reads including
       both event endpoints and `web/src/pages/ExecutionDetail.tsx`. Verify V24 with old raw fixtures.
-- [ ] **02.4 — Private ingress and secret hygiene.** `compose.yaml`, `Dockerfile`, `.dockerignore`,
+- [x] **02.4 — Private ingress and secret hygiene.** `compose.yaml`, `Dockerfile`, `.dockerignore`,
       `.gitignore`, `.env.example`, `docs/deployment.md`: ensure proper production TLS/loopback contract,
       no wildcard host publishing, private profile absent, recheck test/dev isolation from 00.0, CSP/XFO, `nosniff`, safe caching, no public tunnel. Document VPN product choice
       still pending actual configuration. Test controlled non-production ingress and fake secret checks
