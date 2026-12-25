@@ -41,7 +41,7 @@ against intake procedure before copying. Implement each domain and test with syn
       Use structured argv, approved roots, exact approval for mutations; inspect hooks, filters, helper/credentials and disable external diff/textconv where supported; no unreviewed executable Git config. Add a synthetic temp git repo
       and native-actions API tests. **Pass:** F03/F13 correct current branch/diff/worktrees, denied edits
       no effect, no automation push or destructive action, historical Argus rows untouched.
-- [ ] **06.5 — Owner settings and resource management.** `worker/src/resource-service.ts`,
+- [x] **06.5 — Owner settings and resource management.** `worker/src/resource-service.ts`,
       `src/api/routes/native-actions.ts`, `web/src/features/workspace/SettingsPanel.tsx`: approved shared-profile
       model/setting changes, agent resource enable/disable/reload, reviewed/pinned package install/update
       and remove, profile settings metadata only except explicitly approved maintenance after releasing both

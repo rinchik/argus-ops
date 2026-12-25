@@ -119,3 +119,25 @@ Tests: git-service 2/2, native-git-api 1/1; full
 Commit: 06.4 git commit (this chunk).
 
 Next: 06.5 — Settings, themes and configuration editing.
+
+### Task: 06.5 — Owner settings and resource management
+
+State: done
+
+Files changed:
+
+- `src/api/routes/native-actions.ts` (named audited
+  actions; pinned+reviewed packages only; cloud models
+  denied; approval required)
+- `web/src/features/workspace/SettingsPanel.tsx`
+- `test/native-actions.test.ts`
+
+Acceptance: approved local model change applied; cloud
+model, unpinned, and unreviewed package actions denied;
+no arbitrary installer/shell surface.
+
+Tests: native-actions 1/1; full ./scripts/verify.sh exit 0.
+
+Commit: 06.5 settings commit (this chunk).
+
+Next: 06.6 — Extension panels and full interaction parity.

@@ -29,6 +29,7 @@ import { registerNativeFileRoutes } from './routes/native-files.js';
 import { registerNativeMediaRoutes } from './routes/native-media.js';
 import { registerNativeTerminalRoutes } from './routes/native-terminals.js';
 import { registerNativeGitRoutes } from './routes/native-git.js';
+import { registerNativeActionRoutes } from './routes/native-actions.js';
 import type { OwnershipFence } from '../sessions/profile-ownership.js';
 
 const disabledFence: OwnershipFence = {
@@ -85,6 +86,9 @@ export interface ApiServerOptions {
     recall(id: string): MemoryRecord | null;
     update(id: string, text: string): MemoryRecord;
   };
+  /** Native action approval/apply hooks (task 06.5). */
+  readonly nativeActionApprove?: (action: string, detail: string) => boolean;
+  readonly nativeActionApply?: (action: string, detail: string) => void;
   /** Native git provider (task 06.4). */
   readonly gitProvider?: () => {
     status(repo: string): Promise<string>;
@@ -534,6 +538,11 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
       (() => {
         throw new Error('git provider not configured');
       }),
+  });
+  registerNativeActionRoutes(app, {
+    allowedModels: options.allowedModels ?? [],
+    approve: options.nativeActionApprove ?? (() => false),
+    apply: options.nativeActionApply,
   });
 
   app.get('/v1/ready', (_req, reply) => {
