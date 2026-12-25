@@ -43,12 +43,12 @@ export function useNativeStream(ref: string, runId: string | null): NativeStream
         `/v1/native-sessions/${encodeURIComponent(ref)}/stream?run=${encodeURIComponent(runId)}&after=${cursorRef.current}`,
         { withCredentials: true },
       );
-      source.addEventListener('snapshot', (event) => {
-        const data = JSON.parse((event as MessageEvent).data) as { busy: boolean };
+      source.addEventListener('snapshot', (event: MessageEvent<string>) => {
+        const data = JSON.parse(event.data) as { busy: boolean };
         setState((prev) => ({ ...prev, busy: data.busy, connected: true }));
       });
-      source.addEventListener('event', (event) => {
-        const data = JSON.parse((event as MessageEvent).data) as NativeStreamEvent;
+      source.addEventListener('event', (event: MessageEvent<string>) => {
+        const data = JSON.parse(event.data) as NativeStreamEvent;
         if (data.cursor <= cursorRef.current) return;
         cursorRef.current = data.cursor;
         setState((prev) => ({ ...prev, events: [...prev.events, data], lastCursor: data.cursor }));
