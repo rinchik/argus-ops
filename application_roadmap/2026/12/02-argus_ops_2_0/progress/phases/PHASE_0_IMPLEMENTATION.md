@@ -2,7 +2,7 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_00_TASKS.md) · [Progress index](README.md)
 
-**Status:** in progress. Cards 00.0–00.4 done; next card 00.5.
+**Status:** in progress. Cards 00.0–00.5 done; next card 00.6.
 
 ## Current checkpoint
 
@@ -231,3 +231,34 @@ individually traced - they remain blocked from import.
 Commit: 00.4 matrix commit (this chunk).
 
 Next: 00.5 — lock and dependency qualification.
+
+### Task: 00.5 — Lock and dependency qualification
+
+State: done (adopted subset only)
+
+Files changed:
+
+- `application_roadmap/2026/12/02-argus_ops_2_0/progress/artifacts/phase-0/DEPENDENCY_REVIEW.md`
+- `application_roadmap/2026/12/02-argus_ops_2_0/backlog/PHASE_00_TASKS.md`,
+  this note
+
+Acceptance: adopted subset (lib/ansi.ts, lib/file-paths.ts)
+qualified with zero dependencies, content SHAs, and MIT
+license; full upstream lockfile (1010 packages, 9 install
+scripts, 11 missing-integrity packages) documented and
+excluded; allowed-script rationale (none for the subset) and
+update procedure recorded. V07 adversarial intake and V08
+offline execution evidenced.
+
+Tests: offline (--network none) container run: ansi tests
+3/3 pass; file-paths synthetic-input checks pass.
+
+Security: no upstream install/postinstall script ever ran;
+quarantine fetch was --no-checkout.
+
+Deviation / remaining risk: all other upstream dependencies
+remain unqualified and excluded.
+
+Commit: 00.5 dependency review commit (this chunk).
+
+Next: 00.6 — finalize intake ADR and implementation handoff.

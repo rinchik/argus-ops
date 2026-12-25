@@ -65,7 +65,7 @@ metadata only. No host execution of quarantined code, no real Pi content copied 
       Argus target in `UPSTREAM_REVIEW_MATRIX.md`. Expand feature matrix with any actual Pi Web functions
       the initial spec missed. **Pass:** all proposed imported files mapped, all privileged paths classified,
       no unclear item imported. Split this task into one commit per reviewed batch if needed.
-- [ ] **00.5 — Lock and dependency qualification.** Review exact transitive deps and lifecycle scripts
+- [x] **00.5 — Lock and dependency qualification.** Review exact transitive deps and lifecycle scripts
       for adopted functionality; scan public advisories and provenance, licenses, npm integrity; run only
       reviewed scripts/offline synthetic sandbox execution as described in S2. Write `DEPENDENCY_REVIEW.md`,
       safe SBOM/manifest and allowed-script rationale. Validate V07–08 with adversarial fixture or proof.
