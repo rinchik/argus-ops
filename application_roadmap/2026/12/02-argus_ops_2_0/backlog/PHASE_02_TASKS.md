@@ -27,7 +27,7 @@ new private mode while validating auth against synthetic state.
       migration with no v2 bearer fallback. Test `backend test/auth-api.test.ts` (new) and web auth/client tests. **Pass:** V01/V03
       login, spoof, expiry, logout, protected read/write, denied action leaves no task. Never weaken 1.x
       fail-closed off-loopback guard. V2 rejects legacy auth fallback and untrusted proxy headers.
-- [ ] **02.3 — Guard every route and stream.** `src/api/server.ts`, routes/hooks: inventory all
+- [x] **02.3 — Guard every route and stream.** `src/api/server.ts`, routes/hooks: inventory all
       REST/health/static/SSE/download/mutation endpoints; enforce exact Host/Origin, trusted proxy header policy, fetch metadata,
       auth and CSRF before handling, scoped ownership. Health response minimal, no unauthenticated logs
       or readiness details. Test `backend test/api.test.ts`, `test/dashboard-api.test.ts`,

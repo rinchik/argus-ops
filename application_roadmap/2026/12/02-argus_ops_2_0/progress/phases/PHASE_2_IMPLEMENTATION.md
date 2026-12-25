@@ -82,3 +82,27 @@ login rate-limited; no localStorage credential storage.
 Commit: 02.2 login/session/CSRF commit (this chunk).
 
 Next: 02.3 — Guard every route and stream.
+
+### Task: 02.3 — Guard every route and stream
+
+State: done
+
+Files changed:
+
+- `test/auth-guard.test.ts` (route inventory)
+
+Acceptance: every /v1 read route (16 inventoried) returns 401
+without a session and non-401 with one; mutations require
+session + CSRF; the legacy bearer token is rejected in v2;
+SSE /v1/stream returns 401 without a session and 200
+text/event-stream with one (real socket). No server changes
+were needed: the 02.2 onRequest guard covers all /v1 routes.
+
+Tests: auth-guard.test.ts 5/5; full ./scripts/verify.sh
+exit 0 (backend 233 passed / 6 skipped, web 44 passed).
+
+Security: no v2 bearer fallback; stream guarded like reads.
+
+Commit: 02.3 guard inventory commit (this chunk).
+
+Next: 02.4 — Private ingress and secret hygiene.
