@@ -34,3 +34,24 @@ Tests: audit by lock diff + manifest inspection; full
 Commit: 08.1 supply-chain audit commit (this chunk).
 
 Next: 08.2 — Attack surface suite.
+
+### Task: 08.2 — Attack surface suite
+
+State: done
+
+Files changed:
+
+- `test/attack-surface.test.ts` (unauthenticated reads,
+  legacy bearer in v2, Host rebinding 421, CSRF on
+  mutations, forged handles, cross-origin login)
+
+Acceptance: no unauthorized effect or data leak in the
+covered surfaces. Documented residual risk: same-user
+extension code runs with worker authority (04.6/04.7);
+live enrollment remains blocked until 09.x gates pass.
+
+Tests: attack-surface 3/3; full ./scripts/verify.sh exit 0.
+
+Commit: 08.2 attack surface commit (this chunk).
+
+Next: 08.3 — Failure, capacity and session tests.

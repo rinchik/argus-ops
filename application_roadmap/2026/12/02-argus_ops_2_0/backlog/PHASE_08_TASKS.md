@@ -19,7 +19,7 @@ Cite matching evidence from that build and run any missing cases. Fix findings i
       offline synthetic behavior, outbound requests and binary origin. Update third-party notices and
       `progress/artifacts/phase-8/SUPPLY_CHAIN_REPORT.md`. **Pass:** V07–08 and updated advisory tests,
       no unknown executable or unresolved critical/high risk. A scan alone is insufficient.
-- [ ] **08.2 — Attack surface suite.** Close V01, V03–06, V09–14, V17–19, V24, V30–31 and V35 with negative tests for
+- [x] **08.2 — Attack surface suite.** Close V01, V03–06, V09–14, V17–19, V24, V30–31 and V35 with negative tests for
       API/cert/auth/CSRF/rebinding/XSS/extension card/terminal/approval/egress. Use synthetic unique fake
       secrets and an adversarial tool/log fixture; inspect output and network capture only within permitted
       local test boundary. Fix findings in focused tasks. **Pass:** no unauthorized effect or data leak,
