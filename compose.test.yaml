@@ -56,6 +56,10 @@ services:
     environment:
       NODE_ENV: development
       ARGUS_INTEGRATION_TESTS: '0'
+      # API-only isolated dev: a fake Discord token would fail login
+      # fatally before api.listen (baseline finding, task 00.1). The
+      # test service keeps the fake token; unit tests never log in.
+      ARGUS_DISCORD_TOKEN: ''
     ports:
       - '127.0.0.1:8090:8090'
       - '127.0.0.1:5173:5173'
