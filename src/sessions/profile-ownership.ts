@@ -12,7 +12,7 @@ import { TaskError } from '../core/errors.js';
  */
 export interface OwnershipFence {
   acquire(owner: 'browser' | 'cli', nonce: string): boolean;
-  release(owner: 'browser' | 'cli'): boolean;
+  release(owner: 'browser' | 'cli', nonce: string): boolean;
   current(): { owner: 'browser' | 'cli'; nonce: string } | null;
 }
 
@@ -21,6 +21,11 @@ export function hashNonce(nonce: string): string {
 }
 
 export class ProfileOwnership {
+  /** Nonce of the last successful acquire on this instance,
+   *  needed to release a nonce-checked fence. The journal
+   *  only stores the hash. */
+  private heldNonce: string | null = null;
+
   constructor(
     private readonly store: Store,
     private readonly fence: OwnershipFence,
@@ -48,10 +53,11 @@ export class ProfileOwnership {
       owner,
     });
     if (!next) {
-      this.fence.release(owner);
+      this.fence.release(owner, nonce);
       this.markUncertain('journal transition raced');
       throw new TaskError('ownership_conflict', 'journal transition raced');
     }
+    this.heldNonce = nonce;
     return { epoch: next.epoch };
   }
 
@@ -67,10 +73,12 @@ export class ProfileOwnership {
     const owner = current.state;
     // A false here means the fence was lost, which must
     // surface as uncertain, not released.
-    if (!this.fence.release(owner)) {
+    const nonce = this.heldNonce ?? current.nonce_hash ?? '';
+    if (!this.fence.release(owner, nonce)) {
       this.markUncertain('fence release failed');
       throw new TaskError('fence_release_failed', 'fence release failed; state marked uncertain');
     }
+    this.heldNonce = null;
     const next = this.store.setProfileOwnership(owner, { state: 'released' });
     if (!next) this.markUncertain('journal transition raced');
   }

@@ -48,6 +48,7 @@ export class FileFence {
 
   acquire(owner: 'browser' | 'cli', nonce: string = randomUUID()): boolean {
     if (existsSync(this.lockDir)) return false;
+    mkdirSync(this.fenceDir, { recursive: true });
     try {
       mkdirSync(this.lockDir);
     } catch {

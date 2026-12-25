@@ -221,3 +221,30 @@ Tests: dialogs 2/2, native-dialogs 1/1; full
 Commit: 05.7 dialogs commit (this chunk).
 
 Next: 05.8 — Browser/CLI handoff UI and synthetic round-trip.
+
+### Task: 05.8 — Browser/CLI handoff UI and synthetic round-trip
+
+State: done (synthetic; live CLI round-trip blocked)
+
+Files changed:
+
+- `web/src/features/workspace/ProfileOwnership.tsx`
+- `src/sessions/profile-ownership.ts` (release now carries
+  the nonce; FileFence creates its parent dir) — fixes a
+  real gap: the interface could not release a real fence
+- `test/profile-handoff-roundtrip.test.ts` (CLI -> browser
+  -> CLI with shared-file memory)
+
+Acceptance: ownership alternates without optimistic
+release; shared memory record visible from both sides
+with advancing revisions; dispatch blocked while CLI owns.
+
+Blocked: live CLI -> browser round-trip against the real
+profile still requires 04.9/09.3 proof and owner approval.
+
+Tests: handoff-roundtrip 1/1, ownership 6/6, fence 4/4;
+full ./scripts/verify.sh exit 0.
+
+Commit: 05.8 handoff UI commit (this chunk).
+
+Next: 05.9 — Phase 5 closeout.

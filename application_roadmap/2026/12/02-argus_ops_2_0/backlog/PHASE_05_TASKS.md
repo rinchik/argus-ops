@@ -67,7 +67,7 @@ Read architecture C,E,F and F02–09. All sessions/memories use synthetic native
       extension asks, cancel, forged answer, reconnect. **Pass:** F07/F09 target command flow works with
       native synthetic extension and safe UI, unsupported custom TUI flagged for 06.6 equivalent.
 
-- [ ] **05.8 — Browser/CLI handoff UI and synthetic round-trip.** `web/src/features/workspace/ProfileOwnership.tsx`,
+- [x] **05.8 — Browser/CLI handoff UI and synthetic round-trip.** `web/src/features/workspace/ProfileOwnership.tsx`,
       `web/src/api/client.ts`, profile ownership endpoints, shared session/memory integration tests. Show
       current owner and pending release, block new browser execution/read of mutable state while CLI/uncertain/released with explicit 409 and safe cached metadata,
       close turns and display next CLI or browser acquisition action. Use a terminal lease fixture here

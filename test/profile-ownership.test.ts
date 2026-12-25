@@ -19,8 +19,9 @@ class FakeFence implements OwnershipFence {
     return true;
   }
 
-  release(owner: 'browser' | 'cli'): boolean {
-    if (this.failNextRelease || this.held?.owner !== owner) return false;
+  release(owner: 'browser' | 'cli', nonce: string): boolean {
+    if (this.failNextRelease || this.held?.owner !== owner || this.held?.nonce !== nonce)
+      return false;
     this.held = null;
     return true;
   }
