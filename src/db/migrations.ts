@@ -291,6 +291,26 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 7,
+    name: 'profile-ownership',
+    up(db) {
+      // Single-row controller ownership journal (task 04.8).
+      // Monotonic epoch; state is released/browser/cli/uncertain.
+      db.exec(`
+        CREATE TABLE profile_ownership (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          state TEXT NOT NULL CHECK (state IN ('released', 'browser', 'cli', 'uncertain')),
+          epoch INTEGER NOT NULL DEFAULT 0,
+          nonce_hash TEXT,
+          owner TEXT,
+          updated_at TEXT NOT NULL
+        );
+        INSERT INTO profile_ownership (id, state, epoch, updated_at)
+          VALUES (1, 'released', 0, datetime('now'));
+      `);
+    },
+  },
 ];
 
 export interface MigrationResult {

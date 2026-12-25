@@ -18,6 +18,14 @@ import type { IngestService, TaskOperations } from '../ingest/service.js';
 import { MAX_ATTACHMENTS_PER_MESSAGE, type MediaStore } from '../media/store.js';
 import { verifyPassword } from './auth/password.js';
 import { registerApprovalRoutes } from './routes/approvals.js';
+import { registerPiProfileRoutes } from './routes/pi-profile.js';
+import type { OwnershipFence } from '../sessions/profile-ownership.js';
+
+const disabledFence: OwnershipFence = {
+  acquire: () => false,
+  release: () => false,
+  current: () => null,
+};
 import {
   clearSessionCookieHeader,
   csrfTokenFor,
@@ -56,6 +64,8 @@ export interface ApiServerOptions {
   readonly allowedHosts?: readonly string[];
   /** Built frontend directory (dist/web). When present, served same-origin. */
   readonly webRoot?: string;
+  /** Profile ownership fence + live-access flag (04.8). */
+  readonly profileOwnership?: { fence: OwnershipFence; liveEnabled: boolean };
   /** Runner (bridge) status provider for /v1/runner/status (03.6). */
   readonly runnerStatus?: () => { connected: boolean; synthetic: boolean };
   /** Live Pi resource inventory provider (filesystem + RPC diagnostics). */
@@ -388,6 +398,14 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
 
   // Approval decisions (task 04.5).
   registerApprovalRoutes(app, { store: options.store });
+
+  // Profile ownership (task 04.8): live access disabled by
+  // default; state is always reported.
+  registerPiProfileRoutes(app, {
+    store: options.store,
+    fence: options.profileOwnership?.fence ?? disabledFence,
+    liveEnabled: options.profileOwnership?.liveEnabled ?? false,
+  });
 
   app.get('/v1/ready', (_req, reply) => {
     const checks = options.readiness();

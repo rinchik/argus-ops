@@ -318,3 +318,14 @@ mount fixture (03.7) and the profile gate (04.8). Do not mount
 the owner's real Pi profile into these services until 03.7/04.8
 pass. The control plane never exposes the worker or relay on a
 host port.
+
+## Profile ownership lifecycle (Phase 4, task 04.8)
+
+Live profile access is disabled. Ownership is journaled in
+Argus (`released` / `browser` / `cli` / `uncertain`) with a
+monotonic epoch and a cooperative fence; dispatch requires
+both to agree. Release stops accepting work, drains the
+worker Pi child, and only then marks ownership released —
+an interrupted release stays `uncertain` until explicit
+reconciliation. Never auto-acquire after restart. The CLI
+handoff helper and real fence arrive in 04.8a.

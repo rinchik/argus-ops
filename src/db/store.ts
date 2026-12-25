@@ -218,6 +218,15 @@ export interface BridgeIdentityRow {
   revoked_at: string | null;
 }
 
+export interface ProfileOwnershipRow {
+  id: number;
+  state: 'released' | 'browser' | 'cli' | 'uncertain';
+  epoch: number;
+  nonce_hash: string | null;
+  owner: string | null;
+  updated_at: string;
+}
+
 export interface BridgeCommandRow {
   id: string;
   run_id: string;
@@ -1753,6 +1762,38 @@ export class Store {
       n: number;
     };
     return row.n;
+  }
+
+  getProfileOwnership(): ProfileOwnershipRow {
+    return this.db
+      .prepare('SELECT * FROM profile_ownership WHERE id = 1')
+      .get() as ProfileOwnershipRow;
+  }
+
+  /**
+   * Journal a transition, bumping the monotonic epoch. Returns
+   * the new row, or null when the expected current state does
+   * not match (overlap / stale writer).
+   */
+  setProfileOwnership(
+    expectedState: ProfileOwnershipRow['state'],
+    next: { state: ProfileOwnershipRow['state']; nonceHash?: string | null; owner?: string | null },
+  ): ProfileOwnershipRow | null {
+    const result = this.db
+      .prepare(
+        `UPDATE profile_ownership
+         SET state = ?, nonce_hash = ?, owner = ?, epoch = epoch + 1, updated_at = ?
+         WHERE id = 1 AND state = ?`,
+      )
+      .run(
+        next.state,
+        next.nonceHash ?? null,
+        next.owner ?? null,
+        new Date().toISOString(),
+        expectedState,
+      );
+    if (result.changes === 0) return null;
+    return this.getProfileOwnership();
   }
 
   hasPendingBridgeCommand(runId: string, op: string): boolean {

@@ -69,7 +69,7 @@ local model endpoint. Existing host CLI is used only for synthetic handoff check
       **Pass:** V21/22/26 crash-after-effect never replayed, never-dispatched queue paused on profile release, old active/possibly-started never replayed, canceled task cannot
       later settle incorrectly. Synthetic native RPC local model smoke only; phase 4 ADR/security gate.
 
-- [ ] **04.8 — Profile-wide acquire/release and CLI handoff.** Add `worker/src/profile-ownership.ts`,
+- [x] **04.8 — Profile-wide acquire/release and CLI handoff.** Add `worker/src/profile-ownership.ts`,
       `src/sessions/profile-ownership.ts`, `src/db/migrations.ts`, `src/db/store.ts`,
       `src/api/routes/pi-profile.ts` and Compose lifecycle docs.
       Implement controller ownership journal `released/browser/cli/uncertain`, matching nonce/epoch, authenticated acquire after owner confirms

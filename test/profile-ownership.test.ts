@@ -1,0 +1,95 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { openDatabase } from '../src/db/connection.js';
+import { runMigrations } from '../src/db/migrations.js';
+import { Store } from '../src/db/store.js';
+import { ProfileOwnership, type OwnershipFence } from '../src/sessions/profile-ownership.js';
+
+/** In-memory fake fence for state-transition tests only (04.8). */
+class FakeFence implements OwnershipFence {
+  private held: { owner: 'browser' | 'cli'; nonce: string } | null = null;
+  failNextAcquire = false;
+  failNextRelease = false;
+
+  acquire(owner: 'browser' | 'cli', nonce: string): boolean {
+    if (this.failNextAcquire || this.held) return false;
+    this.held = { owner, nonce };
+    return true;
+  }
+
+  release(owner: 'browser' | 'cli'): boolean {
+    if (this.failNextRelease || this.held?.owner !== owner) return false;
+    this.held = null;
+    return true;
+  }
+
+  current() {
+    return this.held;
+  }
+}
+
+let dir: string;
+let store: Store;
+
+afterEach(() => {
+  store?.close();
+  if (dir) rmSync(dir, { recursive: true, force: true });
+});
+
+function setup(): { ownership: ProfileOwnership; fence: FakeFence } {
+  dir = mkdtempSync(join(tmpdir(), 'argus-ownership-'));
+  const { db, fts5 } = openDatabase(join(dir, 'test.db'));
+  runMigrations(db, fts5);
+  store = new Store(db, fts5);
+  const fence = new FakeFence();
+  return { ownership: new ProfileOwnership(store, fence), fence };
+}
+
+describe('profile ownership (04.8)', () => {
+  it('starts released and acquires browser ownership with a monotonic epoch', () => {
+    const { ownership } = setup();
+    expect(ownership.state().state).toBe('released');
+    expect(ownership.acquire('browser', 'nonce-12345')).toEqual({ epoch: 1 });
+    expect(ownership.canDispatch()).toBe(true);
+  });
+
+  it('rejects overlap while owned', () => {
+    const { ownership } = setup();
+    ownership.acquire('browser', 'nonce-12345');
+    expect(() => ownership.acquire('cli', 'nonce-99999')).toThrow(/acquire requires released/);
+    expect(ownership.canDispatch()).toBe(true);
+  });
+
+  it('rejects work while CLI owns the profile', () => {
+    const { ownership } = setup();
+    ownership.acquire('cli', 'nonce-12345');
+    expect(ownership.canDispatch()).toBe(false);
+  });
+
+  it('fence failure marks ownership uncertain and blocks dispatch', () => {
+    const { ownership, fence } = setup();
+    fence.failNextAcquire = true;
+    expect(() => ownership.acquire('browser', 'nonce-12345')).toThrow(/fence/);
+    expect(ownership.state().state).toBe('uncertain');
+    expect(ownership.canDispatch()).toBe(false);
+    expect(() => ownership.release()).toThrow(/uncertain/);
+  });
+
+  it('release returns to released and allows reacquire', () => {
+    const { ownership } = setup();
+    ownership.acquire('browser', 'nonce-12345');
+    ownership.release();
+    expect(ownership.state().state).toBe('released');
+    expect(ownership.acquire('cli', 'nonce-99999')).toEqual({ epoch: 3 });
+  });
+
+  it('interrupted release stays uncertain', () => {
+    const { ownership, fence } = setup();
+    ownership.acquire('browser', 'nonce-12345');
+    fence.failNextRelease = true;
+    expect(() => ownership.release()).toThrow(/fence release failed/);
+    expect(ownership.state().state).toBe('uncertain');
+  });
+});

@@ -217,3 +217,28 @@ Tests: runner-recovery 2/2, supervisor 2/2; verify:runner
 Commit: 04.7 recovery commit (this chunk).
 
 Next: 04.8 — Profile-wide acquire/release and CLI handoff.
+
+### Task: 04.8 — Profile-wide acquire/release and CLI handoff
+
+State: done
+
+Files changed:
+
+- `src/db/migrations.ts` (v7 profile_ownership journal),
+  `src/db/store.ts` (epoch-guarded transitions)
+- `src/sessions/profile-ownership.ts` (journal+fence
+  agreement), `worker/src/profile-ownership.ts` (worker
+  access validation + drain), `src/api/routes/pi-profile.ts`
+  (state always, acquire disabled by default)
+- `test/profile-ownership.test.ts`, `docs/deployment.md`
+
+Acceptance: released→browser/cli with monotonic epochs;
+overlap and CLI-owned dispatch rejected; fence failure or
+interrupted release → uncertain (terminal until reconciled).
+
+Tests: profile-ownership 6/6; full ./scripts/verify.sh
+exit 0. Live access disabled; fake fence only.
+
+Commit: 04.8 ownership commit (this chunk).
+
+Next: 04.8a — Cooperative cross-context fence and CLI helper.
