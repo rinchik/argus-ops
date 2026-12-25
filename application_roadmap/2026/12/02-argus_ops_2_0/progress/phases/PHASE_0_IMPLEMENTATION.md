@@ -2,20 +2,21 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_00_TASKS.md) · [Progress index](README.md)
 
-**Status:** in progress. Card 00.0 done; next card 00.1.
+**Status:** in progress. Cards 00.0–00.1 done; next card 00.2.
 
 ## Current checkpoint
 
-00.0 isolation is complete and the full gate passes through
-`./scripts/verify.sh`. Next single action: 00.1 — record the current
-baseline (git hash, component/route/schema/test inventory, synthetic
-browser evidence) without runtime or secret changes.
+00.0 isolation and 00.1 baseline are complete; the full gate passes
+through `./scripts/verify.sh`. Next single action: 00.2 — inventory
+native Pi metadata read-only (no profile content, no extensions
+started), recording only safe counts/categories/status.
 
-- Prerequisite for 00.1: none beyond 00.0 (met).
-- First card remaining: 00.1.
-- Validation: `./scripts/verify.sh` passes (see 00.0 record below).
-- Deviations or blockers: none. Production `compose.yaml` still loads
-  the real `.env` by design; only test/dev were isolated.
+- Prerequisite for 00.2: none beyond 00.1 (met).
+- First card remaining: 00.2.
+- Validation: `./scripts/verify.sh` passes (see 00.1 record below).
+- Deviations or blockers: browser screenshots blocked by host
+  Firefox sandbox (recorded in BASELINE_INVENTORY.md); live Pi/Ollama
+  integration tests not run in the baseline gate.
 
 ## Task completion records
 
@@ -63,3 +64,41 @@ Commit: c9d79ac (Compose isolation), 7791975 (wrappers + fixture),
 1040625 (Prettier fix); docs/phase-note commit follows in this chunk.
 
 Next: 00.1 — record current baseline with synthetic fixtures only.
+
+### Task: 00.1 — Record current baseline
+
+State: done
+
+Files changed:
+
+- `application_roadmap/2026/12/02-argus_ops_2_0/progress/artifacts/phase-0/BASELINE_INVENTORY.md`
+- `compose.test.yaml` (isolated-dev Discord fix, commit 397b777)
+- `application_roadmap/2026/12/02-argus_ops_2_0/backlog/PHASE_00_TASKS.md`,
+  this note
+
+Acceptance: baseline hash `ad6244a3f9e501b84d587c0c7be56b965a27c354`
+recorded with 00.0 isolation evidence; components, 20 API routes,
+schema v1–v2, 11 web routes, and test coverage inventoried from
+source; synthetic isolated-dev API evidence captured (all probed
+endpoints 200, empty DB, metrics counts recorded); old `.env` /
+host-workspace inheritance documented. No runtime code or secrets
+changed.
+
+Tests: full `./scripts/verify.sh` — exit 0 (backend 213 passed /
+6 skipped, web 20 passed). Baseline counts match the 00.0 gate.
+
+Security: evidence used only the synthetic `docker/test.env` and an
+isolated dev volume; host Ollama model names withheld (count only);
+no profile, session, or credential data recorded.
+
+Deviation / remaining risk: Firefox headless cannot launch in this
+sandbox (`xattr: Operation not permitted`), so desktop/mobile
+screenshots were not captured — HTTP 200 + jsdom tests only. The
+fake Discord token made isolated dev abort before `api.listen`;
+dev is now API-only (397b777). Live Pi/Ollama integration tests not
+run in the baseline gate.
+
+Commit: 397b777 (dev Discord fix); baseline inventory + phase-note
+commit follows in this chunk.
+
+Next: 00.2 — native Pi metadata inventory, read-only.

@@ -25,7 +25,7 @@ metadata only. No host execution of quarantined code, no real Pi content copied 
   3. Run the focused isolation fixture, update AGENTS and workflow docs, then run
      `./scripts/verify.sh` once. **Pass:** V06/V29 isolation evidence and the first full gate pass.
      Clean release deployment proof remains in 08.6.
-- [ ] **00.1 — Record current baseline.** Run `git rev-parse HEAD` and cite 00.0 isolation evidence.
+- [x] **00.1 — Record current baseline.** Run `git rev-parse HEAD` and cite 00.0 isolation evidence.
       Read `src/app.ts`, `src/pi/engine.ts`, `src/tasks/manager.ts`, `src/db/migrations.ts`,
       `src/api/server.ts`, `web/src/App.tsx`, `compose.yaml`. Record current component/route/schema/test
       coverage and old workspace mount/secret inheritance. With synthetic fixtures take basic desktop and
