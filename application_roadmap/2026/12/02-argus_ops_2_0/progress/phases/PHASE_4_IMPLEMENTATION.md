@@ -41,3 +41,24 @@ no host env passthrough.
 Commit: 04.1 adapter commit (this chunk).
 
 Next: 04.2 — Session registry and ownership.
+
+### Task: 04.2 — Session registry and ownership
+
+State: done
+
+Files changed:
+
+- `worker/src/session-registry.ts`, `src/sessions/manager.ts`,
+  `test/session-manager.test.ts`
+
+Acceptance: stable IDs from session headers; list/new/resume/
+fork; explicit owner-token locks (no mtime claims); one
+active turn per session; idle exit preserves history files.
+
+Tests: session-manager 4/4; full ./scripts/verify.sh exit 0.
+
+Security: synthetic temp dirs only; no real profile read.
+
+Commit: 04.2 session registry commit (this chunk).
+
+Next: 04.3 — Local provider policy.

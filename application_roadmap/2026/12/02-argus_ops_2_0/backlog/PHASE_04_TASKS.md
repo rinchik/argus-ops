@@ -19,7 +19,7 @@ local model endpoint. Existing host CLI is used only for synthetic handoff check
       readiness and signals. Test worker package process fixture including U+2028/U+2029 and partial lines.
       **Pass:** V30 startup with compatible version, resource package/trust/auto-install checks, synthetic Pi `get_state`/version, no --no-session in shared mode, old `test/pi-client.test.ts`
       and framing tests pass; fake secrets not leaked. Record Pi compatibility ADR and actual commands.
-- [ ] **04.2 — Session registry and ownership.** `worker/src/session-registry.ts`,
+- [x] **04.2 — Session registry and ownership.** `worker/src/session-registry.ts`,
       `src/sessions/manager.ts`: use verified native stable session IDs and real session files, structured
       list/new/resume/fork, session lock plus profile ownership as specified in shared profile plan. Start one active turn.
       Add native session tests and `backend test/session-manager.test.ts`. **Pass:** V15 same-session overlap rejected, idle exit preserves shared history, no mtime-only lock claim.
