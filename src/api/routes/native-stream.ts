@@ -55,10 +55,11 @@ export function registerNativeStreamRoutes(
         const { events, nextCursor } = pollEvents(options.store, runId, cursor);
         for (const event of events) {
           if (event.cursor > cursor + 1) write('gap', { from: cursor, to: event.cursor });
+          const parsedPayload: unknown = JSON.parse(event.payload_json);
           write('event', {
             cursor: event.cursor,
             type: event.type,
-            payload: JSON.parse(event.payload_json),
+            payload: parsedPayload,
           });
           cursor = event.cursor;
         }
