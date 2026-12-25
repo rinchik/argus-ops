@@ -68,6 +68,9 @@ export interface NativeResource {
   available: boolean;
   /** Shown when unavailable; never a raw error or host path. */
   unavailableReason: string | null;
+  /** SHA-256 fingerprint of the discovered file (05.5), when known. */
+  fingerprint?: string | null;
+  status?: 'active' | 'disabled' | 'incompatible' | 'unknown';
 }
 
 export interface NativeTool {

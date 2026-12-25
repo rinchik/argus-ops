@@ -5,6 +5,8 @@ export interface NativeResourceOptions {
   readonly allowedModels: readonly string[];
   readonly allowedEndpoints: readonly string[];
   readonly skills: readonly { name: string; description: string }[];
+  /** Worker discovery rows (task 05.5); empty until wired. */
+  readonly resourceProvider?: () => readonly Record<string, unknown>[];
   readonly audit?: (entry: { op: string; detail: string }) => void;
 }
 
@@ -40,6 +42,10 @@ export function registerNativeResourceRoutes(
   app: FastifyInstance,
   options: NativeResourceOptions,
 ): void {
+  app.get('/v1/native-resources/inventory', async (_req, reply) => {
+    return reply.send({ resources: options.resourceProvider?.() ?? [] });
+  });
+
   app.get('/v1/native-resources/models', async (_req, reply) => {
     return reply.send({
       models: options.allowedModels.map((id) => ({ id, provider: 'local', available: true })),

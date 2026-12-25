@@ -140,3 +140,27 @@ Tests: native-resources-api 2/2, model-selector 1/1; full
 Commit: 05.4 native resources commit (this chunk).
 
 Next: 05.5 — Extensions/resources inventory parity.
+
+### Task: 05.5 — Extensions/resources inventory parity
+
+State: done
+
+Files changed:
+
+- `worker/src/resource-service.ts` (read-only discovery,
+  SHA-256 fingerprints, unknown-executable fail-closed)
+- `src/api/routes/native-resources.ts` (inventory route)
+- `web/src/api/native-types.ts`, ResourceBrowser (fingerprint
+  - status rendering)
+- `worker/test/resource-service.test.ts`, `test/resources.test.ts`
+
+Acceptance: all synthetic discovered rows fingerprinted;
+executable/shebang extensions classified unknown; no auth
+files read; no installs or startup attempted.
+
+Tests: resource-service 1/1, resources 1/1; verify:runner
+45 passed; full ./scripts/verify.sh exit 0.
+
+Commit: 05.5 resources inventory commit (this chunk).
+
+Next: 05.6 — Shared Pi memory access.

@@ -55,6 +55,10 @@ export function ResourceBrowser({ port = createMockChatPort() }: { port?: ChatPo
                 {resource.name} <span className="muted">({resource.kind})</span>
               </span>
               <span className="resource-description">{resource.description}</span>
+              {resource.fingerprint ? (
+                <span className="resource-fingerprint muted">{resource.fingerprint}</span>
+              ) : null}
+              {resource.status ? <span className="resource-status">{resource.status}</span> : null}
               {resource.available ? (
                 <span className="resource-available">Available</span>
               ) : (

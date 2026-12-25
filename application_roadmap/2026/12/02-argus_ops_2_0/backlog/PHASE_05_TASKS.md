@@ -45,7 +45,7 @@ Read architecture C,E,F and F02–09. All sessions/memories use synthetic native
       Add native mock tests and `test/native-resources-api.test.ts`; web selector/completion tests.
       **Pass:** F05/F06 actual local selection, skills loaded on demand, remote cloud choice denied,
       auxiliary inference policy retained, control actions auditable.
-- [ ] **05.5 — Extensions/resources inventory parity.** `worker/src/resource-service.ts`,
+- [x] **05.5 — Extensions/resources inventory parity.** `worker/src/resource-service.ts`,
       `src/pi/resources.ts`, `web/src/pages/Resources.tsx`, resource/settings panels: discover global
       and project skill/template/extension/package/tool metadata with active/disabled/incompatible status,
       fingerprint, provenance/capability and safe redaction. Provide typed approved activate/reload
