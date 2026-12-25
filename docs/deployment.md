@@ -86,6 +86,32 @@ curl -H "Authorization: Bearer $ARGUS_API_TOKEN" http://192.168.0.102:8090/v1/re
 Without `ARGUS_DISCORD_TOKEN` the service still runs (API only); the Discord
 adapter logs a warning and stays disabled.
 
+## Isolated test and development (task 00.0)
+
+`compose.yaml` is production only. Test and dev services live in
+`compose.test.yaml` and run only through the wrappers below. Each run
+stages tracked plus intended untracked (non-ignored) source into a
+temporary directory outside the repo, rejects `.env`, database, key, and
+symlink paths, clears inherited `ARGUS_*`/`COMPOSE_*` variables, asserts
+the rendered Compose config (staging bind, synthetic env, no
+`/host-workspace`, Docker socket, production volumes, or `0.0.0.0`
+publish), then runs with the committed fake-only `docker/test.env`,
+project `argus-ops-test`, and `--no-deps`. The in-container
+`scripts/check-isolation.sh` re-asserts env and mounts before the
+requested command. Integration tests stay disabled
+(`ARGUS_INTEGRATION_TESTS=0`).
+
+```sh
+./scripts/verify.sh                               # all gates (backend + frontend)
+./scripts/verify.sh -- npm run test -- test/verify-isolation.test.ts
+./scripts/dev.sh                                  # watch mode, loopback only
+```
+
+The isolated `dev` service mounts only the synthetic fixture in
+`docker/test-workspace` at `/host-workspace:ro` — never the host
+workspace. Never invoke `docker compose --profile test|dev` directly;
+it will fail without `ARGUS_TEST_SOURCE_DIR`, by design.
+
 ## Daily operations
 
 ```sh

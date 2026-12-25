@@ -13,7 +13,7 @@ sequentially and close them only with acceptance evidence and the full gate.
 Use master plan §2 for 00.1 and security S1–S2 for 00.3–00.6. Artifacts go to `progress/artifacts/phase-0/` with safe
 metadata only. No host execution of quarantined code, no real Pi content copied into repository.
 
-- [ ] **00.0 — Isolate test/dev inputs before running any tests.** Follow
+- [x] **00.0 — Isolate test/dev inputs before running any tests.** Follow
       [X1](../plans/EXECUTION_EDGE_CASES_AND_GATES.md#x1-safe-baseline-and-repeatable-compose-workflow-000-001-084-086)
       and V06/V29. Keep the following steps in one commit. Save the step number if interrupted.
   1. Inspect the X1 files statically, starting with the dev/test services and Docker build inputs.

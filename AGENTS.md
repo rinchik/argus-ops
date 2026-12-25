@@ -128,26 +128,22 @@ development contained in Docker Compose, subject to the security boundaries belo
 
 ## Workflow commands (Compose)
 
-**Before starting 2.0 implementation, execute task 00.0.** Current 1.x dev/test Compose definitions
-inject the real `.env` and dev mounts the host workspace. Do not run implementation tests with those
-inputs. 00.0 must isolate test/dev inputs, set up an explicit synthetic env and independent project,
-prove no private mounts or real secrets and update these commands. During documentation-only review
-before 00.0, use a disposable sanitized source copy and Compose override to exclude real `.env`,
-profile and private data; do not change production config. No test may run against the owner's actual
-Pi profile or Docker socket. After 00.0, use the required `./scripts/verify.sh` wrapper, which stages only sanitized source
-and invokes `docker compose --env-file docker/test.env -p argus-ops-test --profile test run --rm --no-deps test npm run verify`.
-
-Use these planned wrapper entry points after 00.0 creates and verifies the script:
+Test/dev inputs are isolated (task 00.0, plan X1): `compose.yaml` is production only; `test` and
+`dev` live in `compose.test.yaml` and run only through `./scripts/verify.sh` / `./scripts/dev.sh`.
+The wrappers stage tracked plus intended untracked (non-ignored) source into a temporary directory
+outside the repo, reject `.env`/database/key/symlink paths, clear inherited `ARGUS_*`/`COMPOSE_*`
+variables, assert the rendered Compose config, and invoke Compose with the committed synthetic
+`docker/test.env`, project `argus-ops-test`, `--profile test`, and `--no-deps`. Never run the test
+or dev services directly against the live tree, the real `.env`, or the host workspace. No test may
+run against the owner's actual Pi profile or Docker socket.
 
 ```sh
 ./scripts/verify.sh                         # all checks
 ./scripts/verify.sh -- npm run typecheck    # strict TS
 ./scripts/verify.sh -- npm run lint         # ESLint
 ./scripts/verify.sh -- npm run build        # production build
+./scripts/dev.sh                            # isolated watch mode (loopback only)
 ```
-
-Use the isolated Compose dev workflow documented by task 00.0 for watch mode. Do not start the 1.x
-production stack while performing tests or upstream review.
 
 Run the relevant gate before every commit and `verify` before declaring a chunk complete. All gates
 must pass. Run worker smoke tests through Compose with synthetic profile fixtures until controlled owner-profile
@@ -181,8 +177,12 @@ file-sharing, memory, and CLI handoff checks; use only the already-installed CLI
 
 ## Commits and documentation
 
-- Commit in small, meaningful chunks as work progresses. Use `<MODEL> <HARNESS>:` in uppercase,
-  resolved from runtime context. Never push without explicit authorization from the project owner.
+- Commit frequently in small, meaningful chunks as work progresses: one
+  logical slice per commit (for example one isolated config split, one
+  script, or one docs update), validated before committing, rather than
+  batching a whole task or session into a single end-of-session commit.
+  Use `<MODEL> <HARNESS>:` in uppercase, resolved from runtime context.
+  Never push without explicit authorization from the project owner.
 - Never commit `.env`, `node_modules/`, `dist/`, logs, private profile data, or runtime data directories.
 - Keep `README.md`, this file, `docs/architecture.md`, `docs/configuration.md`, `docs/discord-setup.md`
   (historical after retirement), `docs/pi-integration.md`, `docs/pi-resources.md`, `docs/data-model.md`,

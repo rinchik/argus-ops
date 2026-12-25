@@ -79,14 +79,17 @@ eagerly at startup (invalid config aborts the process). See
 
 ## Development
 
-All workflows run through Compose — no host Node.js required:
+All workflows run through Compose — no host Node.js required. Tests and
+development run only through the isolated wrappers (task 00.0): they stage
+a sanitized source copy outside the repo and use the synthetic
+`docker/test.env`, never the real `.env` or host workspace:
 
 ```sh
-docker compose --profile test run --rm test                      # all gates (backend + frontend)
-docker compose --profile test run --rm test npm run typecheck    # strict TS
-docker compose --profile test run --rm test npm run lint         # ESLint
-docker compose --profile test run --rm test npm run build        # production build
-docker compose --profile dev run --rm dev                        # watch mode
+./scripts/verify.sh                               # all gates (backend + frontend)
+./scripts/verify.sh -- npm run typecheck          # strict TS
+./scripts/verify.sh -- npm run lint               # ESLint
+./scripts/verify.sh -- npm run build              # production build
+./scripts/dev.sh                                  # watch mode (loopback only)
 ```
 
 Conventions and agent instructions: [AGENTS.md](AGENTS.md).
