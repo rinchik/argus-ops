@@ -1,5 +1,9 @@
 # ADR-0023: LAN publishing on a single interface IP (token + Host allowlist)
 
+> **2.0 direction:** [ADR-0024](ADR-0024-native-pi-integration-and-reviewed-pi-web.md) revises
+> the relevant parts of this decision for the planned native Pi / VPN-only architecture. The
+> historical decision and implemented 1.x behavior are preserved below.
+
 - Status: **accepted** (2026-12-25). LAN access only; VPN publishing is
   the same mechanism with the VPN interface IP, not yet enabled.
 - Related: ADR-0020 (web chat over VPN, D8), ADR-0015 (same-origin

@@ -1,5 +1,9 @@
 # ADR-0019: Capability profiles instead of default host-Pi parity
 
+> **2.0 direction:** [ADR-0024](ADR-0024-native-pi-integration-and-reviewed-pi-web.md) revises
+> the relevant parts of this decision for the planned native Pi / VPN-only architecture. The
+> historical decision and implemented 1.x behavior are preserved below.
+
 - Status: **proposed** (2026-12-21; implementation not started) —
   except the `bash` slice, accepted separately by
   [ADR-0021](ADR-0021-bash-and-readonly-host-workspace.md)

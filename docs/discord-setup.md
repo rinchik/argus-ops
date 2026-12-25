@@ -1,5 +1,9 @@
 # Discord setup
 
+> **Legacy 1.x:** Discord is scheduled for full retirement in 2.0, under
+> [ADR-0024](decisions/ADR-0024-native-pi-integration-and-reviewed-pi-web.md). These instructions
+> apply only while operating the existing 1.x release.
+
 Argus Ops connects to Discord as an official **bot** account over an
 outbound-only gateway WebSocket. No inbound ports, no webhooks, no OAuth.
 

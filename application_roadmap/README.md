@@ -18,3 +18,13 @@ Track numbering starts at `01` in each month. Historical tracks retain their ori
 - [Backlog](2026/12/01-interaction_visibility_and_capability_parity/backlog/INTERACTION_VISIBILITY_AND_CAPABILITY_PARITY_BACKLOG.md)
 - [Historical baseline](2026/12/01-interaction_visibility_and_capability_parity/progress/BASELINE_STATUS_2026-12-25.md)
 - [Phase evidence](2026/12/01-interaction_visibility_and_capability_parity/progress/phases/README.md)
+
+### 02 · Argus Ops 2.0 (active, planning)
+
+- [Master plan](2026/12/02-argus_ops_2_0/plans/ARGUS_OPS_2_0_MASTER_PLAN.md)
+- [Architecture and protocol](2026/12/02-argus_ops_2_0/plans/ARCHITECTURE_AND_PROTOCOL.md)
+- [Security and upstream intake](2026/12/02-argus_ops_2_0/plans/SECURITY_AND_UPSTREAM_INTAKE.md)
+- [Feature parity and verification](2026/12/02-argus_ops_2_0/plans/FEATURE_PARITY_AND_VALIDATION.md)
+- [Start here](2026/12/02-argus_ops_2_0/backlog/START_HERE.md)
+- [Implementation backlog](2026/12/02-argus_ops_2_0/backlog/ARGUS_OPS_2_0_BACKLOG.md)
+- [Phase progress](2026/12/02-argus_ops_2_0/progress/phases/README.md)

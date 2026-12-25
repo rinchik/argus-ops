@@ -1,5 +1,10 @@
 # Pi skills, extensions, prompt templates, and packages
 
+> **Version scope:** The exclusions below describe the implemented 1.x container.
+> [ADR-0024](decisions/ADR-0024-native-pi-integration-and-reviewed-pi-web.md) supersedes them for the
+> planned native 2.0 runner, which must access the real host Pi resources, session history and
+> memory in place. Credentials remain native; the web container never mounts the host profile.
+
 Argus Ops supports the Pi resource ecosystem **inside the container only**,
 against the pinned Pi 1.10.0. The host Pi installation is never mounted,
 read, or modified. Inventory is exposed read-only at `GET /v1/resources`

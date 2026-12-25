@@ -1,5 +1,9 @@
 # ADR-0020: Web chat over VPN as primary interface; Discord optional, then removed
 
+> **2.0 direction:** [ADR-0024](ADR-0024-native-pi-integration-and-reviewed-pi-web.md) revises
+> the relevant parts of this decision for the planned native Pi / VPN-only architecture. The
+> historical decision and implemented 1.x behavior are preserved below.
+
 - Status: **accepted in part** (2026-12-21): Phase 6 ingest core and
   Phase 7 web chat implemented (write API through ingest, `Chat` page,
   non-loopback token enforcement). Phase 8 (Discord deprecation/

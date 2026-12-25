@@ -1,5 +1,9 @@
 # ADR-0016: Pi resource inventory is read-only and container-scoped
 
+> **2.0 direction:** [ADR-0024](ADR-0024-native-pi-integration-and-reviewed-pi-web.md) revises
+> the relevant parts of this decision for the planned native Pi / VPN-only architecture. The
+> historical decision and implemented 1.x behavior are preserved below.
+
 - Status: accepted
 - Date: 2026-12-21
 

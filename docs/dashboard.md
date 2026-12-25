@@ -1,5 +1,9 @@
 # Web management dashboard
 
+> **Version scope:** This is the 1.x dashboard documentation. The current code also includes
+> browser Chat, task submission/continuation/cancellation and attachments. A full Pi Web-derived
+> interface is planned in the [2.0 roadmap](../application_roadmap/README.md).
+
 The dashboard is a React + TypeScript (Vite) single-page application served
 **same-origin** by the existing Fastify container at
 `http://127.0.0.1:8090`. There is no separate frontend container, no host

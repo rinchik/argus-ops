@@ -1,5 +1,9 @@
 # Pi integration
 
+> **Version scope:** The RPC and isolated agent-directory details below describe 1.x.
+> The 2.0 target uses the actual host Pi and native resources under
+> [ADR-0024](decisions/ADR-0024-native-pi-integration-and-reviewed-pi-web.md).
+
 Argus Ops drives the [Pi coding agent](https://pi.dev) in RPC mode. This
 document describes the process model, the wire protocol, the event stream,
 session/context policy, and model configuration. Relevant ADRs:

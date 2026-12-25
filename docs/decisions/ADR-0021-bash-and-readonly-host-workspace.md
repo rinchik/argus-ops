@@ -1,5 +1,9 @@
 # ADR-0021: `bash` by default and read-only host-workspace mount
 
+> **2.0 direction:** [ADR-0024](ADR-0024-native-pi-integration-and-reviewed-pi-web.md) revises
+> the relevant parts of this decision for the planned native Pi / VPN-only architecture. The
+> historical decision and implemented 1.x behavior are preserved below.
+
 - Status: **accepted** (2026-12-21; operator request in-session)
 - Supersedes in part: [ADR-0019](ADR-0019-capability-profiles-instead-of-default-parity.md)
   (the `bash` slice of the proposed `full` profile only; capability

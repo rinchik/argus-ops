@@ -1,5 +1,11 @@
 # Argus Ops
 
+> **Argus Ops 2.0 direction (planned):** the project is moving to a VPN-only browser console
+> with native host Pi parity, live memory, audited Pi Web source adoption, and Discord retirement.
+> The [2.0 roadmap](application_roadmap/2026/12/02-argus_ops_2_0/plans/ARGUS_OPS_2_0_MASTER_PLAN.md)
+> and [ADR-0024](docs/decisions/ADR-0024-native-pi-integration-and-reviewed-pi-web.md)
+> describe the target. The capabilities and commands below describe the currently implemented 1.x.
+
 Self-hosted AI agent orchestration platform for infrastructure monitoring,
 diagnostics, and autonomous maintenance.
 

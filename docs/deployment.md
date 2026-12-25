@@ -1,5 +1,10 @@
 # Deployment
 
+> **Version scope:** The instructions below are for the implemented 1.x Compose release.
+> [ADR-0024](decisions/ADR-0024-native-pi-integration-and-reviewed-pi-web.md) approves a planned
+> 2.0 native Pi runner alongside the Compose control plane. The host installation and VPN-only
+> deployment procedure will be added with the implementing phases.
+
 Docker + Docker Compose are the only host prerequisites
 ([ADR-0001](decisions/ADR-0001-compose-only-deployment.md)). The baseline
 does **not** create launchd/systemd services; if you ever want a bare-host
