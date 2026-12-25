@@ -60,7 +60,7 @@ local model endpoint. Existing host CLI is used only for synthetic handoff check
       immediate extension call while active run. Record command outcomes/independent work correlation.
       **Pass:** V30/V33 no unintended tool start from slash/queued/handled commands; known safe command
       completes with typed outcome/audit and no fake usage; verify exact version behavior using [X5](../plans/EXECUTION_EDGE_CASES_AND_GATES.md).
-- [ ] **04.7 — Lifecycle and abort recovery.** `src/pi/native-engine.ts`, `src/tasks/manager.ts`,
+- [x] **04.7 — Lifecycle and abort recovery.** `src/pi/native-engine.ts`, `src/tasks/manager.ts`,
       runner process supervisor: prevent old `agent_settled` satisfying new turn, ack/disconnect/timeouts,
       clear Pi pending queue before abort, kill bounded child process tree, pending approvals,
       signal readiness for release only after confirmed native close and no hidden continuation.

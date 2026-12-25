@@ -192,3 +192,28 @@ Tests: command-policy 5/5; verify:runner 40 passed; full
 Commit: 04.6a command policy commit (this chunk).
 
 Next: 04.7 — Lifecycle and abort recovery.
+
+### Task: 04.7 — Lifecycle and abort recovery
+
+State: done
+
+Files changed:
+
+- `src/pi/native-engine.ts` (generation guard, abort +
+  clear_queue), `worker/src/supervisor.ts` (bounded stop,
+  confirmed-exit readiness, crash marking), `worker/src/pi-rpc.ts`
+  (onExit)
+- `test/runner-recovery.test.ts`, `worker/test/supervisor.test.ts`,
+  `test/fixtures/fake-relay-worker.ts` (clear_queue no-op)
+
+Acceptance: older waitForSettled is rejected as stale when a
+newer prompt starts; abort clears the pending queue before
+settling; supervisor resolves closed only after confirmed
+child exit, uncertain on crash/timeout.
+
+Tests: runner-recovery 2/2, supervisor 2/2; verify:runner
+42 passed; full ./scripts/verify.sh exit 0.
+
+Commit: 04.7 recovery commit (this chunk).
+
+Next: 04.8 — Profile-wide acquire/release and CLI handoff.

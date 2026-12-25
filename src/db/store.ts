@@ -1746,6 +1746,15 @@ export class Store {
     return result.changes;
   }
 
+  countBridgeCommandsByOp(op: string): number {
+    const row = this.db
+      .prepare('SELECT COUNT(*) AS n FROM bridge_commands WHERE op = ?')
+      .get(op) as {
+      n: number;
+    };
+    return row.n;
+  }
+
   hasPendingBridgeCommand(runId: string, op: string): boolean {
     const row = this.db
       .prepare(

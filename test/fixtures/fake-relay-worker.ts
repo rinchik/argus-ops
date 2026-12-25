@@ -40,6 +40,11 @@ export class FakeRelayWorker {
     const command = claimCommand(this.store, 'fake-worker');
     if (!command) return;
     if (!ackCommand(this.store, command.id, 'fake-worker')) return;
+    if (command.op === 'clear_queue') {
+      // No-op for the fake: the queue is empty by construction.
+      completeCommand(this.store, command.id, 'fake-worker', payloadDigest('fake-ok'));
+      return;
+    }
     if (command.op === 'abort') {
       appendEvent(this.store, {
         runId: command.run_id,

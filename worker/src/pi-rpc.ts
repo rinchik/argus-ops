@@ -33,12 +33,20 @@ export class PiRpcProcess implements PiProcess {
   private readonly framer = new JsonlFramer();
   private readonly listeners = new Set<(event: RunEvent) => void>();
   private readonly toolCallListeners = new Set<(call: PiToolCall) => void>();
+  private readonly exitListeners = new Set<() => void>();
   private readonly cursors = new Map<string, number>();
   private stderrTail = '';
   private readyPromise: Promise<void> | null = null;
   private readonly activeRun = new Map<string, string>(); // runId -> sessionId
 
   constructor(private readonly options: PiRpcOptions) {}
+
+  onExit(listener: () => void): () => void {
+    this.exitListeners.add(listener);
+    return () => {
+      this.exitListeners.delete(listener);
+    };
+  }
 
   onToolCall(listener: (call: PiToolCall) => void): () => void {
     this.toolCallListeners.add(listener);
@@ -109,6 +117,7 @@ export class PiRpcProcess implements PiProcess {
       child.on('exit', () => {
         this.child = null;
         this.readyPromise = null;
+        for (const listener of this.exitListeners) listener();
       });
       this.send({ type: 'get_state' });
     });

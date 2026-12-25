@@ -33,6 +33,7 @@ export class NativeEngine implements PiEngine {
   private readonly runnerConnected: () => boolean;
   private readonly commandTtlMs: number;
   private activeRunId: string | null = null;
+  private generation = 0;
   private readonly listeners = new Map<string, Set<(value: unknown) => void>>();
   private epoch = 1;
 
@@ -105,6 +106,7 @@ export class NativeEngine implements PiEngine {
         throw new TaskError('command_conflict', 'duplicate command id with a different body');
       }
       this.activeRunId = runId;
+      this.generation += 1;
       return Promise.resolve({ disposition: 'queued' });
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)));
@@ -113,20 +115,26 @@ export class NativeEngine implements PiEngine {
 
   async waitForSettled(timeoutMs: number): Promise<{ aborted: boolean }> {
     const runId = this.activeRunId;
+    const turnGeneration = this.generation;
     if (!runId) return { aborted: false };
     const deadline = Date.now() + timeoutMs;
     let cursor = 0;
     while (Date.now() < deadline) {
+      // An old turn's settlement must never satisfy a newer turn:
+      // a newer prompt supersedes this wait immediately.
+      if (this.activeRunId !== runId || this.generation !== turnGeneration) {
+        throw new TaskError('stale_turn', 'settlement belongs to a superseded turn');
+      }
       const { events, nextCursor } = pollEvents(this.store, runId, cursor, 200);
       cursor = nextCursor;
       for (const event of events) {
         this.emit('event', mapBridgeEvent(event.type, event.payload_json));
         if (event.type === 'run.done') {
-          this.activeRunId = null;
+          if (this.activeRunId === runId) this.activeRunId = null;
           return { aborted: false };
         }
         if (event.type === 'run.aborted') {
-          this.activeRunId = null;
+          if (this.activeRunId === runId) this.activeRunId = null;
           return { aborted: true };
         }
       }
@@ -140,10 +148,21 @@ export class NativeEngine implements PiEngine {
 
   abort(): Promise<void> {
     if (!this.activeRunId || !this.runnerConnected()) return Promise.resolve();
+    const runId = this.activeRunId;
     enqueueCommand(this.store, {
       id: randomUUID(),
-      runId: this.activeRunId,
+      runId,
       op: 'abort',
+      payloadJson: '{}',
+      epoch: this.epoch,
+      ttlMs: this.commandTtlMs,
+    });
+    // Clear the Pi pending queue before settling so a queued
+    // prompt cannot start after the abort (task 04.7).
+    enqueueCommand(this.store, {
+      id: randomUUID(),
+      runId,
+      op: 'clear_queue',
       payloadJson: '{}',
       epoch: this.epoch,
       ttlMs: this.commandTtlMs,
