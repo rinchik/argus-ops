@@ -18,11 +18,11 @@ open → prompt → SIGTERM → reopen in the other runtime.
 
 ## Results
 
-| Step | Runtime | messageCount |
-| --- | --- | --- |
-| create | container 1.10.0 | 0 → 2 |
-| reopen by `--session <path>` | host 1.11.0 | 2 → 4 |
-| reopen by `--session <path>` | container 1.10.0 | 4 → 6 |
+| Step                         | Runtime          | messageCount |
+| ---------------------------- | ---------------- | ------------ |
+| create                       | container 1.10.0 | 0 → 2        |
+| reopen by `--session <path>` | host 1.11.0      | 2 → 4        |
+| reopen by `--session <path>` | container 1.10.0 | 4 → 6        |
 
 Same session ID and file throughout; appends extend the
 same JSONL chain. Identical absolute paths are required
