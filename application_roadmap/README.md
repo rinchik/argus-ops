@@ -23,6 +23,8 @@ Track numbering starts at `01` in each month. Historical tracks retain their ori
 
 - [Master plan](2026/12/02-argus_ops_2_0/plans/ARGUS_OPS_2_0_MASTER_PLAN.md)
 - [Architecture and protocol](2026/12/02-argus_ops_2_0/plans/ARCHITECTURE_AND_PROTOCOL.md)
+- [Plan gap review](2026/12/02-argus_ops_2_0/plans/PLAN_GAP_REVIEW_2026_12_25.md)
+- [Execution edge cases and gates](2026/12/02-argus_ops_2_0/plans/EXECUTION_EDGE_CASES_AND_GATES.md)
 - [Shared Pi profile and CLI handoff](2026/12/02-argus_ops_2_0/plans/SHARED_PI_PROFILE_AND_HANDOFF.md)
 - [Security and upstream intake](2026/12/02-argus_ops_2_0/plans/SECURITY_AND_UPSTREAM_INTAKE.md)
 - [Feature parity and verification](2026/12/02-argus_ops_2_0/plans/FEATURE_PARITY_AND_VALIDATION.md)

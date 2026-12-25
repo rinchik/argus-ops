@@ -8,7 +8,7 @@ visible when returning to the CLI and vice versa. All Argus development and exec
 maintained Argus application. Keep every existing Argus statistic and audit record.
 
 [Start here](../backlog/START_HERE.md) · [Ordered backlog](../backlog/ARGUS_OPS_2_0_BACKLOG.md) ·
-[Protocol](ARCHITECTURE_AND_PROTOCOL.md) · [Shared Pi profile](SHARED_PI_PROFILE_AND_HANDOFF.md) · [Security](SECURITY_AND_UPSTREAM_INTAKE.md) ·
+[Protocol](ARCHITECTURE_AND_PROTOCOL.md) · [Shared Pi profile](SHARED_PI_PROFILE_AND_HANDOFF.md) · [Execution gates](EXECUTION_EDGE_CASES_AND_GATES.md) · [Gap review](PLAN_GAP_REVIEW_2026_12_25.md) · [Security](SECURITY_AND_UPSTREAM_INTAKE.md) ·
 [Feature parity and validation](FEATURE_PARITY_AND_VALIDATION.md) ·
 [Progress](../progress/phases/README.md)
 
@@ -17,7 +17,7 @@ maintained Argus application. Keep every existing Argus statistic and audit reco
 The project owner has authorized the updated architecture rules in
 [AGENTS.md](../../../../../AGENTS.md) and the direction in
 [ADR-0025](../../../../../docs/decisions/ADR-0025-compose-shared-pi-profile-and-cli-handoff.md), which
-supersedes the native-host-runner portion of ADR-0024.
+supersedes the native-host-runner portion of ADR-0024. [ADR-0026](../../../../../docs/decisions/ADR-0026-isolate-pi-bridge-identity-and-shared-state-fence.md) refines credential separation and profile ownership.
 
 - Run a pinned, compatible Linux Pi runtime within a dedicated Compose worker service. Use the
   operator's actual existing agent profile through scoped bind mounts, with shared read-write session
@@ -47,18 +47,18 @@ supersedes the native-host-runner portion of ADR-0024.
 
 The baseline at commit `54bcd70` has the following components. Confirm their current state in phase 0.
 
-| Existing path                                                     | Reuse or change                                                                                                                                                                                                                                          |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/api/server.ts`                                               | Fastify endpoints, security hooks, uploads, management APIs. Introduce robust authentication, native session and bridge contracts behind scoped auth. Split route files by domain when touched.                                                          |
-| `src/app.ts`, `src/ingest/service.ts`                             | Existing composition and canonical submission path. Route web turns through existing services, then retire Discord wiring.                                                                                                                               |
-| `src/pi/{client,engine,protocol,framing,events}.ts`               | Reuse LF-only framing, event extraction and test patterns. Extract host/client-independent contract and extend for persisted session lifecycle. Container Pi remains a migration fallback until parity is proven.                                        |
-| `src/sessions/manager.ts`, `src/tasks/{manager,queue,context}.ts` | Preserve state transitions, queue and recovery. Replace single ephemeral session assumptions with native session binding and lock. Native Pi session is context authority, so disable duplicate 1.x context injection for native sessions.               |
-| `src/db/{store,migrations,connection}.ts`                         | Current migrations v1/v2, WAL, FTS, redaction, single writer. Add migrations in order, never rewrite historical rows destructively.                                                                                                                      |
-| `src/metrics/registry.ts`, overview/analytics/audit routes        | Retain existing counters, token fields, durations, tool breakdown, source attribution, execution timeline. Add native run and security events.                                                                                                           |
-| `src/media/store.ts`, attachments endpoints                       | Preserve attachment metadata/content addressing and enforce native transfer and preview security.                                                                                                                                                        |
-| `web/src/`                                                        | Current React/Vite UI, dashboard, Chat and test tooling. Keep charts and operations views, replace chat/workspace experience with reviewed Pi Web components adapted to Argus APIs. Use one canonical router and theme.                                  |
-| `compose.yaml`, `Dockerfile`, `.env.example`                      | Keep control-plane build/test/container lifecycle. Remove real secrets from test service env at implementation, omit host workspace from control plane after runner cutover, add unexposed internal bridge, worker mounts and authenticated VPN ingress. |
-| `src/discord/`, `test/discord.test.ts`                            | Legacy only, delete runtime after parity and data migration checks. Preserve historical source values in schema and read DTOs.                                                                                                                           |
+| Existing path                                                     | Reuse or change                                                                                                                                                                                                                                                                 |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/api/server.ts`                                               | Fastify endpoints, security hooks, uploads, management APIs. Introduce robust authentication, native session and bridge contracts behind scoped auth. Split route files by domain when touched.                                                                                 |
+| `src/app.ts`, `src/ingest/service.ts`                             | Existing composition and canonical submission path. Route web turns through existing services, then retire Discord wiring.                                                                                                                                                      |
+| `src/pi/{client,engine,protocol,framing,events}.ts`               | Reuse LF-only framing, event extraction and test patterns. Extract host/client-independent contract and extend for persisted session lifecycle. Container Pi remains a migration fallback until parity is proven.                                                               |
+| `src/sessions/manager.ts`, `src/tasks/{manager,queue,context}.ts` | Preserve state transitions, queue and recovery. Replace single ephemeral session assumptions with native session binding and lock. Native Pi session is context authority, so disable duplicate 1.x context injection for native sessions.                                      |
+| `src/db/{store,migrations,connection}.ts`                         | Current migrations v1/v2, WAL, FTS, redaction, single writer. Add migrations in order, never rewrite historical rows destructively.                                                                                                                                             |
+| `src/metrics/registry.ts`, overview/analytics/audit routes        | Retain existing counters, token fields, durations, tool breakdown, source attribution, execution timeline. Add native run and security events.                                                                                                                                  |
+| `src/media/store.ts`, attachments endpoints                       | Preserve attachment metadata/content addressing and enforce native transfer and preview security.                                                                                                                                                                               |
+| `web/src/`                                                        | Current React/Vite UI, dashboard, Chat and test tooling. Keep charts and operations views, replace chat/workspace experience with reviewed Pi Web components adapted to Argus APIs. Use one canonical router and theme.                                                         |
+| `compose.yaml`, `Dockerfile`, `.env.example`                      | Keep control-plane build/test/container lifecycle. Remove real secrets from test/dev service env before the first implementation test, omit host workspace from control plane after runner cutover, add unexposed internal bridge, worker mounts and authenticated VPN ingress. |
+| `src/discord/`, `test/discord.test.ts`                            | Legacy only, delete runtime after parity and data migration checks. Preserve historical source values in schema and read DTOs.                                                                                                                                                  |
 
 The baseline Pi client uses a long-lived container `pi --mode rpc --no-session --no-approve`, inherits
 its parent environment, and shares Argus's data volume. In 2.0 the Pi worker is its own trust
@@ -84,20 +84,24 @@ flowchart LR
         Web --> Domain[Task session approval services]
         Domain --> DB[(Existing SQLite + media)]
         Domain --> Bridge[Private internal bridge]
-        Worker[Reviewed Pi worker] -->|mTLS private network| Bridge
+        Relay[Credential-isolated Pi relay] -->|mTLS bridge network| Bridge
+        Relay -->|mTLS execution network| Worker[Reviewed Pi worker]
         Worker --> Pi[Pinned compatible Linux Pi]
+        Pi --> Egress[Scoped egress gateway]
       end
       CLI <-->|CLI owns profile| Profile
       Pi <-->|scoped bind mounts / web owns profile| Profile
-      Pi --> Models
-      Pi --> Infra[Approved infrastructure services]
+      Egress --> Models
+      Egress --> Infra[Approved infrastructure services]
     end
 ```
 
 The authenticated same-origin web/control plane owns Argus tasks and SQLite. A separate non-root
 `pi-worker` container uses the original Pi session and memory data through explicit bind mounts.
-The worker initiates an mTLS connection over a private internal Compose network; the bridge and worker
-have no host-published ports. Pi's persisted RPC mode in the pinned Linux image is preferred, with
+A credential-isolated `pi-relay` service initiates an mTLS bridge connection to Argus and an independent
+authenticated execution connection to the worker. Relay client keys never enter the worker/Pi filesystem
+or environment. The `pi-egress` gateway mediates only approved local and infrastructure operations. No
+bridge, relay, worker or gateway port is published to the host. Pi's persisted RPC mode in the pinned Linux image is preferred, with
 an audited SDK adapter only if a verified feature requires it. Align versions with the host CLI and
 keep private worker dependencies independent. The browser and donor components never receive host
 paths/profile credentials. Consult [Architecture and protocol](ARCHITECTURE_AND_PROTOCOL.md) and
@@ -124,17 +128,20 @@ compatible; container Bash itself is Linux. No new host runner or dependency is 
 
 ## 4. Delivery sequence
 
-The following phases are sequential, with end-to-end checkpoints. Individual task cards have file
+The following phases are sequential, with end-to-end checkpoints. The first task 00.0 corrects test/dev
+secret isolation before any implementation verification. Early 00.2a storage/profile viability is a
+blocking gate before UI adoption. Follow the exact edge-case contracts and negative tests in
+[Execution edge cases and gates](EXECUTION_EDGE_CASES_AND_GATES.md). Individual task cards have file
 targets, dependencies, tests and small local-model-friendly completion criteria. The test gateway
 accepts synthetic fixture data only through phase 8.
 
 | Phase                                                  | Outcome                                                                                                                                                                                             | Close only after                                                                                                                                                                                                               |
 | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **0 — Baseline and quarantine**                        | Capture verified repo baseline, native resource metadata, upstream pinned source provenance, risk review and accepted import inventory.                                                             | No upstream execution on the host, no real secrets/records in evidence, reviewed candidate files and dependencies, no unresolved high/critical security issue in adopted scope.                                                |
+| **0 — Baseline and quarantine**                        | Isolate test/dev first, capture baseline, actual resource metadata, early synthetic CLI/worker storage viability, upstream review and pin.                                                          | Synthetic-only baseline, compatible Pi/storage spike verified, no upstream host execution, reviewed candidate files/dependencies, no unresolved critical/high issue in adopted scope.                                          |
 | **1 — Independent frontend foundation**                | Audit and port Pi Web shell, design/tokens, reusable conversation/side panels; replace privileged client adapters with Argus contracts.                                                             | Existing Argus routes work, desktop and mobile synthetic UI checkpoints, imported files traceable and no direct upstream privileged API.                                                                                       |
 | **2 — Private authenticated control plane**            | VPN-ingress contract, login/session, CSRF/Host/Origin checks, authorized API/streams, isolated test config and improved secret handling.                                                            | Cross-origin/rebinding/replay/expiry tests and dev deployment denies unauthenticated writes and streams.                                                                                                                       |
-| **3 — Containerized Pi worker and typed bridge**       | Shared contracts, independent Pi worker, mTLS internal Compose bridge, health/version, explicit enrollment/revoke/stop, scoped profile-mount layout and fake Pi tests.                              | The bridge is private and rejects unknown peers/commands; credentials never reach fake Pi or UI; no duplicate effect across disconnect.                                                                                        |
-| **4 — Containerized Pi execution and safety gates**    | Pinned compatible Linux Pi or reviewed SDK adapter, persistent session commands, provider/egress policy, tool approval mediation, safe subprocess lifetime.                                         | Synthetic profile proves local-only execution, permission gates, exact approvals, abort/crash, non-overlapping profile ownership and safe CLI/web handoff.                                                                     |
+| **3 — Containerized Pi worker and typed bridge**       | Shared contracts, credential-isolated relay, private mTLS bridge and execution network, scope mounts/worker roles, fake Pi tests.                                                                   | All internal endpoints reject wrong roles, worker cannot access relay/browser keys, no duplicate effect across disconnect.                                                                                                     |
+| **4 — Containerized Pi execution and safety gates**    | Pinned compatible Linux Pi or reviewed SDK adapter, persistent session commands, provider/egress policy, tool approval mediation, safe subprocess lifetime.                                         | Synthetic profile proves local-only execution, permission gates, exact approvals, abort/crash, non-overlapping profile ownership via a verified cooperative fence and safe CLI/web handoff.                                    |
 | **5 — Live sessions, chat, resources and memory**      | Browser session browse/resume/fork, streaming reply/reconnect, model/commands/skills and resource inventory, extension dialog bridge, memory via native APIs/tools.                                 | Test profile passes representative resource/session/history and memory scenarios, no duplicate injection or stale response; real profile still unmounted.                                                                      |
 | **6 — Complete Pi Web parity**                         | Shared project/file/worktree features, attachments/artifacts, safe render/preview, terminal, explicit settings/resource changes, extension UI and mobile keyboard/PWA behaviors.                    | Every UI and native capability has a demonstrable route and acceptance case, or a recorded equivalent/handoff.                                                                                                                 |
 | **7 — Durable Argus history and operational features** | Additive schema and stable mappings, deduplicated usage/stream events, existing dashboard parity, approvals, infrastructure inventory/read probes and operator maintenance workflows.               | Upgrade fixture preserves all previous rows/media/statistics; new turns and actions are visible; real infrastructure writes never run in tests.                                                                                |
@@ -142,13 +149,15 @@ accepts synthetic fixture data only through phase 8.
 | **9 — Shared profile parity and VPN pilot**            | Controlled attachment of the actual host profile, read/resume/extension/memory verification, non-destructive diagnostics on the owner's Mac, bidirectional CLI/browser and remote-device VPN tests. | All discovered host resources accounted for, existing memory queries return real records, native session lifecycle and statistics proven, WAN/LAN boundary verified. Real destructive actions require separate exact approval. |
 | **10 — Discord retirement and release**                | Data-safe migration, remove Discord runtime/config/dep/UI, standalone deployment/rollback docs, production cutover, release and post-cutover checks.                                                | Owner can remotely use Pi through Argus, legacy history/analytics preserved, no Discord connection, private ingress only, rollback proven.                                                                                     |
 
-A phase cannot close with a mock, an unverified claim, or an unresolved security gate. Task cards
+A phase cannot close with a placeholder, unverified claim or unresolved security gate. Synthetic mock
+fixtures are valid evidence for intermediate phase criteria; they never substitute for real-profile and
+remote-device acceptance in phase 9. Task cards
 specify when production access, installations, package updates, configurations or destructive changes
 need operator authorization. Routine reviewed work inside the workspace proceeds in order.
 
 ## 5. Testing and implementation discipline
 
-- Use `docker compose --profile test run --rm test npm run verify` for the current stack. As the runner
+- Use the Compose-only synthetic command introduced in 00.0; see [Execution gate X1](EXECUTION_EDGE_CASES_AND_GATES.md#x1-safe-baseline-and-repeatable-compose-workflow-000-001-084-086). Do not run the old test command against real .env during implementation. As the runner
   and browser integration mature, extend the same gate with their independent checks. No real profile,
   production auth, Docker socket or actual model is necessary for regular tests. Worker-specific tests run through Compose against throwaway profile mounts, fake services and synthetic
   records. Existing host CLI is used only for explicitly controlled compatibility/handoff tests, with no

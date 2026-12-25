@@ -4,8 +4,8 @@
 
 **Status:** pending. No implementation or validation evidence yet.
 
-- Prerequisite: Owner requests implementation.
-- First card: 00.1.
+- Prerequisite: owner requests implementation. Do not run old test/dev Compose config before 00.0.
+- First card: 00.0.
 - Validation: pending the card-specific checks and full verification gate.
 - Deviations or blockers: none recorded; do not infer implementation or parity from the plan.
 

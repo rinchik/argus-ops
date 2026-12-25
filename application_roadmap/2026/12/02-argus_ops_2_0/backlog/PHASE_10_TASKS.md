@@ -15,8 +15,8 @@ and deliberate operator release action for the production migration.
 
 - [ ] **10.1 — Prepare cutover and backup.** `docs/deployment.md`, `docs/runbook.md`,
       `application_roadmap/.../progress/artifacts/phase-10/`: plan drain/stop old dispatch and Discord
-      adapter, private backup of Argus database/media/config, verify restore in isolated instance, compare
-      historical analytics counts, retain old image/digest and tested rollback. Confirm no active or
+      adapter, private consistent backup of Argus database/media/config and separately verified owner profile storage while released, verify restore in isolated instance, compare
+      historical analytics counts, retain old image/digest and tested rollback preserving shared profile and not re-enabling Discord. Confirm no active or
       uncertain session will be replayed. **Pass:** migration/backup and rollback rehearsed, owner has
       explicit cutover plan. No production deletion/remediation by default.
 - [ ] **10.2 — Remove channel adapter/runtime.** `src/discord/`, `src/app.ts`,
@@ -38,8 +38,7 @@ and deliberate operator release action for the production migration.
       SBOM/advisory check, migration/backup/restore, browser and security matrix. On owner-authorized
       cutover stop old processes, install verified artifacts, enroll Pi worker if needed, configure
       VPN and authenticate, verify health and representative live read-only workflow, compare statistics,
-      confirm no Discord/external inference traffic. Roll back to proven artifacts/data backup if necessary
-      with no auto-replay; do not re-enable Discord automatically. **Pass:** F01–18 and V01–28 completed or
+      confirm no Discord/external inference traffic. Roll back to proven artifacts/data backup if necessary, preserve latest profile by default and reconcile new Argus records; no auto-replay or Discord re-enable. **Pass:** F01–20 and V01–36 completed or
       explicitly documented owner-approved residual limitation that does not negate a core requirement.
 - [ ] **10.5 — Release docs and handoff.** Update README, AGENTS, all docs in required set, ADRs,
       roadmap index and all relevant phase notes. Write `progress/artifacts/phase-10/RELEASE_REPORT.md`

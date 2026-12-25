@@ -1,7 +1,7 @@
 # Security and upstream intake specification
 
 **Status:** planned, mandatory gates for 2.0. [Master plan](ARGUS_OPS_2_0_MASTER_PLAN.md) ·
-[Backlog](../backlog/ARGUS_OPS_2_0_BACKLOG.md) · [Validation](FEATURE_PARITY_AND_VALIDATION.md).
+[Backlog](../backlog/ARGUS_OPS_2_0_BACKLOG.md) · [Execution gates](EXECUTION_EDGE_CASES_AND_GATES.md) · [Validation](FEATURE_PARITY_AND_VALIDATION.md).
 
 The operator needs a fully containerized Pi worker with real CLI profile parity. The worker's mount
 permissions give it power to alter shared sessions and memory, even while Linux execution is isolated
@@ -110,9 +110,9 @@ it is needed for the UI. Preserve feature by a separately reviewed implementatio
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
 | Internet/LAN access or VPN peer compromise     | Bind loopback, VPN peer allowlist, HTTPS, auth, CSRF, Host/Origin, device/credential revocation. No generic web shell.                                                                             | V01, V02, V03 |
 | DNS rebinding/CSRF/clickjacking                | Exact Host and Origin allowlists at ingress and app; no permissive CORS; `frame-ancestors 'none'`; never infer trust from loopback header.                                                         | V03, V04      |
-| Credential exfiltration                        | Separate auth/runner identity, owner-only files/key store, no inherited API tokens/secret values in Pi env, redaction, no raw profile credential endpoints.                                        | V05, V06      |
+| Credential exfiltration                        | Relay-only bridge/client keys, separate worker server role, no ambient credentials or profile export, private mounts/secrets, redaction.                                                           | V05, V06      |
 | Malicious imported code/lifecycle hooks        | Quarantine, pin, source/dependency review, safe port and offline execution; no upstream executable imports on host by default.                                                                     | V07, V08      |
-| Compromised runner/control channel             | mTLS pinned identity, epoch, commands allowlist, strict schema/size/expiry/scopes, internal-only listener without host publish, independent authorization, emergency revoke.                       | V09, V10      |
+| Compromised runner/control channel             | Relay-isolated identity, separate mTLS roles/networks, epoch, typed allowlist, limits, scopes, revoke, no host publish.                                                                            | V09, V10      |
 | Prompt injection/unsafe Bash/tool use          | Model text is never policy. Tool hooks mediated by runner, bind approvals to exact payload, unknown tools deny, request data classified. Native extension authority explicitly documented.         | V11, V12      |
 | External inference or data egress              | Explicit endpoint/provider validation and network policy independent of prompt; audit every nested/auxiliary inference and extension transport; no automatic downloads or external asset requests. | V13, V14      |
 | Session/memory poisoning, concurrent writer    | Exclusive profile ownership across CLI/worker, native memory API, verified shared-storage handoff, controlled data writes and drift checks.                                                        | V15, V16      |
@@ -123,6 +123,8 @@ it is needed for the UI. Preserve feature by a separately reviewed implementatio
 | Reappearance of Discord or cloud features      | Remove runtime and credential paths, frozen dependency allowlist, outbound network test, legacy read-only history.                                                                                 | V25           |
 
 ## S4. Authorization policy for shared-profile container capability
+
+Apply [X5 command and turn lifecycle](EXECUTION_EDGE_CASES_AND_GATES.md#x5-command-turn-and-event-lifecycle-034-035-046a-047-052-053-072), including slash command classification, immediate extension command side effects, pending Pi queue cancellation and no replay.
 
 Make the owner able to use every legitimate configured tool. The runner is fail-closed: freshly
 discovered unclassified capabilities can be listed but may not execute until classified. Classify
@@ -202,6 +204,7 @@ silently disabling the skills or memories the owner wants. Record changes and re
   Argus persistence/log exports, including nested tool output, paths/headers, attachments metadata,
   errors, terminal and memory text. Separate reason about raw native Pi session storage as Pi-owned
   data. Prevent URLs in Markdown (images, fonts, embeds, tracking links) from automatically fetching.
+- **Relay identity isolation:** as specified in [ADR-0026](../../../../../docs/decisions/ADR-0026-isolate-pi-bridge-identity-and-shared-state-fence.md), `pi-relay` holds separate bridge and execution client certificates in its own container. `pi-worker` only has server identity and public trust material, not client keys. Distinct private networks and certificate-role enforcement ensure worker cannot impersonate relay or call the Argus API/bridge; relay initiates execution connection and validates correlated responses. Do not use environment scrubbing as the sole protection of a credential mounted into the same worker filesystem. Worker-local events and extension code remain execution-domain trust, with scoped mounts and egress tested externally.
 - **Shared mount security:** mount only the operator-selected real profile and approved project paths
   into `pi-worker`. Root/config/resources are read-only with unused auth/cache paths masked or omitted;
   only verified actual session/memory directories are read-write. Use separate worker Linux package
@@ -209,7 +212,7 @@ silently disabling the skills or memories the owner wants. Record changes and re
   data or identity material unnecessarily. Validate mount existence, realpath, ownership, UID/GID and
   write mode; reject symlink escape or auto-created empty data. No host home, SSH agent/keys, Docker
   socket or profile access in the web service. Stop both CLI and worker for approved profile/package
-  maintenance. Use exclusive profile owner, closing every memory connection before handoff, and prove
+  maintenance. Use exclusive profile owner with tested atomic cooperative fence and controller journal agreement; close every memory connection before handoff, and prove
   safe cross-VM store semantics with synthetic records, including SQLite WAL limitations. Full
   bidirectional live round-trip is mandatory after private backup. See [shared profile and handoff](SHARED_PI_PROFILE_AND_HANDOFF.md).
 - In live mode use private HTTPS and strict security headers (`default-src 'self'` with explicit

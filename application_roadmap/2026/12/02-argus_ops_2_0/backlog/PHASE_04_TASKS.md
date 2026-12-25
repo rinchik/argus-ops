@@ -10,14 +10,14 @@
 **Test shorthand:** see the [backlog index](ARGUS_OPS_2_0_BACKLOG.md#test-commands). Complete cards
 sequentially and close them only with acceptance evidence and the full gate.
 
-Read architecture E–F, security S4–S5, Pi official RPC/extension docs. Use reviewed pinned compatible Linux Pi only inside worker with a synthetic shared profile and fake
+Read architecture E–F, [X2, X3, X5](../plans/EXECUTION_EDGE_CASES_AND_GATES.md), security S4–S5, Pi official RPC/extension docs. Use reviewed pinned compatible Linux Pi only inside worker with a synthetic shared profile and fake
 local model endpoint. Existing host CLI is used only for synthetic handoff checks. No owner profile before phase 9.
 
 - [ ] **04.1 — Compatible container Pi adapter.** `worker/src/pi-process.ts`, existing `src/pi/framing.ts`
       and `events.ts` reuse/extract: verify pinned Linux worker version vs host CLI with throwaway profile; spawn documented
-      persisted RPC, structured argv, explicit cwd/profile and minimal env, LF framing, bounded stderr,
+      persisted RPC, version-appropriate offline/startup flags, reviewed resource trust and explicit compatible profile/session path, structured argv, explicit cwd/profile and minimal env, LF framing, bounded stderr,
       readiness and signals. Test worker package process fixture including U+2028/U+2029 and partial lines.
-      **Pass:** synthetic Pi `get_state`/version, no --no-session in shared mode, old `test/pi-client.test.ts`
+      **Pass:** V30 startup with compatible version, resource package/trust/auto-install checks, synthetic Pi `get_state`/version, no --no-session in shared mode, old `test/pi-client.test.ts`
       and framing tests pass; fake secrets not leaked. Record Pi compatibility ADR and actual commands.
 - [ ] **04.2 — Session registry and ownership.** `worker/src/session-registry.ts`,
       `src/sessions/manager.ts`: use verified native stable session IDs and real session files, structured
@@ -30,9 +30,9 @@ local model endpoint. Existing host CLI is used only for synthetic handoff check
       for host loopback Ollama/services while preserving the actual host settings on disk. Test fake local success and cloud,
       fallback, redirect, external discovery/embedding/title/summary rejection. **Pass:** V13 model policy
       test, no secret output, exact endpoints configurable; matching configured local model and host-loopback endpoint mapping, no global Ollama/config changes.
-- [ ] **04.4 — Technical egress enforcement.** Implement restricted Compose internal network and reviewed scoped egress gateway, no host firewall agent.
+- [ ] **04.4 — Technical egress enforcement.** Implement `pi-egress` restricted Compose network and reviewed scoped gateway (X3), no host firewall agent.
       Prove worker restrictions with fake services: direct socket, proxies, DNS,
-      redirects, external retrieval endpoint rules, extension provider bypass. Implement scoped adapter/
+      redirects, external retrieval endpoint rules, explicit approved Ollama method/path/model contracts, deny model management, proxy CONNECT and extension provider bypass. Implement scoped adapter/
       policy and an acceptance test harness; no production firewall changes. **Pass:** V13/V14 evidence
       for tested worker restriction, actual mechanism and setup documented; if no enforceable path, block
       phase 9 and record operator decision instead of weakening the global local-inference rule.
@@ -49,22 +49,43 @@ local model endpoint. Existing host CLI is used only for synthetic handoff check
       V11/12/16 gates block fake destructive effect, approved action exactly once, denial/timeout/cancel
       safe. No bypass for terminal or extension command. Residual shared-data and extension trust recorded; unknown
       mechanism blocked, no claim of OS sandboxing.
+- [ ] **04.6a — Classify Pi command and retry surfaces.** `worker/src/policy.ts`,
+      `worker/src/pi-process.ts`, command DTOs and fake extension fixtures: implement exact `prompt`
+      disposition handling, reviewed slash commands and allowed skill/template expansion, reject unknown
+      extension commands, direct `!`/`!!` shell shortcuts, `/share`, `/bug` upload, installers/updaters,
+      raw RPC, cloud login/model or unsupported independent agent work. Verify documented Pi `clear_queue`,
+      abort and auto-retry semantics against pinned binary. Control automatic retry safely; no hidden
+      immediate extension call while active run. Record command outcomes/independent work correlation.
+      **Pass:** V30/V33 no unintended tool start from slash/queued/handled commands; known safe command
+      completes with typed outcome/audit and no fake usage; verify exact version behavior using [X5](../plans/EXECUTION_EDGE_CASES_AND_GATES.md).
 - [ ] **04.7 — Lifecycle and abort recovery.** `src/pi/native-engine.ts`, `src/tasks/manager.ts`,
       runner process supervisor: prevent old `agent_settled` satisfying new turn, ack/disconnect/timeouts,
-      abort/kill bounded child process tree, pending approvals, single-session lease release. Tests
+      clear Pi pending queue before abort, kill bounded child process tree, pending approvals,
+      release only after confirmed native close and no hidden continuation. Tests
       `backend test/task-manager.test.ts`, `test/runner-recovery.test.ts`, native failure fixture.
-      **Pass:** V21/22/26 crash-after-effect never replayed, queued work preserved, canceled task cannot
+      **Pass:** V21/22/26 crash-after-effect never replayed, never-dispatched queue paused on profile release, old active/possibly-started never replayed, canceled task cannot
       later settle incorrectly. Synthetic native RPC local model smoke only; phase 4 ADR/security gate.
 
 - [ ] **04.8 — Profile-wide acquire/release and CLI handoff.** Add `worker/src/profile-ownership.ts`,
       `src/sessions/profile-ownership.ts`, `src/db/migrations.ts`, `src/db/store.ts`,
       `src/api/routes/pi-profile.ts`, Compose lifecycle docs and optional repo-only `scripts/pi-handoff.sh`.
-      Implement persisted `released/browser/cli/uncertain` state, authenticated acquire after owner confirms
+      Implement controller ownership journal `released/browser/cli/uncertain`, matching nonce/epoch, authenticated acquire after owner confirms
       CLI closed, drain/close all worker Pi/extension/terminal handles, explicit release and no automatic
       acquire after restart, and reject work while CLI owns profile. Helper uses existing `docker compose`
       and `pi` only; no host installation or automatic alias. Test `test/profile-ownership.test.ts` and
       worker shutdown fixture. **Pass:** V15/V28 unknown/overlap rejected, safe drain closes processes,
       interrupted release uncertain, worker never resurrects behind CLI. Document explicit CLI handoff.
+- [ ] **04.8a — Cooperative cross-context fence and CLI helper.** Implement atomic acquisition on
+      dedicated shared coordination dir, nonce/owner and immutable generation metadata, journal/fence
+      agreement and safe release. Test actual Docker Desktop file-sharing mode for atomicity and races;
+      no time/PID-based stale break, mismatch/uncertain fails closed. `scripts/pi-handoff.sh` uses only
+      existing shell, Compose and host Pi; verifies clean browser stop/release, holds CLI fence, preserves
+      exit status/signals and refuses to release on uncertain closure. No auto-start on CLI exit. Manual
+      path requires verified clean worker stop and explicit CLI confirmation. **Pass:** V32 test races,
+      interrupted acquire/release, controller restart, stale fence, helper exits/signal and optional
+      unwrapped CLI workflow instructions. If cross-VM atomicity cannot be verified, only proven
+      stopped-worker manual path with operator confirmation; otherwise live profile blocked. See shared
+      profile P4 and [ADR-0026](../../../../../docs/decisions/ADR-0026-isolate-pi-bridge-identity-and-shared-state-fence.md).
 - [ ] **04.9 — Cross-VM store qualification.** Using matched pinned Linux worker and existing host CLI
       with disposable same-layout profile, test real formats and extensions against synthetic session and
       memory data. Inventory SQLite/WAL, file locks, UID/GID, atomic writes and path mapping. Sequentially

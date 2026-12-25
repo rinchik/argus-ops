@@ -13,8 +13,20 @@ sequentially and close them only with acceptance evidence and the full gate.
 Read master plan §2 and security S1–S2. Artifacts go to `progress/artifacts/phase-0/` with safe
 metadata only. No host execution of quarantined code, no real Pi content copied into repository.
 
-- [ ] **00.1 — Record current baseline.** Run `git status --short`, `git rev-parse HEAD`, Compose
-      verify, read `src/app.ts`, `src/pi/engine.ts`, `src/tasks/manager.ts`, `src/db/migrations.ts`,
+- [ ] **00.0 — Isolate test/dev inputs before running any tests.** Read `compose.yaml`, `Dockerfile`,
+      `.dockerignore`, `.gitignore`, `package.json`, `test/integration/pi-live.test.ts` statically; do not
+      read real `.env`. Remove actual `.env` service injection and host workspace bind in test/dev defaults;
+      create `docker/test.env` synthetic fake values and separate test project/volume invocation,
+      no profile/host socket/production dependency/private data. Protect build context from secret and DB
+      sidecars, and ensure `.env` not readable via test source mount (test requires sanitized staging source directory;
+      dev requires isolated source or specifically verified protected-file overlays). Do not start production Argus. Use/record
+      exact commands from [X1](../plans/EXECUTION_EDGE_CASES_AND_GATES.md#x1-safe-baseline-and-repeatable-compose-workflow-000-001-084-086).
+      Add a Compose configuration/mount guard test using fake sentinels and mandatory repo-owned `scripts/verify.sh`, then run first isolated full gate. **Pass:** V06/V29 actual rendered test/dev config,
+      mounts and environment sanitized; no real credentials/Discord/model/host workspace; full gate runs via `./scripts/verify.sh`, which creates a sanitized temporary source projection and invokes
+      Compose `--env-file docker/test.env -p argus-ops-test --no-deps` with mandatory staging path; update
+      AGENTS/docs commands in same commit. No shell script evaluates user content.
+- [ ] **00.1 — Record current baseline.** Run `git status --short`, `git rev-parse HEAD`, isolated Compose
+      verify from 00.0, read `src/app.ts`, `src/pi/engine.ts`, `src/tasks/manager.ts`, `src/db/migrations.ts`,
       `src/api/server.ts`, `web/src/App.tsx`, `compose.yaml`. Record current component/route/schema/test
       coverage and old workspace mount/secret inheritance. With synthetic fixtures take basic desktop and
       mobile browser evidence of current Argus chat/analytics and save baseline metrics counts. Write
@@ -30,6 +42,16 @@ metadata only. No host execution of quarantined code, no real Pi content copied 
       `NATIVE_CAPABILITY_INVENTORY.md` with gap/readiness and projected compatibility. **Pass:** actual
       profile selection method and inventory coverage are grounded, and personal data is absent from
       committed evidence. Mark unverified executable capabilities for phase 4/9.
+- [ ] **00.2a — Early shared-profile feasibility spike (blocking UI adoption).** Read [X2](../plans/EXECUTION_EDGE_CASES_AND_GATES.md#x2-pi-compatibility-spike-and-resource-startup-002-002a-041-055)
+      and shared-profile P2–P4. Inventory effective env/CLI/settings session overrides, alternate user/project
+      skill/extension/context/trust roots, package/cache and actual memory engine paths, supported Pi version,
+      automatic install/migration/share behavior. Build a disposable audited pinned Linux Pi candidate in
+      Compose, use existing host CLI only against explicit synthetic profile+session dir. Verify same
+      native session ID/cwd/branch, basic context and memory fixture sequential open/write/close/reopen,
+      basic storage and tool/extension compatibility. Use fake model or supported read-only API and label
+      limits, no real data/profile, no host install. **Pass:** V27/V28/V30 early critical assumptions proven
+      or concrete gap resolved before UI phase starts. Save `PI_COMPATIBILITY_SPIKE.md` with exact version,
+      commands, storage/mount mode, evidence and remaining phase-4 tests. Do not claim actual user parity.
 - [ ] **00.3 — Acquire exact Pi Web source in quarantine.** Follow security S2 steps 1–2. Resolve
       official repository, exact commit/tag and license, check published advisories, record acquisition
       fingerprint, signatures where available and file tree before extraction. Inspect executable/symlink/
@@ -54,6 +76,7 @@ metadata only. No host execution of quarantined code, no real Pi content copied 
       decision and exact target file mapping. **Pass:** release-relevant coverage, provenance and review gate
       established; no upstream server/installer is deployed. Phase 0 note lists next card 01.1.
 
-**Phase 0 exit:** baseline and native inventory exist, verified intake record, security S2 and V07–08
+**Phase 0 exit:** synthetic isolation and full gate established, early shared-profile compatibility spike
+verified or a supported equivalent storage mechanism demonstrated, baseline and inventory exist, verified intake record, security S2 and V07–08
 review/initial evidence, clear source boundaries. Upstream remains untrusted. Full intake review
 continues for any new code or dependency in later cards.

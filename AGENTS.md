@@ -51,12 +51,13 @@ development contained in Docker Compose, subject to the security boundaries belo
    writes and package installation/removal are explicit owner operations, reviewed and performed
    with the CLI and worker stopped; no automatic updates or rewriting the owner's settings.
 4. **Separate trust domains.** Browser/imported Pi Web code has no direct profile access, Pi RPC,
-   Docker access or execution path. A non-root, capability-dropped Pi worker container holds approved
-   mounts and a narrow authenticated internal bridge. Publish no worker/bridge port to the host.
-   Keep the worker on a restricted internal network with reviewed, scoped service/proxy access for
-   inference and diagnostics. Use typed messages, no raw RPC/shell interpolation, no ambient
-   control-plane credentials in Pi child env, no arbitrary browser paths. JSONL framing splits on LF
-   only. Do not use `readline` for Pi RPC.
+   Docker or execution path. As specified in ADR-0026, a separate `pi-relay` container holds internal
+   bridge/execution client credentials and initiates authenticated typed requests to the non-root,
+   capability-dropped profile-bearing `pi-worker`. Worker has execution server identity only; no relay
+   client key or controller/browser credential may be mounted into it. The worker cannot call the Argus
+   bridge/API directly. No host publishing of relay, worker or gateway ports. Use restricted separate
+   internal networks and a reviewed scoped egress gateway. No generic proxy, raw RPC, shell interpolation
+   or arbitrary browser paths. JSONL framing splits on LF only; do not use `readline` for Pi RPC.
 5. **Tools and authorization.** Provide legitimate Bash, read, edit, write, custom tools, terminal and
    existing extensions within the container. Linux tools have Linux semantics; macOS-only tools require
    a supported existing local service or explicitly scoped existing SSH/API capability, with no new
@@ -93,8 +94,9 @@ development contained in Docker Compose, subject to the security boundaries belo
    Pi/extension storage mechanism is proven safe across macOS and Docker Desktop's Linux VM. Default
    to one active profile owner: release browser execution and fully close worker Pi/extension processes
    before CLI use, and close CLI before acquiring browser execution. Provide an explicit, documented
-   handoff using Compose and existing Pi CLI, with no new host dependency. Do not claim a container
-   PID or mtime lock protects an uncoordinated host CLI. Verify file integrity, reads/writes and restart
+   handoff using Compose, existing CLI and a verified cooperative ownership fence in a separately scoped
+   host directory plus matching durable journal. Missing/mismatched/uncertain ownership denies access.
+   Do not claim a container PID, mtime or cooperative fence protects arbitrary uncoordinated host CLI use. Verify file integrity, reads/writes and restart
    round-trips using synthetic cross-platform storage fixtures, including SQLite WAL limitations.
    Recover interrupted effects without silent retry or automatic stale lease takeover.
 10. **Discord retirement.** No new Discord functionality. Until removal, retain the existing deny-by-
@@ -114,7 +116,9 @@ development contained in Docker Compose, subject to the security boundaries belo
   `progress/artifacts/` for redacted evidence). Update `application_roadmap/README.md`. Never repurpose
   historical track folders for new work.
 - For each task, read only the task card, referenced source files, and relevant plan/ADR sections.
-  Verify actual code and exact installed Pi behavior before relying on assumptions. Complete the
+  Verify actual code and exact installed-compatible Pi behavior before relying on assumptions. Read the
+  specific execution contract referenced by the card; the early 00.2a compatibility spike is a gate
+  before donor UI adoption. Complete the
   focused tests followed by the full gate. Record changed files, commit, validation, deviations, risks,
   remaining items, and next task in `progress/phases/PHASE_X_IMPLEMENTATION.md`. Keep the handoff small
   enough for a local model with limited context to resume independently.
@@ -124,14 +128,26 @@ development contained in Docker Compose, subject to the security boundaries belo
 
 ## Workflow commands (Compose)
 
+**Before starting 2.0 implementation, execute task 00.0.** Current 1.x dev/test Compose definitions
+inject the real `.env` and dev mounts the host workspace. Do not run implementation tests with those
+inputs. 00.0 must isolate test/dev inputs, set up an explicit synthetic env and independent project,
+prove no private mounts or real secrets and update these commands. During documentation-only review
+before 00.0, use a disposable sanitized source copy and Compose override to exclude real `.env`,
+profile and private data; do not change production config. No test may run against the owner's actual
+Pi profile or Docker socket. After 00.0, use the required `./scripts/verify.sh` wrapper, which stages only sanitized source
+and invokes `docker compose --env-file docker/test.env -p argus-ops-test --profile test run --rm --no-deps test npm run verify`.
+
+Use these planned wrapper entry points after 00.0 creates and verifies the script:
+
 ```sh
-docker compose --profile test run --rm test                      # tests
-docker compose --profile test run --rm test npm run typecheck    # strict TS
-docker compose --profile test run --rm test npm run lint         # ESLint
-docker compose --profile test run --rm test npm run build        # production build
-docker compose --profile test run --rm test npm run verify       # all gates
-docker compose --profile dev run --rm dev                        # watch mode
+./scripts/verify.sh                         # all checks
+./scripts/verify.sh -- npm run typecheck    # strict TS
+./scripts/verify.sh -- npm run lint         # ESLint
+./scripts/verify.sh -- npm run build        # production build
 ```
+
+Use the isolated Compose dev workflow documented by task 00.0 for watch mode. Do not start the 1.x
+production stack while performing tests or upstream review.
 
 Run the relevant gate before every commit and `verify` before declaring a chunk complete. All gates
 must pass. Run worker smoke tests through Compose with synthetic profile fixtures until controlled owner-profile

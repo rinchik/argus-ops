@@ -1,24 +1,26 @@
 # Architecture and protocol specification
 
-**Status:** planned contract for implementation phases 2–7. [Master plan](ARGUS_OPS_2_0_MASTER_PLAN.md).
+**Status:** planned contract for implementation phases 2–7. [Master plan](ARGUS_OPS_2_0_MASTER_PLAN.md). Reference [Execution edge cases and gates](EXECUTION_EDGE_CASES_AND_GATES.md) for exact lifecycle, transport, auth and qualification behavior. [ADR-0026](../../../../../docs/decisions/ADR-0026-isolate-pi-bridge-identity-and-shared-state-fence.md) supersedes earlier direct worker bridge details.
 Names in this specification are deliberate implementation targets. Verify Pi API details against the
 installed version and record a focused ADR if a documented mechanism is unavailable.
 
 ## A. Module ownership and build boundaries
 
-| Location                                                | Responsibility                                                                                                                                                                                                                                                                   |
-| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/api/auth/` and `src/api/routes/`                   | Browser auth, browser session, request/origin/role guards, route validation. Use existing Fastify API error envelope.                                                                                                                                                            |
-| `src/bridge/`                                           | Separate bridge listener, device certificate identity, runner registration, leased commands and event receipt. No shell spawn.                                                                                                                                                   |
-| `src/pi/engine.ts`, `src/pi/native-engine.ts`           | Pi domain interface and adapter to bridge. Existing `PiClient` remains available only for 1.x/fake until cutover.                                                                                                                                                                |
-| `src/sessions/`, `src/tasks/`, `src/ingest/`            | Native session references, canonical submission, queue, approval orchestration, transitions, cancellation, event projection.                                                                                                                                                     |
-| `src/db/store.ts`, `src/db/migrations.ts`               | All persistent writes and transaction/migration ownership.                                                                                                                                                                                                                       |
-| `shared/runner-protocol/`                               | Pure strict TS/Zod schemas, version constants, types, fixtures, with no fs, credentials, process or transport dependencies. Build for controller and runner from same source.                                                                                                    |
-| `worker/`                                               | Separate small package and build target. `src/main.ts`, `config.ts`, `bridge-client.ts`, `pi-process.ts`, `session-registry.ts`, `resource-service.ts`, `policy.ts`, `terminal.ts`, `file-service.ts`, `egress-policy.ts`. Use reviewed adapters, Node built-ins where possible. |
-| `worker/src/pi-extension/`                              | Argus-owned, independently audited permission and event adapter passed explicitly to Pi at spawn. No auto-install into user's profile.                                                                                                                                           |
-| `web/src/features/chat/`, `web/src/features/workspace/` | Reviewed upstream component ports plus Argus feature controllers. Import only from reviewed local UI/runtime contracts.                                                                                                                                                          |
-| `web/src/api/`, existing `web/src/pages/`               | Single app client uses same-origin API. Existing analytics, overview, audit, resources, tasks, and execution pages retain behavior.                                                                                                                                              |
-| `third_party/pi-web/`                                   | Reviewed provenance manifest, MIT license/NOTICE, upstream commit reference, any retained reviewed source required by attribution; exclude quarantine.                                                                                                                           |
+| Location                                                | Responsibility                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/api/auth/` and `src/api/routes/`                   | Browser auth, browser session, request/origin/role guards, route validation. Use existing Fastify API error envelope.                                                                                                                                           |
+| `src/bridge/`                                           | Separate bridge listener, device certificate identity, runner registration, leased commands and event receipt. No shell spawn.                                                                                                                                  |
+| `src/pi/engine.ts`, `src/pi/native-engine.ts`           | Pi domain interface and adapter to bridge. Existing `PiClient` remains available only for 1.x/fake until cutover.                                                                                                                                               |
+| `src/sessions/`, `src/tasks/`, `src/ingest/`            | Native session references, canonical submission, queue, approval orchestration, transitions, cancellation, event projection.                                                                                                                                    |
+| `src/db/store.ts`, `src/db/migrations.ts`               | All persistent writes and transaction/migration ownership.                                                                                                                                                                                                      |
+| `shared/runner-protocol/`                               | Pure strict TS/Zod schemas, version constants, types, fixtures, with no fs, credentials, process or transport dependencies. Build for controller and runner from same source.                                                                                   |
+| `worker/`                                               | Separate small package and build target. `src/main.ts`, `config.ts`, `execution-server.ts`, `pi-process.ts`, `session-registry.ts`, `resource-service.ts`, `policy.ts`, `terminal.ts`, `file-service.ts`. Use reviewed adapters, Node built-ins where possible. |
+| `relay/`                                                | Credential-isolated `bridge-client.ts` and authenticated `execution-client.ts`. No profile access; command/response correlation only.                                                                                                                           |
+| `egress/`                                               | Narrow approved-service request gateway; no generic forwarding.                                                                                                                                                                                                 |
+| `worker/src/pi-extension/`                              | Argus-owned, independently audited permission and event adapter passed explicitly to Pi at spawn. No auto-install into user's profile.                                                                                                                          |
+| `web/src/features/chat/`, `web/src/features/workspace/` | Reviewed upstream component ports plus Argus feature controllers. Import only from reviewed local UI/runtime contracts.                                                                                                                                         |
+| `web/src/api/`, existing `web/src/pages/`               | Single app client uses same-origin API. Existing analytics, overview, audit, resources, tasks, and execution pages retain behavior.                                                                                                                             |
+| `third_party/pi-web/`                                   | Reviewed provenance manifest, MIT license/NOTICE, upstream commit reference, any retained reviewed source required by attribution; exclude quarantine.                                                                                                          |
 
 Keep the current React/Vite shell and Fastify boundary unless phase 0 proves a specific upstream UI
 feature requires a recorded minimal dependency change. Next.js routes, upstream terminal/agent APIs,
@@ -31,36 +33,35 @@ and real-profile handoff tests; no host tooling installation. Do not expose prod
 
 ## B. Deployment and enrollment
 
-- Frontend/control plane binds only host loopback (existing container listener `8090`) with a
-  VPN-restricted HTTPS entry point. Use the owner's chosen VPN ingress or local reverse proxy after
-  verifying identity/ACL and firewall policy. If using Tailscale, use private Serve (not Funnel).
-  No public tunnel, no public DNS requirement, no host all-interface publish. Development remains
-  loopback with synthetic data. Health is a minimal, non-sensitive status only.
-- Separate bridge listener on control-plane container port `8091`; connect only over an internal
-  Compose network shared with `pi-worker`. Do not publish it to any host interface or proxy it from
-  browser ingress. mTLS verifies enrolled worker identity and pinned local CA; reject mismatched,
-  expired or revoked certificates, version/protocol mismatch and unauthorized worker ID. Store
-  credentials in separate Compose secrets or owner-only mounts; never pass the control-plane API
-  identity to Pi children, extension or terminal environments.
-- The worker is its own non-root, capability-dropped Compose service with no host-published listener.
-  It initiates bounded long polls and event batches via Node HTTPS over the private network. Use
-  a separately scoped egress gateway/proxy for the existing local inference service and explicitly
-  authorized diagnostic APIs; no direct public Internet route. Build all Linux runtime dependencies
-  in an approved pinned image. Worker identity, data spool, dependency cache and control-plane volumes
-  remain separate; the worker cannot write Argus SQLite. Never mount the Docker socket.
-- First-run configuration and enrollment are Compose commands or authenticated setup using approved
-  files: specify host profile path and selected project/resource paths, approved local models, pinned
-  Pi worker version, storage layout and worker certificate. Mount the same Pi session/memory paths
-  used by the host CLI. Validate shared paths, platform compatibility and permissions before spawn.
-  No automatic settings edits, package install or Ollama rebind. Keep state `released` until owner
-  explicitly acquires browser ownership after closing CLI.
-- Use only `docker compose` to run, stop, upgrade or remove the worker. No native Argus service or
-  development dependency. A graceful release drains/aborts turns, closes every Pi/extension/terminal
-  process and memory DB handle, records release, and disallows new spawn until explicit acquisition.
-  Use an owner-facing handoff workflow documented in [Shared Pi profile and CLI handoff](SHARED_PI_PROFILE_AND_HANDOFF.md),
-  with optional repo-only shell helper using existing Compose and Pi. Host CLI cannot be reliably
-  detected from inside Docker Desktop; unknown ownership fails closed. Do not silently change Mac
-  sleep/power, Ollama or VPN settings.
+- Frontend/control plane binds only host loopback (existing container listener `8090`) behind the
+  owner's verified private VPN HTTPS entry point. No public tunnel, public DNS requirement or all-
+  interface publish. Do not trust forwarded headers outside the approved proxy boundary. Development
+  stays on loopback with synthetic data. Health is minimal, non-sensitive. Phase 2 uses the full
+  [auth contract](EXECUTION_EDGE_CASES_AND_GATES.md#x4-browser-auth-read-guards-and-safe-manual-actions-021025-061066).
+- Separate `argus` bridge listener (`8091` internal), `pi-relay` (no inbound worker listener) and
+  `pi-worker` execution listener (`8092` internal). `pi-relay` holds distinct bridge/execution mTLS
+  **client** identities and initiates both authenticated channels; worker receives only its own server
+  identity and CA public material. Separate internal bridge/execution networks and cert roles. No host
+  publication of either listener or generic worker callback, profile mount or shell execution in relay.
+  Worker tool process cannot read relay/browser credentials or reach Argus bridge. Worker-local
+  observations remain untrusted evidence from its domain. See
+  [Private topology X3](EXECUTION_EDGE_CASES_AND_GATES.md#x3-private-topology-and-credential-boundaries-032a-033-035-044).
+- Non-root capability-dropped worker, separate reviewed scoped `pi-egress` gateway and internal worker
+  network. Pin image/dependency versions and build via Compose, no direct public Internet route. No
+  Docker socket, profile mount on control plane, or worker write to Argus database. Relay validates
+  every envelope and worker response. Use bounded long-poll/event or authenticated streaming with
+  explicit cursors and timeouts; no browser-to-worker tunnel.
+- Enrollment uses documented Compose admin commands and owner-approved files to select exact profile
+  and project/resource roots, compatible pinned Pi, local endpoints, mount/storage manifest and scoped
+  certificates. Validate host paths/permissions and worker version before spawn. No automatic settings
+  edits, package installs or Ollama rebind. Credential creation, enrollment, renewal, rotation/revoke
+  and safe error/status are covered by phase 3. No private key in SQLite, commands or logs.
+- Use only Compose to run/stop/upgrade worker, no native service or host developer dependency. Maintain
+  a verified shared cooperative ownership fence plus controller journal. Start `released`; uncertain
+  or mismatched state denies profile access/acquisition. Clean release drains/aborts and closes every
+  process/store/terminal before returning control to CLI. See [Shared profile](SHARED_PI_PROFILE_AND_HANDOFF.md)
+  for exact handoff and helper contract. Owner authorizes reentry; never infer arbitrary CLI activity
+  from container PID. Do not silently change Mac sleep/power, Ollama or VPN settings.
 
 ## C. Browser contracts
 
@@ -78,9 +79,9 @@ Login rate limit, cookie rotation and short idle/session expiry are part of phas
 | `GET /v1/native/projects`, `GET /v1/native/sessions`, `GET /v1/native/sessions/:id`                                                           | Paged authorized roots and native sessions, stable opaque IDs, branch metadata, permitted session content, running/busy state.                                                                                                                                                             |
 | `POST /v1/native/sessions`, `POST /v1/native/sessions/:id/resume`, `POST /v1/native/sessions/:id/fork`                                        | Typed project/session/branch IDs, return native identity after runner acknowledgement, reject busy/version mismatch. Renaming/deletion/export get explicit scoped actions, no automatic deletion.                                                                                          |
 | `POST /v1/tasks`, `POST /v1/tasks/:id/continue`, `POST /v1/tasks/:id/cancel`                                                                  | Existing shared ingest path. Add optional native session ref, idempotency key, model/thinking selection and attachment refs. Never accept a host executable or arbitrary RPC op. Task persists before dispatch.                                                                            |
-| `GET /v1/tasks/:id/events`, `GET /v1/stream`                                                                                                  | Durable task/event cursor replay followed by live ordered events using SSE. Reconnect via last committed cursor, clear gap indicator if retention prevents replay. Client deduplicates rendering by stable event ID.                                                                       |
+| `GET /v1/tasks/:id/events`, `GET /v1/tasks/:id/stream`                                                                                        | Task-specific cursor streaming; retain `/v1/stream` existing overview snapshot contract. Reconnect via committed cursor, explicit gap if retention prevents replay. Client deduplicates rendering by stable event ID.                                                                      |
 | `GET /v1/native/models`, `GET /v1/native/resources`, `GET /v1/native/commands`                                                                | Model list only includes allowed local endpoints; resources include all discovered items with enabled/compatibility status and metadata. Redact paths/credentials.                                                                                                                         |
-| `POST /v1/native/sessions/:id/model`, `/thinking`, `/steer`, `/follow-up`, `/compact`                                                         | Typed operations with authoritative native state. Record control actions; prevent alternate execution path bypassing the task ledger. Model switch validates endpoint again.                                                                                                               |
+| `POST /v1/native/sessions/:id/model`, `/thinking`, `/steer`, `/follow-up`, `/compact`                                                         | Steer belongs to active run, follow-up becomes separate queued Argus task, compact attributed local operation. No bypass of task ledger; redispatch model validates endpoint.                                                                                                              |
 | `GET /v1/native/memory`, `POST /v1/native/memory/search`                                                                                      | Native extension-supported list/search of actual memory with paging and redaction at Argus boundary. If extension lacks a browse interface, use its supported native tool through an auditable read task. No direct raw DB download. Mutations require scoped approved native tool/action. |
 | `POST /v1/approvals/:id/decision`                                                                                                             | Exact pending action digest, affirmative decision or denial, CSRF and reauth for high risk. Only owner; no model-created decision. Return terminal decision and reject stale/duplicate consumption.                                                                                        |
 | `POST /v1/native/dialogs/:id/answer`                                                                                                          | Respond to exact outstanding extension UI request, typed options/text/bool, sharing approval service when requested action changes state. No evaluation from input.                                                                                                                        |
@@ -94,6 +95,8 @@ and closes every profile-consuming worker process before confirming `released`; 
 explicit confirmation that CLI has closed and compatible mount checks pass. Treat these operations as
 audited administrative actions. No generic browser-triggered Compose/Docker control endpoint.
 
+When profile is released, CLI-owned or uncertain, show only saved Argus history and safe cached metadata. Native read/write/terminal routes fail closed. Existing snapshot SSE and new per-task streaming are separate. Versioned artifact transport is required before attachments reach worker. See [interactive transport X6](EXECUTION_EDGE_CASES_AND_GATES.md#x6-data-and-interactive-transport-contracts-051a-052-053-062-063).
+
 REST paths above are target contracts. Before implementing each route record precise Zod schemas,
 status codes (400 invalid, 401 unauthorized, 403 denied, 404 missing/unowned, 409 busy/conflict, 503
 runner unavailable), error codes and test cases in its task/ADR and `docs/api.md`. Existing route
@@ -102,7 +105,7 @@ exposed to production. The frontend works with an in-memory fake client before l
 
 ## D. Bridge envelope and operation allowlist
 
-Separate listener uses only authenticated enrolled runners and a constant route list:
+Separate bridge listener accepts only enrolled relays with correct mTLS client role and a constant route list. Relay dials the independently authenticated worker execution channel; worker validates command/epoch/scope and emits responses only to relay-initiated request. It cannot call Argus directly:
 
 - `POST /bridge/v1/register` — version, runner identity, instance UUID, Pi version, capability hashes,
   supported operations. Returns epoch ID and limits, never accepts caller-supplied trust claims.
@@ -148,10 +151,10 @@ interface RunnerEvent<T> {
 
 Use discriminated unions and `z.strictObject` or equivalent strict Zod behavior; reject unknown keys
 and operations, duplicate IDs across different payloads, inconsistent schema sizes, dates and IDs.
-Allowed commands are explicit variants for `discover`, `listProjects`, `listSessions`, `readSession`,
+Allowed commands are explicit variants for `acquireProfile`, `releaseProfile`, `discover`, `listProjects`, `listSessions`, `readSession`,
 `createSession`, `resumeSession`, `forkSession`, `submitTurn`, `abortTurn`, `steer`, `followUp`,
 `setModel`, `setThinking`, `compact`, `listResources`, `listCommands`, `memorySearch`, `answerDialog`,
-`approveAction`, `listFiles`, `readFile`, named file/worktree/settings/resource actions, terminal
+`approveAction`, `clearQueue`, `listFiles`, `readFile`, named file/worktree/settings/resource actions, terminal
 open/input/resize/close, and `stopRunner`. No generic `exec`, arbitrary paths, arbitrary RPC,
 credential export, package installation callback, or JavaScript injection. Owner terminal input is a
 special audited manual lease separate from agent commands. Enable each variant only alongside tests
@@ -168,8 +171,7 @@ Default limits to implement and test: 256 KiB JSON command/event, 1 MiB batch, 6
 20-second poll, heartbeat 5 seconds, offline after 3 missed intervals, 30-second command expiry,
 64 KiB terminal frame, capped buffered bytes per connection, current attachment limits (10 MiB / 4).
 Make limits configurable within safe capped ranges and record changes. Do not send file bytes in
-JSON events; use dedicated bounded, integrity-checked artifact transfers. Persist local pending event
-spool securely with bounded retention if required; never spool a second copy of the native profile.
+JSON events; use dedicated bounded, integrity-checked artifact transfers. Persist a bounded sanitized event spool securely until committed ack; never spool a second copy of the native profile. Use stable event identity independent of connection epoch, exact digest, bounded gap reconciliation and receipt retention in [X5](EXECUTION_EDGE_CASES_AND_GATES.md#x5-command-turn-and-event-lifecycle-034-035-046a-047-052-053-072).
 
 ## E. State, Pi adapter and concurrency
 
@@ -187,12 +189,10 @@ spool securely with bounded retention if required; never spool a second copy of 
    [extension UI](https://docs.earendil.com/pi/latest/rpc-extension-ui) against the actual binary.
 4. Runner yields streaming events to controller plus approval/dialog requests before relevant effect.
    Argus projects each event in one transaction with receipt cursor, state and counters where needed.
-   Duplicate sequence and matching digest are idempotent; conflicting duplicates, gaps or epoch mismatch
-   stop the run/reconcile. Durable final text and usage use one canonical message identity; do not sum
+   Stable event identity and matching digest are idempotent across connection epoch; conflicting duplicates, gaps or unrelated epoch stop the run/reconcile. Durable final text and usage use one canonical message identity; do not sum
    repeated cumulative `message_update.usage` snapshots. Distinguish observed tool results, model
    statements, pending approvals and sanitized errors.
-5. Cancel queued tasks before dispatch; active cancellation sends correlated abort and waits bounded
-   settled signal. Timeout, disconnect, crash or unknown acknowledgement moves running work to
+5. Cancel queued tasks before dispatch; active cancellation clears Pi pending steering/follow-up queue, then aborts and waits for bounded settled/closed signal (verify pinned command support). End profile ownership only after actual close. Follow X5 for identified extension commands, handled/queued dispositions, separate follow-up tasks and auxiliary work. Timeout, disconnect, crash or unknown acknowledgement moves running work to
    interrupted after reconciliation. Do not auto-replay a dispatched command or interrupted task.
    Safe event replay/resume of transport is permitted; operator can start a new task explicitly.
 6. Release session lease only after confirmed exit/settle and per-version native rules. A stale runner
@@ -203,8 +203,7 @@ Start with one active web turn. Different native session files are browsable/res
 shared mutable profile has a single owner across the Mac CLI and worker. Pi's maintainer documents
 that simultaneous CLI and web use of the same session is not supported.
 [Upstream issue](https://github.com/agegr/pi-web/issues/632). A fork can isolate a session transcript
-but cannot guarantee safety of an independently shared memory DB. Use explicit `released`, `browser`,
-`cli`, `uncertain` ownership with durable lease/epoch and stop-before-handoff. Never assume container
+but cannot guarantee safety of an independently shared memory DB. Use explicit `released`, `browser`, `cli`, `uncertain` ownership, durable lease/epoch and verified cooperative cross-context fence outside the profile; fence/journal mismatch fails closed. Never assume container
 PID checks, file mtime, or a cross-VM lock prove a host CLI stopped. Existing CLI use is coordinated by
 the owner using Compose and an optional reviewed shell helper. No auto-acquire on restart. For SQLite
 stores do not share concurrent WAL connections across VM and host; closed-store sequential data
@@ -252,13 +251,13 @@ target tables/columns (names can be adjusted in implementing ADR without droppin
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `native_sessions`           | Stable opaque ref + runner/profile ID + native session ID, branch/parent metadata, project ID, last observed timestamp/availability. Keep native path only in runner registry, not public DB fields. |
 | `task_dispatches`           | One dispatch ID per attempt, task/execution FK, command and epoch IDs, payload digest, status/ack timestamps, unique idempotence.                                                                    |
-| `runner_event_receipts`     | Unique `(runner, epoch, run, seq)` + event digest, committed timestamp, FK to execution when applicable. Supports deduplication/ordered replay.                                                      |
+| `runner_event_receipts`     | Unique `(stable worker enrollment, run, seq)` + event digest, committed timestamp, FK to execution when applicable. Supports deduplication/ordered replay.                                           |
 | `browser_sessions`          | Hashed session secret/reference, identity, expiry/revocation, CSRF data stored safely; no raw token in logs.                                                                                         |
-| `runner_enrollments`        | Runner ID, device certificate fingerprint, policy version, revoked time, capability metadata. Private key never stored in SQLite.                                                                    |
+| `runner_enrollments`        | Relay identity and assigned worker ID, device certificate fingerprint, policy version, revoked time, capability metadata. Private key never stored in SQLite.                                        |
 | `approvals` additive fields | Scoped action hash, tool/command/target, run/session/epoch, actor, expiry, consumption timestamp, decision metadata. Existing rows continue readable. Consume once transactionally.                  |
 | `security_audit`            | Redacted action type, scope IDs, result, actor, timestamp, reason code, correlation and optional safe display summary. No raw private profile data.                                                  |
 
-Keep legacy conversations/tasks/executions/events/messages/attachments/status history including
+Add profile ownership journal and browser idempotency constraints with stable command/event IDs; transport epoch is never part of the dedup identity. Keep legacy conversations/tasks/executions/events/messages/attachments/status history including
 `source='discord'`, `guild_id`, `channel_id`. Add native identity mapping using nullable columns or
 join table; preserve legacy `/v1` route DTOs. Native Pi session is conversation source of truth, so
 Argus stores only the privacy-reviewed redacted operational projection and explicitly authorized

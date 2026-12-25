@@ -2,6 +2,7 @@
 
 - Status: **accepted direction, implementation pending** (2026-12-25).
 - Decider: project owner.
+- [ADR-0026](ADR-0026-isolate-pi-bridge-identity-and-shared-state-fence.md) refines worker credential isolation and cooperative ownership fence.
 - Roadmap: [Argus Ops 2.0](../../application_roadmap/2026/12/02-argus_ops_2_0/plans/ARGUS_OPS_2_0_MASTER_PLAN.md).
 - Supersedes the host-runner deployment and no-profile-mount portions of ADR-0024. ADR-0024's reviewed
   Pi Web adoption, local-only inference, existing statistics, VPN-only ingress and Discord retirement

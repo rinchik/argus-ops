@@ -20,13 +20,13 @@ metadata, not actual content. Container local inference and egress gate must alr
       Make a private consistent backup with CLI and worker stopped before enabling real RW state; test
       restore safety and synthetic compatibility evidence from 04.9. Attach via long-syntax Compose bind
       mounts, do not copy auth/profile or host dependency caches. No new host runtimes/services.
-      **Pass:** V27 actual scoped mount and no undeclared host path, resource inventory accounted for,
+      **Pass:** V27/V29/V31 actual scoped mount and verified relay-only identity and no undeclared host path, resource inventory accounted for,
       egress enforced, owner confirms CLI closed and web ownership. No unreviewed extension executes.
 - [ ] **09.2 — Real bidirectional session continuity.** Follow the shared profile P5 sequence. In CLI
       select an inactive/reversible session and use a harmless exchange, close CLI, acquire web, resume
       with same session ID and existing context and perform harmless local chat. Release worker fully,
       reopen in CLI and verify browser turns, add CLI turn, close then reacquire browser, observe new turn
-      and existing config/project/branch identity. **Pass:** F02–05, V15/V28 exact bidirectional session
+      and existing config/project/branch identity. **Pass:** F02–05, V15/V28/V32 exact bidirectional session
       continuity across restart, no duplicate or concurrent writer, Argus browser turn stats correct.
 - [ ] **09.3 — Real resource and memory parity in both directions.** Owner verifies actual existing
       skills/extensions/commands/memory via shared Pi. Check every discovered resource manifest item and
@@ -35,7 +35,7 @@ metadata, not actual content. Container local inference and egress gate must alr
       release, verify it in CLI and add a harmless CLI record, close then acquire browser and verify
       both records plus existing records and benign setting change; verify configured automatic memory
       hooks run for browser sessions just as CLI sessions. Check supported store integrity.
-      **Pass:** F06–09 and V16/V28 actual records/config visible each way, same identity/storage, no
+      **Pass:** F06–09 and V16/V28/V32 actual records/config visible each way, same identity/storage, no
       independent empty store, no host installs, explicit remediation for incompatible extensions.
 - [ ] **09.4 — Actual private VPN access and native diagnostics.** Owner chooses VPN/TLS/ACL, configure
       only approved private ingress; verify remote phone/laptop browser, login, model, tool results, stats,
@@ -43,7 +43,7 @@ metadata, not actual content. Container local inference and egress gate must alr
       **Pass:** V02, F12/F17/F18 demonstrated from second device with authorized local inference, no
       credential or external network leak. Never enable a public tunnel. Record safe device/network
       verdicts without actual IPs or credentials in repo.
-- [ ] **09.5 — Pilot acceptance and remediation.** Confirm every F01–18 row and V01–24/V26–28 applicable
+- [ ] **09.5 — Pilot acceptance and remediation.** Confirm every F01–20 row and V01–24/V26–36 applicable
       to live deployment, except final Discord removal V25. Review resource gaps, browser usability,
       native compatibility, safety approvals and recovery; fix remaining issues in small cards. Owner
       verifies exact requested remote Pi experience and receives risk/rollback controls. **Pass:** real

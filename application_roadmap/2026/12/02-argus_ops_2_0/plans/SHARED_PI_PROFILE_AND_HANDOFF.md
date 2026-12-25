@@ -2,7 +2,7 @@
 
 **Status:** planned under [ADR-0025](../../../../../docs/decisions/ADR-0025-compose-shared-pi-profile-and-cli-handoff.md).
 [Master plan](ARGUS_OPS_2_0_MASTER_PLAN.md) · [Protocol](ARCHITECTURE_AND_PROTOCOL.md) ·
-[Security](SECURITY_AND_UPSTREAM_INTAKE.md) · [Validation](FEATURE_PARITY_AND_VALIDATION.md).
+[Security](SECURITY_AND_UPSTREAM_INTAKE.md) · [Execution gates](EXECUTION_EDGE_CASES_AND_GATES.md) · [Validation](FEATURE_PARITY_AND_VALIDATION.md).
 
 ## P1. Required behavior
 
@@ -22,7 +22,11 @@ other development service/install is added.
 
 Before building the live worker, discover the real `PI_CODING_AGENT_DIR` or configured Pi agent root,
 host Pi version, actual session store/workdir paths, configured extension sources and dependency/native
-binary locations, memory store paths and storage engines, provider config and approved projects. Do
+binary locations, memory store paths and storage engines, provider config and approved projects.
+Inventory effective `--agent-dir`/`--session-dir`/`PI_CODING_AGENT_SESSION_DIR`/`sessionDir` overrides,
+settings precedence, user and project `.agents/skills`, project `.pi` resources/trust, `SYSTEM.md`,
+`APPEND_SYSTEM.md`, `AGENTS.md` and contextual files. Discover effective resource roots including those
+outside the agent directory; do not assume root mount alone supplies all context. Do
 not assume `~/.pi/agent` or a particular memory extension/schema; use read-only metadata. Determine
 where each package actually obtains configuration and data, including an existing service endpoint
 if used. Save a private owner manifest outside Git; record only redacted names/counts and decisions
@@ -30,15 +34,15 @@ in the phase evidence.
 
 **Suggested mount policy, subject to the verified manifest:**
 
-| Data/category                                                                   | Worker access                                                                              | Host/worker sharing rule                                                                                                                                                                                                                            |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Actual Pi agent root and safe settings/models/prompts/skills/extension metadata | read-only by default                                                                       | Real host directory or individual bind mounts at expected paths; use exact compatible absolute paths. If root contains unrelated secrets, mask specific protected paths with safe worker-only mounts or individually bind necessary resource files. |
-| Sessions and branch records                                                     | read-write to the actual session directory                                                 | Same relative/absolute location Pi uses on host. No copied JSONL store. Worker writes real Pi-native sessions.                                                                                                                                      |
-| Memory/scratchpad/extension persistent state                                    | read-write only for the actual supported store directory                                   | Same directory including required journal/sidecar files; storage-specific controlled access and integrity gate. Existing backend service may serve both instead of direct DB sharing if extension supports it.                                      |
-| Project roots                                                                   | individually read-only or explicit owner-approved read-write                               | Preserve original absolute cwd where needed for host session lookup. Reject symlink/path escapes; no broad home mount.                                                                                                                              |
-| `node_modules`, npm/git package cache, Linux binaries, build artifacts          | worker-only volumes or pinned image                                                        | Rebuild reviewed dependencies for Linux/ARM64 from compatible pinned descriptors. Never mount host Darwin binary trees or write them via worker. Preserve existing extension source, settings and resource identity.                                |
-| Authentication/credentials                                                      | only required, explicitly scoped read-only secret injection or existing authorized service | Mask or omit unneeded native auth and SSH material, never mount home/SSH agent/socket. No cloud inference. No secrets in browser, controller, Git, images or test.                                                                                  |
-| Argus database/media/bridge identities                                          | control-plane private volumes and separate worker identity/spool                           | Worker can send typed events and artifacts only, cannot mount Argus SQLite or browser credential store.                                                                                                                                             |
+| Data/category                                                                   | Worker access                                                                              | Host/worker sharing rule                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Actual Pi agent root and safe settings/models/prompts/skills/extension metadata | read-only by default                                                                       | Prefer individually approved resource mounts and synthetic worker HOME with compatible absolute paths; only mount root after checking contained secrets and masks. Detect drift and fail closed.                     |
+| Sessions and branch records                                                     | read-write to the actual session directory                                                 | Same relative/absolute location Pi uses on host. No copied JSONL store. Worker writes real Pi-native sessions.                                                                                                       |
+| Memory/scratchpad/extension persistent state                                    | read-write only for the actual supported store directory                                   | Same directory including required journal/sidecar files; storage-specific controlled access and integrity gate. Existing backend service may serve both instead of direct DB sharing if extension supports it.       |
+| Project roots                                                                   | individually read-only or explicit owner-approved read-write                               | Preserve original absolute cwd where needed for host session lookup. Reject symlink/path escapes; no broad home mount.                                                                                               |
+| `node_modules`, npm/git package cache, Linux binaries, build artifacts          | worker-only volumes or pinned image                                                        | Rebuild reviewed dependencies for Linux/ARM64 from compatible pinned descriptors. Never mount host Darwin binary trees or write them via worker. Preserve existing extension source, settings and resource identity. |
+| Authentication/credentials                                                      | only required, explicitly scoped read-only secret injection or existing authorized service | Mask or omit unneeded native auth and SSH material, never mount home/SSH agent/socket. No cloud inference. No secrets in browser, controller, Git, images or test.                                                   |
+| Argus database/media/relay identities                                           | control-plane private volumes, relay client identity and separate worker spool             | Worker responds to authenticated typed execution channel only; cannot mount Argus SQLite, relay client keys or browser credential store.                                                                             |
 
 The path manifest is explicit and validated, with no auto-created empty bind source. Use Docker
 Compose long-syntax bind mounts with `bind.create_host_path: false` if supported; check source and
@@ -58,10 +62,15 @@ services:
   argus:
     networks: [control, bridge]
     # Existing SQLite and app auth volumes only.
+  pi-relay:
+    build:
+      target: pi-relay
+    networks: [bridge, execution]
+    # Bridge and execution client credentials only; no profile mount or public listener.
   pi-worker:
     build:
       target: pi-worker
-    networks: [bridge, scoped-egress]
+    networks: [execution, scoped-egress]
     # No published ports and no privileged mode.
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -82,6 +91,8 @@ services:
       # Additional reviewed memory/project mounts, protected path masks and separate Linux cache.
 networks:
   bridge:
+    internal: true
+  execution:
     internal: true
   scoped-egress:
     internal: true
@@ -131,7 +142,39 @@ sessions, so even two distinct session files may contend for the same mutable st
 profile owner across the host and worker, with one web turn active. An exclusively-owned web profile
 may remain open while the user is remote.
 
-1. Controller stores ownership `released`, `browser`, `cli`, or `uncertain` and a monotonic lease/epoch.
+### Cooperative ownership fence and journal
+
+Use [ADR-0026](../../../../../docs/decisions/ADR-0026-isolate-pi-bridge-identity-and-shared-state-fence.md).
+The only shared coordination artifact is an explicitly owner-chosen dedicated directory outside the
+actual Pi profile, mounted to `pi-worker` as scoped RW (not the web or relay). Use a container/host
+compatible, tested atomic directory creation or equivalent exclusive primitive. Record owner, random
+lease nonce, generation and state in bounded atomic metadata; the absence of a fence is meaningful
+only when matched to controller journal and clean prior release evidence. Store controller's monotonic
+journal/epoch separately in Argus DB. The fence is authoritative cooperative exclusion and the journal
+is admission/audit; both must agree for worker access. A partially created metadata directory, stale
+nonce, missing/mismatched journal, uncertain shutdown or unsupported API becomes `uncertain`. Never
+break a lock based on timeout, PID or mtime alone. This coordinates only cooperating clients and does
+not protect against arbitrary owner CLI starts or compromised native/worker code.
+
+Use a repo-only helper `scripts/pi-handoff.sh` with existing shell, Docker Compose and Pi installed
+by owner. It verifies the expected Compose project and profile identity, requests/checks clean release
+via approved local admin workflow or requires explicit clean release confirmation, stops worker if
+needed, atomically acquires CLI fence, runs known absolute host Pi with explicit profile/session-dir
+arguments or exact owner-provided CLI command (structured argv, no `eval`), and preserves exit status.
+Use trap/signal forwarding/wait to handle SIGINT/SIGTERM; never mark released from trap until CLI and
+all shared-state consumers have cleanly closed. If their state cannot be established, leave uncertain.
+It must not start browser worker in parallel on exit; owner reacquires explicitly. No installed shell
+alias or host tooling, no API token in script or command line. Manual workflow remains supported by
+clean browser release, Compose stop, owner confirmation CLI closed on return and explicit reacquire;
+unwrapped CLI cannot be automatically enforced. Validate atomicity and races on the actual Docker
+Desktop file-sharing mode; synchronized file-share caches are not presumed to provide lock or DB
+semantics. If cross-VM primitive cannot be proven, use stopped-worker manual handoff only with explicit
+confirmation or block live integration. See [Docker synchronized shares](https://docs.docker.com/desktop/features/synchronized-file-sharing/).
+
+### Transition sequence
+
+1. Controller journals ownership `released`, `browser`, `cli`, or `uncertain` and a monotonic lease/epoch.
+   Each acquire verifies the cooperating fence plus matching journal.
    New deployment/restart defaults to `released` or requires explicit reconciliation of any retained
    ownership. Never auto-acquire after crash or restart just because a lock/PID disappeared.
 2. **CLI → browser:** owner exits existing Pi CLI and confirms all profile-dependent CLI/extension

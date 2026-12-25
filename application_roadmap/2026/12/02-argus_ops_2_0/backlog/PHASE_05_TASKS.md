@@ -17,15 +17,22 @@ Read architecture C,E,F and F02–09. All sessions/memories use synthetic native
       opaque refs, list/read/create/resume/fork/rename with pagination and project scope. Add
       `test/native-sessions-api.test.ts`. **Pass:** F02/03, V15 fake session list/history/resume across
       restart, branch lineage preserved, busy session denied, unauthorized path/foreign refs inaccessible.
+- [ ] **05.1a — Worker artifact transport prerequisite.** `src/media/store.ts`, `src/bridge/artifacts.ts`,
+      `relay/src/execution-client.ts`, `worker/src/artifact-transfer.ts`, shared schema: authenticate and
+      scope init/chunk/complete/read to transfer/run/epoch/command and declared size/hash/MIME; bounded
+      staging and verified atomic publish, chunk retry idempotence, expiry/cancel cleanup. No profile mount
+      on control plane, arbitrary URL/path, or base64 in events. Test `test/bridge-artifacts.test.ts` and
+      synthetic worker staging. **Pass:** V35 correct native attachment bytes and result artifacts; wrong
+      scope, partial/hash mismatch, duplicate/conflicting chunk, timeout and restart all safe. [X6](../plans/EXECUTION_EDGE_CASES_AND_GATES.md).
 - [ ] **05.2 — Bind every chat turn to native session.** `src/ingest/service.ts`,
       `src/tasks/manager.ts`, `src/sessions/manager.ts`, `/v1/tasks` route: use task idempotency, native
       session id and optional model/thinking/attachments; native context from Pi, no duplicate 1.x history
-      injection. Add tests `test/native-dispatch.test.ts`, `test/context.test.ts`, `test/task-manager.test.ts`.
+      injection. Define disposition/canonical task rules from X5: steer is attributed active-run message, follow-up separate durable Argus task, auxiliary compact/commands attributed; reject native requests while CLI owns profile. Add tests `test/native-dispatch.test.ts`, `test/context.test.ts`, `test/task-manager.test.ts`.
       **Pass:** F04 one submit/continue one persisted task per request, repeat same key idempotent, existing
-      1.x paths work during transition, native follow-up receives prior context once, offline 503/queued
+      1.x paths work during transition, native follow-up receives prior context once, no hidden Pi queue/handled work, offline 503/queued
       explicit with no lost intent.
-- [ ] **05.3 — Streaming and session navigation.** `src/api/routes/stream.ts` or existing stream route,
-      `src/pi/events.ts`, `web/src/features/chat/`, `web/src/api/client.ts`: committed event cursor,
+- [ ] **05.3 — Streaming and session navigation.** `src/api/routes/task-stream.ts` (new per-task SSE), existing snapshot `/v1/stream` remains,
+      `src/pi/events.ts`, `web/src/features/chat/`, `web/src/api/client.ts`: race-free committed event cursor replay with initial snapshot and gap/revocation handling,
       incremental assistant/tool progress, final message, cancel and reconnect. Replace mock adapter for
       chat with authenticated API; keep existing detail routes. Test `test/native-stream.test.ts`,
       `web src/pages/Chat.test.tsx`. **Pass:** F02/F04, V22 reload/replay/delta/final stable order and no
@@ -42,7 +49,7 @@ Read architecture C,E,F and F02–09. All sessions/memories use synthetic native
       fingerprint, provenance/capability and safe redaction. Provide typed approved activate/reload
       pathway. Tests `test/resources.test.ts`, native resources tests and web resources view. **Pass:**
       F06/07, V16 all synthetic discovered rows accounted for, unknown changed executable fails
-      classification, no auth files/credentials exposed, no package automatically installed.
+      classification, no auth files/credentials exposed, no package automatically installed or startup attempted; all resource fingerprints and actual resolver context recorded.
 - [ ] **05.6 — Shared Pi memory access.** `worker/src/resource-service.ts` or dedicated
       `memory-service.ts`, `src/api/routes/native-memory.ts`, `web/src/features/workspace/MemoryPanel.tsx`:
       enumerate installed memory tool API on selected profile, use verified native extension operations
@@ -60,8 +67,8 @@ Read architecture C,E,F and F02–09. All sessions/memories use synthetic native
 
 - [ ] **05.8 — Browser/CLI handoff UI and synthetic round-trip.** `web/src/features/workspace/ProfileOwnership.tsx`,
       `web/src/api/client.ts`, profile ownership endpoints, shared session/memory integration tests. Show
-      current owner and pending release, block new browser execution/read of mutable state while CLI/uncertain,
+      current owner and pending release, block new browser execution/read of mutable state while CLI/uncertain/released with explicit 409 and safe cached metadata,
       close terminal/turns and display next CLI or browser acquisition action. On acquire reload config,
       sessions and memory (no stale cache). Run CLI → browser → CLI → browser synthetic session+memory+setting
-      scenario using the existing CLI and Compose fixtures. **Pass:** V28 and F02/F08, exact record IDs and
-      new turns/memories visible in both interfaces, old context preserved, no new host dependencies.
+      scenario using the existing CLI and Compose fixtures. **Pass:** V28/V32 and F02/F08/F19, exact record IDs and
+      new turns/memories visible in both interfaces, old context preserved, no new host dependencies. V32 fence state visibly enforced and never optimistically released.
