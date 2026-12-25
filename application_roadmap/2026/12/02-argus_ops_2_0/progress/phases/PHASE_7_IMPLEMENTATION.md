@@ -101,3 +101,27 @@ Tests: native-history 1/1; full ./scripts/verify.sh exit 0.
 Commit: 07.4 history commit (this chunk).
 
 Next: 07.5 — Infrastructure operations workflow.
+
+### Task: 07.5 — Infrastructure operations workflow
+
+State: done
+
+Files changed:
+
+- `src/ops/diagnostics.ts` (read-only HTTP probe and
+  bounded log tail), `src/ops/maintenance.ts` (exact
+  target/action approval, audited once)
+- `src/api/routes/ops.ts`
+- `docs/runbook.md` section 6
+- `test/infrastructure-ops.test.ts`
+
+Acceptance: diagnostics never write; denied maintenance
+has zero effects; exact approval applies once with an
+audit entry.
+
+Tests: infrastructure-ops 2/2; full ./scripts/verify.sh
+exit 0.
+
+Commit: 07.5 ops commit (this chunk).
+
+Next: Phase 7 closeout.

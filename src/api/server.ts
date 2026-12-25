@@ -30,6 +30,7 @@ import { registerNativeMediaRoutes } from './routes/native-media.js';
 import { registerNativeTerminalRoutes } from './routes/native-terminals.js';
 import { registerNativeGitRoutes } from './routes/native-git.js';
 import { registerNativeActionRoutes } from './routes/native-actions.js';
+import { registerOpsRoutes } from './routes/ops.js';
 import type { OwnershipFence } from '../sessions/profile-ownership.js';
 
 const disabledFence: OwnershipFence = {
@@ -85,6 +86,14 @@ export interface ApiServerOptions {
     search(query: string): MemoryRecord[];
     recall(id: string): MemoryRecord | null;
     update(id: string, text: string): MemoryRecord;
+  };
+  /** Ops diagnostics/maintenance providers (task 07.5). */
+  readonly diagnosticsProvider?: () => {
+    httpProbe(url: string): Promise<{ ok: boolean; status: number | null; ms: number }>;
+    logTail(name: string): { name: string; lines: readonly string[] };
+  };
+  readonly maintenanceProvider?: () => {
+    perform(target: string, action: string): { ok: boolean; reason?: string };
   };
   /** Native action approval/apply hooks (task 06.5). */
   readonly nativeActionApprove?: (action: string, detail: string) => boolean;
@@ -543,6 +552,18 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     allowedModels: options.allowedModels ?? [],
     approve: options.nativeActionApprove ?? (() => false),
     apply: options.nativeActionApply,
+  });
+  registerOpsRoutes(app, {
+    diagnostics:
+      options.diagnosticsProvider ??
+      (() => {
+        throw new Error('diagnostics provider not configured');
+      }),
+    maintenance:
+      options.maintenanceProvider ??
+      (() => {
+        throw new Error('maintenance provider not configured');
+      }),
   });
 
   app.get('/v1/ready', (_req, reply) => {

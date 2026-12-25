@@ -38,7 +38,7 @@ this phase finalizes storage and reporting parity and removes duplicate accounti
       Argus-dispatched turns, branch/fork scope and unknown usage. Never add full session totals to Argus aggregates. Do not duplicate native memories/session files into SQLite. Test linking
       existing task to same native turn and historical native list. **Pass:** F02/F08/F16, V22/24 no
       double-count/migration of private data, search and authorized history display after restart works.
-- [ ] **07.5 — Infrastructure operations workflow.** `docs/runbook.md`, task/approval and resource
+- [x] **07.5 — Infrastructure operations workflow.** `docs/runbook.md`, task/approval and resource
       views, native approved diagnostics adapters: use existing user Pi tools and runbooks for HTTP/log/
       SSH-style read-only diagnostic fixture. Provide clear health/tool evidence and maintenance approval
       UI with exact target/action. Add `test/infrastructure-ops.test.ts` using fake service/logs/runner;

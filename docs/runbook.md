@@ -184,3 +184,18 @@ _container healthcheck_ vs _unverified_.
 - [ ] Whether cam `hls-web` is actually bound to loopback or LAN
       (`CAM_HTTP_BIND` in the operator's `.env` — not read).
 - [ ] Decisions D1–D6 in the capability-parity plan.
+
+## 6. Argus 2.0 operations workflow (07.5)
+
+Diagnostics in Argus 2.0 are read-only by construction:
+`POST /v1/ops/probe` (HTTP/HTTPS status only) and
+`GET /v1/ops/logs/:name` (bounded tail from the
+configured log root; traversal names rejected). Cite the
+actual probe/log result in any investigation answer —
+never infer service state from the inventory above.
+
+Maintenance (`POST /v1/ops/maintenance`) requires an
+exact approval for the precise target + action pair.
+A denied or mismatched approval causes zero effects;
+an approved action applies once and is audited. No
+production change is made through the diagnostics path.
