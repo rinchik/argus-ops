@@ -15,7 +15,6 @@ Use the format in [Start here](../../backlog/START_HERE.md#3-validate-document-c
 changed paths, acceptance, tests, risks, commit, and next card as each task finishes. Add only redacted
 evidence. Mark the phase complete only after its exit conditions and all applicable tests pass.
 
-
 ### Task: 08.1 — Final source and dependency audit
 
 State: done
