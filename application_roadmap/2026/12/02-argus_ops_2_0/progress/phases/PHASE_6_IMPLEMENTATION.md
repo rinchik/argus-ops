@@ -165,3 +165,25 @@ Tests: extension-parity 3/3; full ./scripts/verify.sh exit 0.
 Commit: 06.6 parity commit (this chunk).
 
 Next: 06.7 — Phase 6 closeout.
+
+## Phase 6 complete
+
+Cards: 06.1–06.6 — all done in small validated commits.
+
+Delivered: scoped file access with opaque handles (06.1),
+media staging and safe previews (06.2), lease-gated manual
+terminal (06.3), root-checked git/worktrees (06.4), named
+audited owner actions (06.5), and inert extension widgets
+with full parity accounting (06.6).
+
+Open gaps carried forward (explicit, in
+docs/parity/phase-6-extension-parity.md): custom TUI,
+side chat/subagents, context/tool stats, arbitrary
+web-cards, true PTY, real memory parity (09.3), live
+CLI round-trip, browser screenshot evidence, Pi version
+drift.
+
+Final gate at close: ./scripts/verify.sh exit 0 — backend
+306 passed / 6 skipped, web 47 passed, runner 55 passed.
+
+Next: Phase 7 — Discord retirement (07.1 onward).
