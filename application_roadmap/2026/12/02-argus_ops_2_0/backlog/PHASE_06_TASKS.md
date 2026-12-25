@@ -51,7 +51,7 @@ against intake procedure before copying. Implement each domain and test with syn
       approved change, unreviewed source denied, drift, no cloud provider. **Pass:** F14 controls produce
       native fixture state, no arbitrary installer/shell, no real auth export; source intake gate required
       before executable package management action. Existing resources retained.
-- [ ] **06.6 — Extension panels and full interaction parity.** `web/src/features/chat/`,
+- [x] **06.6 — Extension panels and full interaction parity.** `web/src/features/chat/`,
       `web/src/features/workspace/`, `worker/src/pi-extension/`: compare candidate feature inventory
       to port. Cover safe custom widget/panel/web-card rendering, slash autocomplete, context visual, session references, branch trees,
       side chat/subagent visibility when supported, parent task/approval attribution and sequential execution

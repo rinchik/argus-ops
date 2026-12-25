@@ -141,3 +141,27 @@ Tests: native-actions 1/1; full ./scripts/verify.sh exit 0.
 Commit: 06.5 settings commit (this chunk).
 
 Next: 06.6 — Extension panels and full interaction parity.
+
+### Task: 06.6 — Extension panels and full interaction parity
+
+State: done (with explicit gaps)
+
+Files changed:
+
+- `web/src/features/chat/ExtensionWidget.tsx` (inert
+  whitelisted rendering; HTML fields dropped)
+- `web/src/features/chat/SlashAutocomplete.tsx`
+- `web/src/features/chat/BranchTree.tsx`
+- `docs/parity/phase-6-extension-parity.md`
+- `web/src/features/chat/extension-parity.test.tsx`
+
+Acceptance: every discovered upstream feature family is
+accounted for; malicious HTML/card payloads denied;
+custom TUI, side chat, and context stats remain open
+gaps, not claimed complete.
+
+Tests: extension-parity 3/3; full ./scripts/verify.sh exit 0.
+
+Commit: 06.6 parity commit (this chunk).
+
+Next: 06.7 — Phase 6 closeout.
