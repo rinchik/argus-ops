@@ -13,6 +13,8 @@ export default tseslint.config(
       'eslint.config.js',
       'vitest.config.ts',
       'test/fixtures/**',
+      'worker/test/fixtures/**',
+      'relay/test/fixtures/**',
       'web/**',
     ],
   },

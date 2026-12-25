@@ -2,7 +2,7 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_04_TASKS.md) · [Progress index](README.md)
 
-**Status:** pending. No implementation or validation evidence yet.
+**Status:** in progress. 04.1 done; next card 04.2.
 
 - Prerequisite: Phase 3 complete.
 - First card: 04.1.
@@ -14,3 +14,30 @@
 Use the format in [Start here](../../backlog/START_HERE.md#3-validate-document-commit). Record actual
 changed paths, acceptance, tests, risks, commit, and next card as each task finishes. Add only redacted
 evidence. Mark the phase complete only after its exit conditions and all applicable tests pass.
+
+### Task: 04.1 — Compatible container Pi adapter
+
+State: done
+
+Files changed:
+
+- `worker/src/pi-rpc.ts` (PiRpcProcess), `worker/test/pi-process.test.ts`,
+  `worker/test/fixtures/fake-pi.mjs`
+- `shared/runner-protocol/src/framing.ts` (shared LF framer),
+  `src/pi/framing.ts` (re-export)
+- `docs/decisions/ADR-0029-pi-container-adapter.md`
+
+Acceptance: structured argv with explicit profile/session
+paths, --offline/--approve, no --no-session, minimal env,
+bounded stderr, readiness, signals; U+2028 + split-line
+framing proven against a synthetic fixture.
+
+Tests: worker pi-process 2/2; verify:runner 18 passed; full
+./scripts/verify.sh exit 0.
+
+Security: no real Pi spawn in tests; fake secrets absent;
+no host env passthrough.
+
+Commit: 04.1 adapter commit (this chunk).
+
+Next: 04.2 — Session registry and ownership.

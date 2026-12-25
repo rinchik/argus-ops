@@ -13,7 +13,7 @@ sequentially and close them only with acceptance evidence and the full gate.
 Read architecture E–F, [X2, X3, X5](../plans/EXECUTION_EDGE_CASES_AND_GATES.md), security S4–S5, Pi official RPC/extension docs. Use reviewed pinned compatible Linux Pi only inside worker with a synthetic shared profile and fake
 local model endpoint. Existing host CLI is used only for synthetic handoff checks. No owner profile before phase 9.
 
-- [ ] **04.1 — Compatible container Pi adapter.** `worker/src/pi-process.ts`, existing `src/pi/framing.ts`
+- [x] **04.1 — Compatible container Pi adapter.** `worker/src/pi-process.ts`, existing `src/pi/framing.ts`
       and `events.ts` reuse/extract: verify pinned Linux worker version vs host CLI with throwaway profile; spawn documented
       persisted RPC, version-appropriate offline/startup flags, reviewed resource trust and explicit compatible profile/session path, structured argv, explicit cwd/profile and minimal env, LF framing, bounded stderr,
       readiness and signals. Test worker package process fixture including U+2028/U+2029 and partial lines.
