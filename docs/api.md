@@ -14,9 +14,11 @@ SPA fallback) and calls `GET /v1/*` plus the three write endpoints.
 ## Access control
 
 - The service binds `0.0.0.0:8090` inside the container (a constant);
-  the compose publish keeps host exposure on `127.0.0.1` only.
+  the compose publish exposes it on one host interface only
+  (`ARGUS_API_BIND`, `127.0.0.1` by default — [ADR-0023](decisions/ADR-0023-lan-single-interface-publish.md)).
 - **DNS-rebinding guard**: the `Host` header must be a loopback name
-  (`localhost`, `127.0.0.1`, `::1`); otherwise `421 forbidden_host`.
+  (`localhost`, `127.0.0.1`, `::1`) or listed in
+  `ARGUS_API_ALLOWED_HOSTS`; otherwise `421 forbidden_host`.
 - **Security headers** on every response (CSP `default-src 'self'`,
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, referrer /
   permissions policies). **No CORS headers** are emitted — the dashboard

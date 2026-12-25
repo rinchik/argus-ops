@@ -33,11 +33,13 @@ diagnostics tooling. There is no host-side install step.
 - **Web dashboard** — React/TypeScript SPA served same-origin by the
   container: overview, tasks, searchable conversation history, execution
   explorer with reconstructed timelines, audit, analytics, and a Pi
-  resource inventory. Read-only, no login, loopback-only.
+  resource inventory. Read-only, no login, single host interface
+  (loopback by default; LAN IP via `ARGUS_API_BIND`).
 - **REST API (`/v1`)** — health, readiness, overview, tasks, executions,
   execution event history, conversations, message history (searchable),
   audit, analytics, Pi resources, SSE stream, Prometheus metrics.
-  Loopback-only by default; optional bearer token.
+  Single host interface by default (loopback); optional bearer token,
+  required off-loopback.
 - **Safety posture** — fail-closed config and authorization, secret
   redaction in logs and stored events, no raw reasoning/tool output in
   channels, structured argv spawning (no shell interpolation), non-root

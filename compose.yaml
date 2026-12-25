@@ -28,7 +28,10 @@ services:
       - path: .env
         required: false
     ports:
-      - '127.0.0.1:8090:8090'
+      # Single interface IP only: 127.0.0.1 by default; set
+      # ARGUS_API_BIND to the LAN/VPN interface IP for remote access
+      # (requires ARGUS_API_TOKEN + ARGUS_API_ALLOWED_HOSTS, ADR-0023).
+      - '${ARGUS_API_BIND:-127.0.0.1}:8090:8090'
     extra_hosts:
       # Docker Desktop for macOS resolves host.docker.internal automatically;
       # this keeps the same name working on Linux hosts.

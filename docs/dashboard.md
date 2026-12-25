@@ -50,10 +50,12 @@ flowchart LR
 ## Authentication
 
 There is **no login, user account, or RBAC**. Access control is the
-loopback-only publish binding (`127.0.0.1:8090:8090` in Compose) plus:
+single-interface publish binding (`${ARGUS_API_BIND:-127.0.0.1}:8090:8090`
+in Compose — loopback by default, one LAN/VPN IP when set, never
+`0.0.0.0`; [ADR-0023](decisions/ADR-0023-lan-single-interface-publish.md)) plus:
 
-- a **Host-header allowlist** (loopback names only:
-  `localhost`, `127.0.0.1`, `::1`) against DNS rebinding — other hosts
+- a **Host-header allowlist** (loopback names plus
+  `ARGUS_API_ALLOWED_HOSTS`, e.g. the LAN IP) against DNS rebinding — other hosts
   get `421`;
 - strict security headers (CSP `default-src 'self'`, `X-Frame-Options: DENY`,
   `nosniff`, no CORS headers at all — the dashboard is same-origin);

@@ -8,7 +8,8 @@ offending field. There is no degraded mode. See
 [ADR-0017](decisions/ADR-0017-config-simplification.md).
 
 Argus Ops is a strictly single-machine deployment (one Mac mini, Ollama
-on the host, loopback-only dashboard/API), so the surface is deliberately
+on the host, dashboard/API on one configured host interface — loopback
+by default), so the surface is deliberately
 small. Only operator-specific values are variables, supplied via the
 optional `.env` file next to `compose.yaml` (see `.env.example`); the
 `ARGUS_PI_PROVIDER`/`ARGUS_PI_MODEL` defaults are also baked into the
@@ -67,25 +68,38 @@ and package installation). The Ollama base URL is not a variable: it is
 derived from the `ollama` provider's `baseUrl` in the agent dir's
 `models.json`.
 
+## API
+
+| Variable                  | Default     | Description                                                                                                                                                                                                                                    |
+| ------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ARGUS_API_BIND`          | `127.0.0.1` | **Compose-level.** Host interface the API is published on (`${ARGUS_API_BIND:-127.0.0.1}:8090:8090`). Set to the LAN/VPN interface IP for remote access. **Never `0.0.0.0`** ([ADR-0023](decisions/ADR-0023-lan-single-interface-publish.md)). |
+| `ARGUS_API_ALLOWED_HOSTS` | _(empty)_   | Comma-separated extra `Host`-header values accepted by the DNS-rebinding guard (loopback names are always allowed). Must include the `ARGUS_API_BIND` address when publishing off-loopback, or every request gets `421`.                       |
+| `ARGUS_API_TOKEN`         | _(unset)_   | Bearer token. When set, every `/v1/*` except `/v1/health` requires `Authorization: Bearer <token>`. **Required** whenever `ARGUS_API_BIND` is non-loopback: non-loopback requests without a configured token are `401` (fail closed).          |
+
+LAN publishing is the three variables together; the server still binds
+`0.0.0.0:8090` inside the container (Docker forwarding needs it) — host
+exposure is decided only by the Compose publish. Binding a specific IP
+replaces loopback access; use the LAN IP locally too.
+
 ## Fixed values — not variables
 
 These were once environment variables; for a single-machine container
 deployment they have no sensible variation, so they are constants in
 `src/config/index.ts` (or derived at runtime). Do not set them in `.env`.
 
-| Value                            | Fixed value                                         | Why                                                                                              |
-| -------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Data root / DB path              | `/var/lib/argus`, DB at `/var/lib/argus/argus.db`   | One named volume holds all persistent state; dev/test use separate volumes, not different paths. |
-| Pi workdir                       | `/var/lib/argus/workspace`                          | Seeded from the image; the Pi child spawns with this cwd.                                        |
-| Pi agent dir                     | `/var/lib/argus/pi-config`                          | Isolated from any host Pi config; seeded from the image.                                         |
-| Appended instructions            | `<agentDir>/agent-instructions.md`, only if present | Derived from the agent dir.                                                                      |
-| Pi executable                    | `pi` (global install in the image)                  | There is exactly one pinned Pi (1.10.0).                                                         |
-| API bind                         | `0.0.0.0:8090` in-container                         | Docker port forwarding needs it; host exposure stays `127.0.0.1:8090` via the Compose publish.   |
-| Host allowlist                   | loopback only (`localhost`, `127.0.0.1`, `::1`)     | Strictly local; DNS-rebinding guard rejects other `Host` headers.                                |
-| Task concurrency                 | `1`                                                 | One long-lived Pi process serializes executions anyway (ADR-0004).                               |
-| Session idle TTL                 | 30 minutes                                          | Session/context policy (ADR-0004/ADR-0014).                                                      |
-| Pi execution / shutdown timeouts | 15 min / 10 s                                       | Shutdown budget is coordinated with `stop_grace_period`.                                         |
-| Logging                          | stdout only, redaction always on                    | `docker compose logs` is the log surface; disabling redaction would be a security regression.    |
+| Value                            | Fixed value                                                            | Why                                                                                                                              |
+| -------------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Data root / DB path              | `/var/lib/argus`, DB at `/var/lib/argus/argus.db`                      | One named volume holds all persistent state; dev/test use separate volumes, not different paths.                                 |
+| Pi workdir                       | `/var/lib/argus/workspace`                                             | Seeded from the image; the Pi child spawns with this cwd.                                                                        |
+| Pi agent dir                     | `/var/lib/argus/pi-config`                                             | Isolated from any host Pi config; seeded from the image.                                                                         |
+| Appended instructions            | `<agentDir>/agent-instructions.md`, only if present                    | Derived from the agent dir.                                                                                                      |
+| Pi executable                    | `pi` (global install in the image)                                     | There is exactly one pinned Pi (1.10.0).                                                                                         |
+| API bind                         | `0.0.0.0:8090` in-container                                            | Docker port forwarding needs it; host exposure is one interface IP via `ARGUS_API_BIND` (loopback by default).                   |
+| Host allowlist                   | loopback (`localhost`, `127.0.0.1`, `::1`) + `ARGUS_API_ALLOWED_HOSTS` | DNS-rebinding guard rejects other `Host` headers with `421`. See [ADR-0023](decisions/ADR-0023-lan-single-interface-publish.md). |
+| Task concurrency                 | `1`                                                                    | One long-lived Pi process serializes executions anyway (ADR-0004).                                                               |
+| Session idle TTL                 | 30 minutes                                                             | Session/context policy (ADR-0004/ADR-0014).                                                                                      |
+| Pi execution / shutdown timeouts | 15 min / 10 s                                                          | Shutdown budget is coordinated with `stop_grace_period`.                                                                         |
+| Logging                          | stdout only, redaction always on                                       | `docker compose logs` is the log surface; disabling redaction would be a security regression.                                    |
 
 ## Secrets handling
 

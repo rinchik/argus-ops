@@ -28,15 +28,54 @@ docker compose ps          # wait until argus is "healthy"
 curl http://127.0.0.1:8090/v1/ready
 ```
 
-Open the dashboard at **http://127.0.0.1:8090** — no login. The
-dashboard and API are built and served from the same container image
-(`web-build` Docker stage → `dist/web`); upgrading the image upgrades
-both. See [dashboard.md](dashboard.md) and
-[pi-resources.md](pi-resources.md) for resource mounts.
+Open the dashboard at **http://127.0.0.1:8090** — no login (loopback
+default). The dashboard and API are built and served from the same
+container image (`web-build` Docker stage → `dist/web`); upgrading the
+image upgrades both. See [dashboard.md](dashboard.md) and
+[pi-resources.md](pi-resources.md) for resource mounts. See the LAN
+section below for access from other devices.
 
 First boot creates the named volumes (`argus-ops_argus-data`,
 `argus-ops_argus-pi-config`, …), seeds the Pi config from the image, applies
-migrations, and starts the API on host loopback `127.0.0.1:8090`.
+migrations, and starts the API on the `ARGUS_API_BIND` host interface
+(`127.0.0.1:8090` by default).
+
+## LAN access (single interface IP)
+
+To reach the dashboard/API from other devices on the local network,
+publish on the host's LAN address only — never `0.0.0.0`
+([ADR-0023](decisions/ADR-0023-lan-single-interface-publish.md)):
+
+```sh
+# .env — replace 192.168.0.102 with this host's LAN IP (ifconfig)
+ARGUS_API_BIND=192.168.0.102
+ARGUS_API_ALLOWED_HOSTS=192.168.0.102
+ARGUS_API_TOKEN=<generate a long random token, e.g. openssl rand -hex 32>
+
+docker compose up -d          # recreates the container with the new publish
+
+docker compose ps             # PORTS should show 192.168.0.102:8090->8090/tcp
+curl http://192.168.0.102:8090/v1/health                                   # 200, no token
+curl http://192.168.0.102:8090/v1/ready                                     # 401 without token
+curl -H "Authorization: Bearer $ARGUS_API_TOKEN" http://192.168.0.102:8090/v1/ready  # 200
+```
+
+- The token is **mandatory** off-loopback: the server returns `401` for
+  non-loopback requests when no token is configured (fail closed), and
+  `421` when the `Host` header is not in the allowlist.
+- Binding the LAN IP replaces loopback access (`127.0.0.1:8090` stops
+  answering); use the LAN IP from this host too. Reserve/static-assign
+  the address — if it changes, the publish fails to bind.
+- The dashboard has no login form: store the token in the browser with
+  `localStorage.setItem('argus.apiToken', '<token>')` (DevTools console),
+  then reload. `/v1/health` stays public; everything else needs the
+  bearer header.
+- **Hidden from the outside world:** no router port forwarding and no
+  `0.0.0.0` publish; keep the macOS Application Firewall enabled. The
+  API is plain HTTP, so this is safe only on a trusted LAN/VPN — never
+  forward it to the internet without TLS in front.
+- VPN later: set `ARGUS_API_BIND` to the VPN interface IP and list it in
+  `ARGUS_API_ALLOWED_HOSTS` — no code change.
 
 Without `ARGUS_DISCORD_TOKEN` the service still runs (API only); the Discord
 adapter logs a warning and stays disabled.
@@ -184,15 +223,15 @@ publish, outbound-only Discord.
 
 ## Troubleshooting
 
-| Symptom                            | Check                                                                                                         |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| container not healthy              | `docker compose logs argus`; config errors abort startup with a field list                                    |
-| `invalid configuration` at startup | fix the named `ARGUS_*` variables in `.env` (see docs/configuration.md)                                       |
-| Discord bot silent                 | allowlists (docs/discord-setup.md troubleshooting); `ARGUS_LOG_LEVEL=debug` shows denials                     |
-| tasks fail with model errors       | Ollama reachable? model id in `models.json` + `ARGUS_PI_MODEL`? `docker compose exec argus curl .../api/tags` |
-| `pi restart attempts exhausted`    | Pi keeps crashing; inspect stderr lines in logs; check agent dir/workspace permissions                        |
-| API unreachable from host          | compose publish is `127.0.0.1:8090:8090`; use `curl http://127.0.0.1:8090/v1/health`                          |
-| 401 from API                       | `ARGUS_API_TOKEN` is set; send `Authorization: Bearer <token>`                                                |
+| Symptom                            | Check                                                                                                                                                                                          |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| container not healthy              | `docker compose logs argus`; config errors abort startup with a field list                                                                                                                     |
+| `invalid configuration` at startup | fix the named `ARGUS_*` variables in `.env` (see docs/configuration.md)                                                                                                                        |
+| Discord bot silent                 | allowlists (docs/discord-setup.md troubleshooting); `ARGUS_LOG_LEVEL=debug` shows denials                                                                                                      |
+| tasks fail with model errors       | Ollama reachable? model id in `models.json` + `ARGUS_PI_MODEL`? `docker compose exec argus curl .../api/tags`                                                                                  |
+| `pi restart attempts exhausted`    | Pi keeps crashing; inspect stderr lines in logs; check agent dir/workspace permissions                                                                                                         |
+| API unreachable from host          | compose publish is `${ARGUS_API_BIND:-127.0.0.1}:8090:8090`; curl the bound address, e.g. `curl http://127.0.0.1:8090/v1/health` (loopback default) or the LAN IP when `ARGUS_API_BIND` is set |
+| 401 from API                       | `ARGUS_API_TOKEN` is set; send `Authorization: Bearer <token>`                                                                                                                                 |
 
 ## Resource notes
 

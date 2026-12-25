@@ -48,11 +48,12 @@ flowchart TB
   is accepted in [ADR-0021](decisions/ADR-0021-bash-and-readonly-host-workspace.md).
   Tool results are untrusted input; the app never executes
   anything derived from them.
-- **Operator → Argus Ops**: the REST API and dashboard are published to
-  host loopback only, optionally bearer-token protected, guarded by a
-  Host-header allowlist (DNS-rebinding), strict CSP/no-CORS headers, and
-  timing-safe token comparison. The dashboard is read-only and has no
-  login (single-user local deployment).
+- **Operator → Argus Ops**: the REST API and dashboard are published on
+  a single configured host interface (`ARGUS_API_BIND`; loopback by
+  default, one LAN/VPN IP when set — never `0.0.0.0`, ADR-0023),
+  bearer-token protected when `ARGUS_API_TOKEN` is set (mandatory
+  off-loopback), guarded by a Host-header allowlist (DNS-rebinding),
+  strict CSP/no-CORS headers, and timing-safe token comparison.
 
 ## Authorization
 
@@ -60,8 +61,9 @@ flowchart TB
   and [docs/discord-setup.md](discord-setup.md). Empty allowlists abort
   startup; `*` is an explicit per-dimension opt-in.
 - REST API / dashboard: bearer token when `ARGUS_API_TOKEN` is set;
-  otherwise the loopback binding is the control. There are no write
-  endpoints, so the API cannot mutate state. Model/tool content is
+  otherwise the single-interface binding is the control, and
+  non-loopback requests without a token are `401` (fail closed).
+  There are no write endpoints, so the API cannot mutate state. Model/tool content is
   rendered as sanitized text in the dashboard (no raw HTML).
 - Task cancellation: `!abort` is scoped to the caller's own conversation —
   a task id from another conversation is reported as not found.

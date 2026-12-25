@@ -109,8 +109,10 @@ chunk complete. All gates must pass — do not weaken a rule to make it pass.
 - better-sqlite3 is synchronous: keep writes in transactions and avoid
   blocking the event loop with large loops over result sets.
 - The API binds `0.0.0.0:8090` in-container (a constant; Docker port
-  forwarding needs it); host exposure stays loopback-only via the compose
-  publish binding. Don't "fix" this by changing the compose publish to `0.0.0.0`.
+  forwarding needs it); host exposure is a single interface IP via
+  `${ARGUS_API_BIND:-127.0.0.1}` (loopback by default; set to the LAN/VPN
+  IP for remote access, ADR-0023). Never publish `0.0.0.0`; off-loopback
+  access requires `ARGUS_API_TOKEN` and an `ARGUS_API_ALLOWED_HOSTS` entry.
 - `TaskManager.finish()` is synchronous by design; don't convert it to async
   without auditing the shutdown window in `stop()`.
 - Discord allowlists use string ids from the client UI; never guess or
