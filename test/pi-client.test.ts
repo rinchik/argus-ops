@@ -31,6 +31,8 @@ function mockConfig(workdir: string): PiConfig {
     noPromptTemplates: false,
     appendSystemPromptFile: undefined,
     timeoutMs: 5_000,
+    allowedEndpoints: [],
+    allowedModels: [],
     shutdownTimeoutMs: 2_000,
   };
 }
