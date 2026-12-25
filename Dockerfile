@@ -29,6 +29,11 @@ RUN npm run build
 # ---- development / test environment -----------------------------------------
 FROM deps AS dev
 WORKDIR /app
+# git for the worker git-service tests (06.4); worker image
+# already installs it the same way.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends git \
+  && rm -rf /var/lib/apt/lists/*
 # Real Pi installation (same pinned version as the runtime image) so
 # integration tests gated on ARGUS_INTEGRATION_TESTS can run against the
 # actual agent instead of the mock fixture.

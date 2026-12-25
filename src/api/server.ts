@@ -28,6 +28,7 @@ import { registerNativeDialogRoutes, type DialogRequest } from './routes/native-
 import { registerNativeFileRoutes } from './routes/native-files.js';
 import { registerNativeMediaRoutes } from './routes/native-media.js';
 import { registerNativeTerminalRoutes } from './routes/native-terminals.js';
+import { registerNativeGitRoutes } from './routes/native-git.js';
 import type { OwnershipFence } from '../sessions/profile-ownership.js';
 
 const disabledFence: OwnershipFence = {
@@ -83,6 +84,15 @@ export interface ApiServerOptions {
     search(query: string): MemoryRecord[];
     recall(id: string): MemoryRecord | null;
     update(id: string, text: string): MemoryRecord;
+  };
+  /** Native git provider (task 06.4). */
+  readonly gitProvider?: () => {
+    status(repo: string): Promise<string>;
+    diff(repo: string): Promise<string>;
+    branches(repo: string): Promise<string>;
+    checkout(repo: string, branch: string): Promise<string>;
+    addWorktree(repo: string, path: string, branch: string): Promise<string>;
+    removeWorktree(repo: string, path: string): Promise<string>;
   };
   /** Native terminal provider (task 06.3). */
   readonly terminalProvider?: () => {
@@ -516,6 +526,13 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
       options.terminalProvider ??
       (() => {
         throw new Error('terminal provider not configured');
+      }),
+  });
+  registerNativeGitRoutes(app, {
+    provider:
+      options.gitProvider ??
+      (() => {
+        throw new Error('git provider not configured');
       }),
   });
 

@@ -95,3 +95,27 @@ Tests: terminal 2/2, native-terminal-api 1/1; full
 Commit: 06.3 terminal commit (this chunk).
 
 Next: 06.4 — Git/worktrees and session actions.
+
+### Task: 06.4 — Git/worktrees and session actions
+
+State: done
+
+Files changed:
+
+- `worker/src/git-service.ts` (structured-argv git only,
+  root-checked, approval-gated mutations)
+- `src/api/routes/native-git.ts`
+- `web/src/features/workspace/GitPanel.tsx`
+- `worker/test/git-service.test.ts`,
+  `test/native-git-api.test.ts`
+- `Dockerfile` dev target gains git (test image)
+
+Acceptance: real fixture repo status/branches work;
+outside repos denied; checkout requires approval.
+
+Tests: git-service 2/2, native-git-api 1/1; full
+./scripts/verify.sh exit 0.
+
+Commit: 06.4 git commit (this chunk).
+
+Next: 06.5 — Settings, themes and configuration editing.

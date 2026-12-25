@@ -35,7 +35,7 @@ against intake procedure before copying. Implement each domain and test with syn
       child or secret in audit. Test V26 with a running child during silent loss of controller
       renewals per X5. Verify closure by the lease deadline. Container OS verified. Use only reviewed
       existing macOS service interfaces.
-- [ ] **06.4 — Git/worktrees and session actions.** `worker/src/git-service.ts`,
+- [x] **06.4 — Git/worktrees and session actions.** `worker/src/git-service.ts`,
       named native actions routes, `web/src/features/workspace/GitPanel.tsx`: status/diff/branch,
       checkout selection, worktree creation/removal, project cwd and safe rename/archive/delete/export.
       Use structured argv, approved roots, exact approval for mutations; inspect hooks, filters, helper/credentials and disable external diff/textconv where supported; no unreviewed executable Git config. Add a synthetic temp git repo
