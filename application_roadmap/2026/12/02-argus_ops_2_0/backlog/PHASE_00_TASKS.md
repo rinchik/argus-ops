@@ -43,7 +43,7 @@ metadata only. No host execution of quarantined code, no real Pi content copied 
       `NATIVE_CAPABILITY_INVENTORY.md` with gap/readiness and projected compatibility. **Pass:** actual
       profile selection method and inventory coverage are grounded, and personal data is absent from
       committed evidence. Mark unverified executable capabilities for phase 4/9.
-- [ ] **00.2a — Early shared-profile feasibility spike (blocking UI adoption).** Read [X2](../plans/EXECUTION_EDGE_CASES_AND_GATES.md#x2-pi-compatibility-spike-and-resource-startup-002-002a-041-055)
+- [x] **00.2a — Early shared-profile feasibility spike (blocking UI adoption).** Read [X2](../plans/EXECUTION_EDGE_CASES_AND_GATES.md#x2-pi-compatibility-spike-and-resource-startup-002-002a-041-055)
       and shared-profile P2–P4. Inventory effective env/CLI/settings session overrides, alternate user/project
       skill/extension/context/trust roots, package/cache and actual memory engine paths, supported Pi version,
       automatic install/migration/share behavior. Build a disposable audited pinned Linux Pi candidate in

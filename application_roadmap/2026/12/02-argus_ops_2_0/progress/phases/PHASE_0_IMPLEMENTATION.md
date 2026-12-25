@@ -137,3 +137,39 @@ carried to 00.2a/phase 4.
 Commit: 00.2 inventory commit (this chunk).
 
 Next: 00.2a — early shared-profile feasibility spike.
+
+### Task: 00.2a — Early shared-profile feasibility spike
+
+State: done (session continuity proven with conditions; memory and
+extension parity explicitly not proven — see record)
+
+Files changed:
+
+- `application_roadmap/2026/12/02-argus_ops_2_0/progress/artifacts/phase-0/PI_COMPATIBILITY_SPIKE.md`
+- `application_roadmap/2026/12/02-argus_ops_2_0/backlog/PHASE_00_TASKS.md`,
+  this note
+
+Acceptance: host Pi 1.11.0 created synthetic session `spike-x`;
+container Pi 1.10.0 reopened the same ID/file by path
+(messageCount 2 → 4, host-visible append). Container-native
+create/reopen also proven. Concrete gaps recorded: identical
+absolute paths required (cwd-mismatch prompt, no override),
+`--approve` trust required, writable agent root required
+(trust.json.lock EROFS), reopen by path not `--session-id`,
+lazy session-file creation, `--offline` required. Fake provider
+only; no real profile/session/memory touched.
+
+Tests: RPC harness runs recorded in PI_COMPATIBILITY_SPIKE.md
+(host create, host reopen, container create, container reopen,
+identical-path cross-boundary reopen). No code changed; synthetic
+fixture directories removed after the spike.
+
+Security: synthetic agent/session/work dirs only, fake unreachable
+provider, no inference. Memory/extension parity not claimed.
+
+Deviation / remaining risk: memory store engine unproven and no
+extension fixture loaded — phase 4/5 blockers for parity claims.
+
+Commit: 00.2a spike commit (this chunk).
+
+Next: 00.3 — acquire exact Pi Web source in quarantine.
