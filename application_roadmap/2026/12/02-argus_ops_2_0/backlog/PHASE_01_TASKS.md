@@ -24,7 +24,7 @@ Read architecture A, master plan §3, F01–F15. All data is synthetic; use fake
       Test `web src/components/Layout.test.tsx` (new) for routes, selected item, back/forward and narrow
       viewport. **Pass:** desktop/mobile mock Browser evidence F01; existing management route reachable
       and unchanged in function. No privileged source copied.
-- [ ] **01.3 — Port composer and conversation list.** `web/src/pages/Chat.tsx` and small chat
+- [x] **01.3 — Port composer and conversation list.** `web/src/pages/Chat.tsx` and small chat
       components for multiline drafts, send/stop controls, role text, copy, safe Markdown, tool cards,
       attachments/status in mock mode. Preserve `MarkdownView` sanitization. Use fake streaming fixture.
       Test `web src/pages/Chat.test.tsx` and new composer/message test. **Pass:** F04 basic interaction,

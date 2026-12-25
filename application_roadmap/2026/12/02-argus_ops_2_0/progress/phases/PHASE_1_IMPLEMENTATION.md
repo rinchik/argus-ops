@@ -88,3 +88,37 @@ narrow-viewport toggle. Retake browser evidence at 01.5.
 Commit: 01.2 shell/sidebar commit (this chunk).
 
 Next: 01.3 — port composer and conversation list.
+
+### Task: 01.3 — Port composer and conversation list
+
+State: done
+
+Files changed:
+
+- `web/src/features/chat/Composer.tsx` (multiline draft,
+  Send/Stop, Enter/Shift+Enter)
+- `web/src/features/chat/MessageList.tsx` (role text, sanitized
+  MarkdownView for assistant text, tool cards)
+- `web/src/features/chat/MockChat.tsx` (mock-mode wiring to the
+  01.1 ChatPort; failed send retains the draft)
+- `web/src/features/chat/composer.test.tsx` (4 tests)
+- `web/src/styles/app.css` (composer/message styles)
+
+Acceptance: fake-streaming fixture drives send -> deltas ->
+done; draft retained on failure; hostile markup sanitized;
+tool cards render. Live `web/src/pages/Chat.tsx` (1.x API +
+attachments) untouched and its tests still pass.
+
+Tests: composer.test.tsx 4/4; full ./scripts/verify.sh exit 0
+(backend 213 passed / 6 skipped, web 36 passed).
+
+Security: presentational + mock only; MarkdownView sanitizes
+assistant text; no network or upstream imports.
+
+Deviation / remaining risk: browser evidence still blocked
+by the host Firefox sandbox (00.1 finding); jsdom coverage
+stands in until 01.5.
+
+Commit: 01.3 composer commit (this chunk).
+
+Next: 01.4 — port resource browser and settings.
