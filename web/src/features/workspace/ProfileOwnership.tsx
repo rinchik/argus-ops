@@ -55,22 +55,22 @@ export function ProfileOwnership({
       <button
         type="button"
         disabled={state.owner === 'browser'}
-        onClick={() =>
-          acquire('browser')
+        onClick={() => {
+          void acquire('browser')
             .then(setState)
-            .catch(() => setError('Acquire denied (409)'))
-        }
+            .catch(() => setError('Acquire denied (409)'));
+        }}
       >
         Acquire as browser
       </button>
       <button
         type="button"
         disabled={state.owner !== 'browser'}
-        onClick={() =>
-          release()
+        onClick={() => {
+          void release()
             .then(setState)
-            .catch(() => setError('Release denied (409)'))
-        }
+            .catch(() => setError('Release denied (409)'));
+        }}
       >
         Release
       </button>
