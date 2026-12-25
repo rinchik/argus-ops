@@ -15,10 +15,17 @@ describe('profile manifest validation (09.1)', () => {
   });
 
   it('rejects path drift, writable profile root, forbidden sources, and in-profile fence', () => {
-    expect(validateManifest({ ...good, agentDir: { ...good.agentDir, target: '/other' } })).toHaveLength(1);
-    expect(validateManifest({ ...good, agentDir: { ...good.agentDir, readOnly: false } })).toHaveLength(1);
     expect(
-      validateManifest({ ...good, projectRoots: [{ source: '/home/user/x', target: '/home/user/x', readOnly: true }] }),
+      validateManifest({ ...good, agentDir: { ...good.agentDir, target: '/other' } }),
+    ).toHaveLength(1);
+    expect(
+      validateManifest({ ...good, agentDir: { ...good.agentDir, readOnly: false } }),
+    ).toHaveLength(1);
+    expect(
+      validateManifest({
+        ...good,
+        projectRoots: [{ source: '/home/user/x', target: '/home/user/x', readOnly: true }],
+      }),
     ).toHaveLength(1);
     expect(validateManifest({ ...good, fenceDir: '/pi/agent/fence' })).toHaveLength(1);
   });

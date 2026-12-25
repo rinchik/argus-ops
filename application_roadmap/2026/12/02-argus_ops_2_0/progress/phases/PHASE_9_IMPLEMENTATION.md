@@ -15,7 +15,6 @@ Use the format in [Start here](../../backlog/START_HERE.md#3-validate-document-c
 changed paths, acceptance, tests, risks, commit, and next card as each task finishes. Add only redacted
 evidence. Mark the phase complete only after its exit conditions and all applicable tests pass.
 
-
 ### Task: 09.1 — Controlled shared profile attachment
 
 State: blocked on operator (preflight tooling done)
