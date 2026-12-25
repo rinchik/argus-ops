@@ -248,3 +248,35 @@ full ./scripts/verify.sh exit 0.
 Commit: 05.8 handoff UI commit (this chunk).
 
 Next: 05.9 — Phase 5 closeout.
+
+## Phase 5 complete
+
+Cards: 05.1, 05.1a, 05.2, 05.3, 05.4, 05.5, 05.6, 05.7, 05.8 —
+all done in small validated commits.
+
+Delivered: native session mapping + opaque refs (05.1),
+scoped artifact transport (05.1a), native-bound idempotent
+chat dispatch with 503 offline/CLI-owned rejection (05.2),
+cursor-replay streaming with gap frames (05.3), allowlisted
+model/thinking/commands/skills (05.4), fingerprinted
+resource inventory (05.5), shared-file memory fixture with
+audited updates (05.6), correlated extension dialogs with
+authorization kept separate (05.7), and handoff UI with a
+synthetic CLI -> browser -> CLI round-trip (05.8).
+
+Open blockers carried forward:
+
+- Real memory store engine/format still unproven; live
+  CLI/worker/browser parity and the owner test are
+  required in 09.3 before any parity claim.
+- Live CLI -> browser round-trip against the real
+  profile requires 04.9/09.3 proof and owner approval.
+- Browser desktop/mobile screenshots remain blocked by
+  the Firefox sandbox in this environment (HTTP 200 +
+  jsdom only so far).
+- Host Pi 1.11.0 vs container pin 1.10.0 drift.
+
+Final gate at close: ./scripts/verify.sh exit 0 — backend
+301 passed / 6 skipped, web 44 passed, runner 48 passed.
+
+Next: Phase 6 — Full UX parity (06.1 onward).
