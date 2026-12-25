@@ -173,6 +173,7 @@ export async function createApp(
     metrics,
     logger: logger.child({ component: 'api' }),
     token: config.api.token,
+    allowedHosts: config.api.allowedHosts,
     ingest,
     taskOps,
     mediaStore: new MediaStore(MEDIA_DIR),

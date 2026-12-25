@@ -227,6 +227,19 @@ describe('dashboard api: security', () => {
     expect(res.statusCode).toBe(421);
   });
 
+  it('accepts allowlisted LAN Host headers and still rejects others', async () => {
+    const res = await (
+      await harness({ allowedHosts: ['192.168.0.102'] })
+    ).inject({ method: 'GET', url: '/v1/health', headers: { host: '192.168.0.102:8090' } });
+    expect(res.statusCode).toBe(200);
+    const denied = await app.inject({
+      method: 'GET',
+      url: '/v1/health',
+      headers: { host: '192.168.0.113:8090' },
+    });
+    expect(denied.statusCode).toBe(421);
+  });
+
   it('sets security headers and emits no CORS allow-origin', async () => {
     const res = await (await harness()).inject({ method: 'GET', url: '/v1/health' });
     expect(res.headers['x-content-type-options']).toBe('nosniff');

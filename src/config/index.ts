@@ -6,10 +6,11 @@ import { ConfigError } from '../core/errors.js';
  * Configuration.
  *
  * Argus Ops is a strictly single-machine deployment: the container talks
- * to Ollama on the host, the dashboard/API are loopback-only, and all
- * persistent state lives under one container volume. Only values that are
- * genuinely operator-specific can be configured, through `ARGUS_*`
- * environment variables:
+ * to Ollama on the host, the dashboard/API are published on a single
+ * configured host interface (loopback by default, LAN IP via the
+ * Compose-level `ARGUS_API_BIND`), and all persistent state lives under
+ * one container volume. Only values that are genuinely operator-specific
+ * can be configured, through `ARGUS_*` environment variables:
  *
  *   - Discord: token + allowlists (site-specific ids), prefix, progress.
  *   - Pi: provider/model/thinking choice, the `--tools` allowlist
@@ -125,6 +126,10 @@ const PiEnvSchema = z.object({
 
 const ApiEnvSchema = z.object({
   token: z.string().trim().optional(),
+  // Extra Host-header values (e.g. the LAN IP) accepted by the
+  // DNS-rebinding guard, in addition to loopback names. Required
+  // whenever the Compose publish binds a non-loopback address.
+  allowedHosts: csvList,
 });
 
 const LoggingSchema = z.object({
@@ -161,6 +166,7 @@ export interface ApiConfig {
   readonly host: typeof API_HOST;
   readonly port: typeof API_PORT;
   readonly token?: string;
+  readonly allowedHosts: readonly string[];
 }
 export interface ProgressConfig {
   /** Channel-neutral: per-tool progress lines (tool name only). */
@@ -228,6 +234,7 @@ export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = 
       },
       api: {
         token: emptyToUndefined(env['ARGUS_API_TOKEN']),
+        allowedHosts: env['ARGUS_API_ALLOWED_HOSTS'],
       },
       // ARGUS_PROGRESS is channel-neutral (Phase 6); ARGUS_DISCORD_PROGRESS
       // is accepted as a deprecated alias.
@@ -257,7 +264,12 @@ export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = 
     tasks: { concurrency: TASK_CONCURRENCY },
     session: { idleTtlMs: SESSION_IDLE_TTL_MS },
     db: { path: overrides.dbPath ?? DB_PATH },
-    api: { host: API_HOST, port: API_PORT, token: parsed.data.api.token },
+    api: {
+      host: API_HOST,
+      port: API_PORT,
+      token: parsed.data.api.token,
+      allowedHosts: parsed.data.api.allowedHosts,
+    },
     progress: { enabled: parsed.data.progress.enabled },
     logging: { level: parsed.data.logging.level, redactSecrets: true },
   };

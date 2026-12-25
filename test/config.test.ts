@@ -13,9 +13,11 @@ describe('loadConfig', () => {
     expect(config.pi.agentDir).toBe('/var/lib/argus/pi-config');
     expect(config.pi.appendSystemPromptFile).toBe('/var/lib/argus/pi-config/agent-instructions.md');
     expect(config.db.path).toBe('/var/lib/argus/argus.db');
-    // In-container bind is fixed; host exposure is loopback via Compose.
+    // In-container bind is fixed; host exposure is via Compose
+    // (loopback by default, one configured interface IP when set).
     expect(config.api.host).toBe('0.0.0.0');
     expect(config.api.port).toBe(8090);
+    expect(config.api.allowedHosts).toEqual([]);
     // Single Pi process: concurrency/TTL/timeouts are constants.
     expect(config.tasks.concurrency).toBe(1);
     expect(config.session.idleTtlMs).toBe(1_800_000);
@@ -74,6 +76,14 @@ describe('loadConfig', () => {
     });
     expect(config.discord.guildIds).toEqual(['g1', 'g2']);
     expect(config.discord.userIds).toEqual(['u1', 'u2']);
+  });
+
+  it('parses ARGUS_API_ALLOWED_HOSTS as a trimmed csv (LAN/VPN Host values)', () => {
+    const config = loadConfig({
+      ARGUS_API_ALLOWED_HOSTS: ' 192.168.0.102 , argus.lan ',
+    });
+    expect(config.api.allowedHosts).toEqual(['192.168.0.102', 'argus.lan']);
+    expect(loadConfig({ ARGUS_API_ALLOWED_HOSTS: '' }).api.allowedHosts).toEqual([]);
   });
 
   it('rejects an invalid thinking level', () => {
