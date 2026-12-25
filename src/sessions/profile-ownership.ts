@@ -12,7 +12,7 @@ import { TaskError } from '../core/errors.js';
  */
 export interface OwnershipFence {
   acquire(owner: 'browser' | 'cli', nonce: string): boolean;
-  release(owner: 'browser' | 'cli', nonce: string): boolean;
+  release(owner: 'browser' | 'cli'): boolean;
   current(): { owner: 'browser' | 'cli'; nonce: string } | null;
 }
 
@@ -48,7 +48,7 @@ export class ProfileOwnership {
       owner,
     });
     if (!next) {
-      this.fence.release(owner, nonce);
+      this.fence.release(owner);
       this.markUncertain('journal transition raced');
       throw new TaskError('ownership_conflict', 'journal transition raced');
     }
