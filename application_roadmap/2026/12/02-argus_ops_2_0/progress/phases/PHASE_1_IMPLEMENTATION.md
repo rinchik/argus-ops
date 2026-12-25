@@ -122,3 +122,34 @@ stands in until 01.5.
 Commit: 01.3 composer commit (this chunk).
 
 Next: 01.4 — port resource browser and settings.
+
+### Task: 01.4 — Port resource browser and settings
+
+State: done
+
+Files changed:
+
+- `web/src/features/resources/ResourceBrowser.tsx`
+  (skills/extensions/prompts/models/tools, kind filter,
+  unavailable reasons from the 01.1 mock port)
+- `web/src/features/resources/extension-config.ts`
+  (pure shape validation; unknown keys rejected)
+- `web/src/features/resources/SettingsPanel.tsx`
+  (local theme, mock model/language status, config
+  validation preview; writes nothing)
+- `web/src/features/resources/resources.test.tsx` (6 tests)
+
+Acceptance: fake skills/extensions/packages/prompts,
+theme/language/model status, extension config validation.
+No filesystem or profile access; live Resources page
+untouched.
+
+Tests: resources.test.tsx 6/6; full ./scripts/verify.sh
+pending in this chunk (see commit message).
+
+Security: mock-only; validation is shape-only, no
+file access or execution.
+
+Commit: 01.4 resources commit (this chunk).
+
+Next: 01.5 — Phase 1 integration and browser evidence.
