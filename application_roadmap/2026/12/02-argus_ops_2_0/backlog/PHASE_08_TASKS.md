@@ -29,7 +29,7 @@ Cite matching evidence from that build and run any missing cases. Fix findings i
       termination, measured streaming/pagination targets in validation P3. Add `test/load-recovery.test.ts`
       or native fixtures with bounded workloads. **Pass:** measured targets or explicit accepted measured
       issue, no unsafe retry, no simultaneous native session writer, queue remains consistent.
-- [ ] **08.4 — History and rollback rehearsal.** Close V23 and the data recovery portion of V36.
+- [x] **08.4 — History and rollback rehearsal.** Close V23 and the data recovery portion of V36.
       In a disposable Compose project, follow X7 from stopped legacy v1/v2 SQLite and media through
       pilot restore, new pilot writes, release and old-image rollback. Include a post-backup profile
       write, a pilot task with media and an uncertain dispatch. Verify counts, hashes, audit, no

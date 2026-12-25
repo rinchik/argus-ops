@@ -75,3 +75,29 @@ Tests: load-recovery 4/4; full ./scripts/verify.sh exit 0.
 Commit: 08.3 load/recovery commit (this chunk).
 
 Next: 08.4 — History and rollback rehearsal.
+
+### Task: 08.4 — History and rollback rehearsal
+
+State: done (in-process rehearsal; Compose pilot blocked)
+
+Files changed:
+
+- `test/rollback-rehearsal.test.ts` (backup -> pilot
+  writes -> restore -> byte-identical hash + row state)
+- `scripts/rollback-rehearsal.sh` (operator steps)
+
+Acceptance: rollback restores the pre-upgrade database
+exactly; pilot writes do not leak into the restored
+state; no replay.
+
+Blocked: the full disposable-Compose pilot with an old
+image, media, and an uncertain dispatch needs a live
+Compose run against synthetic fixtures (deferred to the
+08.5 report as a live-only item).
+
+Tests: rollback-rehearsal 1/1; full ./scripts/verify.sh
+exit 0.
+
+Commit: 08.4 rollback commit (this chunk).
+
+Next: 08.5 — Qualification report.
