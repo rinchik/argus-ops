@@ -53,3 +53,38 @@ phases 3–5; this scaffold is mock-only by design.
 Commit: 01.1 scaffold commit (this chunk).
 
 Next: 01.2 — port shell/sidebar and routing.
+
+### Task: 01.2 — Port shell/sidebar and routing
+
+State: done
+
+Files changed:
+
+- `web/src/features/workspace/Sidebar.tsx` (presentational,
+  mock WorkspacePort only)
+- `web/src/components/Layout.tsx` (Sidebar + Tools/Files
+  panel toggles; existing nav/theme behavior preserved)
+- `web/src/styles/app.css` (sidebar/panel styles)
+- `web/src/components/Layout.test.tsx` (5 tests)
+
+Acceptance: session/project sidebar from mock data, selected
+session navigates to /chat, Tools/Files panels toggle,
+back navigation works, off-canvas toggle exposes
+aria-expanded. Existing management routes unchanged.
+No privileged or upstream server source copied; only
+presentational layout concepts from the reviewed matrix.
+
+Tests: Layout.test.tsx 5/5; full ./scripts/verify.sh exit 0
+(backend 213 passed / 6 skipped, web 32 passed).
+
+Security: mock-only data; no network, profile, or upstream
+imports.
+
+Deviation / remaining risk: desktop/mobile browser evidence
+still blocked by the host Firefox sandbox (00.1 finding);
+jsdom tests cover routes, selection, back, toggles, and
+narrow-viewport toggle. Retake browser evidence at 01.5.
+
+Commit: 01.2 shell/sidebar commit (this chunk).
+
+Next: 01.3 — port composer and conversation list.

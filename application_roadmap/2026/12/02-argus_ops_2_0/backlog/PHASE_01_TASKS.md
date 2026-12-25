@@ -18,7 +18,7 @@ Read architecture A, master plan §3, F01–F15. All data is synthetic; use fake
       Add `web/src/features/chat/chat-contract.test.ts`. **Pass:** strict typecheck, fake client fixtures,
       old Chat/Overview tests pass. No upstream `/api/*`, host API, or server import. Record provenance of
       reviewed UI files adopted.
-- [ ] **01.2 — Port shell/sidebar and routing.** Adopt reviewed presentational layout and styling
+- [x] **01.2 — Port shell/sidebar and routing.** Adopt reviewed presentational layout and styling
       pieces to `web/src/components/Layout.tsx`, `web/src/App.tsx`, `web/src/features/workspace/`, existing
       CSS. Include session/project sidebar, tool/file panel toggles, route navigation and coherent theme.
       Test `web src/components/Layout.test.tsx` (new) for routes, selected item, back/forward and narrow

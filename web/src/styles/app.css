@@ -757,3 +757,60 @@ select {
     font-size: 12px;
   }
 }
+
+/* 01.2 workspace sidebar and panel previews (presentational). */
+.workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.workspace-heading {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 8px 0 2px;
+}
+.project-list,
+.session-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.project-item,
+.session-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+}
+.project-item {
+  cursor: default;
+}
+.session-item:hover,
+.session-item.selected {
+  background: var(--bg-3);
+  border-color: var(--border);
+}
+.project-meta,
+.session-meta {
+  font-size: 0.85rem;
+}
+.workspace-panel {
+  margin: 12px 16px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-2);
+}

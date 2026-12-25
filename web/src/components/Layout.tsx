@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
+import { Sidebar } from '../features/workspace/Sidebar.js';
 
 const NAV = [
   { to: '/', label: 'Overview', end: true },
@@ -25,6 +26,8 @@ export function getTheme(): Theme {
 export function Layout() {
   const [theme, setTheme] = useState<Theme>(() => getTheme());
   const [navOpen, setNavOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [filesOpen, setFilesOpen] = useState(false);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -63,6 +66,7 @@ export function Layout() {
             ))}
           </ul>
         </nav>
+        <Sidebar />
         <p className="sidebar-note">Read-only · Local only · No login</p>
       </aside>
       <div className="main-column">
@@ -78,6 +82,22 @@ export function Layout() {
           </button>
           <span className="topbar-title">Argus Ops</span>
           <span className="topbar-spacer" />
+          <button
+            type="button"
+            className="btn btn-small"
+            aria-expanded={toolsOpen}
+            onClick={() => setToolsOpen((v) => !v)}
+          >
+            Tools
+          </button>
+          <button
+            type="button"
+            className="btn btn-small"
+            aria-expanded={filesOpen}
+            onClick={() => setFilesOpen((v) => !v)}
+          >
+            Files
+          </button>
           <span className="muted topbar-hint">Read-only dashboard</span>
           <button
             type="button"
@@ -88,6 +108,18 @@ export function Layout() {
             {theme === 'dark' ? '☀ Light' : '☾ Dark'}
           </button>
         </header>
+        {toolsOpen && (
+          <section className="workspace-panel" aria-label="Tools panel">
+            <h2>Tools</h2>
+            <p className="muted">Tool panel preview (mock only).</p>
+          </section>
+        )}
+        {filesOpen && (
+          <section className="workspace-panel" aria-label="Files panel">
+            <h2>Files</h2>
+            <p className="muted">File panel preview (mock only).</p>
+          </section>
+        )}
         <main className="content" tabIndex={-1}>
           <Outlet />
         </main>
