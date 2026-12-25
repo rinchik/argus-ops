@@ -20,7 +20,10 @@ export type CommandVerdict =
   | { readonly verdict: 'allow'; readonly kind: 'slash' | 'rpc' | 'prompt' }
   | { readonly verdict: 'deny'; readonly reason: string };
 
-export function classifySlashCommand(command: string, allowlist = REVIEWED_SLASH_COMMANDS): CommandVerdict {
+export function classifySlashCommand(
+  command: string,
+  allowlist = REVIEWED_SLASH_COMMANDS,
+): CommandVerdict {
   const name = command.split(/\s+/)[0]?.toLowerCase() ?? '';
   if (DENIED_PREFIXES.some((prefix) => name === prefix || name.startsWith(prefix + '-'))) {
     return { verdict: 'deny', reason: 'command is explicitly denied (upload/installer/cloud)' };

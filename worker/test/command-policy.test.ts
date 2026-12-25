@@ -13,7 +13,16 @@ describe('command and retry classification (04.6a)', () => {
   });
 
   it('denies shell shortcuts, uploads, installers, cloud ops, and unknown commands', () => {
-    for (const input of ['!ls', '!!rm -rf /', '/share', '/bug report', '/install pkg', '/update', '/login', '/mystery-ext']) {
+    for (const input of [
+      '!ls',
+      '!!rm -rf /',
+      '/share',
+      '/bug report',
+      '/install pkg',
+      '/update',
+      '/login',
+      '/mystery-ext',
+    ]) {
       expect(classifyInput(input).verdict).toBe('deny');
     }
   });
