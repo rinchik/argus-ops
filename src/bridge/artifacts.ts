@@ -11,7 +11,7 @@ import {
 import { join } from 'node:path';
 import { ARTIFACT_LIMITS } from '../../shared/runner-protocol/dist/index.js';
 import type { ArtifactInit } from '../../shared/runner-protocol/dist/index.js';
-import { MediaStore } from '../media/store.js';
+import type { MediaStore } from '../media/store.js';
 
 /**
  * Control-plane artifact transfer manager (task 05.1a).
