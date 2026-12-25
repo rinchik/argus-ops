@@ -12,7 +12,7 @@ sequentially and close them only with acceptance evidence and the full gate.
 
 Read architecture C,E,F and F02–09. All sessions/memories use synthetic native fixture profile.
 
-- [ ] **05.1 — Native session mapping and API.** `src/db/migrations.ts`, `src/db/store.ts`,
+- [x] **05.1 — Native session mapping and API.** `src/db/migrations.ts`, `src/db/store.ts`,
       `src/api/routes/native-sessions.ts`, `worker/src/session-registry.ts`: add stable mapping and
       opaque refs, list/read/create/resume/fork/rename with pagination and project scope. Add
       `test/native-sessions-api.test.ts`. **Pass:** F02/03, V15 fake session list/history/resume across

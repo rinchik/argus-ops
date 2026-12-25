@@ -19,6 +19,7 @@ import { MAX_ATTACHMENTS_PER_MESSAGE, type MediaStore } from '../media/store.js'
 import { verifyPassword } from './auth/password.js';
 import { registerApprovalRoutes } from './routes/approvals.js';
 import { registerPiProfileRoutes } from './routes/pi-profile.js';
+import { registerNativeSessionRoutes } from './routes/native-sessions.js';
 import type { OwnershipFence } from '../sessions/profile-ownership.js';
 
 const disabledFence: OwnershipFence = {
@@ -64,6 +65,8 @@ export interface ApiServerOptions {
   readonly allowedHosts?: readonly string[];
   /** Built frontend directory (dist/web). When present, served same-origin. */
   readonly webRoot?: string;
+  /** Directory of native session files for message counts (05.1). */
+  readonly nativeSessionDir?: string;
   /** Profile ownership fence + live-access flag (04.8). */
   readonly profileOwnership?: { fence: OwnershipFence; liveEnabled: boolean };
   /** Runner (bridge) status provider for /v1/runner/status (03.6). */
@@ -406,6 +409,9 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     fence: options.profileOwnership?.fence ?? disabledFence,
     liveEnabled: options.profileOwnership?.liveEnabled ?? false,
   });
+
+  // Native session mapping (task 05.1).
+  registerNativeSessionRoutes(app, { store: options.store, sessionDir: options.nativeSessionDir });
 
   app.get('/v1/ready', (_req, reply) => {
     const checks = options.readiness();

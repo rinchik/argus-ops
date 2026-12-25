@@ -311,6 +311,29 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 8,
+    name: 'native-sessions',
+    up(db) {
+      // Stable Argus<->Pi native session mapping (task 05.1).
+      // Opaque refs hide native ids/paths from clients; lineage
+      // is preserved via parent_native_id.
+      db.exec(`
+        CREATE TABLE native_sessions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          native_id TEXT NOT NULL UNIQUE,
+          ref TEXT NOT NULL UNIQUE,
+          title TEXT,
+          project_scope TEXT,
+          parent_native_id TEXT,
+          busy INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_native_sessions_project ON native_sessions(project_scope);
+      `);
+    },
+  },
 ];
 
 export interface MigrationResult {

@@ -218,6 +218,18 @@ export interface BridgeIdentityRow {
   revoked_at: string | null;
 }
 
+export interface NativeSessionRow {
+  id: number;
+  native_id: string;
+  ref: string;
+  title: string | null;
+  project_scope: string | null;
+  parent_native_id: string | null;
+  busy: number;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface ProfileOwnershipRow {
   id: number;
   state: 'released' | 'browser' | 'cli' | 'uncertain';
@@ -1762,6 +1774,82 @@ export class Store {
       n: number;
     };
     return row.n;
+  }
+
+  upsertNativeSession(input: {
+    nativeId: string;
+    ref: string;
+    title?: string | null;
+    projectScope?: string | null;
+    parentNativeId?: string | null;
+  }): NativeSessionRow {
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO native_sessions (native_id, ref, title, project_scope, parent_native_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(native_id) DO UPDATE SET
+           title = COALESCE(excluded.title, native_sessions.title),
+           project_scope = COALESCE(excluded.project_scope, native_sessions.project_scope),
+           parent_native_id = COALESCE(excluded.parent_native_id, native_sessions.parent_native_id),
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        input.nativeId,
+        input.ref,
+        input.title ?? null,
+        input.projectScope ?? null,
+        input.parentNativeId ?? null,
+        now,
+        now,
+      );
+    return this.getNativeSessionByNativeId(input.nativeId)!;
+  }
+
+  getNativeSessionByRef(ref: string): NativeSessionRow | null {
+    const row = this.db.prepare('SELECT * FROM native_sessions WHERE ref = ?').get(ref) as
+      NativeSessionRow | undefined;
+    return row ?? null;
+  }
+
+  getNativeSessionByNativeId(nativeId: string): NativeSessionRow | null {
+    const row = this.db
+      .prepare('SELECT * FROM native_sessions WHERE native_id = ?')
+      .get(nativeId) as NativeSessionRow | undefined;
+    return row ?? null;
+  }
+
+  listNativeSessions(options: {
+    projectScope?: string;
+    limit?: number;
+    offset?: number;
+  }): NativeSessionRow[] {
+    const limit = Math.min(options.limit ?? 50, 200);
+    const offset = options.offset ?? 0;
+    if (options.projectScope !== undefined) {
+      return this.db
+        .prepare(
+          'SELECT * FROM native_sessions WHERE project_scope = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?',
+        )
+        .all(options.projectScope, limit, offset) as NativeSessionRow[];
+    }
+    return this.db
+      .prepare('SELECT * FROM native_sessions ORDER BY updated_at DESC LIMIT ? OFFSET ?')
+      .all(limit, offset) as NativeSessionRow[];
+  }
+
+  renameNativeSession(ref: string, title: string): boolean {
+    const result = this.db
+      .prepare('UPDATE native_sessions SET title = ?, updated_at = ? WHERE ref = ?')
+      .run(title, new Date().toISOString(), ref);
+    return result.changes > 0;
+  }
+
+  setNativeSessionBusy(ref: string, busy: boolean): boolean {
+    const result = this.db
+      .prepare('UPDATE native_sessions SET busy = ?, updated_at = ? WHERE ref = ?')
+      .run(busy ? 1 : 0, new Date().toISOString(), ref);
+    return result.changes > 0;
   }
 
   getProfileOwnership(): ProfileOwnershipRow {
