@@ -48,8 +48,9 @@ State: done
 
 Files changed:
 
-- `worker/src/session-registry.ts`, `src/sessions/manager.ts`,
-  `test/session-manager.test.ts`
+- `worker/src/session-registry.ts`, `src/sessions/file-registry.ts`
+  (1.x `src/sessions/manager.ts` preserved), `test/session-manager.test.ts`,
+  `worker/test/session-registry.test.ts`
 
 Acceptance: stable IDs from session headers; list/new/resume/
 fork; explicit owner-token locks (no mtime claims); one
