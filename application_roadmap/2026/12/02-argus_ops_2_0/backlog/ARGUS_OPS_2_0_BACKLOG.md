@@ -46,7 +46,7 @@ Run orchestration checks from the wrapper using Compose. Never give the test con
 
 ## Phase closure checklist
 
-- [ ] Phase 0 — Baseline and quarantine. All [task cards](PHASE_00_TASKS.md) complete and evidence recorded.
+- [x] Phase 0 — Baseline and quarantine. All [task cards](PHASE_00_TASKS.md) complete and evidence recorded.
 - [ ] Phase 1 — Independent frontend foundation. All [task cards](PHASE_01_TASKS.md) complete and evidence recorded.
 - [ ] Phase 2 — Private authenticated control plane. All [task cards](PHASE_02_TASKS.md) complete and evidence recorded.
 - [ ] Phase 3 — Containerized Pi worker and typed bridge. All [task cards](PHASE_03_TASKS.md) complete and evidence recorded.

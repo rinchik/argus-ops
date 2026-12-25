@@ -1,0 +1,13 @@
+Argus Ops 2.0 adopts a small, reviewed subset of Pi Web under the
+MIT License. The upstream work is:
+
+  Pi Web (@agegr/pi-web), Copyright (c) 2026 agegr
+  Repository: https://github.com/agegr/pi-web
+  Pinned tag: v0.9.3
+  Pinned commit: 0876cf4eecdc345da3a58f4418d5af96e45b33e7
+
+The full license text is in LICENSE (next to this file). Adopted
+files retain their original copyright and are listed with blob
+hashes and content digests in PROVENANCE.md. No upstream server,
+installer, API, terminal, or dependency is included. See
+docs/decisions/ADR-0027-donor-pi-web-intake-and-port-policy.md.

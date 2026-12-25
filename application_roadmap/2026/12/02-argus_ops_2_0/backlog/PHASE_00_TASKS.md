@@ -71,7 +71,7 @@ metadata only. No host execution of quarantined code, no real Pi content copied 
       safe SBOM/manifest and allowed-script rationale. Validate V07–08 with adversarial fixture or proof.
       **Pass:** no unresolved blocking security/license issue for adopted subset, no real profile exposure,
       allowed dependencies and update procedure documented. Unknown remains excluded until resolved.
-- [ ] **00.6 — Finalize intake ADR and implementation handoff.** Add accepted precise donor/port ADR,
+- [x] **00.6 — Finalize intake ADR and implementation handoff.** Add accepted precise donor/port ADR,
       `third_party/pi-web/LICENSE`, `NOTICE`, `PROVENANCE.md` only for reviewed chosen code, and update
       feature matrix/backlog if actual upstream or Pi version changes task details. Record reviewed dependency
       decision and exact target file mapping. **Pass:** release-relevant coverage, provenance and review gate

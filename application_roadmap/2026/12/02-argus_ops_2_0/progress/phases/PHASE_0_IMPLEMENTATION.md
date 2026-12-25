@@ -2,7 +2,7 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_00_TASKS.md) · [Progress index](README.md)
 
-**Status:** in progress. Cards 00.0–00.5 done; next card 00.6.
+**Status:** complete. All cards 00.0–00.6 done; next card 01.1.
 
 ## Current checkpoint
 
@@ -262,3 +262,41 @@ remain unqualified and excluded.
 Commit: 00.5 dependency review commit (this chunk).
 
 Next: 00.6 — finalize intake ADR and implementation handoff.
+
+### Task: 00.6 — Finalize intake ADR and implementation handoff
+
+State: done
+
+Files changed:
+
+- `docs/decisions/ADR-0027-donor-pi-web-intake-and-port-policy.md`
+- `third_party/pi-web/LICENSE`, `third_party/pi-web/NOTICE`,
+  `third_party/pi-web/PROVENANCE.md`
+- `application_roadmap/2026/12/02-argus_ops_2_0/backlog/PHASE_00_TASKS.md`,
+  `application_roadmap/2026/12/02-argus_ops_2_0/backlog/ARGUS_OPS_2_0_BACKLOG.md`,
+  progress index, this note
+
+Acceptance: ADR-0027 accepted (pin/quarantine/classify, two
+dependency-free adopted helpers with planned targets, privileged
+code rewritten or excluded, provenance mandatory, manual
+re-review on update). third_party/pi-web holds MIT LICENSE,
+NOTICE, and PROVENANCE with blob hashes + content SHAs. No
+upstream server or installer deployed; no upstream code
+imported yet. Phase 0 exit criteria met: synthetic isolation
+and full gate, baseline + inventories, compatibility spike
+(session continuity proven with conditions), verified intake
+record, S2 + V07–V08 evidence. Next card: 01.1.
+
+Tests: full ./scripts/verify.sh run at phase close (see
+commit message); no code changed in this card.
+
+Security: provenance-only third_party addition; LICENSE is
+the upstream MIT text; no upstream code executed.
+
+Deviation / remaining risk: memory and extension parity
+unproven (phase 4/5 blockers); browser screenshots blocked
+by host Firefox sandbox (retake in phase 1/6).
+
+Commit: 00.6 intake commit (this chunk).
+
+Next: 01.1 — Typed frontend port scaffold.
