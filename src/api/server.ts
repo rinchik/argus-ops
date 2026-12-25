@@ -1081,6 +1081,24 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
 
   // --- overview / executions / audit / analytics ------------------------------------
 
+  app.get('/v1/dashboard', () => {
+    const overview = options.store.getOverview();
+    const nativeSessions = options.store.countNativeSessions();
+    const pendingApprovals = options.store.countPendingApprovals();
+    return {
+      runner: options.runnerStatus
+        ? options.runnerStatus()
+        : { connected: false, synthetic: false },
+      overview,
+      nativeSessions,
+      pendingApprovals,
+      sourceAttribution: {
+        native: overview.recentTasks.filter((task) => task.pi_session_id).length,
+        legacy: overview.recentTasks.filter((task) => !task.pi_session_id).length,
+      },
+    };
+  });
+
   app.get('/v1/overview', async () => {
     const stats = options.store.getOverview();
     const checks = options.readiness();

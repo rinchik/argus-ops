@@ -1483,6 +1483,18 @@ export class Store {
     return result.changes > 0;
   }
 
+  countPendingApprovals(): number {
+    return (
+      this.db.prepare("SELECT COUNT(*) AS c FROM approvals WHERE status = 'pending'").get() as {
+        c: number;
+      }
+    ).c;
+  }
+
+  countNativeSessions(): number {
+    return (this.db.prepare('SELECT COUNT(*) AS c FROM native_sessions').get() as { c: number }).c;
+  }
+
   listApprovals(taskId: string): ApprovalRow[] {
     return this.db
       .prepare('SELECT * FROM approvals WHERE task_id = ? ORDER BY requested_at ASC')

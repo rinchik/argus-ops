@@ -56,3 +56,26 @@ exit 0.
 Commit: 07.2 analytics commit (this chunk).
 
 Next: 07.3 — next card in PHASE_07_TASKS.md.
+
+### Task: 07.3 — Dashboard and audit integration
+
+State: done
+
+Files changed:
+
+- `src/api/server.ts` (GET /v1/dashboard aggregate:
+  runner status, overview, native sessions, pending
+  approvals, native/legacy attribution)
+- `src/db/store.ts` (countPendingApprovals,
+  countNativeSessions)
+- `test/dashboard-api.test.ts`
+
+Acceptance: old overview stats preserved; runner status
+and approval counts visible; attribution split by
+pi_session_id presence.
+
+Tests: dashboard-api 1/1; full ./scripts/verify.sh exit 0.
+
+Commit: 07.3 dashboard commit (this chunk).
+
+Next: 07.4 — Native history projection/read access.

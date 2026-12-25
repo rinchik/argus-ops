@@ -26,7 +26,7 @@ this phase finalizes storage and reporting parity and removes duplicate accounti
       `test/pi-events.test.ts`, `test/task-manager.test.ts`, new `test/native-analytics.test.ts`.
       **Pass:** V21/22/V34 one real effect/one metric across retry/reconnect, existing aggregates unchanged,
       native measures accurate, absent data labeled unknown.
-- [ ] **07.3 — Dashboard and audit integration.** `src/api/server.ts`, existing overview/executions/
+- [x] **07.3 — Dashboard and audit integration.** `src/api/server.ts`, existing overview/executions/
       analytics/audit routes, `web/src/pages/{Overview,Tasks,Executions,ExecutionDetail,Audit,Analytics,Resources}.tsx`:
       integrate runner status, model usage, native/legacy source attribution, pending approvals, tool
       timeline and errors, and original task/aggregate views. Add tests `test/dashboard-api.test.ts` and
