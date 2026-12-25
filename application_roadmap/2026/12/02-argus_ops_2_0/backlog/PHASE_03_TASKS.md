@@ -12,7 +12,7 @@ sequentially and close them only with acceptance evidence and the full gate.
 
 Read architecture A–B,D, [X3 and X5](../plans/EXECUTION_EDGE_CASES_AND_GATES.md), security S3 and V09–10/31/34. Use fake runtime and throwaway profile only.
 
-- [ ] **03.1 — Versioned protocol.** Create `shared/runner-protocol/` pure TS and Zod discriminated
+- [x] **03.1 — Versioned protocol.** Create `shared/runner-protocol/` pure TS and Zod discriminated
       envelopes/operation/event schemas, limits, digest/cursor validation and fixtures. Add first subset
       register/discover/submit/abort/events with separate run and standalone response schemas per D.
       Do not enable unimplemented handlers. Extend `tsconfig`/build

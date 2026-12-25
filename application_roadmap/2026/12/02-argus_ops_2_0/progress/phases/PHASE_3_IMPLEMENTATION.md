@@ -2,15 +2,34 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_03_TASKS.md) · [Progress index](README.md)
 
-**Status:** pending. No implementation or validation evidence yet.
-
-- Prerequisite: Phase 2 complete.
-- First card: 03.1.
-- Validation: pending the card-specific checks and full verification gate.
-- Deviations or blockers: none recorded; do not infer implementation or parity from the plan.
+**Status:** in progress. 03.1 done; next card 03.2.
 
 ## Task completion records
 
-Use the format in [Start here](../../backlog/START_HERE.md#3-validate-document-commit). Record actual
-changed paths, acceptance, tests, risks, commit, and next card as each task finishes. Add only redacted
-evidence. Mark the phase complete only after its exit conditions and all applicable tests pass.
+### Task: 03.1 — Versioned protocol
+
+State: done
+
+Files changed:
+
+- `shared/runner-protocol/` (package.json, tsconfig.json,
+  `src/limits.ts`, `src/envelope.ts`, `src/validation.ts`,
+  `src/fixtures.ts`, `src/index.ts`)
+- `test/runner-protocol.test.ts`
+
+Acceptance: versioned discriminated request/response/event
+schemas for register/discover/submit/abort/events; standalone
+per-operation responses; size limits enforced before parsing;
+unknown fields rejected; digest format and strictly
+increasing cursors validated; Unicode round-trips. No fs/exec
+imports (asserted by test). No handlers enabled.
+
+Tests: runner-protocol.test.ts 7/7; full ./scripts/verify.sh
+exit 0 (backend 247 passed / 6 skipped, web 43 passed).
+
+Security: strict parsing; oversized payloads rejected on byte
+length; no untrusted code executed.
+
+Commit: 03.1 protocol commit (this chunk).
+
+Next: 03.2 — Worker package scaffold.

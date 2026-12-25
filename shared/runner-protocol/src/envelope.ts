@@ -1,0 +1,191 @@
+import { z } from 'zod';
+import { LIMITS, PROTOCOL_VERSION } from './limits.js';
+
+/**
+ * Versioned runner protocol envelopes (task 03.1).
+ *
+ * Three discriminated families:
+ * - requests: operations the control plane sends to a worker
+ * - responses: standalone replies, one schema per operation
+ *   (never nested inside a generic success wrapper)
+ * - events: streaming run updates with monotonic cursors
+ *
+ * Pure schema definitions only: no fs, exec, or network imports.
+ * Handlers are not enabled by this package (see 03.3+).
+ */
+
+const idSchema = z.string().min(1).max(LIMITS.maxIdChars);
+const digestSchema = z
+  .string()
+  .regex(/^sha256:[0-9a-f]{64}$/, 'digest must be sha256:<64 lowercase hex>');
+const cursorSchema = z.number().int().nonnegative();
+const epochSchema = z.number().int().nonnegative();
+
+const baseRequest = {
+  protocolVersion: z.literal(PROTOCOL_VERSION),
+  kind: z.literal('request'),
+  id: idSchema,
+  epoch: epochSchema,
+};
+
+export const RegisterRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('register'),
+  workerId: idSchema,
+  version: z.string().min(1).max(LIMITS.maxIdChars),
+  capabilities: z.array(z.string().min(1).max(LIMITS.maxIdChars)).max(100),
+});
+
+export const DiscoverRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('discover'),
+  projectId: idSchema.optional(),
+});
+
+export const SubmitRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('submit'),
+  sessionId: idSchema,
+  prompt: z.string().min(1).max(LIMITS.maxPromptChars),
+  modelId: idSchema.optional(),
+});
+
+export const AbortRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('abort'),
+  runId: idSchema,
+});
+
+export const EventsRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('events'),
+  runId: idSchema,
+  afterCursor: cursorSchema,
+});
+
+export const RunnerRequestSchema = z.discriminatedUnion('op', [
+  RegisterRequestSchema,
+  DiscoverRequestSchema,
+  SubmitRequestSchema,
+  AbortRequestSchema,
+  EventsRequestSchema,
+]);
+
+export type RunnerRequest = z.infer<typeof RunnerRequestSchema>;
+
+/* Standalone responses: one schema per operation. */
+
+const baseResponse = {
+  protocolVersion: z.literal(PROTOCOL_VERSION),
+  kind: z.literal('response'),
+  id: idSchema,
+  epoch: epochSchema,
+};
+
+export const RegisterResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('register'),
+  accepted: z.boolean(),
+  workerId: idSchema,
+});
+
+export const DiscoveredSessionSchema = z.object({
+  id: idSchema,
+  title: z.string().max(LIMITS.maxIdChars),
+  status: z.enum(['idle', 'running', 'error']),
+  messageCount: z.number().int().nonnegative(),
+  digest: digestSchema.optional(),
+});
+
+export const DiscoverResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('discover'),
+  sessions: z.array(DiscoveredSessionSchema).max(LIMITS.maxDiscoverEntries),
+});
+
+export const SubmitResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('submit'),
+  runId: idSchema,
+  sessionId: idSchema,
+});
+
+export const AbortResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('abort'),
+  runId: idSchema,
+  aborted: z.boolean(),
+});
+
+export const EventsResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('events'),
+  runId: idSchema,
+  events: z.array(z.lazy(() => RunEventSchema)).max(LIMITS.maxEventBatch),
+  nextCursor: cursorSchema,
+});
+
+export const RunnerResponseSchema = z.discriminatedUnion('op', [
+  RegisterResponseSchema,
+  DiscoverResponseSchema,
+  SubmitResponseSchema,
+  AbortResponseSchema,
+  EventsResponseSchema,
+]);
+
+export type RunnerResponse = z.infer<typeof RunnerResponseSchema>;
+
+/* Streaming events. Each event carries a cursor that must
+ * strictly increase within a run; duplicate cursors are rejected
+ * by consumers (see validation.ts). */
+
+const baseEvent = {
+  protocolVersion: z.literal(PROTOCOL_VERSION),
+  kind: z.literal('event'),
+  runId: idSchema,
+  cursor: cursorSchema,
+  epoch: epochSchema,
+};
+
+export const RunStartedEventSchema = z.object({
+  ...baseEvent,
+  type: z.literal('run.started'),
+  sessionId: idSchema,
+});
+
+export const RunDeltaEventSchema = z.object({
+  ...baseEvent,
+  type: z.literal('run.delta'),
+  text: z.string().min(1).max(LIMITS.maxPromptChars),
+});
+
+export const RunToolEventSchema = z.object({
+  ...baseEvent,
+  type: z.literal('run.tool'),
+  toolCallId: idSchema,
+  name: idSchema,
+  status: z.enum(['started', 'completed', 'failed']),
+});
+
+export const RunDoneEventSchema = z.object({
+  ...baseEvent,
+  type: z.literal('run.done'),
+  digest: digestSchema.optional(),
+});
+
+export const RunErrorEventSchema = z.object({
+  ...baseEvent,
+  type: z.literal('run.error'),
+  code: idSchema,
+  message: z.string().max(LIMITS.maxIdChars),
+});
+
+export const RunEventSchema = z.discriminatedUnion('type', [
+  RunStartedEventSchema,
+  RunDeltaEventSchema,
+  RunToolEventSchema,
+  RunDoneEventSchema,
+  RunErrorEventSchema,
+]);
+
+export type RunEvent = z.infer<typeof RunEventSchema>;
