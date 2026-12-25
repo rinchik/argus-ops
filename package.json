@@ -19,6 +19,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
+    "pretest": "npm --prefix shared/runner-protocol ci --ignore-scripts && npm --prefix shared/runner-protocol run build",
     "test:watch": "vitest",
     "test:integration": "ARGUS_INTEGRATION_TESTS=1 vitest run test/integration/pi-live.test.ts",
     "start": "node dist/index.js",

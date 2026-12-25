@@ -14,6 +14,13 @@ export interface ExecutionClient {
   }): Promise<{ status: number; body: string }>;
   fetchEvents(runId: string): Promise<unknown[]>;
   heartbeat(): Promise<{ status: number; body: string }>;
+  uploadArtifactChunk(input: {
+    transferId: string;
+    runId: string;
+    epoch: number;
+    commandId: string;
+    dataBase64: string;
+  }): Promise<{ status: number; body: string }>;
   stop(): void;
 }
 
@@ -49,6 +56,18 @@ export function createExecutionClient(opts: {
         projected.push(...projector.push(event));
       }
       return projected;
+    },
+    async uploadArtifactChunk(input) {
+      // Base64 appears only inside the mTLS request body to the
+      // worker, never in bridge events (task 05.1a).
+      return tlsRequest({
+        url: `${opts.workerUrl}/artifacts/chunk`,
+        method: 'POST',
+        certFile: opts.certFile,
+        keyFile: opts.keyFile,
+        caFile: opts.caFile,
+        body: input,
+      });
     },
     async heartbeat() {
       return tlsRequest({

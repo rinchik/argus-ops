@@ -17,7 +17,7 @@ Read architecture C,E,F and F02–09. All sessions/memories use synthetic native
       opaque refs, list/read/create/resume/fork/rename with pagination and project scope. Add
       `test/native-sessions-api.test.ts`. **Pass:** F02/03, V15 fake session list/history/resume across
       restart, branch lineage preserved, busy session denied, unauthorized path/foreign refs inaccessible.
-- [ ] **05.1a — Worker artifact transport prerequisite.** `src/media/store.ts`, `src/bridge/artifacts.ts`,
+- [x] **05.1a — Worker artifact transport prerequisite.** `src/media/store.ts`, `src/bridge/artifacts.ts`,
       `relay/src/execution-client.ts`, `worker/src/artifact-transfer.ts`, shared schema: authenticate and
       scope init/chunk/complete/read to transfer/run/epoch/command and declared size/hash/MIME; bounded
       staging and verified atomic publish, chunk retry idempotence, expiry/cancel cleanup. No profile mount

@@ -41,3 +41,31 @@ Security: native ids/paths never exposed to clients.
 Commit: 05.1 native sessions commit (this chunk).
 
 Next: 05.1a — Worker artifact transport prerequisite.
+
+### Task: 05.1a — Worker artifact transport prerequisite
+
+State: done
+
+Files changed:
+
+- `shared/runner-protocol/src/artifacts.ts` (scoped init/
+  chunk schemas + limits)
+- `src/bridge/artifacts.ts` (ArtifactTransferManager:
+  bounded staging, idempotent retries, hash-verified
+  atomic publish into MediaStore)
+- `worker/src/artifact-transfer.ts` (WorkerArtifactStager),
+  `worker/src/execution-server.ts` (/artifacts/chunk)
+- `relay/src/execution-client.ts` (uploadArtifactChunk)
+- `test/bridge-artifacts.test.ts`, `worker/test/artifact-transfer.test.ts`
+
+Acceptance: verified bytes publish atomically; wrong scope,
+hash mismatch, duplicate/conflicting handling, expiry, and
+restart cleanup all safe. No base64 in events (mTLS body
+only).
+
+Tests: bridge-artifacts 3/3, worker artifact-transfer 2/2;
+verify:runner 44 passed; full ./scripts/verify.sh exit 0.
+
+Commit: 05.1a artifact transport commit (this chunk).
+
+Next: 05.2 — Bind every chat turn to native session.

@@ -4,6 +4,7 @@ import { createServer, type Server, type IncomingMessage, type ServerResponse } 
 import { createServer as createHttpsServer } from 'node:https';
 import type { WorkerConfig } from './config.js';
 import { CommandJournal } from './command-journal.js';
+import { WorkerArtifactStager } from './artifact-transfer.js';
 import { FakePiProcess, type PiProcess } from './pi-process.js';
 
 export interface ExecutionServerConfig extends WorkerConfig {
@@ -11,6 +12,7 @@ export interface ExecutionServerConfig extends WorkerConfig {
   readonly keyFile?: string;
   readonly allowedClientFingerprints: readonly string[];
   readonly journalDir: string;
+  readonly artifactDir?: string;
 }
 
 function peerFingerprint(req: IncomingMessage): string | null {
@@ -49,6 +51,7 @@ export function createExecutionServer(
   pi: PiProcess = new FakePiProcess(),
 ): Server {
   const journal = new CommandJournal(config.journalDir);
+  const artifacts = new WorkerArtifactStager(config.artifactDir ?? '/var/lib/argus/artifacts');
   const spool = new Map<string, unknown[]>();
   pi.onEvent((event) => {
     const list = spool.get(event.runId) ?? [];
@@ -89,6 +92,46 @@ export function createExecutionServer(
       pi.start(body.runId);
       journal.markDone(body.id);
       sendJson(res, 200, { accepted: true, runId: body.runId });
+      return;
+    }
+    if (req.method === 'POST' && path === '/artifacts/chunk') {
+      let body: {
+        transferId?: string;
+        runId?: string;
+        epoch?: number;
+        commandId?: string;
+        dataBase64?: string;
+      };
+      try {
+        body = JSON.parse(await readBody(req)) as typeof body;
+      } catch {
+        sendJson(res, 400, { error: 'invalid JSON' });
+        return;
+      }
+      if (
+        !body.transferId ||
+        !body.runId ||
+        body.epoch === undefined ||
+        !body.commandId ||
+        !body.dataBase64
+      ) {
+        sendJson(res, 400, { error: 'artifact chunk fields are required' });
+        return;
+      }
+      try {
+        artifacts.writeChunk(
+          {
+            transferId: body.transferId,
+            runId: body.runId,
+            epoch: body.epoch,
+            commandId: body.commandId,
+          },
+          Buffer.from(body.dataBase64, 'base64'),
+        );
+        sendJson(res, 200, { ok: true });
+      } catch (error) {
+        sendJson(res, 409, { error: error instanceof Error ? error.message : 'artifact rejected' });
+      }
       return;
     }
     if (req.method === 'GET' && path === '/events') {

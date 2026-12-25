@@ -14,8 +14,8 @@ import { LIMITS, PROTOCOL_VERSION } from './limits.js';
  * Handlers are not enabled by this package (see 03.3+).
  */
 
-const idSchema = z.string().min(1).max(LIMITS.maxIdChars);
-const digestSchema = z
+export const idSchema = z.string().min(1).max(LIMITS.maxIdChars);
+export const digestSchema = z
   .string()
   .regex(/^sha256:[0-9a-f]{64}$/, 'digest must be sha256:<64 lowercase hex>');
 const cursorSchema = z.number().int().nonnegative();
