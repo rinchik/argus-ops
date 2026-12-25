@@ -82,6 +82,26 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # Scoped egress gateway (task 04.4, X3): the worker's only
+  # outbound path. Profile-gated, disabled by default, no host
+  # port, internal worker-egress network only.
+  pi-egress:
+    build:
+      context: .
+      target: egress
+    image: argus-egress:isolated
+    init: true
+    profiles: [bridge]
+    restart: 'no'
+    environment:
+      EGRESS_ENABLED: 'false'
+      EGRESS_ALLOWED_HOSTS: host.docker.internal
+    networks: [worker-egress]
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
   pi-worker:
     build:
       context: .
@@ -93,6 +113,9 @@ services:
     environment:
       WORKER_ENABLED: 'false'
       WORKER_ID: worker-1
+      HTTP_PROXY: http://pi-egress:3128
+      HTTPS_PROXY: http://pi-egress:3128
+      NO_PROXY: 127.0.0.1,localhost,pi-worker,pi-relay,argus
     networks: [execution, worker-egress]
     cap_drop:
       - ALL

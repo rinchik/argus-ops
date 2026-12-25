@@ -107,6 +107,28 @@ COPY --from=relay-build --chown=relay:relay /app/relay/dist ./dist
 USER relay
 ENTRYPOINT ["node", "dist/src/main.js"]
 
+# ---- Scoped egress gateway (Phase 4, task 04.4) -------------------------------
+# Allowlist-only forward proxy for the worker. No host port,
+# internal network only, non-root uid 10004.
+FROM node:24-bookworm-slim AS egress-build
+WORKDIR /app
+COPY egress/package.json egress/package-lock.json ./egress/
+RUN npm --prefix egress ci --ignore-scripts && npm cache clean --force
+COPY egress/tsconfig.json ./egress/
+COPY egress/src ./egress/src
+RUN npm --prefix egress run build
+
+FROM node:24-bookworm-slim AS egress
+ENV NODE_ENV=production
+RUN groupadd --system --gid 10004 egress \
+  && useradd --system --uid 10004 --gid egress --home-dir /var/lib/argus --create-home egress
+WORKDIR /app/egress
+COPY egress/package.json egress/package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+COPY --from=egress-build --chown=egress:egress /app/egress/dist ./dist
+USER egress
+ENTRYPOINT ["node", "dist/src/main.js"]
+
 # ---- production runtime --------------------------------------------------------
 FROM node:24-bookworm-slim AS runtime
 ENV NODE_ENV=production

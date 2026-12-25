@@ -1,0 +1,128 @@
+import { createServer, request as httpRequest, type Server } from 'node:http';
+import { connect as netConnect } from 'node:net';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createGateway } from '../src/gateway.js';
+import { createEgressPolicy } from '../src/policy.js';
+
+let upstream: Server;
+let gateway: Server;
+
+afterEach(async () => {
+  await new Promise<void>((resolve) => gateway?.close(() => resolve()));
+  await new Promise<void>((resolve) => upstream?.close(() => resolve()));
+});
+
+async function listen(server: Server): Promise<number> {
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return (server.address() as { port: number }).port;
+}
+
+function proxyRequest(
+  gatewayPort: number,
+  absoluteUrl: string,
+  init: { method?: string; body?: string } = {},
+): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest(
+      {
+        host: '127.0.0.1',
+        port: gatewayPort,
+        path: absoluteUrl,
+        method: init.method ?? 'GET',
+        headers: init.body
+          ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(init.body) }
+          : {},
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () =>
+          resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }),
+        );
+      },
+    );
+    req.on('error', reject);
+    if (init.body) req.write(init.body);
+    req.end();
+  });
+}
+
+async function startFixture(): Promise<{
+  gatewayUrl: string;
+  gatewayPort: number;
+  upstreamPort: number;
+}> {
+  upstream = createServer((req, res) => {
+    if (req.url === '/api/redirect-external') {
+      res.writeHead(302, { location: 'http://8.8.8.8/steal' });
+      res.end();
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, path: req.url }));
+  });
+  const upstreamPort = await listen(upstream);
+  gateway = createGateway({
+    policy: createEgressPolicy(['127.0.0.1']),
+    allowedModels: ['local-model-1'],
+    allowedPaths: ['/api/chat', '/api/generate', '/api/tags', '/api/redirect-external'],
+  });
+  const gatewayPort = await listen(gateway);
+  return { gatewayUrl: `http://127.0.0.1:${gatewayPort}`, gatewayPort, upstreamPort };
+}
+
+describe('egress gateway (04.4)', () => {
+  it('forwards allowlisted chat requests with allowlisted models', async () => {
+    const { gatewayPort, upstreamPort } = await startFixture();
+    const res = await proxyRequest(gatewayPort, `http://127.0.0.1:${upstreamPort}/api/chat`, {
+      method: 'POST',
+      body: JSON.stringify({ model: 'local-model-1', prompt: 'hi' }),
+    });
+    expect(res.status).toBe(200);
+  });
+
+  it('denies model management paths and external hosts', async () => {
+    const { gatewayPort, upstreamPort } = await startFixture();
+    const pull = await proxyRequest(gatewayPort, `http://127.0.0.1:${upstreamPort}/api/pull`, {
+      method: 'POST',
+      body: JSON.stringify({ model: 'local-model-1' }),
+    });
+    expect(pull.status).toBe(403);
+    const external = await proxyRequest(gatewayPort, 'http://93.184.216.34/api/chat', {
+      method: 'POST',
+      body: JSON.stringify({ model: 'local-model-1' }),
+    });
+    expect(external.status).toBe(403);
+  });
+
+  it('denies unallowlisted models and CONNECT', async () => {
+    const { gatewayPort, upstreamPort } = await startFixture();
+    const res = await proxyRequest(gatewayPort, `http://127.0.0.1:${upstreamPort}/api/chat`, {
+      method: 'POST',
+      body: JSON.stringify({ model: 'cloud-model' }),
+    });
+    expect(res.status).toBe(403);
+    await expect(
+      new Promise<string>((resolve, reject) => {
+        const socket = netConnect(gatewayPort, '127.0.0.1', () => {
+          socket.write('CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n');
+        });
+        let data = '';
+        socket.on('data', (chunk: Buffer) => {
+          data += chunk.toString('utf8');
+          if (data.includes('\r\n\r\n')) resolve(data.split('\r\n')[0] ?? '');
+        });
+        socket.on('error', reject);
+      }),
+    ).resolves.toContain('405');
+  });
+
+  it('denies redirects to non-allowlisted targets', async () => {
+    const { gatewayPort, upstreamPort } = await startFixture();
+    const res = await proxyRequest(
+      gatewayPort,
+      `http://127.0.0.1:${upstreamPort}/api/redirect-external`,
+    );
+    expect(res.status).toBe(403);
+  });
+});

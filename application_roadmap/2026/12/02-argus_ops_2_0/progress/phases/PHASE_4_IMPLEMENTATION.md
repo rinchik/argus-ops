@@ -89,3 +89,32 @@ Security: no secret output; host settings untouched.
 Commit: 04.3 provider policy commit (this chunk).
 
 Next: 04.4 — Technical egress enforcement.
+
+### Task: 04.4 — Technical egress enforcement
+
+State: done
+
+Files changed:
+
+- `egress/src/gateway.ts` (scoped forward proxy), `egress/src/main.ts`
+- `compose.yaml` (pi-egress service; worker proxy env),
+  `Dockerfile` (egress targets, uid 10004)
+- `egress/test/gateway.test.ts`
+
+Acceptance: allowlisted chat forwarded; model-management
+paths, external hosts, unallowlisted models, CONNECT, and
+cross-allowlist redirects all denied; DNS must resolve to
+private addresses. Worker egress goes through the gateway
+on the internal worker-egress network only; no host ports,
+no host firewall agent.
+
+Tests: egress gateway 4/4 (7 total); verify:runner 29
+passed; full ./scripts/verify.sh exit 0.
+
+Residual risk: gateway enforcement is application-level;
+kernel-level egress blocking is not claimed. Phase 9 must
+re-validate with real Pi before owner-profile use.
+
+Commit: 04.4 egress gateway commit (this chunk).
+
+Next: 04.5 — Approval policy and persistence.

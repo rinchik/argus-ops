@@ -30,7 +30,7 @@ local model endpoint. Existing host CLI is used only for synthetic handoff check
       for host loopback Ollama/services while preserving the actual host settings on disk. Test fake local success and cloud,
       fallback, redirect, external discovery/embedding/title/summary rejection. **Pass:** V13 model policy
       test, no secret output, exact endpoints configurable; matching configured local model and host-loopback endpoint mapping, no global Ollama/config changes.
-- [ ] **04.4 — Technical egress enforcement.** Implement `pi-egress` restricted Compose network and reviewed scoped gateway (X3), no host firewall agent.
+- [x] **04.4 — Technical egress enforcement.** Implement `pi-egress` restricted Compose network and reviewed scoped gateway (X3), no host firewall agent.
       Prove worker restrictions with fake services: direct socket, proxies, DNS,
       redirects, external retrieval endpoint rules, explicit approved Ollama method/path/model contracts, deny model management, proxy CONNECT and extension provider bypass. Implement scoped adapter/
       policy and an acceptance test harness; no production firewall changes. **Pass:** V13/V14 evidence
