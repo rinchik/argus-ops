@@ -35,7 +35,7 @@ Cite matching evidence from that build and run any missing cases. Fix findings i
       write, a pilot task with media and an uncertain dispatch. Verify counts, hashes, audit, no
       second writer, no Discord restart and no replay. **Pass:** recover both histories exactly once
       with the latest Pi state intact, or block. Record reproducible rollback steps.
-- [ ] **08.5 — Qualification report.** Consolidate browser evidence F01–17/F19–20, results from
+- [x] **08.5 — Qualification report.** Consolidate browser evidence F01–17/F19–20, results from
       08.1–08.4, provenance, docs, SBOM, residual risks and gaps. Add
       `progress/artifacts/phase-8/RELEASE_CANDIDATE_REPORT.md`. Identify live-only V02, F18, actual resource
       parity and final Discord removal still pending. **Pass:** earlier results linked once per case,

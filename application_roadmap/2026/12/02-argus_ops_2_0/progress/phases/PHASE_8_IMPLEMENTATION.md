@@ -101,3 +101,23 @@ exit 0.
 Commit: 08.4 rollback commit (this chunk).
 
 Next: 08.5 — Qualification report.
+
+
+### Task: 08.5 — Qualification report
+
+State: done
+
+Files changed:
+
+- `progress/artifacts/phase-8/RELEASE_CANDIDATE_REPORT.md`
+
+Acceptance: earlier results linked once per case; live-
+only blockers (V02/F18, resource parity, Discord removal)
+explicitly pending; no production access, no premature
+go/no-go.
+
+Tests: report only; full ./scripts/verify.sh exit 0.
+
+Commit: 08.5 qualification report commit (this chunk).
+
+Next: 08.6 — Clean Compose delivery and go/no-go.
