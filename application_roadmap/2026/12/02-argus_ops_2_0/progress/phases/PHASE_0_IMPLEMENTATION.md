@@ -2,21 +2,23 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_00_TASKS.md) · [Progress index](README.md)
 
-**Status:** in progress. Cards 00.0–00.1 done; next card 00.2.
+**Status:** in progress. Cards 00.0–00.2 done; next card 00.2a.
 
 ## Current checkpoint
 
-00.0 isolation and 00.1 baseline are complete; the full gate passes
-through `./scripts/verify.sh`. Next single action: 00.2 — inventory
-native Pi metadata read-only (no profile content, no extensions
-started), recording only safe counts/categories/status.
+00.0–00.2 are complete. Next single action: 00.2a — early
+shared-profile feasibility spike (blocking UI adoption): pinned
+Linux Pi candidate in Compose vs host CLI on explicit synthetic
+profile/session fixtures only. If network or storage assumptions
+cannot be proven, record the exact blocker and stop — do not claim
+parity.
 
-- Prerequisite for 00.2: none beyond 00.1 (met).
-- First card remaining: 00.2.
-- Validation: `./scripts/verify.sh` passes (see 00.1 record below).
-- Deviations or blockers: browser screenshots blocked by host
-  Firefox sandbox (recorded in BASELINE_INVENTORY.md); live Pi/Ollama
-  integration tests not run in the baseline gate.
+- Prerequisite for 00.2a: none beyond 00.2 (met).
+- First card remaining: 00.2a.
+- Validation: full gate passes (see 00.1 record).
+- Deviations or blockers: host Pi 1.11.0 vs container pin 1.10.0;
+memory store engine unverified; browser screenshots blocked by
+host Firefox sandbox.
 
 ## Task completion records
 
@@ -102,3 +104,36 @@ Commit: 397b777 (dev Discord fix); baseline inventory + phase-note
 commit follows in this chunk.
 
 Next: 00.2 — native Pi metadata inventory, read-only.
+
+### Task: 00.2 — Inventory native Pi metadata, read-only
+
+State: done
+
+Files changed:
+
+- `application_roadmap/2026/12/02-argus_ops_2_0/progress/artifacts/phase-0/NATIVE_CAPABILITY_INVENTORY.md`
+- `application_roadmap/2026/12/02-argus_ops_2_0/backlog/PHASE_00_TASKS.md`,
+  this note
+
+Acceptance: host Pi 1.11.0 at `/opt/homebrew/bin/pi` vs container
+pin 1.10.0 recorded; `--agent-dir`/`--session-dir` overrides
+confirmed; default profile layout inventoried by category/count
+only (154 JSONL sessions in 18 cwd groups, skills/extensions
+counts, 3 memory-named entries); `models.json` lists only `ollama`
+(key names only — no values); Darwin-only, package auto-install,
+memory-engine, and cwd-mapping gaps recorded. No Pi process,
+extension, or profile content was started or read.
+
+Tests: no code changed; the 00.1 full gate remains the last
+full-gate run (unchanged code since).
+
+Security: only metadata/counts/key names committed; auth, settings
+values, session and memory contents excluded by construction.
+
+Deviation / remaining risk: version drift (1.11.0 vs 1.10.0) and
+unverified memory store are blockers for shared-profile claims,
+carried to 00.2a/phase 4.
+
+Commit: 00.2 inventory commit (this chunk).
+
+Next: 00.2a — early shared-profile feasibility spike.

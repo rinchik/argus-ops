@@ -33,7 +33,7 @@ metadata only. No host execution of quarantined code, no real Pi content copied 
       `BASELINE_INVENTORY.md` and phase note. **Pass:** actual baseline hash, commands/counts and gaps
       recorded, no changes to runtime or secrets. Record this card's full gate as its baseline run.
       A failing gate leaves the card blocked.
-- [ ] **00.2 — Inventory native Pi metadata, read-only.** Use trusted `command -v pi`, `pi --version`
+- [x] **00.2 — Inventory native Pi metadata, read-only.** Use trusted `command -v pi`, `pi --version`
       if appropriate, explicit owner-selected profile location and documentation to identify actual
       binary/version, candidate profile layout, configured local providers, custom resources and extension
       integration requirements, actual session/memory store paths and storage engines, Darwin-only dependencies,
