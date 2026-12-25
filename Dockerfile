@@ -52,6 +52,39 @@ ENV NODE_ENV=development \
     ARGUS_PI_MODEL=muse-glimmer-1.5:30b-nvfp4
 CMD ["npm", "run", "dev"]
 
+# ---- Pi worker (Phase 3) ----------------------------------------------------
+# Pure-TS worker + pinned Linux Pi runtime. No profile mount: the
+# worker receives only the scoped mounts defined by its Compose
+# service (03.2a). Non-root, capabilities are dropped in Compose.
+FROM node:24-bookworm-slim AS worker-build
+WORKDIR /app
+COPY worker/package.json worker/package-lock.json ./worker/
+COPY shared/runner-protocol/package.json shared/runner-protocol/package-lock.json shared/runner-protocol/tsconfig.json ./shared/runner-protocol/
+RUN npm --prefix worker ci --ignore-scripts && npm --prefix shared/runner-protocol ci --ignore-scripts && npm cache clean --force
+COPY worker/tsconfig.json ./worker/
+COPY worker/src ./worker/src
+COPY shared/runner-protocol/src ./shared/runner-protocol/src
+RUN npm --prefix shared/runner-protocol run build && npm --prefix worker run build
+
+FROM node:24-bookworm-slim AS worker
+ENV NODE_ENV=production
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates curl git ripgrep \
+  && rm -rf /var/lib/apt/lists/*
+RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.10.0 \
+  && npm cache clean --force
+RUN groupadd --system --gid 10002 worker \
+  && useradd --system --uid 10002 --gid worker --home-dir /var/lib/argus --create-home worker
+WORKDIR /app/worker
+COPY worker/package.json worker/package-lock.json ./
+COPY shared/runner-protocol/package.json shared/runner-protocol/package-lock.json ../shared/runner-protocol/
+RUN npm ci --omit=dev --ignore-scripts && npm --prefix ../shared/runner-protocol ci --omit=dev --ignore-scripts && npm cache clean --force
+COPY --from=worker-build --chown=worker:worker /app/worker/dist ./dist
+COPY --from=worker-build --chown=worker:worker /app/shared/runner-protocol/dist ../shared/runner-protocol/dist
+USER worker
+EXPOSE 8092
+ENTRYPOINT ["node", "dist/src/main.js"]
+
 # ---- production runtime --------------------------------------------------------
 FROM node:24-bookworm-slim AS runtime
 ENV NODE_ENV=production

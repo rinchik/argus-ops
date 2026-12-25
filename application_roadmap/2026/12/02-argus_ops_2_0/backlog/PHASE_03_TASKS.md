@@ -18,7 +18,7 @@ Read architecture A–B,D, [X3 and X5](../plans/EXECUTION_EDGE_CASES_AND_GATES.m
       Do not enable unimplemented handlers. Extend `tsconfig`/build
       only as required; add `test/runner-protocol.test.ts`. **Pass:** malformed/oversized/unknown,
       expiry/epoch, duplicate semantics, Unicode payload cases; no fs/exec imports.
-- [ ] **03.2 — Worker package scaffold.** `worker/package.json`, `tsconfig.json`, `src/main.ts`,
+- [x] **03.2 — Worker package scaffold.** `worker/package.json`, `tsconfig.json`, `src/main.ts`,
       `src/config.ts`, `src/pi-process.ts`, `src/execution-server.ts` initial fake process, `test/` fixtures. Add `npm run verify:runner`
       to root verify, deterministic lock and reviewed dependencies only. Build pure TS on Compose; provide
       Compose-only worker test command and reviewed Linux Pi image target. Validate image executable/profile selection with

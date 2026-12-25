@@ -33,3 +33,35 @@ length; no untrusted code executed.
 Commit: 03.1 protocol commit (this chunk).
 
 Next: 03.2 — Worker package scaffold.
+
+### Task: 03.2 — Worker package scaffold
+
+State: done
+
+Files changed:
+
+- `worker/` (package.json + lock, tsconfig, vitest config,
+  `src/config.ts`, `src/pi-process.ts` (FakePiProcess),
+  `src/execution-server.ts` (register only; others 501),
+  `src/main.ts` (disabled by default), `test/worker.test.ts`)
+- `shared/runner-protocol/` (dist-based package: main/types,
+  standalone tsconfig, devDeps, lockfile)
+- `Dockerfile` (worker-build + worker targets, pinned
+  pi-coding-agent@1.10.0, non-root uid 10002)
+- `package.json` (`verify:runner` added to `verify` chain)
+
+Acceptance: worker unit/build gates pass; config uses fake
+paths and never reads control-plane secrets (V05/V06);
+register accepted, other ops 501; image builds and exits
+disabled by default; enabled binds 127.0.0.1:8092 only.
+
+Tests: worker tests 4/4; docker build --target worker exit 0;
+full ./scripts/verify.sh exit 0 (backend 247 passed / 6
+skipped, web 43 passed, runner 4 passed).
+
+Security: no host profile mounts; fake Pi only; no unimplemented
+handlers enabled.
+
+Commit: 03.2 worker scaffold commit (this chunk).
+
+Next: 03.2a — Credential-isolated relay and network topology.

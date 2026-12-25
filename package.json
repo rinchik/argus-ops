@@ -23,7 +23,8 @@
     "start": "node dist/index.js",
     "auth:bootstrap": "node dist/auth-bootstrap.js",
     "dev": "tsx watch src/index.ts",
-    "verify": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build && npm run verify:web",
+    "verify": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build && npm run verify:web && npm run verify:runner",
+    "verify:runner": "npm --prefix shared/runner-protocol ci --ignore-scripts && npm --prefix shared/runner-protocol run build && npm --prefix worker ci --ignore-scripts && npm --prefix worker run typecheck && npm --prefix worker run test && npm --prefix worker run build",
     "test:web": "npm --prefix web run test",
     "verify:web": "npm --prefix web run typecheck && npm --prefix web run lint && npm --prefix web run test && npm --prefix web run build"
   },
