@@ -4,13 +4,13 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
-  renameSync,
   rmSync,
   writeSync,
   closeSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { ARTIFACT_LIMITS, type ArtifactInit } from '../../shared/runner-protocol/dist/index.js';
+import { ARTIFACT_LIMITS } from '../../shared/runner-protocol/dist/index.js';
+import type { ArtifactInit } from '../../shared/runner-protocol/dist/index.js';
 import { MediaStore } from '../media/store.js';
 
 /**
