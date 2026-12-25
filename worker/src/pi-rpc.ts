@@ -21,17 +21,31 @@ export interface PiRpcOptions {
 
 const MAX_STDERR_BYTES = 64 * 1024;
 
+export interface PiToolCall {
+  readonly toolCallId: string;
+  readonly name: string;
+  readonly args: unknown;
+}
+
 export class PiRpcProcess implements PiProcess {
   readonly id = 'pi-rpc';
   private child: ChildProcess | null = null;
   private readonly framer = new JsonlFramer();
   private readonly listeners = new Set<(event: RunEvent) => void>();
+  private readonly toolCallListeners = new Set<(call: PiToolCall) => void>();
   private readonly cursors = new Map<string, number>();
   private stderrTail = '';
   private readyPromise: Promise<void> | null = null;
   private readonly activeRun = new Map<string, string>(); // runId -> sessionId
 
   constructor(private readonly options: PiRpcOptions) {}
+
+  onToolCall(listener: (call: PiToolCall) => void): () => void {
+    this.toolCallListeners.add(listener);
+    return () => {
+      this.toolCallListeners.delete(listener);
+    };
+  }
 
   onEvent(listener: (event: RunEvent) => void): () => void {
     this.listeners.add(listener);
@@ -148,7 +162,18 @@ export class PiRpcProcess implements PiProcess {
       type?: string;
       assistantMessageEvent?: { type?: string; delta?: string };
       sessionId?: string;
+      toolCallId?: string;
+      toolName?: string;
+      args?: unknown;
     };
+    if (value.type === 'tool_execution_start' && value.toolCallId && value.toolName) {
+      const call: PiToolCall = {
+        toolCallId: value.toolCallId,
+        name: value.toolName,
+        args: value.args ?? {},
+      };
+      for (const listener of this.toolCallListeners) listener(call);
+    }
     const runId = [...this.activeRun.keys()].at(-1);
     if (!runId) return;
     if (value.type === 'message_update' && value.assistantMessageEvent?.delta) {

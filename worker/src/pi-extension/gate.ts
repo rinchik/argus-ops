@@ -1,0 +1,66 @@
+import { createHash } from 'node:crypto';
+
+/**
+ * Native Pi execution-point gate (task 04.6). Every tool call —
+ * built-in, custom, extension-registered, or nested inside
+ * another tool's execution — passes through this gate before
+ * any effect. Reviewed read-only tools are auto-allowed;
+ * everything else requires a valid one-use grant bound to the
+ * exact canonical tool+args digest. Unknown tools are denied
+ * by default; altered arguments never match a grant.
+ */
+export interface ToolCall {
+  readonly toolCallId: string;
+  readonly name: string;
+  readonly args: unknown;
+  readonly nested?: boolean;
+}
+
+export interface GrantCheck {
+  /** Returns true exactly once for a matching, valid grant. */
+  consume(digest: string): boolean;
+}
+
+export type GateDecision =
+  | { readonly verdict: 'allow'; readonly reason: 'safe-read' | 'grant' }
+  | {
+      readonly verdict: 'deny';
+      readonly reason: 'unknown-tool' | 'grant-required' | 'grant-invalid';
+    };
+
+export const SAFE_READ_TOOLS = new Set(['read', 'grep', 'find', 'ls']);
+
+export function toolCallDigest(call: Pick<ToolCall, 'name' | 'args'>): string {
+  return createHash('sha256')
+    .update(JSON.stringify({ name: call.name, args: canonicalize(call.args) }), 'utf8')
+    .digest('hex');
+}
+
+function canonicalize(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, entry]) => [key, canonicalize(entry)]),
+    );
+  }
+  return value;
+}
+
+export class ToolGate {
+  constructor(private readonly grants: GrantCheck) {}
+
+  evaluate(call: ToolCall): GateDecision {
+    if (SAFE_READ_TOOLS.has(call.name)) {
+      return { verdict: 'allow', reason: 'safe-read' };
+    }
+    // Unknown tools and state-changing tools alike: only a
+    // one-use grant for the exact digest permits execution.
+    // Nested calls get no exemption.
+    const digest = toolCallDigest(call);
+    return this.grants.consume(digest)
+      ? { verdict: 'allow', reason: 'grant' }
+      : { verdict: 'deny', reason: 'grant-invalid' };
+  }
+}

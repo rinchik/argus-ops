@@ -42,7 +42,7 @@ local model endpoint. Existing host CLI is used only for synthetic handoff check
       reauth/audit, controller auth route. Unit/API tests `test/approvals.test.ts` and redaction fixtures.
       **Pass:** V11–12 forged/expired/modified/reused decisions denied. Exercise X5 revocation before
       and after grant issuance, including a lost reply. Historical approvals remain readable.
-- [ ] **04.6 — Native Pi execution-point gate.** `worker/src/pi-extension/`, `policy.ts`,
+- [x] **04.6 — Native Pi execution-point gate.** `worker/src/pi-extension/`, `policy.ts`,
       `pi-process.ts`: verify pinned worker Pi tool-call interception and hook order, nested tools, custom
       commands and argument mutation. Implement exact approval/deny, reviewed safe read commands, unknown
       tool classification; state-changing effects wait. Fixture has destructive marker action, nested and

@@ -144,3 +144,29 @@ approvals.
 Commit: 04.5 approval grants commit (this chunk).
 
 Next: 04.6 — Native Pi execution-point gate.
+
+### Task: 04.6 — Native Pi execution-point gate
+
+State: done
+
+Files changed:
+
+- `worker/src/pi-extension/gate.ts` + `index.ts` (ToolGate),
+  `worker/src/pi-rpc.ts` (onToolCall surfacing)
+- `worker/test/gate.test.ts`
+
+Acceptance: safe read tools auto-allowed; destructive/unknown
+tools blocked without a one-use grant; approved action runs
+exactly once; altered args denied; nested calls gated
+identically; digest is key-order independent.
+
+Tests: gate 6/6; verify:runner 35 passed; full
+./scripts/verify.sh exit 0.
+
+Residual risk: gate is application-level interception, not
+OS sandboxing; extension code still runs with worker
+authority (recorded in AGENTS.md constraint 5).
+
+Commit: 04.6 tool gate commit (this chunk).
+
+Next: 04.6a — Classify Pi command and retry surfaces.
