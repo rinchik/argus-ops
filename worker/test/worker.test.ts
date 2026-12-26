@@ -37,7 +37,7 @@ describe('fake Pi process (03.2)', () => {
     const pi = new FakePiProcess();
     const events: string[] = [];
     pi.onEvent((event) => events.push(event.type));
-    pi.start('run-1');
+    pi.submitTurn({ runId: 'run-1', prompt: 'hello', epoch: 0 });
     expect(events).toEqual(['run.started', 'run.delta', 'run.done']);
     expect(pi.isActive('run-1')).toBe(true);
     pi.abort('run-1');

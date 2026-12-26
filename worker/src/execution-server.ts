@@ -2,6 +2,13 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer, type Server, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
+import {
+  LIMITS,
+  PROTOCOL_VERSION,
+  RunnerRequestSchema,
+  envelopeExceedsLimit,
+  type RunEvent,
+} from '@argus/runner-protocol';
 import type { WorkerConfig } from './config.js';
 import { CommandJournal } from './command-journal.js';
 import { WorkerArtifactStager } from './artifact-transfer.js';
@@ -13,6 +20,10 @@ export interface ExecutionServerConfig extends WorkerConfig {
   readonly allowedClientFingerprints: readonly string[];
   readonly journalDir: string;
   readonly artifactDir?: string;
+  /** Verified ownership lease, re-checked at effect time (task 04.9b). */
+  readonly leaseCheck?: () => boolean;
+  /** Local model allowlist; a submit naming another model is denied. */
+  readonly modelAllowlist?: readonly string[];
 }
 
 function peerFingerprint(req: IncomingMessage): string | null {
@@ -32,29 +43,49 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
 function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
+    let bytes = 0;
+    req.on('data', (chunk: Buffer) => {
+      bytes += chunk.length;
+      if (bytes > LIMITS.maxEnvelopeBytes) {
+        reject(new Error('request body exceeds limit'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
     req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
 }
 
 /**
- * Worker execution server (task 03.5). HTTPS with client-cert
+ * Worker execution server (task 03.5, composed in 04.9b). HTTPS with client-cert
  * fingerprint allowlist when TLS material is configured; plain
- * HTTP only for local tests with no material. Dispatch journals
- * before any effect, runs the (fake) Pi process, and spools
- * events for the relay to fetch. No bridge/API access exists
- * in this process.
+ * HTTP only for local tests with no material. Dispatch validates
+ * typed runner requests, journals before any effect, routes the
+ * real prompt/session data to the Pi process, and spools events
+ * for the relay to fetch. No bridge/API access exists in this
+ * process.
  */
 export function createExecutionServer(config: ExecutionServerConfig, pi: PiProcess): Server {
+  // mTLS is mandatory when TLS material is present: an empty
+  // allowlist would make the fingerprint check vacuous.
+  if ((config.certFile || config.keyFile) && config.allowedClientFingerprints.length === 0) {
+    throw new Error('TLS execution server requires a non-empty client fingerprint allowlist');
+  }
+  if ((config.certFile && !config.keyFile) || (!config.certFile && config.keyFile)) {
+    throw new Error('TLS execution server requires both certFile and keyFile');
+  }
   const journal = new CommandJournal(config.journalDir);
   const artifacts = new WorkerArtifactStager(config.artifactDir ?? '/var/lib/argus/artifacts');
-  const spool = new Map<string, unknown[]>();
+  const spool = new Map<string, RunEvent[]>();
   pi.onEvent((event) => {
     const list = spool.get(event.runId) ?? [];
     list.push(event);
     spool.set(event.runId, list);
   });
+
+  const leaseHeld = (): boolean => !config.leaseCheck || config.leaseCheck();
 
   const handler = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     if (config.allowedClientFingerprints.length > 0) {
@@ -74,21 +105,90 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
       return;
     }
     if (req.method === 'POST' && path === '/commands') {
-      let body: { id?: string; runId?: string; op?: string };
+      let raw: string;
       try {
-        body = JSON.parse(await readBody(req)) as typeof body;
+        raw = await readBody(req);
+      } catch {
+        sendJson(res, 413, { error: 'request body exceeds limit' });
+        return;
+      }
+      if (envelopeExceedsLimit(raw)) {
+        sendJson(res, 413, { error: 'request envelope exceeds limit' });
+        return;
+      }
+      let json: unknown;
+      try {
+        json = JSON.parse(raw);
       } catch {
         sendJson(res, 400, { error: 'invalid JSON' });
         return;
       }
-      if (!body.id || !body.runId || !body.op) {
-        sendJson(res, 400, { error: 'id, runId, and op are required' });
+      const parsed = RunnerRequestSchema.safeParse(json);
+      if (!parsed.success) {
+        sendJson(res, 400, { error: 'invalid runner request' });
         return;
       }
-      journal.recordBeforeEffect(body.id, body.op);
-      pi.start(body.runId);
-      journal.markDone(body.id);
-      sendJson(res, 200, { accepted: true, runId: body.runId });
+      const request = parsed.data;
+      if (request.op !== 'submit' && request.op !== 'abort') {
+        sendJson(res, 501, { error: `operation '${request.op}' is not handled by the worker` });
+        return;
+      }
+      if (!leaseHeld()) {
+        sendJson(res, 403, { error: 'ownership lease not held' });
+        return;
+      }
+      if (request.op === 'submit' && request.modelId && config.modelAllowlist) {
+        if (!config.modelAllowlist.includes(request.modelId)) {
+          sendJson(res, 403, { error: 'model is not in the local allowlist' });
+          return;
+        }
+      }
+      // Durable dedup: identical retry returns the prior
+      // acceptance without a second effect; a changed body
+      // under the same id is a conflict, never an overwrite.
+      const digest = sha256Hex(raw);
+      const prior = journal.lookup(request.id);
+      if (prior) {
+        if (prior.digest === digest) {
+          sendJson(res, 200, { accepted: true, duplicate: true, id: request.id });
+        } else {
+          sendJson(res, 409, { error: 'command id already used with a different body' });
+        }
+        return;
+      }
+      journal.recordBeforeEffect(request.id, request.op, digest);
+      if (request.op === 'submit') {
+        const runId = `run-${request.id}`;
+        pi.submitTurn({
+          runId,
+          sessionId: request.sessionId,
+          prompt: request.prompt,
+          modelId: request.modelId,
+          epoch: request.epoch,
+        });
+        journal.markDone(request.id, digest);
+        sendJson(res, 200, {
+          protocolVersion: PROTOCOL_VERSION,
+          kind: 'response',
+          id: request.id,
+          epoch: request.epoch,
+          op: 'submit',
+          runId,
+          sessionId: request.sessionId ?? 'pending',
+        });
+      } else {
+        pi.abort(request.runId);
+        journal.markDone(request.id, digest);
+        sendJson(res, 200, {
+          protocolVersion: PROTOCOL_VERSION,
+          kind: 'response',
+          id: request.id,
+          epoch: request.epoch,
+          op: 'abort',
+          runId: request.runId,
+          aborted: true,
+        });
+      }
       return;
     }
     if (req.method === 'POST' && path === '/artifacts/chunk') {
@@ -132,14 +232,29 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
       return;
     }
     if (req.method === 'GET' && path === '/events') {
-      const runId = new URL(req.url ?? '/', 'http://localhost').searchParams.get('runId');
+      const url = new URL(req.url ?? '/', 'http://localhost');
+      const runId = url.searchParams.get('runId');
       if (!runId) {
         sendJson(res, 400, { error: 'runId is required' });
         return;
       }
-      const events = spool.get(runId) ?? [];
-      spool.set(runId, []);
-      sendJson(res, 200, { runId, events });
+      const afterCursorParam = url.searchParams.get('afterCursor');
+      const stored = spool.get(runId) ?? [];
+      if (afterCursorParam === null) {
+        // Legacy drain: take everything and clear the spool.
+        spool.set(runId, []);
+        sendJson(res, 200, { runId, events: stored.slice(0, LIMITS.maxEventBatch) });
+      } else {
+        // Cursor replay: return only newer events and keep the
+        // spool so a lost ack can be retried without re-execution.
+        const afterCursor = Number(afterCursorParam);
+        if (!Number.isInteger(afterCursor) || afterCursor < 0) {
+          sendJson(res, 400, { error: 'afterCursor must be a non-negative integer' });
+          return;
+        }
+        const events = stored.filter((event) => event.cursor > afterCursor).slice(0, LIMITS.maxEventBatch);
+        sendJson(res, 200, { runId, events, nextCursor: events.at(-1)?.cursor ?? afterCursor });
+      }
       return;
     }
     sendJson(res, 404, { error: 'no route' });

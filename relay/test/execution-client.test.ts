@@ -53,9 +53,17 @@ describe('execution client + projection (03.5)', () => {
         keyFile: relay.keyFile,
         caFile: worker.certFile,
       });
-      const sent = await client.sendCommand({ id: 'cmd-9', runId: 'run-9', op: 'submit' });
+      const sent = await client.sendCommand({
+        protocolVersion: 1,
+        kind: 'request',
+        id: 'cmd-9',
+        epoch: 0,
+        op: 'submit',
+        sessionId: 'session-9',
+        prompt: 'hello',
+      });
       expect(sent.status).toBe(200);
-      const events = await client.fetchEvents('run-9');
+      const events = await client.fetchEvents('run-cmd-9');
       expect(events.length).toBeGreaterThan(0);
       expect(events.some((e) => (e as { type?: string }).type === 'run.done')).toBe(true);
     } finally {

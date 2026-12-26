@@ -12,6 +12,7 @@ export interface JournalEntry {
   readonly op: string;
   readonly state: 'received' | 'done';
   readonly at: string;
+  readonly digest?: string;
 }
 
 export class CommandJournal {
@@ -22,17 +23,31 @@ export class CommandJournal {
     this.path = join(dir, 'commands.jsonl');
   }
 
-  recordBeforeEffect(commandId: string, op: string): void {
+  recordBeforeEffect(commandId: string, op: string, digest?: string): void {
     appendFileSync(
       this.path,
-      JSON.stringify({ commandId, op, state: 'received', at: new Date().toISOString() }) + '\n',
+      JSON.stringify({ commandId, op, state: 'received', at: new Date().toISOString(), digest }) +
+        '\n',
     );
   }
 
-  markDone(commandId: string): void {
+  /** Latest received entry for a command id, or null when never seen (durable dedup, task 04.9b). */
+  lookup(commandId: string): JournalEntry | null {
+    if (!existsSync(this.path)) return null;
+    let found: JournalEntry | null = null;
+    for (const line of readFileSync(this.path, 'utf8').split('\n')) {
+      if (!line.trim()) continue;
+      const entry = JSON.parse(line) as JournalEntry;
+      if (entry.commandId === commandId && entry.state === 'received') found = entry;
+    }
+    return found;
+  }
+
+  markDone(commandId: string, digest?: string): void {
     appendFileSync(
       this.path,
-      JSON.stringify({ commandId, op: '', state: 'done', at: new Date().toISOString() }) + '\n',
+      JSON.stringify({ commandId, op: '', state: 'done', at: new Date().toISOString(), digest }) +
+        '\n',
     );
   }
 

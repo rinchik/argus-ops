@@ -17,8 +17,21 @@ async function listen(server: ReturnType<typeof createExecutionServer>): Promise
   return (server.address() as { port: number }).port;
 }
 
-describe('execution dispatch (03.5)', () => {
-  it('journals before effect, spools events, and drains the spool', async () => {
+function submitBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    protocolVersion: 1,
+    kind: 'request',
+    id: 'cmd-1',
+    epoch: 1,
+    op: 'submit',
+    sessionId: 'session-1',
+    prompt: 'hello pi',
+    ...overrides,
+  };
+}
+
+describe('execution dispatch (04.9b)', () => {
+  it('validates typed submit, journals before effect, spools events, drains legacy poll', async () => {
     dir = mkdtempSync(join(tmpdir(), 'argus-worker-'));
     const journalDir = join(dir, 'journal');
     const server = createExecutionServer(
@@ -39,19 +52,109 @@ describe('execution dispatch (03.5)', () => {
       const res = await fetch(`http://127.0.0.1:${port}/commands`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ id: 'cmd-1', runId: 'run-1', op: 'submit' }),
+        body: JSON.stringify(submitBody()),
       });
       expect(res.status).toBe(200);
+      const body = (await res.json()) as { op: string; runId: string; sessionId: string };
+      expect(body).toMatchObject({ op: 'submit', runId: 'run-cmd-1', sessionId: 'session-1' });
       expect(new CommandJournal(journalDir).pending()).toEqual([]);
-      const eventsRes = await fetch(`http://127.0.0.1:${port}/events?runId=run-1`);
+      const eventsRes = await fetch(`http://127.0.0.1:${port}/events?runId=run-cmd-1`);
       const events = (await eventsRes.json()) as { events: unknown[] };
       expect(events.events.length).toBeGreaterThan(0);
       const drained = (await (
-        await fetch(`http://127.0.0.1:${port}/events?runId=run-1`)
+        await fetch(`http://127.0.0.1:${port}/events?runId=run-cmd-1`)
       ).json()) as {
         events: unknown[];
       };
       expect(drained.events).toEqual([]);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('dedups identical retries durably and conflicts on changed bodies', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-worker-'));
+    const pi = new FakePiProcess();
+    const server = createExecutionServer(
+      {
+        workerId: 'worker-1',
+        enabled: true,
+        piExecutable: '/fake/pi',
+        piAgentDir: '/fake/agent',
+        piSessionDir: '/fake/sessions',
+        executionPort: 0,
+        allowedClientFingerprints: [],
+        journalDir: join(dir, 'journal'),
+      },
+      pi,
+    );
+    const port = await listen(server);
+    const post = (body: unknown) =>
+      fetch(`http://127.0.0.1:${port}/commands`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    try {
+      expect((await post(submitBody())).status).toBe(200);
+      const retry = await post(submitBody());
+      expect(retry.status).toBe(200);
+      expect(((await retry.json()) as { duplicate?: boolean }).duplicate).toBe(true);
+      // Only one effect: a single run.started in the spool.
+      const events = (await (
+        await fetch(`http://127.0.0.1:${port}/events?runId=run-cmd-1&afterCursor=0`)
+      ).json()) as { events: { type: string }[] };
+      expect(events.events.filter((e) => e.type === 'run.started')).toHaveLength(1);
+      expect((await post(submitBody({ prompt: 'different' }))).status).toBe(409);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('replays by cursor without draining, denies lease loss and unlisted models, 501s other ops', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-worker-'));
+    let lease = true;
+    const server = createExecutionServer(
+      {
+        workerId: 'worker-1',
+        enabled: true,
+        piExecutable: '/fake/pi',
+        piAgentDir: '/fake/agent',
+        piSessionDir: '/fake/sessions',
+        executionPort: 0,
+        allowedClientFingerprints: [],
+        journalDir: join(dir, 'journal'),
+        leaseCheck: () => lease,
+        modelAllowlist: ['local-1'],
+      },
+      new FakePiProcess(),
+    );
+    const port = await listen(server);
+    const post = (body: unknown) =>
+      fetch(`http://127.0.0.1:${port}/commands`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    try {
+      expect((await post(submitBody({ modelId: 'cloud-model' }))).status).toBe(403);
+      expect((await post(submitBody({ op: 'discover', id: 'cmd-2' }))).status).toBe(501);
+      lease = false;
+      expect((await post(submitBody())).status).toBe(403);
+      lease = true;
+      expect((await post(submitBody())).status).toBe(200);
+      const replay1 = (await (
+        await fetch(`http://127.0.0.1:${port}/events?runId=run-cmd-1&afterCursor=0`)
+      ).json()) as { events: { cursor: number }[]; nextCursor: number };
+      expect(replay1.nextCursor).toBe(3);
+      const replay2 = (await (
+        await fetch(`http://127.0.0.1:${port}/events?runId=run-cmd-1&afterCursor=0`)
+      ).json()) as { events: { cursor: number }[] };
+      expect(replay2.events).toEqual(replay1.events);
+      const tail = (await (
+        await fetch(`http://127.0.0.1:${port}/events?runId=run-cmd-1&afterCursor=2`)
+      ).json()) as { events: { cursor: number }[] };
+      expect(tail.events.map((e) => e.cursor)).toEqual([3]);
     } finally {
       server.close();
     }
@@ -79,5 +182,26 @@ describe('execution dispatch (03.5)', () => {
     } finally {
       server.close();
     }
+  });
+
+  it('refuses TLS configuration without a fingerprint allowlist', () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-worker-'));
+    expect(() =>
+      createExecutionServer(
+        {
+          workerId: 'worker-1',
+          enabled: true,
+          piExecutable: '/fake/pi',
+          piAgentDir: '/fake/agent',
+          piSessionDir: '/fake/sessions',
+          executionPort: 0,
+          certFile: '/tmp/cert.pem',
+          keyFile: '/tmp/key.pem',
+          allowedClientFingerprints: [],
+          journalDir: join(dir, 'journal'),
+        },
+        new FakePiProcess(),
+      ),
+    ).toThrow(/fingerprint allowlist/);
   });
 });

@@ -312,3 +312,34 @@ Commit: 04.9a preflight safety corrections (this commit).
 
 Next: 04.9b — real Pi process and typed worker composition. The owner has assigned implementation
 to the local model; Codex verifies and coordinates the remaining work.
+
+
+### Task: 04.9b — Real Pi process and typed worker composition
+
+State: done (synthetic qualification).
+
+Files changed: `worker/src/pi-process.ts` (typed `WorkerTurn`/`submitTurn`),
+`worker/src/pi-rpc.ts` (real prompt/session data, epoch-aware events, tool-gate
+interception with abort containment, persisted session mapping),
+`worker/src/command-journal.ts` (digest-based durable dedup),
+`worker/src/execution-server.ts` (typed RunnerRequest validation, bounded
+envelopes, lease check at effect time, model allowlist, mTLS allowlist
+mandatory with TLS, cursor replay without drain), `worker/src/runtime.ts`
+(fail-closed composition: TLS + allowlist + provider policy),
+`worker/src/main.ts` (enabled path composes the runtime),
+`relay/src/execution-client.ts` (typed commands), tests and the fake-pi
+fixture (tool events, session response).
+
+Acceptance: literal synthetic prompt removed; validated submit/abort route
+actual prompt, session, model and epoch to the pinned Pi process; duplicate
+retries are deduped by journal digest and changed bodies conflict (409);
+lease loss and unlisted models deny with 403 before any effect; other ops
+501 until 04.9c; ungranted bash is denied and aborted, safe reads pass.
+RealPi shutdown escalation fixed (exit flag, not `child.killed`).
+
+Tests: focused runner verification passed (worker 53, relay 8, egress 7);
+full `./scripts/verify.sh` required for this commit.
+
+Commit: 04.9b real Pi process and typed worker composition (this commit).
+
+Next: 04.9c — typed relay dispatch and bridge integration.

@@ -1,0 +1,156 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { request as httpsRequest } from 'node:https';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createWorkerRuntime } from '../src/runtime.js';
+import { generateSelfSignedIdentity } from '../../src/bridge/certs.js';
+
+const FAKE_PI = fileURLToPath(new URL('./fixtures/fake-pi.mjs', import.meta.url));
+
+let dir: string;
+
+afterEach(() => {
+  if (dir) rmSync(dir, { recursive: true, force: true });
+  vi.unstubAllEnvs();
+});
+
+function postHttps(
+  port: number,
+  path: string,
+  body: unknown,
+  client: { certPem: string; keyPem: string },
+): Promise<{ status: number; json: Record<string, unknown> }> {
+  return new Promise((resolve, reject) => {
+    const payload = JSON.stringify(body);
+    const req = httpsRequest(
+      {
+        host: '127.0.0.1',
+        port,
+        path,
+        method: 'POST',
+        rejectUnauthorized: false,
+        cert: client.certPem,
+        key: client.keyPem,
+        headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () =>
+          resolve({ status: res.statusCode ?? 0, json: JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown> }),
+        );
+      },
+    );
+    req.on('error', reject);
+    req.end(payload);
+  });
+}
+
+describe('worker runtime composition (04.9b)', () => {
+  it('routes a typed mTLS submit to the real Pi process and shuts down cleanly', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-runtime-'));
+    const serverIdentity = generateSelfSignedIdentity('worker-test');
+    const clientIdentity = generateSelfSignedIdentity('relay-test');
+    const certFile = join(dir, 'cert.pem');
+    const keyFile = join(dir, 'key.pem');
+    writeFileSync(certFile, serverIdentity.certPem);
+    writeFileSync(keyFile, serverIdentity.keyPem);
+    vi.stubEnv('WORKER_PROVIDER_ENDPOINTS', 'http://127.0.0.1:11434/v1');
+    vi.stubEnv('WORKER_PROVIDER_MODELS', 'local-1');
+    vi.stubEnv('WORKER_PROVIDER_MODALITIES', 'text');
+    let lease = true;
+    const runtime = createWorkerRuntime(
+      {
+        workerId: 'worker-1',
+        enabled: true,
+        piExecutable: process.execPath,
+        piAgentDir: join(dir, 'agent'),
+        piSessionDir: join(dir, 'sessions'),
+        executionPort: 0,
+        executionCertFile: certFile,
+        executionKeyFile: keyFile,
+        allowedClientFingerprints: [clientIdentity.fingerprint],
+        journalDir: join(dir, 'journal'),
+      },
+      { leaseCheck: () => lease, piArgsPrefix: [FAKE_PI], homeDir: join(dir, 'home') },
+    );
+    try {
+      await runtime.supervisor.start();
+      expect(runtime.supervisor.currentState).toBe('running');
+      await new Promise<void>((resolve) => runtime.server.listen(0, '127.0.0.1', resolve));
+      const port = (runtime.server.address() as { port: number }).port;
+      const res = await postHttps(
+        port,
+        '/commands',
+        {
+          protocolVersion: 1,
+          kind: 'request',
+          id: 'rt-1',
+          epoch: 2,
+          op: 'submit',
+          sessionId: 'session-rt',
+          prompt: 'hello runtime',
+          modelId: 'local-1',
+        },
+        clientIdentity,
+      );
+      expect(res.status).toBe(200);
+      expect(res.json).toMatchObject({ op: 'submit', runId: 'run-rt-1', sessionId: 'session-rt' });
+      // Events are spooled for cursor replay over the same mTLS channel;
+      // poll briefly because the Pi child streams asynchronously.
+      let events: { events: { type: string }[] } = { events: [] };
+      for (let attempt = 0; attempt < 20 && events.events.length < 3; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        events = await new Promise<{ events: { type: string }[] }>((resolve, reject) => {
+          const req = httpsRequest(
+            { host: '127.0.0.1', port, path: '/events?runId=run-rt-1&afterCursor=0', rejectUnauthorized: false, cert: clientIdentity.certPem, key: clientIdentity.keyPem },
+            (resp) => {
+              const chunks: Buffer[] = [];
+              resp.on('data', (c: Buffer) => chunks.push(c));
+              resp.on('end', () => resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))));
+            },
+          );
+          req.on('error', reject);
+          req.end();
+        });
+      }
+      expect(events.events.map((e) => e.type)).toEqual(['run.started', 'run.delta', 'run.done']);
+      lease = false;
+      const denied = await postHttps(
+        port,
+        '/commands',
+        { protocolVersion: 1, kind: 'request', id: 'rt-2', epoch: 2, op: 'submit', sessionId: 's', prompt: 'x' },
+        clientIdentity,
+      );
+      expect(denied.status).toBe(403);
+      await runtime.stop();
+      expect(runtime.supervisor.currentState).toBe('closed');
+    } catch (error) {
+      await runtime.stop().catch(() => undefined);
+      throw error;
+    }
+  });
+
+  it('requires a provider policy when enabled', () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-runtime-'));
+    expect(() =>
+      createWorkerRuntime(
+        {
+          workerId: 'worker-1',
+          enabled: true,
+          piExecutable: process.execPath,
+          piAgentDir: join(dir, 'agent'),
+          piSessionDir: join(dir, 'sessions'),
+          executionPort: 0,
+          executionCertFile: join(dir, 'cert.pem'),
+          executionKeyFile: join(dir, 'key.pem'),
+          allowedClientFingerprints: ['aa'.repeat(32)],
+          journalDir: join(dir, 'journal'),
+        },
+        { leaseCheck: () => true },
+      ),
+    ).toThrow();
+  });
+});

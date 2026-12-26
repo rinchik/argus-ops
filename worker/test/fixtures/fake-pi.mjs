@@ -17,6 +17,15 @@ rl.on('line', (line) => {
       JSON.stringify({ type: 'response', success: true, sessionId: 'synthetic-session-1' }) + '\n',
     );
   } else if (cmd.type === 'prompt') {
+    if (cmd.message.includes('[read]')) {
+      process.stdout.write(
+        JSON.stringify({ type: 'tool_execution_start', toolCallId: 'tc-read', toolName: 'read', args: { path: 'README.md' } }) + '\n',
+      );
+    } else if (cmd.message.includes('[tool]')) {
+      process.stdout.write(
+        JSON.stringify({ type: 'tool_execution_start', toolCallId: 'tc-bash', toolName: 'bash', args: { command: 'echo hi' } }) + '\n',
+      );
+    }
     const delta = JSON.stringify({
       type: 'message_update',
       assistantMessageEvent: { type: 'text_delta', delta: 'line-one\u2028line-two' },
@@ -26,6 +35,9 @@ rl.on('line', (line) => {
     process.stdout.write(delta.slice(0, 20));
     setTimeout(() => {
       process.stdout.write(delta.slice(20) + '\n');
+      process.stdout.write(
+        JSON.stringify({ type: 'response', success: true, sessionId: 'synthetic-session-1' }) + '\n',
+      );
       process.stdout.write(JSON.stringify({ type: 'agent_settled' }) + '\n');
     }, 10);
   } else if (cmd.type === 'abort') {

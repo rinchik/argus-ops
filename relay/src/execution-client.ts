@@ -7,10 +7,17 @@ import { EventProjector } from './projection.js';
  * event through the X6 safe projection before forwarding.
  */
 export interface ExecutionClient {
+  /** Typed runner request (task 04.9b); the worker derives the run id from the request id. */
   sendCommand(input: {
+    protocolVersion: 1;
+    kind: 'request';
     id: string;
-    runId: string;
-    op: string;
+    epoch: number;
+    op: 'submit' | 'abort';
+    sessionId?: string;
+    prompt?: string;
+    modelId?: string;
+    runId?: string;
   }): Promise<{ status: number; body: string }>;
   fetchEvents(runId: string): Promise<unknown[]>;
   heartbeat(): Promise<{ status: number; body: string }>;

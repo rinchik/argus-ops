@@ -109,7 +109,7 @@ Read X2–X5 and the shared profile P4–P5 sections for every affected boundary
       reject broad/sensitive and overlapping mounts, and prevent enabled pilot entry points from starting
       incomplete services. The execution server must receive an explicit process adapter. Test that worker,
       relay and control plane refuse incomplete startup and the 1.x control plane still composes.
-- [ ] **04.9b — Real Pi process and typed worker composition.** Inspect `worker/src/main.ts`,
+- [x] **04.9b — Real Pi process and typed worker composition.** Inspect `worker/src/main.ts`,
       `execution-server.ts`, `pi-rpc.ts`, `supervisor.ts`, `profile-ownership.ts`, and shared DTOs.
       Route validated command and actual prompt/session data to the pinned Pi process. Remove literal
       synthetic prompt and unconditional approval; qualify version-specific flags, readiness, session

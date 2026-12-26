@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { JsonlFramer, encodeRecord, type RunEvent } from '@argus/runner-protocol';
-import type { PiProcess } from './pi-process.js';
+import type { PiProcess, WorkerTurn } from './pi-process.js';
+import type { ToolGate } from './pi-extension/gate.js';
 
 /**
  * Real Pi RPC adapter (task 04.1). Spawns the pinned Linux Pi
@@ -17,6 +18,8 @@ export interface PiRpcOptions {
   readonly sessionDir: string;
   readonly cwd: string;
   readonly homeDir: string;
+  /** When set, every observed tool call is gated before any further effect. */
+  readonly toolGate?: ToolGate;
 }
 
 const MAX_STDERR_BYTES = 64 * 1024;
@@ -37,7 +40,8 @@ export class PiRpcProcess implements PiProcess {
   private readonly cursors = new Map<string, number>();
   private stderrTail = '';
   private readyPromise: Promise<void> | null = null;
-  private readonly activeRun = new Map<string, string>(); // runId -> sessionId
+  private readonly activeRun = new Map<string, { sessionId: string; epoch: number }>(); // runId -> mapping
+  private readonly runSessions = new Map<string, string>(); // runId -> last resolved session id
 
   constructor(private readonly options: PiRpcOptions) {}
 
@@ -124,10 +128,21 @@ export class PiRpcProcess implements PiProcess {
     return this.readyPromise;
   }
 
-  start(runId: string): void {
-    this.activeRun.set(runId, '');
-    this.emit({ type: 'run.started', sessionId: 'pending' }, runId);
-    this.send({ type: 'prompt', message: 'synthetic run' });
+  /** Native session id resolved for a run, when Pi has reported one. */
+  sessionIdFor(runId: string): string | undefined {
+    return this.runSessions.get(runId) ?? this.activeRun.get(runId)?.sessionId;
+  }
+
+  submitTurn(turn: WorkerTurn): void {
+    if (!this.child) throw new Error('pi process is not running');
+    this.activeRun.set(turn.runId, { sessionId: turn.sessionId ?? 'pending', epoch: turn.epoch });
+    if (turn.sessionId) this.runSessions.set(turn.runId, turn.sessionId);
+    this.emit({ type: 'run.started', sessionId: turn.sessionId ?? 'pending' }, turn.runId);
+    this.send({
+      type: 'prompt',
+      message: turn.prompt,
+      ...(turn.sessionId ? { sessionId: turn.sessionId } : {}),
+    });
   }
 
   abort(runId: string): void {
@@ -138,10 +153,16 @@ export class PiRpcProcess implements PiProcess {
   stop(): void {
     const child = this.child;
     if (!child) return;
+    let exited = false;
+    const onExit = (): void => {
+      exited = true;
+    };
+    child.once('exit', onExit);
     child.kill('SIGTERM');
-    setTimeout(() => {
-      if (!child.killed) child.kill('SIGKILL');
-    }, 2_000).unref();
+    const timer = setTimeout(() => {
+      if (!exited) child.kill('SIGKILL');
+    }, 2_000);
+    timer.unref();
   }
 
   private send(record: Record<string, unknown>): void {
@@ -154,13 +175,13 @@ export class PiRpcProcess implements PiProcess {
     return next;
   }
 
-  private emit(partial: Record<string, unknown>, runId: string): void {
+  private emit(partial: Record<string, unknown>, runId: string, epochOverride?: number): void {
     const event = {
       protocolVersion: 1 as const,
       kind: 'event' as const,
       runId,
       cursor: this.nextCursor(runId),
-      epoch: 0,
+      epoch: epochOverride ?? this.activeRun.get(runId)?.epoch ?? 0,
       ...partial,
     } as RunEvent;
     for (const listener of this.listeners) listener(event);
@@ -182,16 +203,38 @@ export class PiRpcProcess implements PiProcess {
         args: value.args ?? {},
       };
       for (const listener of this.toolCallListeners) listener(call);
+      const activeRunId = [...this.activeRun.keys()].at(-1);
+      if (activeRunId && this.options.toolGate) {
+        const decision = this.options.toolGate.evaluate(call);
+        if (decision.verdict === 'deny') {
+          // Containment: abort the run so the unapproved tool
+          // effect cannot proceed under this worker.
+          this.emit(
+            { type: 'run.tool', toolCallId: call.toolCallId, name: call.name, status: 'failed' },
+            activeRunId,
+          );
+          this.emit({ type: 'run.error', code: 'tool_denied', message: decision.reason }, activeRunId);
+          this.send({ type: 'abort' });
+        } else {
+          this.emit(
+            { type: 'run.tool', toolCallId: call.toolCallId, name: call.name, status: 'started' },
+            activeRunId,
+          );
+        }
+      }
     }
     const runId = [...this.activeRun.keys()].at(-1);
     if (!runId) return;
     if (value.type === 'message_update' && value.assistantMessageEvent?.delta) {
       this.emit({ type: 'run.delta', text: value.assistantMessageEvent.delta }, runId);
     } else if (value.type === 'agent_settled') {
+      const epoch = this.activeRun.get(runId)?.epoch;
       this.activeRun.delete(runId);
-      this.emit({ type: 'run.done' }, runId);
+      this.emit({ type: 'run.done' }, runId, epoch);
     } else if (value.type === 'response' && value.sessionId) {
-      this.activeRun.set(runId, value.sessionId);
+      this.runSessions.set(runId, value.sessionId);
+      const current = this.activeRun.get(runId);
+      if (current) this.activeRun.set(runId, { ...current, sessionId: value.sessionId });
     }
   }
 }

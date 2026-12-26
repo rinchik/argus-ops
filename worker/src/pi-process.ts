@@ -6,9 +6,18 @@ import type { RunEvent } from '@argus/runner-protocol';
  * later card behind this interface. Nothing here listens or
  * spawns on import.
  */
+/** A validated, bounded turn routed to the Pi process (task 04.9b). */
+export interface WorkerTurn {
+  readonly runId: string;
+  readonly sessionId?: string;
+  readonly prompt: string;
+  readonly modelId?: string;
+  readonly epoch: number;
+}
+
 export interface PiProcess {
   readonly id: string;
-  start(runId: string): void;
+  submitTurn(turn: WorkerTurn): void;
   abort(runId: string): void;
   onEvent(listener: (event: RunEvent) => void): () => void;
 }
@@ -22,35 +31,35 @@ export class FakePiProcess implements PiProcess {
     this.id = id;
   }
 
-  start(runId: string): void {
-    this.active.add(runId);
+  submitTurn(turn: WorkerTurn): void {
+    this.active.add(turn.runId);
     const emit = (event: RunEvent): void => {
       for (const listener of this.listeners) listener(event);
     };
     emit({
       protocolVersion: 1,
       kind: 'event',
-      runId,
+      runId: turn.runId,
       cursor: 1,
-      epoch: 0,
+      epoch: turn.epoch,
       type: 'run.started',
-      sessionId: 'session-synthetic-1',
+      sessionId: turn.sessionId ?? 'session-synthetic-1',
     });
     emit({
       protocolVersion: 1,
       kind: 'event',
-      runId,
+      runId: turn.runId,
       cursor: 2,
-      epoch: 0,
+      epoch: turn.epoch,
       type: 'run.delta',
       text: 'Fake Pi reply.',
     });
     emit({
       protocolVersion: 1,
       kind: 'event',
-      runId,
+      runId: turn.runId,
       cursor: 3,
-      epoch: 0,
+      epoch: turn.epoch,
       type: 'run.done',
     });
   }

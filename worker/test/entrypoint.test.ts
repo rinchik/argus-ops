@@ -6,10 +6,12 @@ afterEach(() => {
 });
 
 describe('production entry point', () => {
-  it('refuses to enable an incomplete execution path', async () => {
+  it('refuses enabled startup without TLS material', async () => {
     vi.stubEnv('WORKER_ENABLED', 'true');
-    await expect(import('../src/main.js')).rejects.toThrow(
-      /Pi worker runtime integration incomplete/,
-    );
+    await expect(import('../src/main.js')).rejects.toThrow(/TLS material/);
+  });
+
+  it('stays disabled by default', async () => {
+    await expect(import('../src/main.js')).resolves.toBeDefined();
   });
 });

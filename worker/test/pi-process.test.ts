@@ -30,10 +30,11 @@ describe('PiRpcProcess (04.1)', () => {
     const events: RunEvent[] = [];
     proc.onEvent((event) => events.push(event));
     await proc.ensureReady(5_000);
-    proc.start('run-1');
+    proc.submitTurn({ runId: 'run-1', prompt: 'hello pi', epoch: 1 });
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(events.map((event) => event.type)).toEqual(['run.started', 'run.delta', 'run.done']);
     expect(events.map((event) => event.cursor)).toEqual([1, 2, 3]);
+    expect(events.every((event) => event.epoch === 1)).toBe(true);
     const delta = events[1];
     expect(delta?.type).toBe('run.delta');
     if (delta?.type === 'run.delta') {
@@ -56,9 +57,33 @@ describe('PiRpcProcess (04.1)', () => {
     const events: RunEvent[] = [];
     proc.onEvent((event) => events.push(event));
     await proc.ensureReady(5_000);
-    proc.start('run-2');
+    proc.submitTurn({ runId: 'run-2', prompt: 'abort me', epoch: 0 });
     proc.abort('run-2');
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(events.at(-1)?.type).toBe('run.done');
+  });
+
+  it('gates tool calls: safe reads pass, ungranted bash is denied and aborted', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-pi-rpc-'));
+    const { ToolGate } = await import('../src/pi-extension/gate.js');
+    proc = new PiRpcProcess({
+      piExecutable: process.execPath,
+      argsPrefix: [FAKE_PI],
+      agentDir: join(dir, 'agent'),
+      sessionDir: join(dir, 'sessions'),
+      cwd: dir,
+      homeDir: join(dir, 'home'),
+      toolGate: new ToolGate({ consume: () => false }),
+    });
+    const events: RunEvent[] = [];
+    proc.onEvent((event) => events.push(event));
+    await proc.ensureReady(5_000);
+    proc.submitTurn({ runId: 'run-read', prompt: 'please [read]', epoch: 0 });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(events.some((e) => e.type === 'run.tool' && e.status === 'started' && e.name === 'read')).toBe(true);
+    proc.submitTurn({ runId: 'run-bash', prompt: 'please [tool]', epoch: 0 });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(events.some((e) => e.type === 'run.error' && e.code === 'tool_denied')).toBe(true);
+    expect(proc.sessionIdFor('run-read')).toBe('synthetic-session-1');
   });
 });
