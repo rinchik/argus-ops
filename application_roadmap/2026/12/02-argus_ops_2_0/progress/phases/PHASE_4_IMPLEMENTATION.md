@@ -459,3 +459,31 @@ recover only by expiry (no redispatch of uncertain effects).
 Commit: 04.9c relay and bridge (this commit).
 
 Next: 04.9d — native control plane composition.
+
+### Task: 04.9d — Native control plane composition
+
+State: done (composition + ownership-gated dispatch; end-to-end
+browser-to-worker proof is 04.9e).
+
+Files: `src/app.ts`, `src/config/index.ts` (ARGUS_NATIVE_MODE /
+ARGUS_FENCE_DIR), `src/pi/native-engine.ts` (ownership gate),
+`worker/src/pi-process.ts`, `test/app-native.test.ts`,
+`test/app.test.ts`, `test/native-engine.test.ts`.
+
+Acceptance: native mode wires NativeEngine into TaskManager and
+NativeDispatch, serves /v1/runner/status and /v1/pi-profile
+with the real FileFence journal, disables legacy PiClient and
+Discord, and rejects prompts without browser ownership. Legacy
+history/metrics remain readable. Native mode without the bridge
+refuses startup.
+
+Tests: full verify exit 0 (backend 325, web 47, worker 61,
+relay 14, egress 7).
+
+Security: Discord token ignored in native mode; no legacy Pi
+process spawns. Residual: resources/terminal/file providers
+remain filesystem-only fallbacks until 04.9e qualification.
+
+Commit: 04.9d native control plane (this commit).
+
+Next: 04.9e — integrated Compose qualification.

@@ -10,6 +10,11 @@ import { runMigrations } from './db/migrations.js';
 import { Store } from './db/store.js';
 import { SessionManager } from './sessions/manager.js';
 import { PiClient } from './pi/client.js';
+import { NativeEngine } from './pi/native-engine.js';
+import type { PiEngine } from './pi/engine.js';
+import { FileFence } from './sessions/fence.js';
+import { ProfileOwnership } from './sessions/profile-ownership.js';
+import { NativeDispatch } from './ingest/native-dispatch.js';
 import { TaskManager } from './tasks/manager.js';
 import { DEFAULT_CONTEXT_MAX_BYTES, DEFAULT_CONTEXT_MESSAGES } from './tasks/context.js';
 import { DiscordAdapter, type DiscordTaskOperations } from './discord/adapter.js';
@@ -35,9 +40,10 @@ export interface App {
   readonly logger: Logger;
   readonly metrics: MetricsRegistry;
   readonly store: Store;
-  readonly pi: PiClient;
+  readonly pi: PiEngine;
   readonly manager: TaskManager;
   readonly discord: DiscordAdapter | null;
+  readonly nativeEngine: NativeEngine | null;
   readonly api: FastifyInstance;
   start(): Promise<void>;
   stop(): Promise<void>;
@@ -62,19 +68,14 @@ const noopNotifier: Notifier = {
   sendError: () => Promise.resolve(),
 };
 
-/** Temporary startup gate until native composition is qualified (04.9a). */
-function assertLegacyRuntime(config: AppConfig): void {
-  if (config.bridge.enabled) {
-    throw new ConfigError('Native Pi runtime integration incomplete; bridge pilot disabled');
-  }
-}
-
 export async function createApp(
   env: NodeJS.ProcessEnv = process.env,
   overrides: ConfigOverrides = {},
 ): Promise<App> {
   const config = loadConfig(env, overrides);
-  assertLegacyRuntime(config);
+  if (config.native.enabled && !config.bridge.enabled) {
+    throw new ConfigError('native mode requires the bridge listener');
+  }
   const logger = createLogger({
     level: config.logging.level,
     service: 'argus-ops',
@@ -100,7 +101,25 @@ export async function createApp(
   // The Pi child process spawns with cwd=workdir; make sure it exists.
   mkdirSync(config.pi.workdir, { recursive: true });
   mkdirSync(config.pi.agentDir, { recursive: true });
-  const pi = new PiClient({ config: config.pi, logger: logger.child({ component: 'pi' }) });
+  const fence = new FileFence(config.native.fenceDir);
+  const ownership = new ProfileOwnership(
+    store,
+    fence,
+    join(config.native.fenceDir, 'journal.json'),
+  );
+  // Native mode: execution goes through the bridge/relay/worker
+  // pipeline. The legacy in-process PiClient and Discord are
+  // disabled; history, metrics, and the API remain readable.
+  const nativeEngine = config.native.enabled
+    ? new NativeEngine({
+        store,
+        synthetic: false,
+        runnerConnected: () => config.bridge.enabled,
+        canDispatch: () => ownership.canDispatch(),
+      })
+    : null;
+  const pi: PiEngine =
+    nativeEngine ?? new PiClient({ config: config.pi, logger: logger.child({ component: 'pi' }) });
 
   // Channel adapters register themselves per conversation in the
   // registry; the engine notifies by conversation key (Phase 6).
@@ -154,7 +173,7 @@ export async function createApp(
   const ingest = new IngestService(taskOps, logger.child({ component: 'ingest' }));
 
   let discord: DiscordAdapter | null = null;
-  if (config.discord.token) {
+  if (!config.native.enabled && config.discord.token) {
     discord = new DiscordAdapter({
       token: config.discord.token,
       allowlists: {
@@ -195,6 +214,16 @@ export async function createApp(
       : {}),
     ingest,
     taskOps,
+    nativeDispatch: nativeEngine
+      ? new NativeDispatch(store, taskOps, {
+          runnerConnected: () => config.bridge.enabled,
+          canDispatch: () => ownership.canDispatch(),
+        })
+      : undefined,
+    runnerStatus: nativeEngine
+      ? () => ({ connected: config.bridge.enabled, synthetic: false })
+      : undefined,
+    profileOwnership: { fence, liveEnabled: config.native.enabled },
     mediaStore: new MediaStore(MEDIA_DIR),
     webRoot: resolveWebRoot(),
     startedAtMs,
@@ -209,18 +238,30 @@ export async function createApp(
       // Live RPC diagnostics are best-effort: filesystem inventory is the
       // authoritative read-only source; a stopped Pi must not break it.
       let live = null;
-      if (pi.isRunning()) {
+      if (nativeEngine) {
+        // Native mode: live RPC diagnostics live in the worker;
+        // the filesystem inventory remains authoritative here.
+        live = {
+          available: false,
+          error: 'native mode: live RPC diagnostics are in the worker',
+          commands: [],
+          models: [],
+          state: null,
+        };
+      } else if (pi.isRunning()) {
+        const legacyPi = pi as PiClient;
         const [commands, models, state] = await Promise.allSettled([
-          pi.getCommands(),
-          pi.getAvailableModels(),
-          pi.getState(),
+          legacyPi.getCommands(),
+          legacyPi.getAvailableModels(),
+          legacyPi.getState(),
         ]);
         if (commands.status === 'fulfilled' || models.status === 'fulfilled') {
           live = {
             available: true,
             error: null,
-            commands: commands.status === 'fulfilled' ? [...commands.value.commands] : [],
-            models: models.status === 'fulfilled' ? [...models.value.models] : [],
+            commands:
+              commands.status === 'fulfilled' && commands.value ? [...commands.value.commands] : [],
+            models: models.status === 'fulfilled' && models.value ? [...models.value.models] : [],
             state: state.status === 'fulfilled' ? state.value : null,
           };
         } else {
@@ -261,7 +302,13 @@ export async function createApp(
     },
     readiness: (): ReadinessChecks => ({
       database: store.ping() ? 'ok' : 'error',
-      pi: pi.isRunning() ? 'running' : 'stopped',
+      pi: nativeEngine
+        ? config.bridge.enabled
+          ? 'running'
+          : 'stopped'
+        : pi.isRunning()
+          ? 'running'
+          : 'stopped',
       discord: discord?.state() ?? 'disabled',
     }),
   });
@@ -289,9 +336,12 @@ export async function createApp(
     pi,
     manager,
     discord,
+    nativeEngine,
     api,
     async start(): Promise<void> {
-      await pi.start();
+      if (!nativeEngine) {
+        await (pi as PiClient).start();
+      }
       manager.start();
       if (discord) {
         await discord.start();
@@ -314,7 +364,10 @@ export async function createApp(
       if (bridge) {
         steps.push(['bridge', () => new Promise<void>((resolve) => bridge.close(() => resolve()))]);
       }
-      steps.push(['tasks', () => manager.stop()], ['pi', () => pi.stop()]);
+      steps.push(['tasks', () => manager.stop()]);
+      if (!nativeEngine) {
+        steps.push(['pi', () => (pi as PiClient).stop()]);
+      }
       if (discord) {
         const channel = discord;
         steps.push(['discord', () => channel.stop()]);

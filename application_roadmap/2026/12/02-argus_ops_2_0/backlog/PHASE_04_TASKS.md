@@ -136,7 +136,7 @@ Read X2–X5 and the shared profile P4–P5 sections for every affected boundary
       Connect authenticated register/heartbeat, command claim/dispatch/ack and scoped event recovery.
       Use idempotent delivery and epoch fencing. Reject identity mismatch and unknown operations. Test
       reconnect, lost acknowledgment, cancellation, and crash-after-effect as specified in X2.
-- [ ] **04.9d — Native control plane composition.** Inspect `src/app.ts`, `src/api/server.ts`,
+- [x] **04.9d — Native control plane composition.** Inspect `src/app.ts`, `src/api/server.ts`,
       native engine and route dependency construction. Wire native sessions, turns, resources, approvals,
       handoff, artifact/terminal and operations routes to the actual relay pipeline. In native pilot mode
       disable legacy Pi and Discord execution. Keep the 1.x history and metrics readable. Validate

@@ -45,19 +45,11 @@ describe('application composition', () => {
     ).rejects.toThrow(ConfigError);
   });
 
-  it('rejects an incomplete native pilot before opening the database', async () => {
+  it('rejects native mode without the bridge listener', async () => {
     const overrides = baseOverrides();
-    await expect(
-      createApp(
-        {
-          ...baseEnv(),
-          ARGUS_BRIDGE_ENABLED: 'true',
-          ARGUS_BRIDGE_CERT_FILE: '/synthetic/bridge.crt',
-          ARGUS_BRIDGE_KEY_FILE: '/synthetic/bridge.key',
-        },
-        overrides,
-      ),
-    ).rejects.toThrow(/Native Pi runtime integration incomplete/);
+    await expect(createApp({ ...baseEnv(), ARGUS_NATIVE_MODE: 'true' }, overrides)).rejects.toThrow(
+      /ARGUS_BRIDGE_ENABLED=true is required when ARGUS_NATIVE_MODE=true/,
+    );
     expect(existsSync(overrides.dbPath)).toBe(false);
   });
 

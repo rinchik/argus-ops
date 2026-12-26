@@ -170,6 +170,14 @@ const BridgeEnvSchema = z.object({
 });
 
 /** Channel-neutral progress lines (Phase 6). */
+const NativeSchema = z.object({
+  enabled: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  fenceDir: z.string().trim().min(1).default('/var/lib/argus/fence'),
+});
+
 const ProgressSchema = z.object({
   enabled: z
     .enum(['true', 'false'])
@@ -219,6 +227,10 @@ export interface ProgressConfig {
   /** Channel-neutral: per-tool progress lines (tool name only). */
   readonly enabled: boolean;
 }
+export interface NativeConfig {
+  readonly enabled: boolean;
+  readonly fenceDir: string;
+}
 export interface LoggingConfig {
   readonly level: z.infer<typeof LoggingSchema>['level'];
   /** Always on; there is no way to disable redaction. */
@@ -233,6 +245,7 @@ export interface AppConfig {
   readonly api: ApiConfig;
   readonly auth: AuthConfig;
   readonly bridge: BridgeConfig;
+  readonly native: NativeConfig;
   readonly progress: ProgressConfig;
   readonly logging: LoggingConfig;
 }
@@ -256,6 +269,7 @@ export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = 
       api: ApiEnvSchema,
       auth: AuthEnvSchema,
       bridge: BridgeEnvSchema,
+      native: NativeSchema,
       progress: ProgressSchema,
       logging: LoggingSchema,
     })
@@ -292,6 +306,10 @@ export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = 
       auth: {
         mode: emptyToUndefined(env['ARGUS_AUTH_MODE']),
         sessionSecret: emptyToUndefined(env['ARGUS_WEB_SESSION_SECRET']),
+      },
+      native: {
+        enabled: env['ARGUS_NATIVE_MODE'],
+        fenceDir: emptyToUndefined(env['ARGUS_FENCE_DIR']) ?? '/var/lib/argus/fence',
       },
       bridge: {
         enabled: env['ARGUS_BRIDGE_ENABLED'],
@@ -339,6 +357,7 @@ export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = 
       idleTtlMs: parsed.data.auth.idleTtlMs,
       absoluteTtlMs: parsed.data.auth.absoluteTtlMs,
     },
+    native: { enabled: parsed.data.native.enabled, fenceDir: parsed.data.native.fenceDir },
     bridge: {
       enabled: parsed.data.bridge.enabled,
       port: parsed.data.bridge.port,
@@ -376,6 +395,9 @@ function validateCrossField(config: AppConfig): void {
     throw new ConfigError(
       'ARGUS_BRIDGE_CERT_FILE and ARGUS_BRIDGE_KEY_FILE are required when ARGUS_BRIDGE_ENABLED=true',
     );
+  }
+  if (config.native.enabled && !config.bridge.enabled) {
+    throw new ConfigError('ARGUS_BRIDGE_ENABLED=true is required when ARGUS_NATIVE_MODE=true');
   }
   if (config.pi.tools.length === 0) {
     throw new ConfigError('ARGUS_PI_TOOLS must contain at least one tool name');

@@ -67,7 +67,6 @@ export class FakePiProcess implements PiProcess {
       epoch: turn.epoch,
       type: 'run.done',
     });
-    this.active.delete(turn.runId);
     return Promise.resolve({
       disposition: 'started',
       sessionId: turn.sessionId ?? 'session-synthetic-1',

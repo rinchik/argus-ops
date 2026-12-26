@@ -32,7 +32,7 @@ describe('NativeEngine synthetic bridge (03.6)', () => {
     const s = freshStore();
     expect(
       () => new NativeEngine({ store: s, synthetic: false, runnerConnected: () => true }),
-    ).toThrow(/synthetic-only/);
+    ).toThrow(/synthetic mode or an ownership gate/);
   });
 
   it('rejects dispatch cleanly when the runner is disconnected', async () => {

@@ -26,6 +26,9 @@ export interface NativeEngineOptions {
   readonly synthetic: boolean;
   readonly runnerConnected: () => boolean;
   readonly commandTtlMs?: number;
+  /** Production ownership gate: when provided, synthetic mode is
+   *  not required, but dispatch requires the gate to pass (04.9d). */
+  readonly canDispatch?: () => boolean;
 }
 
 export class NativeEngine implements PiEngine {
@@ -37,16 +40,19 @@ export class NativeEngine implements PiEngine {
   private readonly listeners = new Map<string, Set<(value: unknown) => void>>();
   private epoch = 1;
 
+  private readonly canDispatch?: () => boolean;
+
   constructor(options: NativeEngineOptions) {
-    if (!options.synthetic) {
+    if (!options.synthetic && !options.canDispatch) {
       throw new TaskError(
         'synthetic_mode_required',
-        'NativeEngine is a synthetic-only pre-ownership path; production dispatch requires the profile gate (04.8)',
+        'NativeEngine requires synthetic mode or an ownership gate (04.9d)',
       );
     }
     this.store = options.store;
     this.runnerConnected = options.runnerConnected;
     this.commandTtlMs = options.commandTtlMs ?? 60_000;
+    this.canDispatch = options.canDispatch;
   }
 
   getRunnerStatus(): { connected: boolean; synthetic: true } {
@@ -91,6 +97,9 @@ export class NativeEngine implements PiEngine {
     try {
       if (!this.runnerConnected()) {
         throw new TaskError('runner_offline', 'runner is disconnected; dispatch is unavailable');
+      }
+      if (this.canDispatch && !this.canDispatch()) {
+        throw new TaskError('ownership_denied', 'profile is not owned by the browser');
       }
       const commandId = randomUUID();
       // Canonical run id: the worker derives run-<commandId>, and
