@@ -5,7 +5,7 @@
 **Status:** blocked on integrated native runtime qualification (Phase 4 reopened). Owner scope established; first local launch pending.
 
 - Prerequisite: reopened Phase 4 integrated runtime gate and refreshed Phase 8 results.
-- First card: 09.1.
+- First card: 09.0a (synthetic SSH client and credential configuration).
 - Validation: pending the card-specific checks and full verification gate.
 - Deviations or blockers: incomplete native service composition, actual profile compatibility and live validation.
 
@@ -55,3 +55,17 @@ and authorizes the X7 pause/backup procedure.
   insufficient for a working local launch. No personal profile content was read, mounted, or changed.
 - Before 09.1, pass integrated synthetic Compose qualification and identify actual compatible memory
   stores. Private backup, real mount verification, handoff and pilot tests remain pending.
+
+### SSH MVP scope amendment
+
+Owner has chosen to reuse the existing passwordless SSH identities and server accounts for the
+first local launch. Target-specific credentials, strict host verification and the existing approval
+policy still apply. New per-server users and dedicated keys are a deferred continuous improvement.
+The exact identity and server targets are resolved privately during 09.1/09.4; no credential values
+or private key contents belong in this repository.
+
+Added 09.0a–09.0b after the existing Phase 4/8 integration gates and before real profile attachment.
+These are synthetic-only implementation and integration cards followed by the real, read-only SSH
+acceptance check in 09.4. The current Phase 4 implementation order does not change. No host SSH
+configuration, key, profile, server account or infrastructure was accessed or modified during this
+planning update.

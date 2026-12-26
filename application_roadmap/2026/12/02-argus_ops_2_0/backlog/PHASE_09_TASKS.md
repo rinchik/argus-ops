@@ -15,6 +15,52 @@ profile, host Pi version and compatible Linux worker image, approved local endpo
 live tests. Never guess identifiers or start real-profile mutation without scope. Document safe
 metadata, not actual content. Container local inference and egress gate must already be proven.
 
+## 09.0 — SSH infrastructure access for the MVP
+
+Owner decision: use the existing Mac SSH identities and server accounts for the first local Argus
+launch. Dedicated per-server accounts and keys are a later continuous-improvement task. The goal is
+that a browser prompt can ask Pi to SSH into an existing server, investigate logs and report findings
+using the familiar CLI workflow. These cards start after 04.9e and refreshed Phase 8 qualification;
+finish the active Phase 4 work in its existing order. Complete both cards with synthetic credentials
+before attaching the real shared profile or selecting actual SSH identities.
+
+- [ ] **09.0a — Scoped SSH client and credential configuration.** Install a pinned or image-reviewed
+      OpenSSH client in the Linux worker image only. Reuse the structured execution and approval
+      pipeline. Define a private, operator-configured SSH target mapping (alias, exact host/address,
+      port, existing username, approved identity file reference and trusted host key). Use the
+      existing identity as a worker-only, explicitly selected read-only secret file. Validate actual
+      realpath, non-root readability, restrictive file mode and ownership. Use a separate credential
+      declaration; do not relax the shared-profile manifest's forbidden SSH-directory rule. Permit
+      an operator-selected existing identity when usable without interactive authentication; if the
+      host relies on a macOS Keychain or agent, identify the specific compatibility gap and implement
+      an owner-approved scoped method or record the blocker. Keep host permissions/configuration
+      unchanged. Use a minimal worker SSH config with strict host-key checking, batch mode, explicit
+      identity and no agent/port/X11 forwarding, arbitrary ProxyCommand or shell interpolation.
+      Resolve approved aliases/config metadata without copying the whole host `.ssh` directory,
+      forwarding the host agent, provisioning new server accounts, or exposing credentials to Argus,
+      browser, relay, model context, image, logs or tests. Deny model file and shell reads of the
+      credential location and record the residual authority of reviewed same-user worker extensions.
+      Implement target-specific private TCP
+      mediation through the reviewed egress boundary; allow only the approved SSH addresses/ports,
+      deny arbitrary CONNECT, SOCKS, alternate ports, unexpected targets and network bypass. Preserve
+      the separate local-inference contract. **Pass:** synthetic key/config/known-hosts fixtures work
+      from the non-root worker, unknown or changed host keys and inaccessible credentials fail closed,
+      arbitrary target/port/forwarding and broad credential mounts are denied; no owner key is used.
+- [ ] **09.0b — Integrated browser SSH diagnostics.** Use a disposable synthetic SSH server, generated
+      fixture key and known-hosts entry in an isolated Compose test. From the actual browser/API →
+      relay → Pi worker path, ask the local-model fixture to SSH to the approved alias and read a
+      synthetic service log or health status. Reuse the normal Pi tool, task, event, redaction and
+      analytics pipeline. Structured allowlisted read-only probes can run automatically. Arbitrary
+      remote Bash, opaque commands, privilege changes, unexpected targets and modifications require
+      exact-action approval before execution. Verify denial leaves a remote marker unchanged; an
+      approved harmless marker operation in the disposable server runs exactly once. Verify live
+      formatted results, reconnect, timeout/cancel, no credential disclosure and no unauthorized
+      egress. **Pass:** F17, V11/V12/V14 demonstrated via actual composed services; record focused
+      checks, full verification and redacted evidence. Do not mount or read any real SSH private key
+      or connect to real infrastructure in this card. Proceed to 09.1 only after synthetic SSH passes.
+
+## 09.1–09.5 — Local shared-profile pilot
+
 - [ ] **09.1 — Controlled shared profile attachment.** Confirm host Pi version, compatible pinned Linux
       worker, actual profile/memory/session paths, mount modes, UID/GID and reviewed resource manifest.
       After preflight, apply the owner-approved backup and Argus history procedure in
@@ -24,6 +70,9 @@ metadata, not actual content. Container local inference and egress gate must alr
       Make a private consistent backup with CLI and worker stopped before enabling real RW state; test
       restore safety and synthetic compatibility evidence from 04.9. Attach via long-syntax Compose bind
       mounts, do not copy auth/profile or host dependency caches. No new host runtimes/services.
+      Prepare only the owner-selected existing SSH identity and known-hosts/target scope from 09.0a;
+      confirm the resolved identity and exact targets before adding the read-only secret mount. Do not
+      print or copy key contents, change host SSH settings or provision new accounts.
       **Pass:** V27/V29/V31 actual scoped mount and verified relay-only identity and no undeclared host path, resource inventory accounted for,
       egress enforced, worker has no active ownership before 09.2 starts in CLI. No unreviewed extension executes.
 - [ ] **09.2 — Real bidirectional session continuity.** Follow the shared profile P5 sequence. In CLI
@@ -43,7 +92,12 @@ metadata, not actual content. Container local inference and egress gate must alr
       independent empty store, no host installs, explicit remediation for incompatible extensions.
 - [ ] **09.4 — Actual private VPN access and native diagnostics.** Owner chooses VPN/TLS/ACL, configure
       only approved private ingress; verify remote phone/laptop browser, login, model, tool results, stats,
-      reconnect and terminal/attachments in authorized harmless scope. Run a worker Linux tool and owner-selected existing approved host/infrastructure service probe, verify WAN/LAN/non-VPN denied and runner/bridge private.
+      reconnect and terminal/attachments in authorized harmless scope. Run a worker Linux tool and
+      use the normal browser chat to ask Pi to SSH to one owner-approved existing server and inspect
+      its logs or health using the existing server account and scoped SSH identity from 09.0. Verify
+      that no interactive password/key prompt is required, output streams and appears correctly in
+      Argus history/statistics, and unauthorized SSH destinations are denied. Verify WAN/LAN/non-VPN
+      denied and runner/bridge private. No real state-changing SSH test.
       **Pass:** V02, F12/F17/F18 demonstrated from second device with authorized local inference, no
       credential or external network leak. Never enable a public tunnel. Record safe device/network
       verdicts without actual IPs or credentials in repo.

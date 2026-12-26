@@ -28,7 +28,7 @@ upstream artifact or on real secrets in fixtures.
 | 6 — Full UX parity            | [06.1–06.7](PHASE_06_TASKS.md)               | Phase 5                       | [Phase 6 note](../progress/phases/PHASE_6_IMPLEMENTATION.md)   |
 | 7 — Argus operations          | [07.1–07.5](PHASE_07_TASKS.md)               | Phase 6                       | [Phase 7 note](../progress/phases/PHASE_7_IMPLEMENTATION.md)   |
 | 8 — Qualification             | [08.1–08.6](PHASE_08_TASKS.md)               | Phase 7                       | [Phase 8 note](../progress/phases/PHASE_8_IMPLEMENTATION.md)   |
-| 9 — Shared profile pilot      | [09.1–09.5](PHASE_09_TASKS.md)               | Phase 8 + operator live scope | [Phase 9 note](../progress/phases/PHASE_9_IMPLEMENTATION.md)   |
+| 9 — Shared profile pilot      | [09.0a–09.5](PHASE_09_TASKS.md)              | Phase 8 + operator live scope | [Phase 9 note](../progress/phases/PHASE_9_IMPLEMENTATION.md)   |
 | 10 — Release                  | [10.1–10.5](PHASE_10_TASKS.md)               | Phase 9                       | [Phase 10 note](../progress/phases/PHASE_10_IMPLEMENTATION.md) |
 
 ## Test commands
