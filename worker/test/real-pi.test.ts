@@ -251,3 +251,101 @@ describe.skipIf(!PI_AVAILABLE)('real Pi saved-session model enforcement (04.9b4)
     expect(events.some((e) => e.type === 'run.error' && e.code === 'turn_rejected')).toBe(true);
   }, 30_000);
 });
+
+describe.skipIf(!PI_AVAILABLE)('real Pi endpoint enforcement (04.9e3)', () => {
+  it('rejects a same-named model on a non-allowlisted endpoint', async () => {
+    const port = await startFakeModel({ name: 'read', args: { path: 'README.md' } });
+    dir = mkdtempSync(join(tmpdir(), 'argus-real-pi-endpoint-'));
+    const agentDir = join(dir, 'agent');
+    const sessionDir = join(dir, 'sessions');
+    const cwd = join(dir, 'work');
+    const { mkdirSync, writeFileSync: wf } = await import('node:fs');
+    for (const d of [agentDir, sessionDir, cwd, join(dir, 'home')])
+      mkdirSync(d, { recursive: true });
+    wf(
+      join(agentDir, 'settings.json'),
+      JSON.stringify({ defaultProvider: 'fake-local', defaultModel: 'fake-1' }),
+    );
+    const modelDef = (id: string) => ({
+      id,
+      contextWindow: 128000,
+      maxTokens: 4096,
+      input: ['text'],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    });
+    wf(
+      join(agentDir, 'models.json'),
+      JSON.stringify({
+        providers: {
+          'fake-local': {
+            baseUrl: `http://127.0.0.1:${port}/v1`,
+            api: 'openai-completions',
+            apiKey: 'synthetic-test-key',
+            models: [modelDef('fake-1')],
+          },
+          cloud: {
+            baseUrl: 'https://api.example.com/v1',
+            api: 'openai-completions',
+            apiKey: 'synthetic-test-key',
+            models: [modelDef('fake-1')],
+          },
+        },
+      }),
+    );
+    wf(join(cwd, 'README.md'), 'synthetic readme\n');
+    proc = new PiRpcProcess({
+      piExecutable: 'pi',
+      agentDir,
+      sessionDir,
+      cwd,
+      homeDir: join(dir, 'home'),
+      trustProject: true,
+      modelAllowlist: ['fake-1'],
+      endpointAllowlist: [`http://127.0.0.1:${port}/v1`],
+    });
+    const events: RunEvent[] = [];
+    proc.onEvent((event) => events.push(event));
+    await proc.ensureReady(15_000);
+    await expect(
+      proc.submitTurn({
+        runId: 'run-endpoint',
+        prompt: 'hello',
+        modelId: 'cloud/fake-1',
+        epoch: 1,
+      }),
+    ).rejects.toThrow(/endpoint is not in the local allowlist/);
+    expect(events.some((e) => e.type === 'run.error' && e.code === 'turn_rejected')).toBe(true);
+  }, 30_000);
+});
+
+describe.skipIf(!PI_AVAILABLE)('real Pi missing model state (04.9e3)', () => {
+  it('rejects a turn when the session reports no model', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-real-pi-nomodel-'));
+    const agentDir = join(dir, 'agent');
+    const sessionDir = join(dir, 'sessions');
+    const cwd = join(dir, 'work');
+    const { mkdirSync, writeFileSync: wf } = await import('node:fs');
+    for (const d of [agentDir, sessionDir, cwd, join(dir, 'home')])
+      mkdirSync(d, { recursive: true });
+    wf(join(agentDir, 'settings.json'), JSON.stringify({}));
+    wf(join(agentDir, 'models.json'), JSON.stringify({ providers: {} }));
+    proc = new PiRpcProcess({
+      piExecutable: 'pi',
+      agentDir,
+      sessionDir,
+      cwd,
+      homeDir: join(dir, 'home'),
+      trustProject: true,
+      modelAllowlist: ['fake-1'],
+      endpointAllowlist: ['http://127.0.0.1:11434/v1'],
+    });
+    const events: RunEvent[] = [];
+    proc.onEvent((event) => events.push(event));
+    await proc.ensureReady(15_000);
+    await expect(
+      proc.submitTurn({ runId: 'run-nomodel', prompt: 'hello', epoch: 1 }),
+    ).rejects.toThrow(
+      /session model is unknown|not in the local allowlist|endpoint is not in the local allowlist/,
+    );
+  }, 30_000);
+});

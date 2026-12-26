@@ -127,6 +127,11 @@ awk '/^  pi-worker:/,/^volumes:/' "$RENDERED" | grep -Eq 'relay-bridge|relay-exe
   && fail 'worker mounts a relay credential directory'
 awk '/^  pi-worker:/,/^volumes:/' "$RENDERED" | grep -Fq 'docker/certs/worker' \
   || fail 'worker does not mount its own identity'
+# The worker's only networks are execution (relay) and
+# worker-egress (scoped model path); no bridge (control
+# plane) attachment is possible.
+worker_networks=$(awk '/^  pi-worker:/,/^volumes:/' "$RENDERED" | grep -A2 '^    networks:' | grep -E '^      [a-z]' | sed 's/:.*//' | tr -d ' ' | sort | tr '\n' ' ')
+[ "$worker_networks" = 'execution worker-egress ' ] || fail "worker networks are not isolated: $worker_networks"
 rm -f "$RENDERED"
 
 docker compose -p "$PROJECT" -f compose.yaml -f compose.pilot.yaml \

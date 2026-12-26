@@ -114,7 +114,41 @@ describe('egress gateway (04.4)', () => {
         });
         socket.on('error', reject);
       }),
-    ).resolves.toContain('405');
+    ).resolves.toContain('403');
+  });
+
+  it('allows CONNECT only for exact allowlisted host:port pairs (04.9e3)', async () => {
+    const fixture = await startFixture();
+    const firstGateway = gateway;
+    gateway = createGateway({
+      policy: createEgressPolicy(['127.0.0.1']),
+      allowedModels: ['local-model-1'],
+      allowedPaths: ['/api/chat'],
+      allowedConnectHosts: [`127.0.0.1:${fixture.upstreamPort}`],
+    });
+    const gatewayPort = await listen(gateway);
+    const status = await new Promise<string>((resolve, reject) => {
+      const socket = netConnect(gatewayPort, '127.0.0.1', () => {
+        socket.write(
+          `CONNECT 127.0.0.1:${fixture.upstreamPort} HTTP/1.1\r\nHost: 127.0.0.1:${fixture.upstreamPort}\r\n\r\n`,
+        );
+      });
+      let data = '';
+      socket.on('data', (chunk: Buffer) => {
+        data += chunk.toString('utf8');
+        if (data.includes('200 Connection Established')) {
+          socket.write('GET /api/chat HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n');
+        }
+        if (data.includes('"ok":true')) {
+          socket.destroy();
+          resolve(data);
+        }
+      });
+      socket.on('error', reject);
+    });
+    await new Promise<void>((resolve) => firstGateway.close(() => resolve()));
+    expect(status).toContain('200 Connection Established');
+    expect(status).toContain('"ok":true');
   });
 
   it('denies redirects to non-allowlisted targets', async () => {

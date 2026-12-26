@@ -75,6 +75,7 @@ export function createWorkerRuntime(
     trustProject: config.trustProject,
     defaultProvider: process.env['WORKER_PI_PROVIDER'] || undefined,
     modelAllowlist: policy.allowedModels,
+    endpointAllowlist: policy.allowedEndpoints,
     toolGate: new ToolGate(grantCheck),
     // Tool effects re-verify live ownership at decision time
     // (04.9e2), not only at spawn/command admission.

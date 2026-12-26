@@ -36,6 +36,9 @@ export interface PiRpcOptions {
   readonly modelAllowlist?: readonly string[];
   /** Re-checked at every tool-effect decision (04.9e2). */
   readonly ownershipCheck?: () => boolean;
+  /** When set, the session model's exact base URL must match
+   *  an allowlisted local endpoint before prompting (04.9e3). */
+  readonly endpointAllowlist?: readonly string[];
 }
 
 const MAX_STDERR_BYTES = 64 * 1024;
@@ -198,6 +201,12 @@ export class PiRpcProcess implements PiProcess {
             HOME: this.options.homeDir,
             PI_CODING_AGENT_DIR: this.options.agentDir,
             LANG: 'C.UTF-8',
+            // Model traffic tunnels through the scoped egress
+            // gateway (CONNECT allowlist) when the worker sets
+            // these; Pi honors them via its proxy dispatcher.
+            ...(process.env['HTTP_PROXY'] ? { HTTP_PROXY: process.env['HTTP_PROXY'] } : {}),
+            ...(process.env['HTTPS_PROXY'] ? { HTTPS_PROXY: process.env['HTTPS_PROXY'] } : {}),
+            ...(process.env['NO_PROXY'] ? { NO_PROXY: process.env['NO_PROXY'] } : {}),
             ...(this.options.toolGate && gatePort
               ? {
                   ARGUS_TOOL_GATE_URL: `http://127.0.0.1:${gatePort}/gate`,
@@ -340,13 +349,18 @@ export class PiRpcProcess implements PiProcess {
       // saved-session models must be allowlisted too.
       const state = await this.request<{
         sessionId?: string;
-        model?: { provider?: string; id?: string };
+        model?: { provider?: string; id?: string; baseUrl?: string };
       }>({
         type: 'get_state',
       });
       if (state.sessionId) {
         this.runSessions.set(turn.runId, state.sessionId);
         this.activeRun.set(turn.runId, { sessionId: state.sessionId, epoch: turn.epoch });
+      }
+      // Fail closed: with an allowlist configured, a missing or
+      // unrecognized session model is a rejection, not a pass.
+      if (this.options.modelAllowlist && !state.model) {
+        throw new Error('session model is unknown; refusing to prompt');
       }
       if (state.model && this.options.modelAllowlist) {
         const candidates = [
@@ -356,6 +370,13 @@ export class PiRpcProcess implements PiProcess {
         if (!candidates.some((c) => c && this.options.modelAllowlist!.includes(c))) {
           throw new Error('session model is not in the local allowlist');
         }
+      }
+      if (this.options.endpointAllowlist && state.model) {
+        const baseUrl = (state.model.baseUrl ?? '').replace(/\/+$/, '');
+        const allowed = this.options.endpointAllowlist.some(
+          (endpoint) => endpoint.replace(/\/+$/, '') === baseUrl,
+        );
+        if (!allowed) throw new Error('session model endpoint is not in the local allowlist');
       }
       this.emit(
         {

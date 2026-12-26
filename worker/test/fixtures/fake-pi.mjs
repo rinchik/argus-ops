@@ -29,7 +29,11 @@ rl.on('line', (line) => {
   }
   switch (cmd.type) {
     case 'get_state':
-      respond(cmd, { sessionId: 'synthetic-session-1', sessionFile: '/fake/session.jsonl' });
+      respond(cmd, {
+        sessionId: 'synthetic-session-1',
+        sessionFile: '/fake/session.jsonl',
+        model: { provider: 'synthetic-local', id: 'local-1', baseUrl: 'http://127.0.0.1:11434/v1' },
+      });
       break;
     case 'new_session':
       respond(cmd, { cancelled: false });

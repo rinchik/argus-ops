@@ -1,19 +1,24 @@
 import { lookup } from 'node:dns/promises';
+import { connect as netConnect } from 'node:net';
 import { request as httpRequest, createServer, type Server } from 'node:http';
 import type { EgressPolicy } from './policy.js';
 
 /**
- * Scoped egress gateway (task 04.4, X3). A forward proxy for
- * absolute-URI HTTP requests only, enforcing: host allowlist,
- * private-IP DNS resolution, method allowlist, Ollama path
- * contracts (no model management), allowlisted model names,
- * no CONNECT, and no cross-allowlist redirects. It never
- * forwards credentials and is not a generic proxy.
+ * Scoped egress gateway (task 04.4, X3; CONNECT in 04.9e3).
+ * A forward proxy for absolute-URI HTTP requests only, enforcing:
+ * host allowlist, private-IP DNS resolution, method allowlist,
+ * Ollama path contracts (no model management), allowlisted model
+ * names, no cross-allowlist redirects. CONNECT is allowed only
+ * for exact host:port pairs in allowedConnectHosts (the pinned
+ * Pi client tunnels model traffic this way); there is no
+ * generic proxy and no credential forwarding.
  */
 export interface GatewayConfig {
   readonly policy: EgressPolicy;
   readonly allowedModels: readonly string[];
   readonly allowedPaths: readonly string[];
+  /** Exact `host:port` authorities permitted for CONNECT. */
+  readonly allowedConnectHosts?: readonly string[];
 }
 
 const ALLOWED_METHODS = new Set(['GET', 'POST']);
@@ -142,11 +147,54 @@ export function createGateway(config: GatewayConfig): Server {
       upstream.end(body);
     })();
   });
-  server.on('connect', (_req, socket) => {
-    socket.write(
-      'HTTP/1.1 405 Method Not Allowed\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{"error":"CONNECT is denied"}',
-    );
-    socket.end();
+  server.on('connect', (req, socket, head) => {
+    void (async () => {
+      const authority = (req.url ?? '').toLowerCase();
+      const allowed = (config.allowedConnectHosts ?? []).map((entry) => entry.toLowerCase());
+      if (!allowed.includes(authority)) {
+        socket.write(
+          'HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{"error":"CONNECT authority is not in the allowlist"}',
+        );
+        socket.end();
+        return;
+      }
+      const separator = authority.lastIndexOf(':');
+      const host = authority.slice(0, separator);
+      const port = Number(authority.slice(separator + 1));
+      if (!host || !Number.isInteger(port) || port < 1 || port > 65535) {
+        socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+        socket.end();
+        return;
+      }
+      let address: string;
+      try {
+        ({ address } = await lookup(host));
+      } catch {
+        socket.write('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n');
+        socket.end();
+        return;
+      }
+      if (!isPrivateIp(address)) {
+        socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+        socket.end();
+        return;
+      }
+      const upstream = netConnect({ host, port });
+      upstream.once('error', () => {
+        if (!socket.destroyed) {
+          socket.write('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n');
+          socket.end();
+        }
+      });
+      upstream.once('connect', () => {
+        socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+        if (head?.length) upstream.write(head);
+        socket.pipe(upstream);
+        upstream.pipe(socket);
+        socket.once('close', () => upstream.destroy());
+        upstream.once('close', () => socket.destroy());
+      });
+    })();
   });
   return server;
 }
