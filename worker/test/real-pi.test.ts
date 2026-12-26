@@ -205,20 +205,49 @@ describe.skipIf(!PI_AVAILABLE)('real Pi saved-session model enforcement (04.9b4)
     const sessionDir = join(dir, 'sessions');
     const cwd = join(dir, 'work');
     const { mkdirSync, writeFileSync: wf } = await import('node:fs');
-    for (const d of [agentDir, sessionDir, cwd, join(dir, 'home')]) mkdirSync(d, { recursive: true });
-    wf(join(agentDir, 'settings.json'), JSON.stringify({ defaultProvider: 'fake-local', defaultModel: 'fake-1' }));
-    wf(join(agentDir, 'models.json'), JSON.stringify({
-      providers: { 'fake-local': { baseUrl: `http://127.0.0.1:${port}/v1`, api: 'openai-completions', apiKey: 'synthetic-test-key', models: [{ id: 'fake-1', contextWindow: 128000, maxTokens: 4096, input: ['text'], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }] } },
-    }));
+    for (const d of [agentDir, sessionDir, cwd, join(dir, 'home')])
+      mkdirSync(d, { recursive: true });
+    wf(
+      join(agentDir, 'settings.json'),
+      JSON.stringify({ defaultProvider: 'fake-local', defaultModel: 'fake-1' }),
+    );
+    wf(
+      join(agentDir, 'models.json'),
+      JSON.stringify({
+        providers: {
+          'fake-local': {
+            baseUrl: `http://127.0.0.1:${port}/v1`,
+            api: 'openai-completions',
+            apiKey: 'synthetic-test-key',
+            models: [
+              {
+                id: 'fake-1',
+                contextWindow: 128000,
+                maxTokens: 4096,
+                input: ['text'],
+                cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+              },
+            ],
+          },
+        },
+      }),
+    );
     wf(join(cwd, 'README.md'), 'synthetic readme\n');
     proc = new PiRpcProcess({
-      piExecutable: 'pi', agentDir, sessionDir, cwd, homeDir: join(dir, 'home'),
-      trustProject: true, modelAllowlist: ['other-model'],
+      piExecutable: 'pi',
+      agentDir,
+      sessionDir,
+      cwd,
+      homeDir: join(dir, 'home'),
+      trustProject: true,
+      modelAllowlist: ['other-model'],
     });
     const events: RunEvent[] = [];
     proc.onEvent((event) => events.push(event));
     await proc.ensureReady(15_000);
-    await expect(proc.submitTurn({ runId: 'run-model', prompt: 'hello', epoch: 1 })).rejects.toThrow(/not in the local allowlist/);
+    await expect(
+      proc.submitTurn({ runId: 'run-model', prompt: 'hello', epoch: 1 }),
+    ).rejects.toThrow(/not in the local allowlist/);
     expect(events.some((e) => e.type === 'run.error' && e.code === 'turn_rejected')).toBe(true);
   }, 30_000);
 });

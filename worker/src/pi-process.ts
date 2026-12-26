@@ -68,7 +68,10 @@ export class FakePiProcess implements PiProcess {
       type: 'run.done',
     });
     this.active.delete(turn.runId);
-    return Promise.resolve({ disposition: 'started', sessionId: turn.sessionId ?? 'session-synthetic-1' });
+    return Promise.resolve({
+      disposition: 'started',
+      sessionId: turn.sessionId ?? 'session-synthetic-1',
+    });
   }
 
   abort(runId: string): void {

@@ -27,7 +27,9 @@ function main(): void {
       // publishes no host port for this service.
       runtime.server.listen(config.executionPort, '0.0.0.0', resolve);
     });
-    console.log(`worker ${config.workerId} listening on 0.0.0.0:${config.executionPort} (internal network only)`);
+    console.log(
+      `worker ${config.workerId} listening on 0.0.0.0:${config.executionPort} (internal network only)`,
+    );
     const shutdown = (): void => {
       void runtime.stop().then(() => process.exit(0));
     };

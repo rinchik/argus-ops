@@ -54,9 +54,7 @@ export function createWorkerRuntime(
   }
   const policy = loadProviderPolicy(process.env);
   if (policy.allowedEndpoints.length === 0 || policy.allowedModels.length === 0) {
-    throw new Error(
-      'worker runtime requires non-empty provider endpoint and model allowlists',
-    );
+    throw new Error('worker runtime requires non-empty provider endpoint and model allowlists');
   }
   const homeDir = options.homeDir ?? '/var/lib/argus/home';
   mkdirSync(config.piSessionDir, { recursive: true });
@@ -74,12 +72,11 @@ export function createWorkerRuntime(
     modelAllowlist: policy.allowedModels,
     toolGate: new ToolGate(grantCheck),
   });
-  const leaseCheck: (expectedEpoch?: number) => boolean =
-    options.fenceDir
-      ? fenceLeaseCheck(options.fenceDir)
-      : options.journalSnapshot !== undefined
-        ? () => validateWorkerAccess(options.journalSnapshot!, options.fenceNonceHash ?? null)
-        : (options.leaseCheck ?? fenceLeaseCheck(config.fenceDir ?? '/var/lib/argus/fence'));
+  const leaseCheck: (expectedEpoch?: number) => boolean = options.fenceDir
+    ? fenceLeaseCheck(options.fenceDir)
+    : options.journalSnapshot !== undefined
+      ? () => validateWorkerAccess(options.journalSnapshot!, options.fenceNonceHash ?? null)
+      : (options.leaseCheck ?? fenceLeaseCheck(config.fenceDir ?? '/var/lib/argus/fence'));
   const serverConfig: ExecutionServerConfig = {
     ...config,
     certFile: config.executionCertFile,

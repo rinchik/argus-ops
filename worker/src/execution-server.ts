@@ -143,8 +143,13 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
           return;
         }
         if (request.modelId) {
-          const suffix = request.modelId.includes('/') ? request.modelId.split('/').slice(1).join('/') : request.modelId;
-          if (!config.modelAllowlist.includes(request.modelId) && !config.modelAllowlist.includes(suffix)) {
+          const suffix = request.modelId.includes('/')
+            ? request.modelId.split('/').slice(1).join('/')
+            : request.modelId;
+          if (
+            !config.modelAllowlist.includes(request.modelId) &&
+            !config.modelAllowlist.includes(suffix)
+          ) {
             sendJson(res, 403, { error: 'model is not in the local allowlist' });
             return;
           }

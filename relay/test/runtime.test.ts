@@ -3,7 +3,10 @@ import { RelayRuntime } from '../src/runtime.js';
 import type { BridgeClient, BridgeCommandRow } from '../src/bridge-client.js';
 import type { ExecutionClient } from '../src/execution-client.js';
 
-function stubBridge(initial: BridgeCommandRow[], failAckFirst = false): {
+function stubBridge(
+  initial: BridgeCommandRow[],
+  failAckFirst = false,
+): {
   bridge: BridgeClient;
   claimed: BridgeCommandRow[];
   appended: unknown[];
@@ -73,7 +76,10 @@ function stubExecution(workerStatus = 200): ExecutionClient & { calls: unknown[]
     calls,
     async sendCommand(input) {
       calls.push(input);
-      return { status: workerStatus, body: JSON.stringify({ op: 'submit', runId: `run-${input.id}` }) };
+      return {
+        status: workerStatus,
+        body: JSON.stringify({ op: 'submit', runId: `run-${input.id}` }),
+      };
     },
     async fetchEvents(runId, afterCursor = 0) {
       if (afterCursor > 0) return { events: [], nextCursor: afterCursor };

@@ -20,10 +20,30 @@ export interface BridgeClient {
   register(workerId: string, epoch: number): Promise<{ status: number; body: string }>;
   status(): Promise<{ status: number; body: string }>;
   claim(workerId: string, epoch: number): Promise<{ status: number; body: string }>;
-  ack(commandId: string, workerId: string, epoch: number): Promise<{ status: number; body: string }>;
-  complete(commandId: string, workerId: string, epoch: number, responseDigest: string, responseBody: string): Promise<{ status: number; body: string }>;
-  reject(commandId: string, workerId: string, epoch: number): Promise<{ status: number; body: string }>;
-  appendEvent(input: { runId: string; cursor: number; type: string; payloadJson: string; epoch: number }): Promise<{ status: number; body: string }>;
+  ack(
+    commandId: string,
+    workerId: string,
+    epoch: number,
+  ): Promise<{ status: number; body: string }>;
+  complete(
+    commandId: string,
+    workerId: string,
+    epoch: number,
+    responseDigest: string,
+    responseBody: string,
+  ): Promise<{ status: number; body: string }>;
+  reject(
+    commandId: string,
+    workerId: string,
+    epoch: number,
+  ): Promise<{ status: number; body: string }>;
+  appendEvent(input: {
+    runId: string;
+    cursor: number;
+    type: string;
+    payloadJson: string;
+    epoch: number;
+  }): Promise<{ status: number; body: string }>;
   startReconnect(onFailure: () => void): void;
   stop(): void;
 }

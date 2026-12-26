@@ -70,10 +70,7 @@ export function readOwnershipJournal(fenceDir: string): OwnershipJournal | null 
   return journal as OwnershipJournal;
 }
 
-export function validateOwnership(
-  fenceDir: string,
-  expectedEpoch?: number,
-): boolean {
+export function validateOwnership(fenceDir: string, expectedEpoch?: number): boolean {
   const journal = readOwnershipJournal(fenceDir);
   const fence = readFenceRecord(fenceDir);
   if (!journal || !fence) return false;

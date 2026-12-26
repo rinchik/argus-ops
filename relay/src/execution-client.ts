@@ -19,7 +19,10 @@ export interface ExecutionClient {
     modelId?: string;
     runId?: string;
   }): Promise<{ status: number; body: string }>;
-  fetchEvents(runId: string, afterCursor?: number): Promise<{ events: unknown[]; nextCursor: number }>;
+  fetchEvents(
+    runId: string,
+    afterCursor?: number,
+  ): Promise<{ events: unknown[]; nextCursor: number }>;
   heartbeat(): Promise<{ status: number; body: string }>;
   uploadArtifactChunk(input: {
     transferId: string;

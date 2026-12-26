@@ -107,13 +107,15 @@ describe('PiRpcProcess single turn and deltas (04.9b3)', () => {
     proc.onEvent((event) => events.push(event));
     await proc.ensureReady(5_000);
     const first = proc.submitTurn({ runId: 'run-a', prompt: 'hello', epoch: 1 });
-    await expect(
-      proc.submitTurn({ runId: 'run-b', prompt: 'overlap', epoch: 1 }),
-    ).rejects.toThrow(/already active/);
+    await expect(proc.submitTurn({ runId: 'run-b', prompt: 'overlap', epoch: 1 })).rejects.toThrow(
+      /already active/,
+    );
     await first;
     await new Promise((resolve) => setTimeout(resolve, 200));
     const deltas = events.filter((e) => e.type === 'run.delta');
-    expect(deltas.every((e) => e.type !== 'run.delta' || !e.text.includes('secret thought'))).toBe(true);
+    expect(deltas.every((e) => e.type !== 'run.delta' || !e.text.includes('secret thought'))).toBe(
+      true,
+    );
     expect(events.at(-1)?.type).toBe('run.done');
   });
 });

@@ -66,7 +66,10 @@ export class RelayRuntime {
 
   private schedule(): void {
     if (this.stopping) return;
-    this.timer = setTimeout(() => void this.tick().finally(() => this.schedule()), this.pollIntervalMs);
+    this.timer = setTimeout(
+      () => void this.tick().finally(() => this.schedule()),
+      this.pollIntervalMs,
+    );
     this.timer.unref();
   }
 
@@ -75,7 +78,11 @@ export class RelayRuntime {
     // Retry lost acks first: worker already accepted, so never
     // redispatch; only confirm completion with the bridge.
     for (const pending of [...this.pendingAcks]) {
-      const acked = await this.options.bridge.ack(pending.commandId, this.options.workerId, this.options.epoch);
+      const acked = await this.options.bridge.ack(
+        pending.commandId,
+        this.options.workerId,
+        this.options.epoch,
+      );
       if (acked.status === 200 || acked.status === 409) {
         const done = await this.options.bridge.complete(
           pending.commandId,
@@ -136,7 +143,11 @@ export class RelayRuntime {
       return;
     }
     const digest = createHash('sha256').update(response.body, 'utf8').digest('hex');
-    this.pendingAcks.push({ commandId: command.id, responseDigest: digest, responseBody: response.body });
+    this.pendingAcks.push({
+      commandId: command.id,
+      responseDigest: digest,
+      responseBody: response.body,
+    });
     if (input.op === 'submit') {
       this.cursors.set(`run-${command.id}`, 0);
     }
@@ -149,7 +160,11 @@ export class RelayRuntime {
     // without claiming: simplest is to attempt the latest ack.
     const pending = this.pendingAcks.at(-1);
     if (!pending) return;
-    const acked = await this.options.bridge.ack(pending.commandId, this.options.workerId, this.options.epoch);
+    const acked = await this.options.bridge.ack(
+      pending.commandId,
+      this.options.workerId,
+      this.options.epoch,
+    );
     if (acked.status === 200 || acked.status === 409) {
       const done = await this.options.bridge.complete(
         pending.commandId,

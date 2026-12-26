@@ -229,7 +229,11 @@ export class PiRpcProcess implements PiProcess {
   private handleExit(): void {
     for (const [runId, turn] of [...this.activeRun]) {
       this.activeRun.delete(runId);
-      this.emit({ type: 'run.error', code: 'pi_exited', message: 'pi process exited' }, runId, turn.epoch);
+      this.emit(
+        { type: 'run.error', code: 'pi_exited', message: 'pi process exited' },
+        runId,
+        turn.epoch,
+      );
     }
     this.failPending(new Error('pi process exited'));
   }
@@ -243,10 +247,7 @@ export class PiRpcProcess implements PiProcess {
   }
 
   /** Send a command with a unique id; resolve with its response data. */
-  private request<T = unknown>(
-    record: Record<string, unknown>,
-    timeoutMs = 10_000,
-  ): Promise<T> {
+  private request<T = unknown>(record: Record<string, unknown>, timeoutMs = 10_000): Promise<T> {
     if (!this.child) return Promise.reject(new Error('pi process is not running'));
     const id = `rpc-${++this.requestSeq}`;
     return new Promise<T>((resolve, reject) => {
@@ -261,7 +262,11 @@ export class PiRpcProcess implements PiProcess {
 
   private pending = new Map<
     string,
-    { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
+    {
+      resolve: (value: unknown) => void;
+      reject: (error: Error) => void;
+      timer: ReturnType<typeof setTimeout>;
+    }
   >();
   private requestSeq = 0;
 
@@ -320,12 +325,16 @@ export class PiRpcProcess implements PiProcess {
         const [provider, ...rest] = turn.modelId.split('/');
         const modelId = rest.length ? rest.join('/') : provider;
         const resolvedProvider = rest.length ? provider : this.options.defaultProvider;
-        if (!resolvedProvider) throw new Error('modelId must be provider/model or a default provider is required');
+        if (!resolvedProvider)
+          throw new Error('modelId must be provider/model or a default provider is required');
         await this.request({ type: 'set_model', provider: resolvedProvider, modelId });
       }
       // Verify the session's actual model before any prompt:
       // saved-session models must be allowlisted too.
-      const state = await this.request<{ sessionId?: string; model?: { provider?: string; id?: string } }>({
+      const state = await this.request<{
+        sessionId?: string;
+        model?: { provider?: string; id?: string };
+      }>({
         type: 'get_state',
       });
       if (state.sessionId) {
@@ -333,14 +342,29 @@ export class PiRpcProcess implements PiProcess {
         this.activeRun.set(turn.runId, { sessionId: state.sessionId, epoch: turn.epoch });
       }
       if (state.model && this.options.modelAllowlist) {
-        const candidates = [`${state.model.provider ?? ''}/${state.model.id ?? ''}`, state.model.id ?? ''];
+        const candidates = [
+          `${state.model.provider ?? ''}/${state.model.id ?? ''}`,
+          state.model.id ?? '',
+        ];
         if (!candidates.some((c) => c && this.options.modelAllowlist!.includes(c))) {
           throw new Error('session model is not in the local allowlist');
         }
       }
-      this.emit({ type: 'run.started', sessionId: this.runSessions.get(turn.runId) ?? turn.sessionId ?? 'pending' }, turn.runId);
-      const data = await this.request<{ disposition?: string }>({ type: 'prompt', message: turn.prompt });
-      const disposition = data.disposition === 'handled' || data.disposition === 'queued' ? data.disposition : 'started';
+      this.emit(
+        {
+          type: 'run.started',
+          sessionId: this.runSessions.get(turn.runId) ?? turn.sessionId ?? 'pending',
+        },
+        turn.runId,
+      );
+      const data = await this.request<{ disposition?: string }>({
+        type: 'prompt',
+        message: turn.prompt,
+      });
+      const disposition =
+        data.disposition === 'handled' || data.disposition === 'queued'
+          ? data.disposition
+          : 'started';
       if (disposition === 'handled') {
         const epoch = this.activeRun.get(turn.runId)?.epoch;
         this.activeRun.delete(turn.runId);
@@ -351,7 +375,11 @@ export class PiRpcProcess implements PiProcess {
       const epoch = this.activeRun.get(turn.runId)?.epoch;
       this.activeRun.delete(turn.runId);
       this.emit(
-        { type: 'run.error', code: 'turn_rejected', message: error instanceof Error ? error.message : 'turn rejected' },
+        {
+          type: 'run.error',
+          code: 'turn_rejected',
+          message: error instanceof Error ? error.message : 'turn rejected',
+        },
         turn.runId,
         epoch,
       );

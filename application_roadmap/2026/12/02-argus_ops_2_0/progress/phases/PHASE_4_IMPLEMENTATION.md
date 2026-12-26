@@ -378,13 +378,14 @@ Files changed: `worker/src/ownership.ts` (new), `worker/src/config.ts`,
 tests `worker/test/ownership.test.ts`, `test/profile-ownership.test.ts`.
 
 Acceptance: worker lease is read fresh from `<fenceDir>/lock/owner.json`
-+ `<fenceDir>/journal.json` (browser only, nonce hash + exact epoch);
-controller mirrors the journal atomically on transitions and
-`canDispatch` verifies the nonce hash. `verifyOwnership()` runs
-before Pi spawn; per-command epoch check in the server. Invalid
-configured manifest and empty provider allowlists refuse startup.
-Worker binds 0.0.0.0 inside the container (internal network only,
-no host port).
+
+- `<fenceDir>/journal.json` (browser only, nonce hash + exact epoch);
+  controller mirrors the journal atomically on transitions and
+  `canDispatch` verifies the nonce hash. `verifyOwnership()` runs
+  before Pi spawn; per-command epoch check in the server. Invalid
+  configured manifest and empty provider allowlists refuse startup.
+  Worker binds 0.0.0.0 inside the container (internal network only,
+  no host port).
 
 Tests: ownership 4/4, profile-ownership 7/7, full verify exit 0.
 
