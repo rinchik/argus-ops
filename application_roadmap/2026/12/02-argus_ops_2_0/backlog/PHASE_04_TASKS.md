@@ -114,7 +114,9 @@ Read X2–X5 and the shared profile P4–P5 sections for every affected boundary
       prompt/session data to the pinned Pi process; qualify version-specific flags, readiness, session
       mapping, tool interception, local provider policy and shutdown; enforce the verified lease at
       effect time, mandatory mTLS peer identity, bounded input, durable dedup and cursor ack/replay.
-      Pass V11–16, V21–22, V26, V30–33 with synthetic native RPC and real pinned Pi.
+      Pass V11–16, V21–22, V26, V30–33 with synthetic native RPC and real pinned Pi. The
+      independent review reopens integration acceptance; resume 04.9e1 after the implemented
+      04.9b1–04.9b4 children and close this parent with 04.9e.
 - [x] **04.9b1 — Blocking tool-call gate.** Replace async abort on `tool_execution_start` with the
       pinned Pi `tool_call` extension hook consulting a loopback-only worker gate server (token,
       bounded body, one-use grants, fail closed). Prove with real Pi 1.10 + synthetic local model
@@ -141,7 +143,7 @@ Read X2–X5 and the shared profile P4–P5 sections for every affected boundary
       handoff, artifact/terminal and operations routes to the actual relay pipeline. In native pilot mode
       disable legacy Pi and Discord execution. Keep the 1.x history and metrics readable. Validate
       startup/shutdown and API authorization with actual composed dependencies.
-- [x] **04.9e — Integrated Compose qualification.** Build a synthetic-only, isolated Compose pilot
+- [ ] **04.9e — Integrated Compose qualification.** Build a synthetic-only, isolated Compose pilot
       with actual service entry points, pinned compatible Pi, scoped local model fixture, reviewed
       synthetic extension and session/memory stores. Prove browser-to-Pi-to-browser prompt/response,
       actual tool authorization, epoch/replay recovery, CLI handoff and store round trips. Verify network
@@ -150,3 +152,85 @@ Read X2–X5 and the shared profile P4–P5 sections for every affected boundary
       npm audit warnings (moderate and critical) seen in isolated builds and resolve or document actual
       runtime exposure. Remove the pilot
       startup guards only as part of the tested composition. No personal mounts or live service pause.
+
+### Independent verification follow-up (04.9e1–04.9e6)
+
+The 8ce6ffd handoff proves real Pi transport in a synthetic in-process integration test and a basic
+Compose chat exchange. Independent review found gaps in isolation, handoff, policy enforcement and
+browser/session composition. Complete the following bounded cards in order. Keep the 04.9e parent
+open until 04.9e6 passes. These are corrections to existing acceptance requirements. Phase 9.0 SSH
+work and owner-profile attachment remain later checkpoints. Codex verifies and coordinates; the local
+model implements the cards. See the [Phase 4 independent review](../progress/phases/PHASE_4_IMPLEMENTATION.md#independent-verification-of-04.9e).
+
+- [ ] **04.9e1 — Safe synthetic Compose pilot and truthful fixture assertions.** Repair
+      `scripts/pilot-smoke.sh`, `compose.pilot.yaml`, `docker/fake-model/server.mjs` and the isolation
+      wrapper. The pilot overlay currently inherits the real `.env` and default host workspace from
+      `compose.yaml`; stage only tracked/intended source and use explicit synthetic configuration,
+      fixture mounts, unique isolated Compose project/images and rendered topology assertions before
+      startup. Keep credential dirs separate by service; use distinct relay bridge/execution client
+      identities and separate worker and bridge server keys. The worker must possess no relay key.
+      Eliminate shared cert-directory mounts and don't build secrets into images. Require a synthetic
+      mount manifest and scope writable state. The fake model currently stringifies a content-block
+      array to `[object Object]`, so `[tool]` does not actually request the destructive marker. Parse
+      the text blocks and prove the tool attempt occurred, was denied, and an explicit successful
+      worker-side negative file check returned. Treat a failed status/exec/API call as a failure.
+      **Pass:** real pinned Pi replies with the expected text, actual marker attempt and gate denial
+      are evidenced, no marker, isolation and identity separation proven, full verify green.
+- [ ] **04.9e2 — Safe browser/CLI ownership lifecycle.** Inspect `src/api/routes/pi-profile.ts`,
+      `src/sessions/profile-ownership.ts`, `worker/src/main.ts`, `worker/src/runtime.ts`, and the
+      CLI handoff helper. Release currently removes the fence without stopping Pi; the worker
+      checks its lease at initial spawn and command admission only. Deny new work immediately when
+      release begins; drain and fully close Pi, extensions and terminal/memory handles; require a
+      verified worker shutdown acknowledgment before marking released or allowing CLI ownership.
+      Mismatch, timeout or crash remains uncertain. Keep coordination files non-writable by the
+      worker; verify live ownership and epoch at the tool effect point. Handle reacquire with a fresh
+      worker process and epoch. Wire genuine relay/worker readiness, since `config.bridge.enabled`
+      currently reports connected even when the relay is absent. **Pass:** synthetic Compose test
+      acquire → chat → release → process closed → CLI handoff → browser reacquire; stale epoch and
+      release/crash races fail closed, no concurrent mutable store access.
+- [ ] **04.9e3 — Local-inference endpoint enforcement.** `worker/src/runtime.ts` loads the endpoint
+      allowlist but only passes model IDs to the RPC path; the latter accepts model-name suffixes and
+      skips validation if state.model is absent. Validate actual provider, exact endpoint and full
+      model identity before and during inference. The pilot connects to `fake-model` directly over
+      the internal worker-egress network after CONNECT rejection; this proves fixture connectivity
+      but not the required scoped gateway for existing Mac Ollama. Provide a reviewed, exact
+      local-endpoint gateway path compatible with the pinned Pi client and preserve host config.
+      No unrestricted CONNECT or generic proxy, no direct bypass. **Pass:** real Pi synthetic local
+      request succeeds through the scoped gateway; alternate provider with same model ID, model
+      switches, saved cloud endpoint, missing model state, extension auxiliary inference, redirects,
+      nested subprocess/direct socket bypass and external inference all denied. Test V13/V14.
+- [ ] **04.9e4 — Approval, cancellation and event recovery.** Wire the existing one-use approval
+      store through the typed relay/worker grant path (the runtime currently defaults to denying
+      every non-safe-read tool). Validate read-path scope; bind approved actions to actual run/epoch,
+      exact args, expiry and active ownership. Implement valid correlated abort/clear-queue commands
+      with current epoch; `NativeEngine.abort` currently enqueues empty payloads and a fixed epoch.
+      Treat run.error/rejected dispatch as terminal failure; clear accumulated text on all exits.
+      Recover active-run cursors and pending acknowledgments across a relay restart during a run;
+      the current integration restarts only after a completed run. **Pass:** real marker denied
+      before approval, approved harmless marker once, forged/revoked grant denied, cancel settles
+      without continuation, relay restart mid-stream preserves ordered results/cursors and never
+      replays uncertain effects. Verify actual worker status when relay is disconnected.
+- [ ] **04.9e5 — Native browser and session integration.** `web/src/pages/Chat.tsx` still submits
+      legacy web tasks and polls messages, `Sidebar` defaults to a mock port, and the native UI
+      components are not mounted with real data. `NativeEngine.prompt` uses a fixed `native-session`
+      ID; `NativeDispatch` does not pass selected model/session to the actual engine; `TaskManager`
+      creates fresh sessions and injects Argus transcript as context. Wire the real native browser
+      chat/session/model flow and existing resource, file/media, terminal, approvals and memory
+      panels to authenticated native worker-backed routes. Resolve opaque refs server-side and use
+      the native session ID returned by Pi; reopen the same session across independent browser turns.
+      Native Pi owns its own context; keep Argus stats/history/audit without reinjecting transcripts.
+      Show genuine streamed text, progress, code formatting and usable tool results. Existing UI
+      modules and APIs should be reused. Split this card into small session/API and UI subcards if
+      necessary. **Pass:** authenticated synthetic browser interactions select a native session and
+      local model, follow up with same Pi session header, demonstrate actual profile resource and
+      memory fixture views, safe file/terminal operations, approvals, cancel/reconnect and dashboard
+      updates; no mock/default port in actual native routes and no raw reasoning persistence.
+- [ ] **04.9e6 — Requalify integrated MVP.** Run full `./scripts/verify.sh`, opt-in real Pi pipeline
+      test and the corrected isolated Compose pilot, plus actual browser tests from 04.9e5. Record
+      redacted evidence for 04.9e1–04.9e5 and refresh Phase 8 and the progress index. Resolve runtime
+      dependency audit limitations or document verified mitigation for the precise advisory; no
+      force upgrades. Close 04.9b and 04.9e parents and Phase 4 only after all applicable synthetic
+      acceptance checks pass. **Pass:** functional private-browser MVP using synthetic profile/model
+      with enforced local-only inference, correct session continuity, approvals, shutdown and
+      history/metrics. Next card 09.0a (synthetic SSH preparation); personal profile/credentials and
+      real infrastructure stay untouched until later owner-authorized live scope.

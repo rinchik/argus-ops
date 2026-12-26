@@ -2,7 +2,7 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_04_TASKS.md) · [Progress index](README.md)
 
-**Status:** reopened. Module-level work recorded below; integrated native runtime qualification is incomplete. Resume 04.9a–04.9e before Phase 9.
+**Status:** reopened following independent review of 8ce6ffd. Resume 04.9e1–04.9e6 before Phase 9; basic native transport is verified.
 
 - Prerequisite: Phase 3 complete.
 - First card: 04.1.
@@ -495,8 +495,8 @@ Pi 1.10 + synthetic model + worker execution server + mTLS
 bridge + real RelayRuntime) proves enqueue -> dispatch ->
 tool-gate marker block -> cursor-ordered events, session
 continuation by header id, and relay restart recovery with
-no duplicate cursors. `compose.pilot.yaml` + `docker/fake-model`
-+ `scripts/pilot-smoke.sh` run the real entry points in
+no duplicate cursors. `compose.pilot.yaml`, `docker/fake-model`
+and `scripts/pilot-smoke.sh` run the real entry points in
 Compose: acquire ownership, browser task completes with
 `pilot reply`, `[tool]` prompt completes with no marker.
 
@@ -546,3 +546,30 @@ Commit: 04.9e integrated qualification (this commit).
 
 Next: STOP — verification handoff to Codex. Do not start
 Phase 9 (shared-profile pilot) without operator approval.
+
+### Independent verification of 04.9e
+
+Reviewed commit `8ce6ffd`. Independent full verification initially stopped on Markdown formatting in
+this note. Remaining lint, typecheck, tests, build, web and runner gates passed independently
+(327 backend, 47 web, 61 worker, 14 relay, 7 egress; 7 skipped), and the opt-in real-Pi native
+pipeline test passed 1/1. This confirms the core native transport and a real blocking tool hook.
+
+The original pilot was not executed against the live worktree. Its overlay inherits the deployment
+`.env` and host workspace mount and its script bypasses the isolated wrapper. Review-only archived
+copies with unique Compose projects, synthetic workspace/config/credentials and preflight assertions
+ran actual entry points. No real profile or credentials were accessed. Two synthetic API prompts
+completed with the expected model reply. The marker fixture never requested the destructive tool;
+its content conversion drops text blocks. The checked session files show two different native
+session IDs and prior Argus transcript injected into the second prompt. These invalidate the pilot's
+claimed tool-attempt and browser session parity evidence. The original script also treats a failed
+worker exec marker check as success. The separate release review could not establish reliable child
+process status and stopped before claiming a release result; the source-level missing drain is still
+an open gate.
+
+Source review identifies further blocking acceptance gaps: every pilot service receives the same
+certificate directory (including the relay private key); release does not close the Pi child before
+freeing the fence; worker provider endpoint policy is unused by actual inference and the gateway is
+bypassed; readiness reports bridge configuration instead of actual connectivity; native approval
+and cancellation are incomplete; the browser route still uses polling/legacy chat and mock sidebar
+ports. Real profile attachment is blocked. Continue 04.9e1–04.9e6 in order and retain the verified
+transport and blocking hook. No application code was changed by this review.

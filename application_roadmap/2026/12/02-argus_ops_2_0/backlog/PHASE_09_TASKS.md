@@ -10,7 +10,7 @@
 **Test shorthand:** see the [backlog index](ARGUS_OPS_2_0_BACKLOG.md#test-commands). Complete cards
 sequentially and close them only with acceptance evidence and the full gate.
 
-Read live acceptance in validation P3 and security S3–S6. The reopened Phase 4 runtime integration cards 04.9a–04.9e are blocking prerequisites, including the updated Phase 8 qualification decision. The operator must explicitly choose native
+Read live acceptance in validation P3 and security S3–S6. The reopened Phase 4 runtime integration cards through 04.9e6 are blocking prerequisites, including the updated Phase 8 qualification decision. The operator must explicitly choose native
 profile, host Pi version and compatible Linux worker image, approved local endpoints, project roots, VPN identity and authorized
 live tests. Never guess identifiers or start real-profile mutation without scope. Document safe
 metadata, not actual content. Container local inference and egress gate must already be proven.
@@ -20,7 +20,7 @@ metadata, not actual content. Container local inference and egress gate must alr
 Owner decision: use the existing Mac SSH identities and server accounts for the first local Argus
 launch. Dedicated per-server accounts and keys are a later continuous-improvement task. The goal is
 that a browser prompt can ask Pi to SSH into an existing server, investigate logs and report findings
-using the familiar CLI workflow. These cards start after 04.9e and refreshed Phase 8 qualification;
+using the familiar CLI workflow. These cards start after 04.9e6 and refreshed Phase 8 qualification;
 finish the active Phase 4 work in its existing order. Complete both cards with synthetic credentials
 before attaching the real shared profile or selecting actual SSH identities.
 
