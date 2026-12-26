@@ -348,6 +348,22 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 10,
+    name: 'bridge-heartbeats',
+    up(db) {
+      // Relay/worker liveness for genuine runner readiness (04.9e2).
+      // A heartbeat is evidence, not configuration: readiness is
+      // false when no registration has been seen recently.
+      db.exec(`
+        CREATE TABLE bridge_heartbeats (
+          worker_id TEXT PRIMARY KEY,
+          epoch INTEGER NOT NULL,
+          last_seen_at TEXT NOT NULL
+        );
+      `);
+    },
+  },
 ];
 
 export interface MigrationResult {

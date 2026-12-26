@@ -37,6 +37,7 @@ interface PendingAck {
 export class RelayRuntime {
   private readonly pollIntervalMs: number;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private heartbeatTimer: ReturnType<typeof setInterval> | undefined;
   private stopping = false;
   private readonly cursors = new Map<string, number>();
   private readonly pendingAcks: PendingAck[] = [];
@@ -56,11 +57,19 @@ export class RelayRuntime {
     }
     this.stopping = false;
     this.schedule();
+    // Re-register on an interval so the control plane can
+    // distinguish a live relay from a stale configuration
+    // (04.9e2). Failures keep the loop alive; the next tick
+    // retries naturally.
+    this.heartbeatTimer = setInterval(() => {
+      void this.register().catch(() => undefined);
+    }, 5_000);
   }
 
   stop(): void {
     this.stopping = true;
     if (this.timer) clearTimeout(this.timer);
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
     this.options.execution.stop();
   }
 

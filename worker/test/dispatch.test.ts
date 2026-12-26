@@ -205,3 +205,45 @@ describe('execution dispatch (04.9b)', () => {
     ).toThrow(/fingerprint allowlist/);
   });
 });
+
+describe('execution shutdown (04.9e2)', () => {
+  it('drains via onShutdown and only then acknowledges', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-worker-'));
+    let stopped = false;
+    const server = createExecutionServer(
+      {
+        workerId: 'worker-1',
+        enabled: true,
+        piExecutable: '/fake/pi',
+        piAgentDir: '/fake/agent',
+        piSessionDir: '/fake/sessions',
+        executionPort: 0,
+        allowedClientFingerprints: [],
+        journalDir: join(dir, 'journal'),
+        onShutdown: async () => {
+          stopped = true;
+        },
+      },
+      new FakePiProcess(),
+    );
+    const port = await listen(server);
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/commands`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          protocolVersion: 1,
+          kind: 'request',
+          id: 'shutdown-1',
+          epoch: 1,
+          op: 'shutdown',
+        }),
+      });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ op: 'shutdown', stopped: true });
+      expect(stopped).toBe(true);
+    } finally {
+      server.close();
+    }
+  });
+});

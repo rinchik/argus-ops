@@ -115,7 +115,12 @@ export async function createApp(
     ? new NativeEngine({
         store,
         synthetic: false,
-        runnerConnected: () => config.bridge.enabled,
+        runnerConnected: () => {
+          const hb = store.lastBridgeHeartbeat();
+          return (
+            config.bridge.enabled && hb !== null && Date.now() - Date.parse(hb.lastSeenAt) <= 10_000
+          );
+        },
         canDispatch: () => ownership.canDispatch(),
       })
     : null;
@@ -217,12 +222,28 @@ export async function createApp(
     taskOps,
     nativeDispatch: nativeEngine
       ? new NativeDispatch(store, taskOps, {
-          runnerConnected: () => config.bridge.enabled,
+          runnerConnected: () => {
+            const hb = store.lastBridgeHeartbeat();
+            return (
+              config.bridge.enabled &&
+              hb !== null &&
+              Date.now() - Date.parse(hb.lastSeenAt) <= 10_000
+            );
+          },
           canDispatch: () => ownership.canDispatch(),
         })
       : undefined,
     runnerStatus: nativeEngine
-      ? () => ({ connected: config.bridge.enabled, synthetic: false })
+      ? () => {
+          const hb = store.lastBridgeHeartbeat();
+          return {
+            connected:
+              config.bridge.enabled &&
+              hb !== null &&
+              Date.now() - Date.parse(hb.lastSeenAt) <= 10_000,
+            synthetic: false,
+          };
+        }
       : undefined,
     profileOwnership: {
       fence,

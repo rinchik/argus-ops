@@ -31,7 +31,7 @@ import { registerNativeTerminalRoutes } from './routes/native-terminals.js';
 import { registerNativeGitRoutes } from './routes/native-git.js';
 import { registerNativeActionRoutes } from './routes/native-actions.js';
 import { registerOpsRoutes } from './routes/ops.js';
-import type { OwnershipFence } from '../sessions/profile-ownership.js';
+import type { OwnershipFence, ProfileOwnership } from '../sessions/profile-ownership.js';
 
 const disabledFence: OwnershipFence = {
   acquire: () => false,
@@ -149,7 +149,13 @@ export interface ApiServerOptions {
   /** Directory of native session files for message counts (05.1). */
   readonly nativeSessionDir?: string;
   /** Profile ownership fence + live-access flag (04.8). */
-  readonly profileOwnership?: { fence: OwnershipFence; liveEnabled: boolean; journalFile?: string };
+  readonly profileOwnership?: {
+    fence: OwnershipFence;
+    liveEnabled: boolean;
+    journalFile?: string;
+    ownership?: ProfileOwnership;
+    shutdownTimeoutMs?: number;
+  };
   /** Runner (bridge) status provider for /v1/runner/status (03.6). */
   readonly runnerStatus?: () => { connected: boolean; synthetic: boolean };
   /** Live Pi resource inventory provider (filesystem + RPC diagnostics). */
@@ -490,6 +496,8 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     fence: options.profileOwnership?.fence ?? disabledFence,
     liveEnabled: options.profileOwnership?.liveEnabled ?? false,
     journalFile: options.profileOwnership?.journalFile,
+    ownership: options.profileOwnership?.ownership,
+    shutdownTimeoutMs: options.profileOwnership?.shutdownTimeoutMs,
   });
 
   // Native session mapping (task 05.1).

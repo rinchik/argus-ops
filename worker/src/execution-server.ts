@@ -24,6 +24,10 @@ export interface ExecutionServerConfig extends WorkerConfig {
   readonly leaseCheck?: (expectedEpoch?: number) => boolean;
   /** Local model allowlist; a submit naming another model is denied. */
   readonly modelAllowlist?: readonly string[];
+  /** Drain and fully close Pi on a shutdown command (04.9e2).
+   *  The control plane waits for this acknowledgment before
+   *  releasing profile ownership. */
+  readonly onShutdown?: () => Promise<void>;
 }
 
 function peerFingerprint(req: IncomingMessage): string | null {
@@ -129,7 +133,7 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         return;
       }
       const request = parsed.data;
-      if (request.op !== 'submit' && request.op !== 'abort') {
+      if (request.op !== 'submit' && request.op !== 'abort' && request.op !== 'shutdown') {
         sendJson(res, 501, { error: `operation '${request.op}' is not handled by the worker` });
         return;
       }
@@ -175,6 +179,30 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         return;
       }
       journal.recordBeforeEffect(request.id, request.op, digest);
+      if (request.op === 'shutdown') {
+        // Drain and close Pi before acknowledging: the control
+        // plane only releases ownership after this response.
+        if (!config.onShutdown) {
+          sendJson(res, 501, { error: 'shutdown is not wired in this worker' });
+          return;
+        }
+        try {
+          await config.onShutdown();
+        } catch {
+          sendJson(res, 502, { error: 'worker shutdown failed' });
+          return;
+        }
+        journal.markDone(request.id, digest);
+        sendJson(res, 200, {
+          protocolVersion: PROTOCOL_VERSION,
+          kind: 'response',
+          id: request.id,
+          epoch: request.epoch,
+          op: 'shutdown',
+          stopped: true,
+        });
+        return;
+      }
       if (request.op === 'submit') {
         const runId = `run-${request.id}`;
         let outcome;

@@ -60,6 +60,11 @@ export function createWorkerRuntime(
   mkdirSync(config.piSessionDir, { recursive: true });
   mkdirSync(homeDir, { recursive: true });
   const grantCheck: GrantCheck = options.grantCheck ?? { consume: () => false };
+  const leaseCheck: (expectedEpoch?: number) => boolean = options.fenceDir
+    ? fenceLeaseCheck(options.fenceDir)
+    : options.journalSnapshot !== undefined
+      ? () => validateWorkerAccess(options.journalSnapshot!, options.fenceNonceHash ?? null)
+      : (options.leaseCheck ?? fenceLeaseCheck(config.fenceDir ?? '/var/lib/argus/fence'));
   const pi = new PiRpcProcess({
     piExecutable: config.piExecutable,
     argsPrefix: options.piArgsPrefix,
@@ -71,12 +76,11 @@ export function createWorkerRuntime(
     defaultProvider: process.env['WORKER_PI_PROVIDER'] || undefined,
     modelAllowlist: policy.allowedModels,
     toolGate: new ToolGate(grantCheck),
+    // Tool effects re-verify live ownership at decision time
+    // (04.9e2), not only at spawn/command admission.
+    ownershipCheck: () => leaseCheck(),
   });
-  const leaseCheck: (expectedEpoch?: number) => boolean = options.fenceDir
-    ? fenceLeaseCheck(options.fenceDir)
-    : options.journalSnapshot !== undefined
-      ? () => validateWorkerAccess(options.journalSnapshot!, options.fenceNonceHash ?? null)
-      : (options.leaseCheck ?? fenceLeaseCheck(config.fenceDir ?? '/var/lib/argus/fence'));
+  const supervisor = new RunnerSupervisor(pi);
   const serverConfig: ExecutionServerConfig = {
     ...config,
     certFile: config.executionCertFile,
@@ -84,9 +88,9 @@ export function createWorkerRuntime(
     journalDir: config.journalDir,
     leaseCheck,
     modelAllowlist: policy.allowedModels,
+    onShutdown: () => supervisor.stop(2_000),
   };
   const server = createExecutionServer(serverConfig, pi);
-  const supervisor = new RunnerSupervisor(pi);
   return {
     server,
     supervisor,

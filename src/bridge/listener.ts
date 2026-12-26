@@ -104,6 +104,7 @@ export function createBridgeListener(store: Store, config: BridgeConfig, logger:
             sendJson(res, 409, { error: { code: 'epoch_mismatch', message: 'stale epoch' } });
             return;
           }
+          store.recordBridgeHeartbeat(identity.worker_id ?? request.workerId, request.epoch);
           sendJson(res, 200, {
             protocolVersion: 1,
             kind: 'response',

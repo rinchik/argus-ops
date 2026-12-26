@@ -63,12 +63,18 @@ export const EventsRequestSchema = z.object({
   afterCursor: cursorSchema,
 });
 
+export const ShutdownRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('shutdown'),
+});
+
 export const RunnerRequestSchema = z.discriminatedUnion('op', [
   RegisterRequestSchema,
   DiscoverRequestSchema,
   SubmitRequestSchema,
   AbortRequestSchema,
   EventsRequestSchema,
+  ShutdownRequestSchema,
 ]);
 
 export type RunnerRequest = z.infer<typeof RunnerRequestSchema>;
@@ -125,12 +131,19 @@ export const EventsResponseSchema = z.object({
   nextCursor: cursorSchema,
 });
 
+export const ShutdownResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('shutdown'),
+  stopped: z.boolean(),
+});
+
 export const RunnerResponseSchema = z.discriminatedUnion('op', [
   RegisterResponseSchema,
   DiscoverResponseSchema,
   SubmitResponseSchema,
   AbortResponseSchema,
   EventsResponseSchema,
+  ShutdownResponseSchema,
 ]);
 
 export type RunnerResponse = z.infer<typeof RunnerResponseSchema>;

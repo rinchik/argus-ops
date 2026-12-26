@@ -45,7 +45,11 @@ describe('native composition (04.9d)', () => {
     expect(app.store.ping()).toBe(true);
     const status = await app.api.inject({ method: 'GET', url: '/v1/runner/status' });
     expect(status.statusCode).toBe(200);
-    expect(status.json()).toEqual({ connected: true, synthetic: false });
+    expect(status.json()).toEqual({ connected: false, synthetic: false });
+    // A fresh relay heartbeat flips readiness to connected (04.9e2).
+    app.store.recordBridgeHeartbeat('worker-1', 1);
+    const live = await app.api.inject({ method: 'GET', url: '/v1/runner/status' });
+    expect(live.json()).toEqual({ connected: true, synthetic: false });
     const profile = await app.api.inject({ method: 'GET', url: '/v1/pi-profile' });
     expect(profile.statusCode).toBe(200);
     expect((profile.json() as { state: string }).state).toBe('released');

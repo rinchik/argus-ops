@@ -27,6 +27,9 @@ export class ProfileOwnership {
    *  needed to release a nonce-checked fence. The journal
    *  only stores the hash. */
   private heldNonce: string | null = null;
+  /** Set while a release is draining the worker; dispatch is
+   *  denied immediately (04.9e2). */
+  private releasing = false;
 
   constructor(
     private readonly store: Store,
@@ -116,7 +119,16 @@ export class ProfileOwnership {
     void reason;
   }
 
+  beginRelease(): void {
+    this.releasing = true;
+  }
+
+  abortRelease(): void {
+    this.releasing = false;
+  }
+
   canDispatch(): boolean {
+    if (this.releasing) return false;
     const current = this.store.getProfileOwnership();
     if (current.state !== 'browser') return false;
     const held = this.fence.current();

@@ -34,6 +34,8 @@ export interface PiRpcOptions {
   readonly defaultProvider?: string;
   /** When set, the session's actual model must be allowlisted before prompting. */
   readonly modelAllowlist?: readonly string[];
+  /** Re-checked at every tool-effect decision (04.9e2). */
+  readonly ownershipCheck?: () => boolean;
 }
 
 const MAX_STDERR_BYTES = 64 * 1024;
@@ -114,6 +116,11 @@ export class PiRpcProcess implements PiProcess {
           if (typeof call.toolCallId !== 'string' || typeof call.toolName !== 'string') {
             res.writeHead(400, { 'content-type': 'application/json' });
             res.end(JSON.stringify({ allow: false, reason: 'invalid request' }));
+            return;
+          }
+          if (this.options.ownershipCheck && !this.options.ownershipCheck()) {
+            res.writeHead(200, { 'content-type': 'application/json' });
+            res.end(JSON.stringify({ allow: false, reason: 'ownership lease not held' }));
             return;
           }
           const decision = this.options.toolGate!.evaluate({

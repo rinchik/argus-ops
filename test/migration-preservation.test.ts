@@ -47,8 +47,8 @@ describe('legacy migration preservation (07.1)', () => {
     ).run();
 
     const result = runMigrations(db, fts5);
-    expect(result.latestVersion).toBe(9);
-    expect(result.applied).toEqual([3, 4, 5, 6, 7, 8, 9]);
+    expect(result.latestVersion).toBe(10);
+    expect(result.applied).toEqual([3, 4, 5, 6, 7, 8, 9, 10]);
     const task = db.prepare('SELECT * FROM tasks WHERE id = ?').get('task-1') as Record<
       string,
       unknown

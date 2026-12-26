@@ -1682,6 +1682,24 @@ export class Store {
     return row ?? null;
   }
 
+  recordBridgeHeartbeat(workerId: string, epoch: number): void {
+    this.db
+      .prepare(
+        `INSERT INTO bridge_heartbeats (worker_id, epoch, last_seen_at) VALUES (?, ?, ?)
+         ON CONFLICT(worker_id) DO UPDATE SET epoch = excluded.epoch, last_seen_at = excluded.last_seen_at`,
+      )
+      .run(workerId, epoch, new Date().toISOString());
+  }
+
+  lastBridgeHeartbeat(): { workerId: string; epoch: number; lastSeenAt: string } | null {
+    const row = this.db
+      .prepare(
+        'SELECT worker_id, epoch, last_seen_at FROM bridge_heartbeats ORDER BY last_seen_at DESC LIMIT 1',
+      )
+      .get() as { worker_id: string; epoch: number; last_seen_at: string } | undefined;
+    return row ? { workerId: row.worker_id, epoch: row.epoch, lastSeenAt: row.last_seen_at } : null;
+  }
+
   revokeBridgeIdentity(fingerprint: string): boolean {
     const result = this.db
       .prepare(
