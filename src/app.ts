@@ -22,6 +22,7 @@ import { IngestService } from './ingest/service.js';
 import { NotifierRegistry } from './core/notifier-registry.js';
 import { createApiServer, type ReadinessChecks } from './api/server.js';
 import { createBridgeListener } from './bridge/listener.js';
+import { enrollBridgeIdentitiesFromFile } from './bridge/enrollment.js';
 import { collectResourceInventory } from './pi/resources.js';
 import { MediaStore } from './media/store.js';
 import { probeOllama, resolveOllamaBaseUrl } from './pi/ollama.js';
@@ -223,7 +224,11 @@ export async function createApp(
     runnerStatus: nativeEngine
       ? () => ({ connected: config.bridge.enabled, synthetic: false })
       : undefined,
-    profileOwnership: { fence, liveEnabled: config.native.enabled },
+    profileOwnership: {
+      fence,
+      liveEnabled: config.native.enabled,
+      journalFile: join(config.native.fenceDir, 'journal.json'),
+    },
     mediaStore: new MediaStore(MEDIA_DIR),
     webRoot: resolveWebRoot(),
     startedAtMs,
@@ -339,6 +344,9 @@ export async function createApp(
     nativeEngine,
     api,
     async start(): Promise<void> {
+      if (config.bridge.enabled && config.bridge.identitiesFile) {
+        enrollBridgeIdentitiesFromFile(store, config.bridge.identitiesFile);
+      }
       if (!nativeEngine) {
         await (pi as PiClient).start();
       }

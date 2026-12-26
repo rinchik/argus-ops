@@ -149,7 +149,7 @@ export interface ApiServerOptions {
   /** Directory of native session files for message counts (05.1). */
   readonly nativeSessionDir?: string;
   /** Profile ownership fence + live-access flag (04.8). */
-  readonly profileOwnership?: { fence: OwnershipFence; liveEnabled: boolean };
+  readonly profileOwnership?: { fence: OwnershipFence; liveEnabled: boolean; journalFile?: string };
   /** Runner (bridge) status provider for /v1/runner/status (03.6). */
   readonly runnerStatus?: () => { connected: boolean; synthetic: boolean };
   /** Live Pi resource inventory provider (filesystem + RPC diagnostics). */
@@ -489,6 +489,7 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     store: options.store,
     fence: options.profileOwnership?.fence ?? disabledFence,
     liveEnabled: options.profileOwnership?.liveEnabled ?? false,
+    journalFile: options.profileOwnership?.journalFile,
   });
 
   // Native session mapping (task 05.1).

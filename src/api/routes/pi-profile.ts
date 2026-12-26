@@ -16,9 +16,9 @@ const acquireSchema = z.object({
  */
 export function registerPiProfileRoutes(
   app: FastifyInstance,
-  options: { store: Store; fence: OwnershipFence; liveEnabled: boolean },
+  options: { store: Store; fence: OwnershipFence; liveEnabled: boolean; journalFile?: string },
 ): void {
-  const ownership = new ProfileOwnership(options.store, options.fence);
+  const ownership = new ProfileOwnership(options.store, options.fence, options.journalFile);
 
   app.get('/v1/pi-profile', () => ownership.state());
 

@@ -18,7 +18,17 @@ function main(): void {
   }
   const runtime = createWorkerRuntime(config, { fenceDir: config.fenceDir });
   void (async () => {
-    runtime.verifyOwnership();
+    // Ownership is granted by the browser after the worker is
+    // up; wait (polling the real fence) instead of exiting, so
+    // a worker started before acquire becomes usable.
+    for (;;) {
+      try {
+        runtime.verifyOwnership();
+        break;
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+      }
+    }
     await runtime.supervisor.start();
     await new Promise<void>((resolve, reject) => {
       runtime.server.once('error', reject);

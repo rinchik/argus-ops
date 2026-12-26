@@ -70,7 +70,6 @@ export class RelayRuntime {
       () => void this.tick().finally(() => this.schedule()),
       this.pollIntervalMs,
     );
-    this.timer.unref();
   }
 
   /** One claim/dispatch/pump cycle. Exposed for tests. */

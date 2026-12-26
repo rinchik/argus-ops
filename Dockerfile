@@ -13,7 +13,9 @@ RUN npm ci
 # ---- compile -----------------------------------------------------------------
 FROM deps AS build
 COPY tsconfig.json tsconfig.build.json ./
+COPY shared/runner-protocol/package.json shared/runner-protocol/package-lock.json shared/runner-protocol/tsconfig.json ./shared/runner-protocol/
 COPY src ./src
+COPY shared/runner-protocol/src ./shared/runner-protocol/src
 RUN npm run build
 
 # ---- dashboard (React/Vite) ---------------------------------------------------
@@ -88,7 +90,7 @@ COPY --from=worker-build --chown=worker:worker /app/worker/dist ./dist
 COPY --from=worker-build --chown=worker:worker /app/shared/runner-protocol/dist ../shared/runner-protocol/dist
 USER worker
 EXPOSE 8092
-ENTRYPOINT ["node", "dist/src/main.js"]
+ENTRYPOINT ["node", "dist/main.js"]
 
 # ---- Pi relay (Phase 3, ADR-0026) -------------------------------------------
 # Credential-isolated bridge client. No profile mounts, no
@@ -110,7 +112,7 @@ COPY relay/package.json relay/package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY --from=relay-build --chown=relay:relay /app/relay/dist ./dist
 USER relay
-ENTRYPOINT ["node", "dist/src/main.js"]
+ENTRYPOINT ["node", "dist/main.js"]
 
 # ---- Scoped egress gateway (Phase 4, task 04.4) -------------------------------
 # Allowlist-only forward proxy for the worker. No host port,
@@ -161,6 +163,11 @@ RUN npm ci --omit=dev \
   && chown -R argus:argus /app/node_modules
 
 COPY --from=build --chown=argus:argus /app/dist ./dist
+COPY --from=build --chown=argus:argus /app/shared/runner-protocol/dist ./shared/runner-protocol/dist
+COPY shared/runner-protocol/package.json shared/runner-protocol/package-lock.json ./shared/runner-protocol/
+RUN npm --prefix shared/runner-protocol ci --omit=dev --ignore-scripts \
+  && npm cache clean --force \
+  && chown -R argus:argus /app/shared/runner-protocol/node_modules
 # Built dashboard, served same-origin by Fastify (dist/web).
 COPY --from=web-build --chown=argus:argus /app/web/dist ./dist/web
 

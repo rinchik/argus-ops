@@ -141,7 +141,7 @@ Read X2–X5 and the shared profile P4–P5 sections for every affected boundary
       handoff, artifact/terminal and operations routes to the actual relay pipeline. In native pilot mode
       disable legacy Pi and Discord execution. Keep the 1.x history and metrics readable. Validate
       startup/shutdown and API authorization with actual composed dependencies.
-- [ ] **04.9e — Integrated Compose qualification.** Build a synthetic-only, isolated Compose pilot
+- [x] **04.9e — Integrated Compose qualification.** Build a synthetic-only, isolated Compose pilot
       with actual service entry points, pinned compatible Pi, scoped local model fixture, reviewed
       synthetic extension and session/memory stores. Prove browser-to-Pi-to-browser prompt/response,
       actual tool authorization, epoch/replay recovery, CLI handoff and store round trips. Verify network

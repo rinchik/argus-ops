@@ -487,3 +487,62 @@ remain filesystem-only fallbacks until 04.9e qualification.
 Commit: 04.9d native control plane (this commit).
 
 Next: 04.9e — integrated Compose qualification.
+
+## 04.9e — Integrated Compose qualification
+
+Implemented: `test/integration/native-pipeline.test.ts` (real
+Pi 1.10 + synthetic model + worker execution server + mTLS
+bridge + real RelayRuntime) proves enqueue -> dispatch ->
+tool-gate marker block -> cursor-ordered events, session
+continuation by header id, and relay restart recovery with
+no duplicate cursors. `compose.pilot.yaml` + `docker/fake-model`
++ `scripts/pilot-smoke.sh` run the real entry points in
+Compose: acquire ownership, browser task completes with
+`pilot reply`, `[tool]` prompt completes with no marker.
+
+Gaps fixed along the way (all real, synthetic-only):
+bridge identity enrollment from `ARGUS_BRIDGE_IDENTITIES_FILE`
+(none existed); pi-profile route now writes the fence
+journal; worker waits for ownership instead of exiting;
+relay dispatch timer no longer unrefs (process exited);
+Dockerfile runtime/build stages now copy shared
+runner-protocol; worker/relay entrypoints corrected;
+`NativeEngine.prompt` sends `sessionId` and synthesizes
+`message_end` from accumulated deltas; pilot fence/journal
+use writable bind mounts (root-owned named-volume
+mountpoints broke the non-root users).
+
+Network finding: Pi tunnels model traffic via CONNECT, which
+the absolute-URI egress gateway rejects by design; model
+traffic therefore uses the worker's `worker-egress` network
+isolation directly. Egress gateway remains for other
+absolute-URI tool traffic.
+
+npm audit (2026-12-26): runtime (`--omit=dev`) shows only
+zod <4.6.6 high (GHSA-mrhx-c7xc-m3w5, memory exhaustion on
+oversized constrained collections) — mitigated by 64 KiB
+body caps and bounded schemas; the fix is a breaking v4
+upgrade, deferred as a reviewed follow-up. Critical
+(tinypool) and moderate (@vitest/mocker) advisories are
+dev-only (vitest) and absent from all production images
+(`--omit=dev`). vitest 5.x is a breaking upgrade; deferred
+with the same follow-up.
+
+Tests: full verify exit 0 (backend 327, web 47, worker 61,
+relay 14, egress 7); integration test 1/1 with
+ARGUS_INTEGRATION_TESTS=1; pilot smoke PASS.
+
+Security: pilot uses only synthetic profile/model/certs;
+no real profile, no host port except loopback API; worker
+and relay remain on internal networks.
+
+Residual: host CLI (Pi 1.11) vs container (1.10) parity and
+real-profile storage semantics remain Phase 9 operator
+gates; CLI handoff is proven at the fence/journal level
+only. Resources/terminal/file providers are still
+filesystem-only fallbacks.
+
+Commit: 04.9e integrated qualification (this commit).
+
+Next: STOP — verification handoff to Codex. Do not start
+Phase 9 (shared-profile pilot) without operator approval.

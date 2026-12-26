@@ -167,6 +167,7 @@ const BridgeEnvSchema = z.object({
   certFile: z.string().min(1).optional(),
   keyFile: z.string().min(1).optional(),
   caFile: z.string().min(1).optional(),
+  identitiesFile: z.string().min(1).optional(),
 });
 
 /** Channel-neutral progress lines (Phase 6). */
@@ -222,6 +223,7 @@ export interface BridgeConfig {
   readonly certFile?: string;
   readonly keyFile?: string;
   readonly caFile?: string;
+  readonly identitiesFile?: string;
 }
 export interface ProgressConfig {
   /** Channel-neutral: per-tool progress lines (tool name only). */
@@ -316,6 +318,7 @@ export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = 
         certFile: emptyToUndefined(env['ARGUS_BRIDGE_CERT_FILE']),
         keyFile: emptyToUndefined(env['ARGUS_BRIDGE_KEY_FILE']),
         caFile: emptyToUndefined(env['ARGUS_BRIDGE_CA_FILE']),
+        identitiesFile: emptyToUndefined(env['ARGUS_BRIDGE_IDENTITIES_FILE']),
       },
       // ARGUS_PROGRESS is channel-neutral (Phase 6); ARGUS_DISCORD_PROGRESS
       // is accepted as a deprecated alias.
@@ -364,6 +367,7 @@ export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = 
       certFile: parsed.data.bridge.certFile,
       keyFile: parsed.data.bridge.keyFile,
       caFile: parsed.data.bridge.caFile,
+      identitiesFile: parsed.data.bridge.identitiesFile,
     },
     progress: { enabled: parsed.data.progress.enabled },
     logging: { level: parsed.data.logging.level, redactSecrets: true },

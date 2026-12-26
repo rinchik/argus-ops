@@ -41,6 +41,9 @@ export class NativeEngine implements PiEngine {
   private epoch = 1;
 
   private readonly canDispatch?: () => boolean;
+  /** Accumulated text for the active run, emitted as a
+   *  synthetic message_end on run.done (04.9e). */
+  private accumulatedText = '';
 
   constructor(options: NativeEngineOptions) {
     if (!options.synthetic && !options.canDispatch) {
@@ -116,6 +119,7 @@ export class NativeEngine implements PiEngine {
           id: commandId,
           epoch,
           op: 'submit',
+          sessionId: 'native-session',
           prompt: message,
         }),
         epoch,
@@ -147,8 +151,20 @@ export class NativeEngine implements PiEngine {
       const { events, nextCursor } = pollEvents(this.store, runId, cursor, 200);
       cursor = nextCursor;
       for (const event of events) {
-        this.emit('event', mapBridgeEvent(event.type, event.payload_json));
+        if (event.type === 'run.delta') {
+          const text = (JSON.parse(event.payload_json) as { text?: string }).text ?? '';
+          this.accumulatedText += text;
+        }
         if (event.type === 'run.done') {
+          this.emit('event', {
+            type: 'message_end',
+            message: {
+              role: 'assistant',
+              content: [{ type: 'text', text: this.accumulatedText }],
+            },
+          });
+          this.accumulatedText = '';
+          this.emit('event', mapBridgeEvent(event.type, event.payload_json));
           if (this.activeRunId === runId) this.activeRunId = null;
           return { aborted: false };
         }
@@ -156,6 +172,7 @@ export class NativeEngine implements PiEngine {
           if (this.activeRunId === runId) this.activeRunId = null;
           return { aborted: true };
         }
+        this.emit('event', mapBridgeEvent(event.type, event.payload_json));
       }
       if (!this.runnerConnected()) {
         throw new TaskError('runner_offline', 'runner disconnected during run');

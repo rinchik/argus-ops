@@ -5,6 +5,7 @@ export default tseslint.config(
   {
     ignores: [
       'dist/**',
+      'docker/**',
       'shared/**/dist/**',
       'worker/dist/**',
       'node_modules/**',
