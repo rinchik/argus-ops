@@ -1770,6 +1770,16 @@ export class Store {
     return result.changes > 0;
   }
 
+  /** Terminally reject a claimed/pending command without dispatch (stale epoch, uncertain). */
+  rejectBridgeCommand(id: string, workerId: string): boolean {
+    const result = this.db
+      .prepare(
+        "UPDATE bridge_commands SET status = 'expired' WHERE id = ? AND (status = 'pending' OR (status = 'claimed' AND claimed_by = ?))",
+      )
+      .run(id, workerId);
+    return result.changes > 0;
+  }
+
   expireBridgeCommands(): number {
     const result = this.db
       .prepare(

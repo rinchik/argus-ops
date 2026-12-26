@@ -63,7 +63,7 @@ describe('execution client + projection (03.5)', () => {
         prompt: 'hello',
       });
       expect(sent.status).toBe(200);
-      const events = await client.fetchEvents('run-cmd-9');
+      const { events } = await client.fetchEvents('run-cmd-9', 0);
       expect(events.length).toBeGreaterThan(0);
       expect(events.some((e) => (e as { type?: string }).type === 'run.done')).toBe(true);
     } finally {
@@ -74,16 +74,28 @@ describe('execution client + projection (03.5)', () => {
 
   it('drops reasoning and withholds split deltas until commit', () => {
     const projector = new EventProjector();
-    expect(projector.push({ type: 'run.reasoning', text: 'secret thought' })).toEqual([]);
-    expect(projector.push({ type: 'run.delta', text: 'part-one-' })).toEqual([]);
-    const committed = projector.push({ type: 'run.done' });
+    expect(projector.push('run-1', { type: 'run.reasoning', text: 'secret thought' })).toEqual([]);
+    expect(projector.push('run-1', { type: 'run.delta', text: 'part-one-' })).toEqual([]);
+    const committed = projector.push('run-1', { type: 'run.done' });
     expect(committed).toEqual([{ type: 'run.delta', text: 'part-one-' }, { type: 'run.done' }]);
   });
 
   it('withholds the buffered tail on stop', () => {
     const projector = new EventProjector();
-    projector.push({ type: 'run.delta', text: 'uncommitted' });
+    projector.push('run-1', { type: 'run.delta', text: 'uncommitted' });
     projector.stop();
-    expect(projector.push({ type: 'run.done' })).toEqual([{ type: 'run.done' }]);
+    expect(projector.push('run-1', { type: 'run.done' })).toEqual([{ type: 'run.done' }]);
+  });
+});
+
+describe('per-run projection isolation', () => {
+  it('keeps one run tail out of another run stream', () => {
+    const projector = new EventProjector();
+    projector.push('run-a', { type: 'run.delta', text: 'A-' });
+    expect(projector.push('run-b', { type: 'run.done' })).toEqual([{ type: 'run.done' }]);
+    expect(projector.push('run-a', { type: 'run.done' })).toEqual([
+      { type: 'run.delta', text: 'A-' },
+      { type: 'run.done' },
+    ]);
   });
 });

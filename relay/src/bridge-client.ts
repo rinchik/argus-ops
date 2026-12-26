@@ -6,10 +6,24 @@ import { tlsRequest } from './tls-client.js';
  * the control-plane bridge only; it never listens. Reconnect
  * uses exponential backoff capped at 30s and stops explicitly.
  */
+export interface BridgeCommandRow {
+  id: string;
+  run_id: string;
+  op: string;
+  payload_json: string;
+  epoch: number;
+  status: string;
+}
+
 export interface BridgeClient {
   readonly bridgeUrl: string;
   register(workerId: string, epoch: number): Promise<{ status: number; body: string }>;
   status(): Promise<{ status: number; body: string }>;
+  claim(workerId: string, epoch: number): Promise<{ status: number; body: string }>;
+  ack(commandId: string, workerId: string, epoch: number): Promise<{ status: number; body: string }>;
+  complete(commandId: string, workerId: string, epoch: number, responseDigest: string, responseBody: string): Promise<{ status: number; body: string }>;
+  reject(commandId: string, workerId: string, epoch: number): Promise<{ status: number; body: string }>;
+  appendEvent(input: { runId: string; cursor: number; type: string; payloadJson: string; epoch: number }): Promise<{ status: number; body: string }>;
   startReconnect(onFailure: () => void): void;
   stop(): void;
 }
@@ -46,6 +60,56 @@ export function createBridgeClient(config: RelayConfig): BridgeClient {
         certFile: config.bridgeClientCertFile,
         keyFile: config.bridgeClientKeyFile,
         caFile: config.bridgeCaFile,
+      });
+    },
+    async claim(workerId, epoch) {
+      return tlsRequest({
+        url: `${config.bridgeUrl}/bridge/commands/claim`,
+        method: 'POST',
+        certFile: config.bridgeClientCertFile,
+        keyFile: config.bridgeClientKeyFile,
+        caFile: config.bridgeCaFile,
+        body: { workerId, epoch },
+      });
+    },
+    async ack(commandId, workerId, epoch) {
+      return tlsRequest({
+        url: `${config.bridgeUrl}/bridge/commands/ack`,
+        method: 'POST',
+        certFile: config.bridgeClientCertFile,
+        keyFile: config.bridgeClientKeyFile,
+        caFile: config.bridgeCaFile,
+        body: { commandId, workerId, epoch },
+      });
+    },
+    async complete(commandId, workerId, epoch, responseDigest, responseBody) {
+      return tlsRequest({
+        url: `${config.bridgeUrl}/bridge/commands/complete`,
+        method: 'POST',
+        certFile: config.bridgeClientCertFile,
+        keyFile: config.bridgeClientKeyFile,
+        caFile: config.bridgeCaFile,
+        body: { commandId, workerId, epoch, responseDigest, responseBody },
+      });
+    },
+    async reject(commandId, workerId, epoch) {
+      return tlsRequest({
+        url: `${config.bridgeUrl}/bridge/commands/reject`,
+        method: 'POST',
+        certFile: config.bridgeClientCertFile,
+        keyFile: config.bridgeClientKeyFile,
+        caFile: config.bridgeCaFile,
+        body: { commandId, workerId, epoch },
+      });
+    },
+    async appendEvent(input) {
+      return tlsRequest({
+        url: `${config.bridgeUrl}/bridge/events`,
+        method: 'POST',
+        certFile: config.bridgeClientCertFile,
+        keyFile: config.bridgeClientKeyFile,
+        caFile: config.bridgeCaFile,
+        body: input,
       });
     },
     startReconnect(onFailure) {

@@ -6,13 +6,16 @@ afterEach(() => {
 });
 
 describe('production entry point', () => {
-  it('refuses to enable an incomplete execution path', async () => {
-    // The isolated test container receives fake control-plane credentials.
+  it('refuses enabled startup when TLS identities are missing', async () => {
     vi.stubEnv('ARGUS_API_TOKEN', undefined);
     vi.stubEnv('ARGUS_DISCORD_TOKEN', undefined);
     vi.stubEnv('RELAY_ENABLED', 'true');
-    await expect(import('../src/main.js')).rejects.toThrow(
-      /Pi relay runtime integration incomplete/,
-    );
+    await expect(import('../src/main.js')).rejects.toThrow(/TLS identities are missing/);
+  });
+
+  it('stays disabled by default', async () => {
+    vi.stubEnv('ARGUS_API_TOKEN', undefined);
+    vi.stubEnv('ARGUS_DISCORD_TOKEN', undefined);
+    await expect(import('../src/main.js')).resolves.toBeDefined();
   });
 });

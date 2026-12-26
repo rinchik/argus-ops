@@ -5,6 +5,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Logger } from '../logging/logger.js';
 import type { Store } from '../db/store.js';
 import { parseRequest } from '../../shared/runner-protocol/dist/index.js';
+import { ackCommand, claimCommand, completeCommand, payloadDigest } from './commands.js';
+import { appendEvent } from './events.js';
 
 export interface BridgeConfig {
   readonly enabled: boolean;
@@ -111,6 +113,70 @@ export function createBridgeListener(store: Store, config: BridgeConfig, logger:
             accepted: true,
             workerId: identity.worker_id ?? request.workerId,
           });
+        });
+        return;
+      }
+      const dispatchRoutes = new Set([
+        '/bridge/commands/claim',
+        '/bridge/commands/ack',
+        '/bridge/commands/complete',
+        '/bridge/commands/reject',
+        '/bridge/events',
+      ]);
+      if (req.method === 'POST' && dispatchRoutes.has(path)) {
+        const chunks: Buffer[] = [];
+        req.on('data', (chunk: Buffer) => chunks.push(chunk));
+        req.on('end', () => {
+          let body: Record<string, unknown>;
+          try {
+            body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>;
+          } catch {
+            sendJson(res, 400, { error: { code: 'invalid_json', message: 'invalid JSON' } });
+            return;
+          }
+          if (typeof body['workerId'] === 'string' && identity.worker_id && body['workerId'] !== identity.worker_id) {
+            sendJson(res, 403, { error: { code: 'identity_mismatch', message: 'worker id does not match enrolled identity' } });
+            return;
+          }
+          if (typeof body['epoch'] === 'number' && body['epoch'] !== identity.epoch) {
+            sendJson(res, 409, { error: { code: 'epoch_mismatch', message: 'stale epoch' } });
+            return;
+          }
+          const workerId = typeof body['workerId'] === 'string' ? body['workerId'] : (identity.worker_id ?? 'worker-1');
+          if (path === '/bridge/commands/claim') {
+            const command = claimCommand(store, workerId);
+            sendJson(res, 200, { command });
+            return;
+          }
+          if (path === '/bridge/commands/ack') {
+            const ok = typeof body['commandId'] === 'string' && ackCommand(store, body['commandId'], workerId);
+            sendJson(res, ok ? 200 : 409, ok ? { ok: true } : { error: { code: 'ack_failed', message: 'command cannot be acked' } });
+            return;
+          }
+          if (path === '/bridge/commands/complete') {
+            const digest = typeof body['responseDigest'] === 'string' ? body['responseDigest'] : payloadDigest(typeof body['responseBody'] === 'string' ? body['responseBody'] : '');
+            const ok = typeof body['commandId'] === 'string' && completeCommand(store, body['commandId'], workerId, digest);
+            sendJson(res, ok ? 200 : 409, ok ? { ok: true } : { error: { code: 'complete_failed', message: 'command cannot be completed' } });
+            return;
+          }
+          if (path === '/bridge/commands/reject') {
+            const ok = typeof body['commandId'] === 'string' && store.rejectBridgeCommand(body['commandId'], workerId);
+            sendJson(res, ok ? 200 : 409, ok ? { ok: true } : { error: { code: 'reject_failed', message: 'command cannot be rejected' } });
+            return;
+          }
+          // /bridge/events
+          if (typeof body['runId'] !== 'string' || typeof body['cursor'] !== 'number' || typeof body['type'] !== 'string' || typeof body['payloadJson'] !== 'string') {
+            sendJson(res, 400, { error: { code: 'invalid_event', message: 'event fields are required' } });
+            return;
+          }
+          const result = appendEvent(store, {
+            runId: body['runId'],
+            cursor: body['cursor'],
+            type: body['type'],
+            payloadJson: body['payloadJson'],
+            epoch: typeof body['epoch'] === 'number' ? body['epoch'] : identity.epoch,
+          });
+          sendJson(res, result === 'conflict' ? 409 : 200, { result });
         });
         return;
       }

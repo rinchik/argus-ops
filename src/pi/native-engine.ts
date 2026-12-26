@@ -92,14 +92,24 @@ export class NativeEngine implements PiEngine {
       if (!this.runnerConnected()) {
         throw new TaskError('runner_offline', 'runner is disconnected; dispatch is unavailable');
       }
-      const runId = randomUUID();
       const commandId = randomUUID();
+      // Canonical run id: the worker derives run-<commandId>, and
+      // the bridge row must carry the same id (04.9c).
+      const runId = `run-${commandId}`;
+      const epoch = this.store.getProfileOwnership().epoch;
       const result = enqueueCommand(this.store, {
         id: commandId,
         runId,
         op: 'submit',
-        payloadJson: JSON.stringify({ prompt: message }),
-        epoch: this.epoch,
+        payloadJson: JSON.stringify({
+          protocolVersion: 1,
+          kind: 'request',
+          id: commandId,
+          epoch,
+          op: 'submit',
+          prompt: message,
+        }),
+        epoch,
         ttlMs: this.commandTtlMs,
       });
       if (result === 'conflict') {

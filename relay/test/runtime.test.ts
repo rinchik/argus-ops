@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest';
+import { RelayRuntime } from '../src/runtime.js';
+import type { BridgeClient, BridgeCommandRow } from '../src/bridge-client.js';
+import type { ExecutionClient } from '../src/execution-client.js';
+
+function stubBridge(initial: BridgeCommandRow[], failAckFirst = false): {
+  bridge: BridgeClient;
+  claimed: BridgeCommandRow[];
+  appended: unknown[];
+  completed: string[];
+} {
+  const queue = [...initial];
+  const claimed: BridgeCommandRow[] = [];
+  const appended: unknown[] = [];
+  const completed: string[] = [];
+  let ackCalls = 0;
+  const bridge: BridgeClient = {
+    bridgeUrl: 'https://bridge.test',
+    async register() {
+      return { status: 200, body: '{}' };
+    },
+    async status() {
+      return { status: 200, body: '{}' };
+    },
+    async claim() {
+      const command = queue.shift() ?? null;
+      if (command) claimed.push(command);
+      return { status: 200, body: JSON.stringify({ command }) };
+    },
+    async ack() {
+      ackCalls += 1;
+      return { status: failAckFirst && ackCalls === 1 ? 500 : 200, body: '{}' };
+    },
+    async complete(commandId) {
+      completed.push(commandId);
+      return { status: 200, body: '{}' };
+    },
+    async reject() {
+      return { status: 200, body: '{}' };
+    },
+    async appendEvent(input) {
+      appended.push(input);
+      return { status: 200, body: '{}' };
+    },
+    startReconnect() {},
+    stop() {},
+  };
+  return { bridge, claimed, appended, completed };
+}
+
+function submitCommand(id: string, epoch = 1): BridgeCommandRow {
+  return {
+    id,
+    run_id: `run-${id}`,
+    op: 'submit',
+    payload_json: JSON.stringify({
+      protocolVersion: 1,
+      kind: 'request',
+      id,
+      epoch,
+      op: 'submit',
+      sessionId: 's-1',
+      prompt: 'hello',
+    }),
+    epoch,
+    status: 'pending',
+  };
+}
+
+function stubExecution(workerStatus = 200): ExecutionClient & { calls: unknown[] } {
+  const calls: unknown[] = [];
+  return {
+    calls,
+    async sendCommand(input) {
+      calls.push(input);
+      return { status: workerStatus, body: JSON.stringify({ op: 'submit', runId: `run-${input.id}` }) };
+    },
+    async fetchEvents(runId, afterCursor = 0) {
+      if (afterCursor > 0) return { events: [], nextCursor: afterCursor };
+      return {
+        events: [
+          { type: 'run.started', cursor: 1, runId },
+          { type: 'run.delta', cursor: 2, text: 'hello ', runId },
+          { type: 'run.done', cursor: 3, runId },
+        ],
+        nextCursor: 3,
+      };
+    },
+    async heartbeat() {
+      return { status: 200, body: '{}' };
+    },
+    async uploadArtifactChunk() {
+      return { status: 200, body: '{}' };
+    },
+    stop() {},
+  };
+}
+
+describe('relay runtime (04.9c)', () => {
+  it('dispatches a claimed command once and pumps events by cursor', async () => {
+    const { bridge, appended } = stubBridge([submitCommand('cmd-1')]);
+    const execution = stubExecution();
+    const runtime = new RelayRuntime({ workerId: 'worker-1', epoch: 1, bridge, execution });
+    await runtime.tick();
+    expect(execution.calls).toHaveLength(1);
+    expect((execution.calls[0] as { id: string }).id).toBe('cmd-1');
+    // First tick dispatched; second tick pumps (cursor tracking set on dispatch).
+    await runtime.tick();
+    expect(appended.map((a) => (a as { cursor: number }).cursor)).toEqual([1, 2, 3]);
+    expect(runtime.cursorFor('run-cmd-1')).toBe(3);
+    runtime.stop();
+  });
+
+  it('retries a lost ack without redispatching', async () => {
+    const { bridge, completed } = stubBridge([submitCommand('cmd-2')], true);
+    const execution = stubExecution();
+    const runtime = new RelayRuntime({ workerId: 'worker-1', epoch: 1, bridge, execution });
+    await runtime.tick(); // ack fails once, pending retained
+    await runtime.tick(); // retry completes
+    expect(execution.calls).toHaveLength(1);
+    expect(completed).toContain('cmd-2');
+    runtime.stop();
+  });
+
+  it('rejects stale-epoch commands without dispatching', async () => {
+    const { bridge, claimed } = stubBridge([submitCommand('cmd-3', 99)]);
+    const execution = stubExecution();
+    const runtime = new RelayRuntime({ workerId: 'worker-1', epoch: 1, bridge, execution });
+    await runtime.tick();
+    expect(claimed).toHaveLength(1);
+    expect(execution.calls).toHaveLength(0);
+    runtime.stop();
+  });
+
+  it('rejects worker failures terminally and never replays', async () => {
+    const { bridge } = stubBridge([submitCommand('cmd-4')]);
+    const execution = stubExecution(403);
+    const runtime = new RelayRuntime({ workerId: 'worker-1', epoch: 1, bridge, execution });
+    await runtime.tick();
+    await runtime.tick();
+    expect(execution.calls).toHaveLength(1);
+    runtime.stop();
+  });
+});

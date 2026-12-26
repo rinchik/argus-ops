@@ -429,3 +429,32 @@ Commit: 04.9b3+b4 correlated RPC and model enforcement (this commit).
 Parent 04.9b closes only after 04.9c-e integration evidence.
 
 Next: 04.9c — typed relay dispatch and bridge integration.
+
+### Task: 04.9c — Typed relay dispatch and bridge integration
+
+State: done (stub-client unit + real mTLS bridge listener tests;
+full worker/relay/control-plane integration is 04.9e).
+
+Files: `src/bridge/listener.ts` (claim/ack/complete/reject/events),
+`src/db/store.ts` (rejectBridgeCommand), `relay/src/runtime.ts`
+(new loop), `relay/src/bridge-client.ts`, `relay/src/execution-client.ts`
+(cursor fetch), `relay/src/projection.ts` (per-run buffers),
+`relay/src/main.ts`, `src/pi/native-engine.ts` (canonical
+run-<id> payload + ownership epoch).
+
+Acceptance: claimed commands dispatch once with canonical id;
+stale epoch/malformed rejected without dispatch; lost ack retried
+without redispatch; worker rejection terminal; event pump advances
+cursor only after bridge append, duplicate appends idempotent;
+projection buffers are per-run. Bridge listener rejects worker-id
+mismatch and stale epochs.
+
+Tests: relay runtime 4/4, bridge-auth 5/5, full verify exit 0.
+
+Security: relay never listens; mTLS identity + epoch on every
+dispatch route. Residual: worker-unreachable claimed commands
+recover only by expiry (no redispatch of uncertain effects).
+
+Commit: 04.9c relay and bridge (this commit).
+
+Next: 04.9d — native control plane composition.

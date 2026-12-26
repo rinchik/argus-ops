@@ -10,6 +10,8 @@ import { openDatabase } from '../src/db/connection.js';
 import { runMigrations } from '../src/db/migrations.js';
 import { Store } from '../src/db/store.js';
 import { createLogger } from '../src/logging/logger.js';
+import { enqueueCommand } from '../src/bridge/commands.js';
+import { pollEvents } from '../src/bridge/events.js';
 
 let dir: string;
 let store: Store;
@@ -161,5 +163,39 @@ describe('bridge enrollment and listener (03.3)', () => {
     expect(
       (await call(port, '/bridge/status', { cert: relay.certPem, key: relay.keyPem })).status,
     ).toBe(401);
+  });
+});
+
+describe('bridge dispatch (04.9c)', () => {
+  it('claims, acks, completes, and appends events idempotently', async () => {
+    const { port } = await startBridge();
+    const relay = generateSelfSignedIdentity('dispatch-relay');
+    store.enrollBridgeIdentity({ fingerprint: relay.fingerprint, role: 'bridge-client', label: 'r', workerId: 'worker-1', epoch: 5 });
+    const auth = { cert: relay.certPem, key: relay.keyPem };
+    enqueueCommand(store, {
+      id: 'cmd-bridge-1',
+      runId: 'run-cmd-bridge-1',
+      op: 'submit',
+      payloadJson: JSON.stringify({ protocolVersion: 1, kind: 'request', id: 'cmd-bridge-1', epoch: 5, op: 'submit', prompt: 'hi' }),
+      epoch: 5,
+      ttlMs: 60_000,
+    });
+    const claimed = await call(port, '/bridge/commands/claim', { ...auth, body: JSON.stringify({ workerId: 'worker-1', epoch: 5 }) });
+    expect(claimed.status).toBe(200);
+    expect(JSON.parse(claimed.body).command.id).toBe('cmd-bridge-1');
+    // Wrong worker id for the enrolled identity is rejected.
+    const mismatch = await call(port, '/bridge/commands/claim', { ...auth, body: JSON.stringify({ workerId: 'other', epoch: 5 }) });
+    expect(mismatch.status).toBe(403);
+    const ack = await call(port, '/bridge/commands/ack', { ...auth, body: JSON.stringify({ commandId: 'cmd-bridge-1', workerId: 'worker-1', epoch: 5 }) });
+    expect(ack.status).toBe(200);
+    const done = await call(port, '/bridge/commands/complete', { ...auth, body: JSON.stringify({ commandId: 'cmd-bridge-1', workerId: 'worker-1', epoch: 5, responseBody: '{"ok":true}' }) });
+    expect(done.status).toBe(200);
+    expect(store.getBridgeCommand('cmd-bridge-1')?.status).toBe('done');
+    const ev = await call(port, '/bridge/events', { ...auth, body: JSON.stringify({ runId: 'run-cmd-bridge-1', cursor: 1, type: 'run.started', payloadJson: '{"type":"run.started"}', epoch: 5 }) });
+    expect(ev.status).toBe(200);
+    const dup = await call(port, '/bridge/events', { ...auth, body: JSON.stringify({ runId: 'run-cmd-bridge-1', cursor: 1, type: 'run.started', payloadJson: '{"type":"run.started"}', epoch: 5 }) });
+    expect(dup.status).toBe(200);
+    expect(JSON.parse(dup.body).result).toBe('duplicate');
+    expect(pollEvents(store, 'run-cmd-bridge-1', 0).events).toHaveLength(1);
   });
 });

@@ -1,0 +1,242 @@
+import { createHash } from 'node:crypto';
+import type { BridgeClient, BridgeCommandRow } from './bridge-client.js';
+import type { ExecutionClient } from './execution-client.js';
+
+/**
+ * Relay dispatch loop (task 04.9c). Claims durable bridge
+ * commands, dispatches them to the worker once (canonical
+ * command id preserved), acknowledges only after the worker
+ * accepts, and pumps worker events into the bridge by cursor.
+ *
+ * Safety properties:
+ * - Stale-epoch or malformed commands are rejected, never dispatched.
+ * - A lost bridge ack is retried from the pending-ack list; the
+ *   bridge treats duplicate completion with the same digest as
+ *   idempotent, and duplicate worker commands are deduped by the
+ *   worker journal.
+ * - Worker rejections (403/502/409) leave the command terminally
+ *   rejected: an uncertain outcome is never replayed.
+ * - Event cursors advance only after the bridge append succeeds;
+ *   reconnects resume from the last confirmed cursor and duplicate
+ *   appends are idempotent on (runId, cursor).
+ */
+export interface RelayRuntimeOptions {
+  readonly workerId: string;
+  readonly epoch: number;
+  readonly bridge: BridgeClient;
+  readonly execution: ExecutionClient;
+  readonly pollIntervalMs?: number;
+}
+
+interface PendingAck {
+  commandId: string;
+  responseDigest: string;
+  responseBody: string;
+}
+
+export class RelayRuntime {
+  private readonly pollIntervalMs: number;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private stopping = false;
+  private readonly cursors = new Map<string, number>();
+  private readonly pendingAcks: PendingAck[] = [];
+
+  constructor(private readonly options: RelayRuntimeOptions) {
+    this.pollIntervalMs = options.pollIntervalMs ?? 250;
+  }
+
+  async register(): Promise<boolean> {
+    const res = await this.options.bridge.register(this.options.workerId, this.options.epoch);
+    return res.status === 200;
+  }
+
+  async start(): Promise<void> {
+    if (!(await this.register())) {
+      throw new Error('relay registration rejected');
+    }
+    this.stopping = false;
+    this.schedule();
+  }
+
+  stop(): void {
+    this.stopping = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.options.execution.stop();
+  }
+
+  private schedule(): void {
+    if (this.stopping) return;
+    this.timer = setTimeout(() => void this.tick().finally(() => this.schedule()), this.pollIntervalMs);
+    this.timer.unref();
+  }
+
+  /** One claim/dispatch/pump cycle. Exposed for tests. */
+  async tick(): Promise<void> {
+    // Retry lost acks first: worker already accepted, so never
+    // redispatch; only confirm completion with the bridge.
+    for (const pending of [...this.pendingAcks]) {
+      const acked = await this.options.bridge.ack(pending.commandId, this.options.workerId, this.options.epoch);
+      if (acked.status === 200 || acked.status === 409) {
+        const done = await this.options.bridge.complete(
+          pending.commandId,
+          this.options.workerId,
+          this.options.epoch,
+          pending.responseDigest,
+          pending.responseBody,
+        );
+        if (done.status === 200 || done.status === 409) {
+          this.pendingAcks.splice(this.pendingAcks.indexOf(pending), 1);
+        }
+      }
+    }
+    try {
+      const claimed = await this.options.bridge.claim(this.options.workerId, this.options.epoch);
+      if (claimed.status === 200) {
+        const parsed = JSON.parse(claimed.body) as { command?: BridgeCommandRow | null };
+        if (parsed.command) await this.dispatch(parsed.command);
+      }
+    } catch {
+      // Bridge unreachable: keep cursors and pending acks; retry next tick.
+    }
+    for (const runId of [...this.cursors.keys()]) {
+      await this.pump(runId);
+    }
+  }
+
+  private async dispatch(command: BridgeCommandRow): Promise<void> {
+    if (command.epoch !== this.options.epoch) {
+      await this.options.bridge.reject(command.id, this.options.workerId, this.options.epoch);
+      return;
+    }
+    let request: Record<string, unknown>;
+    try {
+      request = JSON.parse(command.payload_json) as Record<string, unknown>;
+    } catch {
+      await this.options.bridge.reject(command.id, this.options.workerId, this.options.epoch);
+      return;
+    }
+    const input = toExecutionInput(command, request);
+    if (!input) {
+      await this.options.bridge.reject(command.id, this.options.workerId, this.options.epoch);
+      return;
+    }
+    let response: { status: number; body: string };
+    try {
+      response = await this.options.execution.sendCommand(input);
+    } catch {
+      // Worker unreachable: leave claimed for expiry; never claim
+      // the same effect twice. The next claim cycle cannot re-claim
+      // a claimed row, so expiry is the recovery path.
+      return;
+    }
+    if (response.status !== 200) {
+      // Worker rejected before (or uncertain about) the effect:
+      // terminal reject, never replay.
+      await this.options.bridge.reject(command.id, this.options.workerId, this.options.epoch);
+      return;
+    }
+    const digest = createHash('sha256').update(response.body, 'utf8').digest('hex');
+    this.pendingAcks.push({ commandId: command.id, responseDigest: digest, responseBody: response.body });
+    if (input.op === 'submit') {
+      this.cursors.set(`run-${command.id}`, 0);
+    }
+    // Confirm completion now; lost acks retry via pendingAcks.
+    await this.tickAcksOnly();
+  }
+
+  private async tickAcksOnly(): Promise<void> {
+    // Reuse the ack-retry pass by running the first part of tick
+    // without claiming: simplest is to attempt the latest ack.
+    const pending = this.pendingAcks.at(-1);
+    if (!pending) return;
+    const acked = await this.options.bridge.ack(pending.commandId, this.options.workerId, this.options.epoch);
+    if (acked.status === 200 || acked.status === 409) {
+      const done = await this.options.bridge.complete(
+        pending.commandId,
+        this.options.workerId,
+        this.options.epoch,
+        pending.responseDigest,
+        pending.responseBody,
+      );
+      if (done.status === 200 || done.status === 409) {
+        this.pendingAcks.splice(this.pendingAcks.indexOf(pending), 1);
+      }
+    }
+  }
+
+  private async pump(runId: string): Promise<void> {
+    const afterCursor = this.cursors.get(runId) ?? 0;
+    let result: { events: unknown[]; nextCursor: number };
+    try {
+      result = await this.options.execution.fetchEvents(runId, afterCursor);
+    } catch {
+      return; // Keep cursor; resume on reconnect.
+    }
+    for (const event of result.events) {
+      const ev = event as { type?: string; cursor?: number };
+      if (typeof ev.cursor !== 'number') continue;
+      const appended = await this.options.bridge.appendEvent({
+        runId,
+        cursor: ev.cursor,
+        type: ev.type ?? 'run.event',
+        payloadJson: JSON.stringify(event),
+        epoch: this.options.epoch,
+      });
+      if (appended.status === 200 || appended.status === 409) {
+        // 409 is a duplicate (same cursor already appended): the
+        // cursor still advances — delivery is idempotent.
+        if (ev.cursor > (this.cursors.get(runId) ?? 0)) this.cursors.set(runId, ev.cursor);
+      } else {
+        return; // Do not advance past an unconfirmed event.
+      }
+    }
+    if (result.nextCursor > (this.cursors.get(runId) ?? 0) && result.events.length === 0) {
+      this.cursors.set(runId, result.nextCursor);
+    }
+  }
+
+  /** Test/introspection helper. */
+  cursorFor(runId: string): number {
+    return this.cursors.get(runId) ?? 0;
+  }
+}
+
+function toExecutionInput(
+  command: BridgeCommandRow,
+  request: Record<string, unknown>,
+): Parameters<ExecutionClient['sendCommand']>[0] | null {
+  if (request['op'] === 'submit' && typeof request['prompt'] === 'string') {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'submit',
+      ...(typeof request['sessionId'] === 'string' ? { sessionId: request['sessionId'] } : {}),
+      prompt: request['prompt'],
+      ...(typeof request['modelId'] === 'string' ? { modelId: request['modelId'] } : {}),
+    };
+  }
+  if (request['op'] === 'abort' && typeof request['runId'] === 'string') {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'abort',
+      runId: request['runId'],
+    };
+  }
+  // Legacy minimal payload { prompt } from the pre-04.9c engine.
+  if (typeof request['prompt'] === 'string') {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: command.id,
+      epoch: command.epoch,
+      op: 'submit',
+      prompt: request['prompt'],
+    };
+  }
+  return null;
+}

@@ -19,7 +19,7 @@ export interface ExecutionClient {
     modelId?: string;
     runId?: string;
   }): Promise<{ status: number; body: string }>;
-  fetchEvents(runId: string): Promise<unknown[]>;
+  fetchEvents(runId: string, afterCursor?: number): Promise<{ events: unknown[]; nextCursor: number }>;
   heartbeat(): Promise<{ status: number; body: string }>;
   uploadArtifactChunk(input: {
     transferId: string;
@@ -49,20 +49,21 @@ export function createExecutionClient(opts: {
         body: input,
       });
     },
-    async fetchEvents(runId) {
+    async fetchEvents(runId, afterCursor = 0) {
+      const query = `runId=${encodeURIComponent(runId)}&afterCursor=${afterCursor}`;
       const res = await tlsRequest({
-        url: `${opts.workerUrl}/events?runId=${encodeURIComponent(runId)}`,
+        url: `${opts.workerUrl}/events?${query}`,
         certFile: opts.certFile,
         keyFile: opts.keyFile,
         caFile: opts.caFile,
       });
-      if (res.status !== 200) return [];
-      const parsed = JSON.parse(res.body) as { events?: ProjectedEventLike[] };
+      if (res.status !== 200) return { events: [], nextCursor: afterCursor };
+      const parsed = JSON.parse(res.body) as { events?: ProjectedEventLike[]; nextCursor?: number };
       const projected: unknown[] = [];
       for (const event of parsed.events ?? []) {
-        projected.push(...projector.push(event));
+        projected.push(...projector.push(runId, event));
       }
-      return projected;
+      return { events: projected, nextCursor: parsed.nextCursor ?? afterCursor };
     },
     async uploadArtifactChunk(input) {
       // Base64 appears only inside the mTLS request body to the

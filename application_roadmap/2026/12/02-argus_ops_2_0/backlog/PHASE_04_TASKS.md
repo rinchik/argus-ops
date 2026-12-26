@@ -131,7 +131,7 @@ Read X2–X5 and the shared profile P4–P5 sections for every affected boundary
 - [x] **04.9b4 — Local-model enforcement in the Pi path.** Default/turn/saved-session models
       validated against the allowlist in the actual execution path (get_state check before prompt);
       no unconditional `--approve` (explicit trust flag only); gateway/allowlist failure denies.
-- [ ] **04.9c — Typed relay dispatch and bridge integration.** Inspect `relay/src/main.ts`,
+- [x] **04.9c — Typed relay dispatch and bridge integration.** Inspect `relay/src/main.ts`,
       `bridge-client.ts`, `execution-client.ts`, `src/bridge/listener.ts`, and durable command/event store.
       Connect authenticated register/heartbeat, command claim/dispatch/ack and scoped event recovery.
       Use idempotent delivery and epoch fencing. Reject identity mismatch and unknown operations. Test
