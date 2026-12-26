@@ -137,10 +137,17 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         sendJson(res, 403, { error: 'ownership lease not held' });
         return;
       }
-      if (request.op === 'submit' && request.modelId && config.modelAllowlist) {
-        if (!config.modelAllowlist.includes(request.modelId)) {
-          sendJson(res, 403, { error: 'model is not in the local allowlist' });
+      if (request.op === 'submit' && config.modelAllowlist) {
+        if (config.modelAllowlist.length === 0) {
+          sendJson(res, 403, { error: 'no models are allowlisted' });
           return;
+        }
+        if (request.modelId) {
+          const suffix = request.modelId.includes('/') ? request.modelId.split('/').slice(1).join('/') : request.modelId;
+          if (!config.modelAllowlist.includes(request.modelId) && !config.modelAllowlist.includes(suffix)) {
+            sendJson(res, 403, { error: 'model is not in the local allowlist' });
+            return;
+          }
         }
       }
       // Durable dedup: identical retry returns the prior
@@ -149,6 +156,12 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
       const digest = sha256Hex(raw);
       const prior = journal.lookup(request.id);
       if (prior) {
+        if (!journal.isDone(request.id)) {
+          // Received but never confirmed: outcome uncertain.
+          // Never replay, never ack as accepted.
+          sendJson(res, 409, { error: 'command outcome is uncertain; not replayed' });
+          return;
+        }
         if (prior.digest === digest) {
           sendJson(res, 200, { accepted: true, duplicate: true, id: request.id });
         } else {
@@ -159,13 +172,21 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
       journal.recordBeforeEffect(request.id, request.op, digest);
       if (request.op === 'submit') {
         const runId = `run-${request.id}`;
-        pi.submitTurn({
-          runId,
-          sessionId: request.sessionId,
-          prompt: request.prompt,
-          modelId: request.modelId,
-          epoch: request.epoch,
-        });
+        let outcome;
+        try {
+          outcome = await pi.submitTurn({
+            runId,
+            sessionId: request.sessionId,
+            prompt: request.prompt,
+            modelId: request.modelId,
+            epoch: request.epoch,
+          });
+        } catch {
+          // Pi rejected the turn: leave the journal entry
+          // received-only (uncertain), never mark done.
+          sendJson(res, 502, { error: 'pi rejected the turn' });
+          return;
+        }
         journal.markDone(request.id, digest);
         sendJson(res, 200, {
           protocolVersion: PROTOCOL_VERSION,
@@ -174,7 +195,8 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
           epoch: request.epoch,
           op: 'submit',
           runId,
-          sessionId: request.sessionId ?? 'pending',
+          sessionId: outcome.sessionId ?? request.sessionId ?? 'pending',
+          disposition: outcome.disposition,
         });
       } else {
         pi.abort(request.runId);

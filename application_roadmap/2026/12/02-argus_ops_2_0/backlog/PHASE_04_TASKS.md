@@ -123,12 +123,12 @@ Read X2–X5 and the shared profile P4–P5 sections for every affected boundary
       and durable ownership journal file (epoch + nonce hash) fresh on every check; verify before
       spawning Pi and per command (request epoch must match journal epoch). Restore mandatory
       manifest validation when configured; require non-empty provider endpoint/model allowlists.
-- [ ] **04.9b3 — Correlated RPC, single turn, journal honesty.** Id-correlated responses;
+- [x] **04.9b3 — Correlated RPC, single turn, journal honesty.** Id-correlated responses;
       session reopen via `switch_session` by file path, `set_model` from allowlist, prompt
       disposition handling; single active turn; text-only deltas (never thinking); process-exit
       correlation. Command journal: only a confirmed Pi acceptance marks done; interrupted
       commands stay uncertain and are never replayed.
-- [ ] **04.9b4 — Local-model enforcement in the Pi path.** Default/turn/saved-session models
+- [x] **04.9b4 — Local-model enforcement in the Pi path.** Default/turn/saved-session models
       validated against the allowlist in the actual execution path (get_state check before prompt);
       no unconditional `--approve` (explicit trust flag only); gateway/allowlist failure denies.
 - [ ] **04.9c — Typed relay dispatch and bridge integration.** Inspect `relay/src/main.ts`,

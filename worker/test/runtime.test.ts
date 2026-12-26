@@ -98,12 +98,12 @@ describe('worker runtime composition (04.9b)', () => {
           op: 'submit',
           sessionId: 'session-rt',
           prompt: 'hello runtime',
-          modelId: 'local-1',
+          modelId: 'fake-local/local-1',
         },
         clientIdentity,
       );
       expect(res.status).toBe(200);
-      expect(res.json).toMatchObject({ op: 'submit', runId: 'run-rt-1', sessionId: 'session-rt' });
+      expect(res.json).toMatchObject({ op: 'submit', runId: 'run-rt-1', sessionId: 'synthetic-session-1' });
       // Events are spooled for cursor replay over the same mTLS channel;
       // poll briefly because the Pi child streams asynchronously.
       let events: { events: { type: string }[] } = { events: [] };

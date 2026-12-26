@@ -15,9 +15,14 @@ export interface WorkerTurn {
   readonly epoch: number;
 }
 
+export interface SubmitOutcome {
+  readonly disposition: 'started' | 'queued' | 'handled';
+  readonly sessionId?: string;
+}
+
 export interface PiProcess {
   readonly id: string;
-  submitTurn(turn: WorkerTurn): void;
+  submitTurn(turn: WorkerTurn): Promise<SubmitOutcome>;
   abort(runId: string): void;
   onEvent(listener: (event: RunEvent) => void): () => void;
 }
@@ -31,7 +36,7 @@ export class FakePiProcess implements PiProcess {
     this.id = id;
   }
 
-  submitTurn(turn: WorkerTurn): void {
+  submitTurn(turn: WorkerTurn): Promise<SubmitOutcome> {
     this.active.add(turn.runId);
     const emit = (event: RunEvent): void => {
       for (const listener of this.listeners) listener(event);
@@ -62,6 +67,8 @@ export class FakePiProcess implements PiProcess {
       epoch: turn.epoch,
       type: 'run.done',
     });
+    this.active.delete(turn.runId);
+    return Promise.resolve({ disposition: 'started', sessionId: turn.sessionId ?? 'session-synthetic-1' });
   }
 
   abort(runId: string): void {

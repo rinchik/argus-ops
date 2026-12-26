@@ -31,16 +31,27 @@ export class CommandJournal {
     );
   }
 
-  /** Latest received entry for a command id, or null when never seen (durable dedup, task 04.9b). */
+  /** Latest entry for a command id (any state), or null when never seen. */
   lookup(commandId: string): JournalEntry | null {
     if (!existsSync(this.path)) return null;
     let found: JournalEntry | null = null;
     for (const line of readFileSync(this.path, 'utf8').split('\n')) {
       if (!line.trim()) continue;
       const entry = JSON.parse(line) as JournalEntry;
-      if (entry.commandId === commandId && entry.state === 'received') found = entry;
+      if (entry.commandId === commandId) found = entry;
     }
     return found;
+  }
+
+  /** True when the command was confirmed done (never for received-only). */
+  isDone(commandId: string): boolean {
+    if (!existsSync(this.path)) return false;
+    for (const line of readFileSync(this.path, 'utf8').split('\n')) {
+      if (!line.trim()) continue;
+      const entry = JSON.parse(line) as JournalEntry;
+      if (entry.commandId === commandId && entry.state === 'done') return true;
+    }
+    return false;
   }
 
   markDone(commandId: string, digest?: string): void {

@@ -70,6 +70,8 @@ export function createWorkerRuntime(
     cwd: config.piSessionDir,
     homeDir,
     trustProject: config.trustProject,
+    defaultProvider: process.env['WORKER_PI_PROVIDER'] || undefined,
+    modelAllowlist: policy.allowedModels,
     toolGate: new ToolGate(grantCheck),
   });
   const leaseCheck: (expectedEpoch?: number) => boolean =

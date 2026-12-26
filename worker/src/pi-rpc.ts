@@ -1,10 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JsonlFramer, encodeRecord, type RunEvent } from '@argus/runner-protocol';
-import type { PiProcess, WorkerTurn } from './pi-process.js';
+import type { PiProcess, SubmitOutcome, WorkerTurn } from './pi-process.js';
 import type { ToolGate } from './pi-extension/gate.js';
 
 /**
@@ -29,6 +30,10 @@ export interface PiRpcOptions {
   readonly trustProject?: boolean;
   /** Test override for the gate extension file. */
   readonly gateExtensionPath?: string;
+  /** Provider used when a turn's modelId has no provider prefix. */
+  readonly defaultProvider?: string;
+  /** When set, the session's actual model must be allowlisted before prompting. */
+  readonly modelAllowlist?: readonly string[];
 }
 
 const MAX_STDERR_BYTES = 64 * 1024;
@@ -159,95 +164,208 @@ export class PiRpcProcess implements PiProcess {
     return this.stderrTail;
   }
 
-  /** Spawn (once) and wait for the first get_state response. */
+  /** Spawn (once) and wait for the first correlated get_state response. */
   ensureReady(timeoutMs = 10_000): Promise<void> {
     if (this.readyPromise) return this.readyPromise;
-    this.readyPromise = this.startGateServer().then(
-      (gatePort) =>
-        new Promise<void>((resolve, reject) => {
-          const timer = setTimeout(() => reject(new Error('pi readiness timeout')), timeoutMs);
-          const child = spawn(
-            this.options.piExecutable,
-            [
-              ...(this.options.argsPrefix ?? []),
-              '--mode',
-              'rpc',
-              // Explicit trust decision only; never blind auto-trust.
-              ...(this.options.trustProject ? ['--approve'] : ['--no-approve']),
-              '--offline',
-              '--agent-dir',
-              this.options.agentDir,
-              '--session-dir',
-              this.options.sessionDir,
-              ...(this.options.toolGate ? ['--extension', this.gateExtensionFile()] : []),
-            ],
-            {
-              cwd: this.options.cwd,
-              env: {
-                PATH: process.env['PATH'] ?? '',
-                HOME: this.options.homeDir,
-                PI_CODING_AGENT_DIR: this.options.agentDir,
-                LANG: 'C.UTF-8',
-                ...(this.options.toolGate && gatePort
-                  ? {
-                      ARGUS_TOOL_GATE_URL: `http://127.0.0.1:${gatePort}/gate`,
-                      ARGUS_TOOL_GATE_TOKEN: this.gateToken,
-                    }
-                  : {}),
-              },
-              stdio: ['pipe', 'pipe', 'pipe'],
-            },
-          );
-          this.child = child;
-          child.stderr?.on('data', (chunk: Buffer) => {
-            this.stderrTail = (this.stderrTail + chunk.toString('utf8')).slice(-MAX_STDERR_BYTES);
-          });
-          child.stdout?.on('data', (chunk: Buffer) => {
-            for (const output of this.framer.push(chunk.toString('utf8'))) {
-              if (output.kind !== 'record') continue;
-              const record = output.value as { type?: string; success?: boolean };
-              if (record.type === 'response' && record.success) {
-                clearTimeout(timer);
-                resolve();
-              }
-              this.handleRecord(output.value);
-            }
-          });
-          child.on('error', (error) => {
-            clearTimeout(timer);
-            reject(error);
-          });
-          child.on('exit', () => {
-            this.child = null;
-            this.readyPromise = null;
-            for (const listener of this.exitListeners) listener();
-          });
-          this.send({ type: 'get_state' });
-        }),
-    );
+    this.readyPromise = (async () => {
+      const gatePort = await this.startGateServer();
+      const child = spawn(
+        this.options.piExecutable,
+        [
+          ...(this.options.argsPrefix ?? []),
+          '--mode',
+          'rpc',
+          // Explicit trust decision only; never blind auto-trust.
+          ...(this.options.trustProject ? ['--approve'] : ['--no-approve']),
+          '--offline',
+          '--agent-dir',
+          this.options.agentDir,
+          '--session-dir',
+          this.options.sessionDir,
+          ...(this.options.toolGate ? ['--extension', this.gateExtensionFile()] : []),
+        ],
+        {
+          cwd: this.options.cwd,
+          env: {
+            PATH: process.env['PATH'] ?? '',
+            HOME: this.options.homeDir,
+            PI_CODING_AGENT_DIR: this.options.agentDir,
+            LANG: 'C.UTF-8',
+            ...(this.options.toolGate && gatePort
+              ? {
+                  ARGUS_TOOL_GATE_URL: `http://127.0.0.1:${gatePort}/gate`,
+                  ARGUS_TOOL_GATE_TOKEN: this.gateToken,
+                }
+              : {}),
+          },
+          stdio: ['pipe', 'pipe', 'pipe'],
+        },
+      );
+      this.child = child;
+      child.stderr?.on('data', (chunk: Buffer) => {
+        this.stderrTail = (this.stderrTail + chunk.toString('utf8')).slice(-MAX_STDERR_BYTES);
+      });
+      child.stdout?.on('data', (chunk: Buffer) => {
+        for (const output of this.framer.push(chunk.toString('utf8'))) {
+          if (output.kind !== 'record') continue;
+          this.handleRecord(output.value);
+        }
+      });
+      child.on('error', (error) => {
+        this.failPending(error);
+      });
+      child.on('exit', () => {
+        this.child = null;
+        this.readyPromise = null;
+        this.handleExit();
+        for (const listener of this.exitListeners) listener();
+      });
+      await this.request({ type: 'get_state' }, timeoutMs);
+    })();
     return this.readyPromise;
   }
+
+  /** Correlate a run to the single active turn; exit fails it loudly. */
+  private handleExit(): void {
+    for (const [runId, turn] of [...this.activeRun]) {
+      this.activeRun.delete(runId);
+      this.emit({ type: 'run.error', code: 'pi_exited', message: 'pi process exited' }, runId, turn.epoch);
+    }
+    this.failPending(new Error('pi process exited'));
+  }
+
+  private failPending(error: Error): void {
+    for (const pending of this.pending.values()) {
+      clearTimeout(pending.timer);
+      pending.reject(error);
+    }
+    this.pending.clear();
+  }
+
+  /** Send a command with a unique id; resolve with its response data. */
+  private request<T = unknown>(
+    record: Record<string, unknown>,
+    timeoutMs = 10_000,
+  ): Promise<T> {
+    if (!this.child) return Promise.reject(new Error('pi process is not running'));
+    const id = `rpc-${++this.requestSeq}`;
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`pi ${String(record['type'])} timeout`));
+      }, timeoutMs);
+      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
+      this.send({ id, ...record });
+    });
+  }
+
+  private pending = new Map<
+    string,
+    { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
+  >();
+  private requestSeq = 0;
 
   /** Native session id resolved for a run, when Pi has reported one. */
   sessionIdFor(runId: string): string | undefined {
     return this.runSessions.get(runId) ?? this.activeRun.get(runId)?.sessionId;
   }
 
-  submitTurn(turn: WorkerTurn): void {
+  /** Resolve a requested session id to its file, or null when none exists yet. */
+  private sessionFileFor(sessionId: string): string | null {
+    const direct = join(this.options.sessionDir, `${sessionId}.jsonl`);
+    if (existsSync(direct)) return direct;
+    try {
+      for (const name of readdirSync(this.options.sessionDir)) {
+        if (!name.endsWith('.jsonl')) continue;
+        const first = readFileSync(join(this.options.sessionDir, name), 'utf8').split('\n')[0];
+        try {
+          const header = JSON.parse(first ?? '{}') as { type?: string; id?: string };
+          if (header.type === 'session' && header.id === sessionId) {
+            return join(this.options.sessionDir, name);
+          }
+        } catch {
+          // Skip malformed headers.
+        }
+      }
+    } catch {
+      // Session dir may not exist yet.
+    }
+    return null;
+  }
+
+  async submitTurn(turn: WorkerTurn): Promise<SubmitOutcome> {
     if (!this.child) throw new Error('pi process is not running');
+    if (this.activeRun.size > 0) throw new Error('a pi turn is already active');
     this.activeRun.set(turn.runId, { sessionId: turn.sessionId ?? 'pending', epoch: turn.epoch });
-    if (turn.sessionId) this.runSessions.set(turn.runId, turn.sessionId);
-    this.emit({ type: 'run.started', sessionId: turn.sessionId ?? 'pending' }, turn.runId);
-    this.send({
-      type: 'prompt',
-      message: turn.prompt,
-      ...(turn.sessionId ? { sessionId: turn.sessionId } : {}),
-    });
+    try {
+      // Session selection: reopen by file path (never --session-id
+      // for an existing session); otherwise start a fresh session.
+      if (turn.sessionId) {
+        const file = this.sessionFileFor(turn.sessionId);
+        if (file) {
+          const data = await this.request<{ cancelled?: boolean }>({
+            type: 'switch_session',
+            sessionPath: file,
+          });
+          if (data.cancelled) throw new Error('session switch cancelled');
+        } else {
+          const data = await this.request<{ cancelled?: boolean }>({ type: 'new_session' });
+          if (data.cancelled) throw new Error('new session cancelled');
+        }
+      } else {
+        const data = await this.request<{ cancelled?: boolean }>({ type: 'new_session' });
+        if (data.cancelled) throw new Error('new session cancelled');
+      }
+      if (turn.modelId) {
+        const [provider, ...rest] = turn.modelId.split('/');
+        const modelId = rest.length ? rest.join('/') : provider;
+        const resolvedProvider = rest.length ? provider : this.options.defaultProvider;
+        if (!resolvedProvider) throw new Error('modelId must be provider/model or a default provider is required');
+        await this.request({ type: 'set_model', provider: resolvedProvider, modelId });
+      }
+      // Verify the session's actual model before any prompt:
+      // saved-session models must be allowlisted too.
+      const state = await this.request<{ sessionId?: string; model?: { provider?: string; id?: string } }>({
+        type: 'get_state',
+      });
+      if (state.sessionId) {
+        this.runSessions.set(turn.runId, state.sessionId);
+        this.activeRun.set(turn.runId, { sessionId: state.sessionId, epoch: turn.epoch });
+      }
+      if (state.model && this.options.modelAllowlist) {
+        const candidates = [`${state.model.provider ?? ''}/${state.model.id ?? ''}`, state.model.id ?? ''];
+        if (!candidates.some((c) => c && this.options.modelAllowlist!.includes(c))) {
+          throw new Error('session model is not in the local allowlist');
+        }
+      }
+      this.emit({ type: 'run.started', sessionId: this.runSessions.get(turn.runId) ?? turn.sessionId ?? 'pending' }, turn.runId);
+      const data = await this.request<{ disposition?: string }>({ type: 'prompt', message: turn.prompt });
+      const disposition = data.disposition === 'handled' || data.disposition === 'queued' ? data.disposition : 'started';
+      if (disposition === 'handled') {
+        const epoch = this.activeRun.get(turn.runId)?.epoch;
+        this.activeRun.delete(turn.runId);
+        this.emit({ type: 'run.done' }, turn.runId, epoch);
+      }
+      return { disposition, sessionId: this.runSessions.get(turn.runId) };
+    } catch (error) {
+      const epoch = this.activeRun.get(turn.runId)?.epoch;
+      this.activeRun.delete(turn.runId);
+      this.emit(
+        { type: 'run.error', code: 'turn_rejected', message: error instanceof Error ? error.message : 'turn rejected' },
+        turn.runId,
+        epoch,
+      );
+      throw error;
+    }
   }
 
   abort(runId: string): void {
     if (!this.activeRun.has(runId)) return;
-    this.send({ type: 'abort' });
+    // Clear queued steering/follow-up first so nothing starts
+    // after the abort, then abort the run itself.
+    void this.request({ type: 'clear_queue' }, 2_000)
+      .catch(() => undefined)
+      .then(() => this.send({ type: 'abort' }));
   }
 
   stop(): void {
@@ -292,16 +410,30 @@ export class PiRpcProcess implements PiProcess {
   private handleRecord(record: unknown): void {
     const value = record as {
       type?: string;
+      id?: string;
+      command?: string;
+      success?: boolean;
+      data?: unknown;
+      error?: string;
       assistantMessageEvent?: { type?: string; delta?: string };
-      sessionId?: string;
       toolCallId?: string;
       toolName?: string;
       args?: unknown;
+      isError?: boolean;
     };
+    if (value.type === 'response' && typeof value.id === 'string') {
+      const pending = this.pending.get(value.id);
+      if (pending) {
+        this.pending.delete(value.id);
+        clearTimeout(pending.timer);
+        if (value.success) pending.resolve(value.data);
+        else pending.reject(new Error(value.error ?? `pi ${value.command ?? 'command'} failed`));
+      }
+      return;
+    }
     if (value.type === 'tool_execution_start' && value.toolCallId && value.toolName) {
       // Observation only: authorization is decided by the blocking
-      // tool_call extension before execution (04.9b1). Never abort
-      // here — the tool may already have been blocked or allowed.
+      // tool_call extension before execution (04.9b1).
       const call: PiToolCall = {
         toolCallId: value.toolCallId,
         name: value.toolName,
@@ -315,6 +447,7 @@ export class PiRpcProcess implements PiProcess {
           activeRunId,
         );
       }
+      return;
     }
     if (value.type === 'tool_execution_end' && value.toolCallId && value.toolName) {
       const activeRunId = [...this.activeRun.keys()].at(-1);
@@ -324,11 +457,12 @@ export class PiRpcProcess implements PiProcess {
             type: 'run.tool',
             toolCallId: value.toolCallId,
             name: value.toolName,
-            status: (value as { isError?: boolean }).isError ? 'failed' : 'completed',
+            status: value.isError ? 'failed' : 'completed',
           },
           activeRunId,
         );
       }
+      return;
     }
     const runId = [...this.activeRun.keys()].at(-1);
     if (!runId) return;
@@ -344,10 +478,6 @@ export class PiRpcProcess implements PiProcess {
       const epoch = this.activeRun.get(runId)?.epoch;
       this.activeRun.delete(runId);
       this.emit({ type: 'run.done' }, runId, epoch);
-    } else if (value.type === 'response' && value.sessionId) {
-      this.runSessions.set(runId, value.sessionId);
-      const current = this.activeRun.get(runId);
-      if (current) this.activeRun.set(runId, { ...current, sessionId: value.sessionId });
     }
   }
 }

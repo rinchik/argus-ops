@@ -91,3 +91,29 @@ describe('PiRpcProcess (04.1)', () => {
     expect(proc.sessionIdFor('run-read')).toBe('synthetic-session-1');
   });
 });
+
+describe('PiRpcProcess single turn and deltas (04.9b3)', () => {
+  it('rejects a second turn while one is active and hides thinking deltas', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-pi-rpc-'));
+    proc = new PiRpcProcess({
+      piExecutable: process.execPath,
+      argsPrefix: [FAKE_PI],
+      agentDir: join(dir, 'agent'),
+      sessionDir: join(dir, 'sessions'),
+      cwd: dir,
+      homeDir: join(dir, 'home'),
+    });
+    const events: RunEvent[] = [];
+    proc.onEvent((event) => events.push(event));
+    await proc.ensureReady(5_000);
+    const first = proc.submitTurn({ runId: 'run-a', prompt: 'hello', epoch: 1 });
+    await expect(
+      proc.submitTurn({ runId: 'run-b', prompt: 'overlap', epoch: 1 }),
+    ).rejects.toThrow(/already active/);
+    await first;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const deltas = events.filter((e) => e.type === 'run.delta');
+    expect(deltas.every((e) => e.type !== 'run.delta' || !e.text.includes('secret thought'))).toBe(true);
+    expect(events.at(-1)?.type).toBe('run.done');
+  });
+});

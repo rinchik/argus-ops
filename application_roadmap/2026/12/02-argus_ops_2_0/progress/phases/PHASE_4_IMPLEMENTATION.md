@@ -393,3 +393,39 @@ Security: no env-snapshot lease; missing/malformed fence denies.
 Commit: 04.9b2 ownership fence and manifest (this commit).
 
 Next: 04.9b3 — correlated RPC, single turn, journal honesty.
+
+### Task: 04.9b3 — Correlated RPC, single turn, journal honesty
+
+State: done. Files: `worker/src/pi-rpc.ts`, `worker/src/pi-process.ts`,
+`worker/src/execution-server.ts`, `worker/src/command-journal.ts`,
+`worker/test/fixtures/fake-pi.mjs`, tests.
+
+Acceptance: id-correlated requests; switch_session by file path /
+new_session; set_model; prompt disposition (handled settles
+immediately); single active turn rejects overlap; text_delta only;
+process exit emits run.error pi_exited and rejects pending.
+Server awaits acceptance before acking; rejection leaves journal
+received-only (409 uncertain on retry, never replayed).
+
+### Task: 04.9b4 — Local-model enforcement in the Pi path
+
+State: done. Files: `worker/src/pi-rpc.ts` (get_state model check
+before prompt, allowlist from runtime), `worker/src/runtime.ts`,
+`worker/src/execution-server.ts`, `worker/test/real-pi.test.ts`.
+
+Acceptance: real Pi with allowlist ['other-model'] rejects a turn
+whose saved session uses fake-1 before any prompt. Empty allowlist
+refuses startup (04.9b2); unlisted turn models denied 403;
+--no-approve default. Egress gateway enforcement unchanged
+(egress tests).
+
+Tests: real-pi 3/3; full verify exit 0.
+
+Security: saved-session/extension model calls cannot bypass the
+allowlist in the worker path; extensions run with worker authority
+(residual, documented).
+
+Commit: 04.9b3+b4 correlated RPC and model enforcement (this commit).
+Parent 04.9b closes only after 04.9c-e integration evidence.
+
+Next: 04.9c — typed relay dispatch and bridge integration.
