@@ -98,3 +98,40 @@ local model endpoint. Existing host CLI is used only for synthetic handoff check
       shared mutable WAL concurrently; no journal-mode change or raw DB manipulation of personal stores.
       **Pass:** V28 supported store compatibility and exact commands recorded, no new host dependencies,
       unresolved store risks block real mount. See [shared profile P4–P5](../plans/SHARED_PI_PROFILE_AND_HANDOFF.md).
+
+## Runtime integration gate (reopened before Phase 9)
+
+Phase 8 tested isolated modules and image builds. The deployed entry points did not establish the
+native execution path. Complete these cards with synthetic fixtures before attaching a personal profile.
+Read X2–X5 and the shared profile P4–P5 sections for every affected boundary.
+
+- [x] **04.9a — Preflight safety corrections.** Consolidate mount validators, allow scoped Mac paths,
+      reject broad/sensitive and overlapping mounts, and prevent enabled pilot entry points from starting
+      incomplete services. The execution server must receive an explicit process adapter. Test that worker,
+      relay and control plane refuse incomplete startup and the 1.x control plane still composes.
+- [ ] **04.9b — Real Pi process and typed worker composition.** Inspect `worker/src/main.ts`,
+      `execution-server.ts`, `pi-rpc.ts`, `supervisor.ts`, `profile-ownership.ts`, and shared DTOs.
+      Route validated command and actual prompt/session data to the pinned Pi process. Remove literal
+      synthetic prompt and unconditional approval; qualify version-specific flags, readiness, session
+      mapping, tool interception, local provider policy and shutdown. Enforce the verified lease at effect
+      time, mandatory mTLS peer identity, bounded input, durable dedup and cursor ack/replay. Split into
+      individual worker cards if necessary. Pass V11–16, V21–22, V26, V30–33 with synthetic native RPC.
+- [ ] **04.9c — Typed relay dispatch and bridge integration.** Inspect `relay/src/main.ts`,
+      `bridge-client.ts`, `execution-client.ts`, `src/bridge/listener.ts`, and durable command/event store.
+      Connect authenticated register/heartbeat, command claim/dispatch/ack and scoped event recovery.
+      Use idempotent delivery and epoch fencing. Reject identity mismatch and unknown operations. Test
+      reconnect, lost acknowledgment, cancellation, and crash-after-effect as specified in X2.
+- [ ] **04.9d — Native control plane composition.** Inspect `src/app.ts`, `src/api/server.ts`,
+      native engine and route dependency construction. Wire native sessions, turns, resources, approvals,
+      handoff, artifact/terminal and operations routes to the actual relay pipeline. In native pilot mode
+      disable legacy Pi and Discord execution. Keep the 1.x history and metrics readable. Validate
+      startup/shutdown and API authorization with actual composed dependencies.
+- [ ] **04.9e — Integrated Compose qualification.** Build a synthetic-only, isolated Compose pilot
+      with actual service entry points, pinned compatible Pi, scoped local model fixture, reviewed
+      synthetic extension and session/memory stores. Prove browser-to-Pi-to-browser prompt/response,
+      actual tool authorization, epoch/replay recovery, CLI handoff and store round trips. Verify network
+      restrictions from the worker and credential isolation. Resolve the host/container version mismatch,
+      record cross-VM storage results and refresh the Phase 8 qualification decision. Investigate the
+      npm audit warnings (moderate and critical) seen in isolated builds and resolve or document actual
+      runtime exposure. Remove the pilot
+      startup guards only as part of the tested composition. No personal mounts or live service pause.

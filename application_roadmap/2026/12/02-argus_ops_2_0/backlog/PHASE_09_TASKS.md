@@ -10,15 +10,16 @@
 **Test shorthand:** see the [backlog index](ARGUS_OPS_2_0_BACKLOG.md#test-commands). Complete cards
 sequentially and close them only with acceptance evidence and the full gate.
 
-Read live acceptance in validation P3 and security S3–S6. The operator must explicitly choose native
+Read live acceptance in validation P3 and security S3–S6. The reopened Phase 4 runtime integration cards 04.9a–04.9e are blocking prerequisites, including the updated Phase 8 qualification decision. The operator must explicitly choose native
 profile, host Pi version and compatible Linux worker image, approved local endpoints, project roots, VPN identity and authorized
 live tests. Never guess identifiers or start real-profile mutation without scope. Document safe
 metadata, not actual content. Container local inference and egress gate must already be proven.
 
 - [ ] **09.1 — Controlled shared profile attachment.** Confirm host Pi version, compatible pinned Linux
       worker, actual profile/memory/session paths, mount modes, UID/GID and reviewed resource manifest.
-      After preflight, apply the owner-approved 1.x pause and Argus history procedure in
+      After preflight, apply the owner-approved backup and Argus history procedure in
       [X7](../plans/EXECUTION_EDGE_CASES_AND_GATES.md#x7-cutover-two-backup-domains-and-recovery-071-084-086-101105).
+      There is no active production Argus instance to pause on the target Mac.
       Pass V36 single-writer and restored baseline checks before any pilot turn. Pilot starts released.
       Make a private consistent backup with CLI and worker stopped before enabling real RW state; test
       restore safety and synthetic compatibility evidence from 04.9. Attach via long-syntax Compose bind

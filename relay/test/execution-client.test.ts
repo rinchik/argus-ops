@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createExecutionServer } from '../../worker/src/execution-server.js';
+import { FakePiProcess } from '../../worker/src/pi-process.js';
 import { generateSelfSignedIdentity } from '../../src/bridge/certs.js';
 import { createExecutionClient } from '../src/execution-client.js';
 import { EventProjector } from '../src/projection.js';
@@ -28,18 +29,21 @@ describe('execution client + projection (03.5)', () => {
     const ca = writeIdentity('ca');
     const worker = writeIdentity('worker');
     const relay = writeIdentity('relay');
-    const server = createExecutionServer({
-      workerId: 'worker-1',
-      enabled: true,
-      piExecutable: '/fake/pi',
-      piAgentDir: '/fake/agent',
-      piSessionDir: '/fake/sessions',
-      executionPort: 0,
-      certFile: worker.certFile,
-      keyFile: worker.keyFile,
-      allowedClientFingerprints: [relay.fingerprint],
-      journalDir: join(dir, 'journal'),
-    });
+    const server = createExecutionServer(
+      {
+        workerId: 'worker-1',
+        enabled: true,
+        piExecutable: '/fake/pi',
+        piAgentDir: '/fake/agent',
+        piSessionDir: '/fake/sessions',
+        executionPort: 0,
+        certFile: worker.certFile,
+        keyFile: worker.keyFile,
+        allowedClientFingerprints: [relay.fingerprint],
+        journalDir: join(dir, 'journal'),
+      },
+      new FakePiProcess(),
+    );
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const port = (server.address() as { port: number }).port;
     try {

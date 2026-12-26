@@ -48,10 +48,13 @@ describe('fake Pi process (03.2)', () => {
 describe('execution server (03.2/03.5)', () => {
   it('serves health and rejects unknown routes', async () => {
     const config = loadWorkerConfig({} as NodeJS.ProcessEnv);
-    const server = createExecutionServer({
-      ...config,
-      journalDir: '/tmp/argus-worker-test-journal',
-    });
+    const server = createExecutionServer(
+      {
+        ...config,
+        journalDir: '/tmp/argus-worker-test-journal',
+      },
+      new FakePiProcess(),
+    );
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('no address');

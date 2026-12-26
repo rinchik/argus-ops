@@ -5,7 +5,7 @@ import { createServer as createHttpsServer } from 'node:https';
 import type { WorkerConfig } from './config.js';
 import { CommandJournal } from './command-journal.js';
 import { WorkerArtifactStager } from './artifact-transfer.js';
-import { FakePiProcess, type PiProcess } from './pi-process.js';
+import type { PiProcess } from './pi-process.js';
 
 export interface ExecutionServerConfig extends WorkerConfig {
   readonly certFile?: string;
@@ -46,10 +46,7 @@ function readBody(req: IncomingMessage): Promise<string> {
  * events for the relay to fetch. No bridge/API access exists
  * in this process.
  */
-export function createExecutionServer(
-  config: ExecutionServerConfig,
-  pi: PiProcess = new FakePiProcess(),
-): Server {
+export function createExecutionServer(config: ExecutionServerConfig, pi: PiProcess): Server {
   const journal = new CommandJournal(config.journalDir);
   const artifacts = new WorkerArtifactStager(config.artifactDir ?? '/var/lib/argus/artifacts');
   const spool = new Map<string, unknown[]>();

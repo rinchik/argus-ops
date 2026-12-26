@@ -2,12 +2,12 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_04_TASKS.md) · [Progress index](README.md)
 
-**Status:** complete. 04.1–04.9 + 04.6a/04.8a done; next phase: 05.
+**Status:** reopened. Module-level work recorded below; integrated native runtime qualification is incomplete. Resume 04.9a–04.9e before Phase 9.
 
 - Prerequisite: Phase 3 complete.
 - First card: 04.1.
 - Validation: pending the card-specific checks and full verification gate.
-- Deviations or blockers: none recorded; do not infer implementation or parity from the plan.
+- Deviations or blockers: native worker, relay and control-plane integration remains incomplete.
 
 ## Task completion records
 
@@ -291,3 +291,24 @@ Commit: 04.9 qualification evidence commit (this chunk).
 Phase 4 closed.
 
 Next: Phase 5 per START_HERE.
+
+### Task: 04.9a — Preflight safety corrections
+
+State: done.
+
+Files changed: `worker/src/mount-policy.ts`, `worker/src/manifest.ts`, `worker/src/main.ts`,
+`worker/src/execution-server.ts`, `relay/src/main.ts`, `src/app.ts`, corresponding tests, and
+Phase 4/9 cards and notes.
+
+Acceptance: common strict lexical manifest policy supports scoped Mac paths while denying broad,
+credential and overlapping writable paths. Native pilot entry points fail closed before starting
+incomplete services. Synthetic execution tests explicitly select their fake Pi adapter. Legacy
+1.x configuration still composes. Realpath, bind modes, actual memory stores and credential masks
+remain to be verified before attachment.
+
+Tests: focused runner verification passed; full `./scripts/verify.sh` required for this commit.
+
+Commit: 04.9a preflight safety corrections (this commit).
+
+Next: 04.9b — real Pi process and typed worker composition. The owner has assigned implementation
+to the local model; Codex verifies and coordinates the remaining work.

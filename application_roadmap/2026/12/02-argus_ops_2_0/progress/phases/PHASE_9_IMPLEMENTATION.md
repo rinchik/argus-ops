@@ -2,12 +2,12 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_09_TASKS.md) · [Progress index](README.md)
 
-**Status:** blocked on operator choices (09.1 preflight tooling done).
+**Status:** blocked on integrated native runtime qualification (Phase 4 reopened). Owner scope established; first local launch pending.
 
-- Prerequisite: Phase 8 complete.
+- Prerequisite: reopened Phase 4 integrated runtime gate and refreshed Phase 8 results.
 - First card: 09.1.
 - Validation: pending the card-specific checks and full verification gate.
-- Deviations or blockers: none recorded; do not infer implementation or parity from the plan.
+- Deviations or blockers: incomplete native service composition, actual profile compatibility and live validation.
 
 ## Task completion records
 
@@ -17,7 +17,7 @@ evidence. Mark the phase complete only after its exit conditions and all applica
 
 ### Task: 09.1 — Controlled shared profile attachment
 
-State: blocked on operator (preflight tooling done)
+State: preflight tooling recorded; superseding owner scope and integration blocker below.
 
 Files changed:
 
@@ -36,3 +36,22 @@ Commit: 09.1 preflight tooling commit (this chunk).
 
 Resume condition: operator supplies the choices above
 and authorizes the X7 pause/backup procedure.
+
+### Owner-approved pilot scope and preflight review
+
+- Profile: standard `~/.pi/agent`. Use the existing local Ollama endpoint and read-only
+  `/Volumes/Projects/workspace`. Discover and validate the exact endpoint and native Pi version
+  during qualification. Do not write real configuration or replace memory.
+- Deployment: a single Mac, with no existing production Argus instance to pause. Owner authorizes
+  private backups after synthetic integration passes, with notice before closing Pi. Back up any
+  existing Argus data and the shared profile before writable attachment. Existing VPN is an
+  external prerequisite. Keep application access private and independently authenticated; verify
+  09.4 using the owner's existing access.
+- Source review found the worker production entry point defaulting to a fake process, the real
+  RPC adapter sending a canned prompt, the relay entry point scheduling reconnect logs only, and
+  the control plane composing legacy Pi/Discord without native dispatch dependencies. The pure
+  manifest policy also rejected all `/Users` descendants, including the standard Pi profile.
+- Phase 4 is reopened with focused cards 04.9a–04.9e. Passing module tests and image builds is
+  insufficient for a working local launch. No personal profile content was read, mounted, or changed.
+- Before 09.1, pass integrated synthetic Compose qualification and identify actual compatible memory
+  stores. Private backup, real mount verification, handoff and pilot tests remain pending.

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createExecutionServer } from '../src/execution-server.js';
+import { FakePiProcess } from '../src/pi-process.js';
 import { CommandJournal } from '../src/command-journal.js';
 
 let dir: string;
@@ -20,16 +21,19 @@ describe('execution dispatch (03.5)', () => {
   it('journals before effect, spools events, and drains the spool', async () => {
     dir = mkdtempSync(join(tmpdir(), 'argus-worker-'));
     const journalDir = join(dir, 'journal');
-    const server = createExecutionServer({
-      workerId: 'worker-1',
-      enabled: true,
-      piExecutable: '/fake/pi',
-      piAgentDir: '/fake/agent',
-      piSessionDir: '/fake/sessions',
-      executionPort: 0,
-      allowedClientFingerprints: [],
-      journalDir,
-    });
+    const server = createExecutionServer(
+      {
+        workerId: 'worker-1',
+        enabled: true,
+        piExecutable: '/fake/pi',
+        piAgentDir: '/fake/agent',
+        piSessionDir: '/fake/sessions',
+        executionPort: 0,
+        allowedClientFingerprints: [],
+        journalDir,
+      },
+      new FakePiProcess(),
+    );
     const port = await listen(server);
     try {
       const res = await fetch(`http://127.0.0.1:${port}/commands`, {
@@ -55,16 +59,19 @@ describe('execution dispatch (03.5)', () => {
 
   it('rejects clients whose fingerprint is not allowlisted', async () => {
     dir = mkdtempSync(join(tmpdir(), 'argus-worker-'));
-    const server = createExecutionServer({
-      workerId: 'worker-1',
-      enabled: true,
-      piExecutable: '/fake/pi',
-      piAgentDir: '/fake/agent',
-      piSessionDir: '/fake/sessions',
-      executionPort: 0,
-      allowedClientFingerprints: ['00'.repeat(32)],
-      journalDir: join(dir, 'journal'),
-    });
+    const server = createExecutionServer(
+      {
+        workerId: 'worker-1',
+        enabled: true,
+        piExecutable: '/fake/pi',
+        piAgentDir: '/fake/agent',
+        piSessionDir: '/fake/sessions',
+        executionPort: 0,
+        allowedClientFingerprints: ['00'.repeat(32)],
+        journalDir: join(dir, 'journal'),
+      },
+      new FakePiProcess(),
+    );
     const port = await listen(server);
     try {
       const res = await fetch(`http://127.0.0.1:${port}/health`);

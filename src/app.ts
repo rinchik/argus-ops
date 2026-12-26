@@ -21,6 +21,7 @@ import { collectResourceInventory } from './pi/resources.js';
 import { MediaStore } from './media/store.js';
 import { probeOllama, resolveOllamaBaseUrl } from './pi/ollama.js';
 import type { Notifier } from './core/types.js';
+import { ConfigError } from './core/errors.js';
 
 /**
  * Application composition root.
@@ -61,11 +62,19 @@ const noopNotifier: Notifier = {
   sendError: () => Promise.resolve(),
 };
 
+/** Temporary startup gate until native composition is qualified (04.9a). */
+function assertLegacyRuntime(config: AppConfig): void {
+  if (config.bridge.enabled) {
+    throw new ConfigError('Native Pi runtime integration incomplete; bridge pilot disabled');
+  }
+}
+
 export async function createApp(
   env: NodeJS.ProcessEnv = process.env,
   overrides: ConfigOverrides = {},
 ): Promise<App> {
   const config = loadConfig(env, overrides);
+  assertLegacyRuntime(config);
   const logger = createLogger({
     level: config.logging.level,
     service: 'argus-ops',

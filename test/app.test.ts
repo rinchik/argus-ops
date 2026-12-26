@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -43,6 +43,22 @@ describe('application composition', () => {
     await expect(
       createApp({ ...baseEnv(), ARGUS_LOG_LEVEL: 'nope' }, baseOverrides()),
     ).rejects.toThrow(ConfigError);
+  });
+
+  it('rejects an incomplete native pilot before opening the database', async () => {
+    const overrides = baseOverrides();
+    await expect(
+      createApp(
+        {
+          ...baseEnv(),
+          ARGUS_BRIDGE_ENABLED: 'true',
+          ARGUS_BRIDGE_CERT_FILE: '/synthetic/bridge.crt',
+          ARGUS_BRIDGE_KEY_FILE: '/synthetic/bridge.key',
+        },
+        overrides,
+      ),
+    ).rejects.toThrow(/Native Pi runtime integration incomplete/);
+    expect(existsSync(overrides.dbPath)).toBe(false);
   });
 
   it('stops cleanly when nothing was started', async () => {
