@@ -1,8 +1,11 @@
-# Synthetic pilot qualification overlay (task 04.9e).
-# Usage: scripts/pilot-smoke.sh (generates certs + pilot.env
-# first). Synthetic profile/model only; never the real Pi
-# profile. Argus publishes loopback only; relay/worker stay
-# on internal networks with no host ports.
+# Synthetic pilot qualification overlay (task 04.9e1).
+# Usage: scripts/pilot-smoke.sh (stages source, generates
+# certs + synthetic env, asserts the rendered topology, then
+# brings this up). Synthetic profile/model only; never the
+# real Pi profile. Credential directories are per-service:
+# the worker never sees a relay key, and no service mounts
+# another service's private key. Argus publishes loopback
+# only; relay/worker/egress/fake-model publish no ports.
 name: argus-ops-pilot
 
 services:
@@ -16,6 +19,7 @@ services:
     restart: 'no'
 
   argus:
+    image: argus-ops-pilot:latest
     env_file:
       - ./docker/pilot.env
     environment:
@@ -25,11 +29,10 @@ services:
       ARGUS_BRIDGE_KEY_FILE: /run/bridge/bridge.key
       ARGUS_FENCE_DIR: /var/lib/argus/fence
       ARGUS_BRIDGE_IDENTITIES_FILE: /run/bridge/identities.json
-      ARGUS_API_BIND: '127.0.0.1'
     volumes:
       - pilot-data:/var/lib/argus
       - ./docker/pilot-fence:/var/lib/argus/fence
-      - ./docker/pilot-certs:/run/bridge:ro
+      - ./docker/certs/bridge:/run/bridge:ro
     healthcheck:
       test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8090/v1/health']
       interval: 2s
@@ -38,6 +41,7 @@ services:
       start_period: 10s
 
   pi-relay:
+    image: argus-relay-pilot:isolated
     env_file:
       - ./docker/pilot-relay.env
     environment:
@@ -45,16 +49,19 @@ services:
       RELAY_EPOCH: '1'
       RELAY_WORKER_ID: worker-1
       RELAY_BRIDGE_URL: https://argus:8091
-      RELAY_BRIDGE_CLIENT_CERT_FILE: /run/certs/relay.crt
-      RELAY_BRIDGE_CLIENT_KEY_FILE: /run/certs/relay.key
-      RELAY_BRIDGE_CA_FILE: /run/certs/bridge.crt
-      RELAY_EXECUTION_CLIENT_CERT_FILE: /run/certs/relay.crt
-      RELAY_EXECUTION_CLIENT_KEY_FILE: /run/certs/relay.key
-      RELAY_EXECUTION_CA_FILE: /run/certs/worker.crt
+      RELAY_BRIDGE_CLIENT_CERT_FILE: /run/relay-bridge/relay-bridge.crt
+      RELAY_BRIDGE_CLIENT_KEY_FILE: /run/relay-bridge/relay-bridge.key
+      RELAY_BRIDGE_CA_FILE: /run/bridge-ca/bridge.crt
+      RELAY_EXECUTION_CLIENT_CERT_FILE: /run/relay-exec/relay-exec.crt
+      RELAY_EXECUTION_CLIENT_KEY_FILE: /run/relay-exec/relay-exec.key
+      RELAY_EXECUTION_CA_FILE: /run/worker-ca/worker.crt
       RELAY_WORKER_URL: https://pi-worker:8092
       RELAY_POLL_INTERVAL_MS: '100'
     volumes:
-      - ./docker/pilot-certs:/run/certs:ro
+      - ./docker/certs/relay-bridge:/run/relay-bridge:ro
+      - ./docker/certs/relay-exec:/run/relay-exec:ro
+      - ./docker/certs/bridge-ca:/run/bridge-ca:ro
+      - ./docker/certs/worker-ca:/run/worker-ca:ro
     depends_on:
       argus:
         condition: service_healthy
@@ -67,17 +74,16 @@ services:
       - execution
 
   pi-worker:
+    image: argus-worker-pilot:isolated
     env_file:
-      - ./docker/pilot.env
+      - ./docker/pilot-worker.env
     environment:
       WORKER_ENABLED: 'true'
       WORKER_FENCE_DIR: /synthetic/argus-fence
       WORKER_PI_AGENT_DIR: /synthetic/pi-agent
       WORKER_PI_SESSION_DIR: /synthetic/pi-agent/sessions
-      WORKER_PI_HOME: /synthetic/pi-home
-      WORKER_EXECUTION_CERT_FILE: /run/certs/worker.crt
-      WORKER_EXECUTION_KEY_FILE: /run/certs/worker.key
-      WORKER_EXECUTION_CLIENT_FINGERPRINTS: '${RELAY_FINGERPRINT}'
+      WORKER_EXECUTION_CERT_FILE: /run/worker/worker.crt
+      WORKER_EXECUTION_KEY_FILE: /run/worker/worker.key
       WORKER_PROVIDER_ENDPOINTS: http://fake-model:11434/v1
       WORKER_PROVIDER_MODELS: fake-1
       WORKER_TRUST_PROJECT: 'true'
@@ -86,9 +92,7 @@ services:
     volumes:
       - ./docker/pilot-fence:/synthetic/argus-fence
       - ./docker/pilot-profile:/synthetic/pi-agent
-      - ./docker/pilot-profile/sessions:/synthetic/pi-agent/sessions
-      - ./docker/pilot-profile/home:/synthetic/pi-home
-      - ./docker/pilot-certs:/run/certs:ro
+      - ./docker/certs/worker:/run/worker:ro
       - ./docker/pilot-journal:/synthetic/journal
     depends_on:
       pi-egress:
@@ -97,6 +101,7 @@ services:
         condition: service_started
 
   pi-egress:
+    image: argus-egress-pilot:isolated
     environment:
       EGRESS_ENABLED: 'true'
       EGRESS_ALLOWED_HOSTS: fake-model

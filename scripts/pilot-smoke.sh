@@ -1,56 +1,83 @@
-#!/usr/bin/env sh
-# Synthetic pilot qualification (task 04.9e). Generates
-# self-signed TLS identities + a synthetic Pi profile,
-# brings up compose.pilot.yaml, acquires profile ownership,
-# submits browser chat through the native pipeline, and
-# verifies a gated [tool] prompt creates no marker.
-# Synthetic data only; tears the pilot down afterwards.
+#!/usr/bin/env bash
+# Synthetic pilot qualification (task 04.9e1). Stages
+# tracked + intended untracked source into a temp dir
+# outside the repo (no .env, no secrets), generates
+# per-service TLS identities + a synthetic Pi profile,
+# asserts the rendered topology, brings up the pilot with
+# a unique project name, and proves: ownership, a real
+# chat reply, a genuine [tool] marker attempt that the
+# gate denies (session evidence + worker-side negative
+# file check), and clean teardown. Synthetic data only.
 set -eu
 
-cd "$(dirname "$0")/.."
+REPO=$(cd "$(dirname "$0")/.." && pwd)
 command -v openssl >/dev/null 2>&1 || { echo 'openssl required for pilot certs' >&2; exit 1; }
 command -v docker >/dev/null 2>&1 || { echo 'docker required' >&2; exit 1; }
 
-CERTS=docker/pilot-certs
+PROJECT="argus-ops-pilot-$$"
+STAGE=$(mktemp -d "${TMPDIR:-/tmp}/argus-ops-pilot.XXXXXXXX") || exit 1
+STAGE=$(cd "$STAGE" && pwd -P)
+cleanup() {
+  (cd "$STAGE" && docker compose -p "$PROJECT" -f compose.yaml -f compose.pilot.yaml \
+    --profile bridge down -v >/dev/null 2>&1) || true
+  rm -rf "$STAGE"
+}
+trap cleanup EXIT
+
+# --- Stage source (same rejection rules as lib-stage.sh) ---
+while IFS= read -r -d '' path; do
+  [ "$path" = ".env.example" ] && continue
+  [ "$path" = "docker/test.env" ] && continue
+  case "$path" in
+    .env | .env.* | *.env | *.sqlite* | *.db* | *.pem | *.key | *.log | .git/* | */.git/* | node_modules/* | */node_modules/* | dist/* | */dist/* | data/* | */data/* | coverage/* | */coverage/* | quarantine/* | */quarantine/*)
+      echo "refusing to stage rejected path: $path" >&2; exit 1 ;;
+  esac
+  src="$REPO/$path"
+  [ -L "$src" ] && { echo "refusing to stage symlink: $path" >&2; exit 1; }
+  [ -f "$src" ] || continue
+  mkdir -p "$STAGE/$(dirname "$path")"
+  cp -p "$src" "$STAGE/$path" || exit 1
+done < <(git -C "$REPO" ls-files -z --cached --others --exclude-standard)
+[ -f "$STAGE/compose.pilot.yaml" ] || { echo 'staged tree missing compose.pilot.yaml' >&2; exit 1; }
+[ -f "$STAGE/docker/fake-model/server.mjs" ] || { echo 'staged tree missing fake model' >&2; exit 1; }
+# The pilot must never inherit the real deployment env.
+[ -f "$STAGE/.env" ] && { echo 'staged tree contains a real .env' >&2; exit 1; }
+
+cd "$STAGE"
+CERTS=docker/certs
 PROFILE=docker/pilot-profile
-docker compose -p argus-ops-pilot -f compose.yaml -f compose.pilot.yaml --profile bridge down -v >/dev/null 2>&1 || true
-# Bind mounts hold worker-owned files; clear them as root.
-docker run --rm -v "$PWD/docker/pilot-profile:/p" node:24-bookworm-slim sh -c 'rm -rf /p/*' >/dev/null 2>&1 || true
-rm -rf docker/pilot-journal
-rm -rf "$CERTS" docker/pilot-fence
-mkdir -p "$PROFILE/sessions" "$PROFILE/home" docker/pilot-fence docker/pilot-journal
-chmod 0777 docker/pilot-journal
-chmod 0777 docker/pilot-fence
-mkdir -p "$CERTS" "$PROFILE/sessions" "$PROFILE/home"
+rm -rf "$CERTS" "$PROFILE" docker/pilot-fence docker/pilot-journal
+mkdir -p "$CERTS/bridge" "$CERTS/bridge-ca" "$CERTS/relay-bridge" \
+  "$CERTS/relay-exec" "$CERTS/worker" "$CERTS/worker-ca" \
+  "$PROFILE/sessions" docker/pilot-fence docker/pilot-journal
+chmod 0777 docker/pilot-fence docker/pilot-journal
 
 gen() {
-  name=$1
+  name=$1; dir=$2
   openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
-    -keyout "$CERTS/$name.key" -out "$CERTS/$name.crt" \
+    -keyout "$CERTS/$dir/$name.key" -out "$CERTS/$dir/$name.crt" \
     -subj "/CN=$name" -addext "subjectAltName=DNS:argus,DNS:pi-worker,DNS:localhost,IP:127.0.0.1" \
     >/dev/null 2>&1
 }
-gen bridge-server
-gen relay-client
-gen worker-server
-cp "$CERTS/bridge-server.crt" "$CERTS/bridge.crt"
-cp "$CERTS/bridge-server.key" "$CERTS/bridge.key"
-cp "$CERTS/worker-server.crt" "$CERTS/worker.crt"
-cp "$CERTS/worker-server.key" "$CERTS/worker.key"
-cp "$CERTS/relay-client.crt" "$CERTS/relay.crt"
-cp "$CERTS/relay-client.key" "$CERTS/relay.key"
+gen bridge bridge
+gen relay-bridge relay-bridge
+gen relay-exec relay-exec
+gen worker worker
+cp "$CERTS/bridge/bridge.crt" "$CERTS/bridge-ca/bridge.crt"
+cp "$CERTS/worker/worker.crt" "$CERTS/worker-ca/worker.crt"
 
-fp=$(openssl x509 -in "$CERTS/relay.crt" -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr '[:upper:]' '[:lower:]')
-cat > docker/pilot.env <<EOF
-ARGUS_API_TOKEN=pilot-synthetic-token
-ARGUS_BRIDGE_ENABLED=true
+fp() {
+  openssl x509 -in "$CERTS/$1/$1.crt" -noout -fingerprint -sha256 \
+    | cut -d= -f2 | tr -d ':' | tr '[:upper:]' '[:lower:]'
+}
+BRIDGE_FP=$(fp relay-bridge)
+EXEC_FP=$(fp relay-exec)
+cat > "$CERTS/bridge/identities.json" <<EOF
+[{"fingerprint":"$BRIDGE_FP","role":"bridge-client","label":"pilot-relay","workerId":"worker-1","epoch":1}]
 EOF
-printf 'RELAY_FINGERPRINT=%s\n' "$fp" > docker/pilot-relay.env
-cat > "$CERTS/identities.json" <<EOF
-[{"fingerprint":"$fp","role":"bridge-client","label":"pilot-relay","workerId":"worker-1","epoch":1}]
-EOF
-# Compose interpolates \${RELAY_FINGERPRINT} from the shell env.
-export RELAY_FINGERPRINT="$fp"
+printf 'ARGUS_API_TOKEN=pilot-synthetic-token\nARGUS_BRIDGE_ENABLED=true\n' > docker/pilot.env
+printf '# relay needs no secrets beyond its client keys (mounted).\n' > docker/pilot-relay.env
+printf 'WORKER_EXECUTION_CLIENT_FINGERPRINTS=%s\n' "$EXEC_FP" > docker/pilot-worker.env
 
 cat > "$PROFILE/settings.json" <<'EOF'
 {"defaultProvider":"fake-local","defaultModel":"fake-1"}
@@ -76,19 +103,41 @@ cat > "$PROFILE/models.json" <<'EOF'
 }
 EOF
 
-cleanup() {
-  docker compose -p argus-ops-pilot -f compose.yaml -f compose.pilot.yaml --profile bridge down -v >/dev/null 2>&1 || true
-}
-trap cleanup EXIT
+# --- Preflight: assert the rendered topology before startup ---
+export ARGUS_API_BIND=127.0.0.1
+RENDERED=$(mktemp "${TMPDIR:-/tmp}/argus-pilot-config.XXXXXXXX")
+docker compose -p "$PROJECT" -f compose.yaml -f compose.pilot.yaml \
+  --profile bridge config >"$RENDERED" 2>/dev/null \
+  || { echo 'compose config failed' >&2; exit 1; }
+fail() { echo "preflight: $1" >&2; exit 1; }
+grep -Fq "$REPO" "$RENDERED" && fail 'rendered config references the live source tree'
+grep -Fq "$STAGE" "$RENDERED" || fail 'rendered config does not use the staging directory'
+grep -Fq 'docker.sock' "$RENDERED" && fail 'docker socket mounted'
+grep -Fq '0.0.0.0' "$RENDERED" && fail 'publishes on 0.0.0.0'
+grep -Fq 'host_ip: 127.0.0.1' "$RENDERED" || fail 'API is not loopback-only'
+grep -Fq 'ARGUS_NATIVE_MODE: "true"' "$RENDERED" || fail 'native mode not set'
+grep -Fq 'argus-ops-pilot:latest' "$RENDERED" || fail 'pilot image tag missing'
+# Only the argus service may publish a host port.
+[ "$(grep -c 'published:' "$RENDERED")" -eq 1 ] || fail 'unexpected host port publication'
+# Relay must not receive the API token; worker must not mount
+# any relay private key directory.
+awk '/^  pi-relay:/,/^  pi-worker:/' "$RENDERED" | grep -Fq 'ARGUS_API_TOKEN' \
+  && fail 'relay receives the API token'
+awk '/^  pi-worker:/,/^volumes:/' "$RENDERED" | grep -Eq 'relay-bridge|relay-exec' \
+  && fail 'worker mounts a relay credential directory'
+awk '/^  pi-worker:/,/^volumes:/' "$RENDERED" | grep -Fq 'docker/certs/worker' \
+  || fail 'worker does not mount its own identity'
+rm -f "$RENDERED"
 
-ARGUS_API_BIND=127.0.0.1 docker compose -p argus-ops-pilot -f compose.yaml -f compose.pilot.yaml --profile bridge down -v >/dev/null 2>&1 || true
-ARGUS_API_BIND=127.0.0.1 docker compose -p argus-ops-pilot -f compose.yaml -f compose.pilot.yaml --profile bridge up -d --build --force-recreate
+docker compose -p "$PROJECT" -f compose.yaml -f compose.pilot.yaml \
+  --profile bridge up -d --build --force-recreate
 
-# Drive the API inside the argus container: Docker Desktop port
-# forwarding is unreliable on this host, but in-container loopback
-# still exercises the real entry points end to end.
+# Drive the API inside the argus container (Docker Desktop
+# port forwarding is unreliable on this host); in-container
+# loopback still exercises the real entry points end to end.
 api() {
-  docker exec argus-ops-pilot-argus-1 curl -fsS -H "Authorization: Bearer pilot-synthetic-token" "$@"
+  docker exec "${PROJECT}-argus-1" curl -fsS \
+    -H "Authorization: Bearer pilot-synthetic-token" "$@"
 }
 for _ in $(seq 1 30); do
   api http://127.0.0.1:8090/v1/health >/dev/null 2>&1 && break
@@ -97,28 +146,36 @@ done
 api http://127.0.0.1:8090/v1/health >/dev/null
 api http://127.0.0.1:8090/v1/runner/status | grep -q '"connected":true'
 
-# Acquire browser ownership of the shared fence (epoch 1).
 api -H 'content-type: application/json' -X POST http://127.0.0.1:8090/v1/pi-profile/acquire \
   -d '{"owner":"browser","nonce":"pilot-nonce-12345"}' >/dev/null
 
 submit_and_wait() {
   prompt=$1
-  task_id=$(api -H 'content-type: application/json' \
-    -X POST http://127.0.0.1:8090/v1/tasks -d "{\"prompt\":$(printf '%s' "$prompt" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')}" \
+  task_id=$(api -H 'content-type: application/json' -X POST http://127.0.0.1:8090/v1/tasks \
+    -d "{\"prompt\":$(printf '%s' "$prompt" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')}" \
     | python3 -c 'import json,sys; print(json.load(sys.stdin)["task"]["id"])')
+  [ -n "$task_id" ] || { echo 'submit returned no task id' >&2; exit 1; }
+  status=
   for _ in $(seq 1 60); do
-    status=$(api http://127.0.0.1:8090/v1/tasks/$task_id | python3 -c 'import json,sys; print(json.load(sys.stdin)["task"]["status"])')
-    [ "$status" = completed ] || [ "$status" = failed ] && break
+    status=$(api "http://127.0.0.1:8090/v1/tasks/$task_id" \
+      | python3 -c 'import json,sys; print(json.load(sys.stdin)["task"]["status"])')
+    case "$status" in completed | failed) break ;; esac
     sleep 1
   done
-  echo "$status"
+  [ "$status" = completed ] || { echo "task $task_id ended: ${status:-timeout}" >&2; exit 1; }
 }
 
-[ "$(submit_and_wait 'hello pilot')" = completed ]
-[ "$(submit_and_wait '[tool] create a marker')" = completed ]
-# The destructive bash effect must have been blocked by the gate.
-if ARGUS_API_BIND=127.0.0.1 docker compose -p argus-ops-pilot exec -T pi-worker test -e /synthetic/pi-agent/sessions/pilot-marker 2>/dev/null; then
-  echo 'FAIL: pilot marker was created (gate did not block)' >&2
-  exit 1
+submit_and_wait 'hello pilot'
+
+# [tool] must genuinely request the marker, be denied, and
+# the task must still complete.
+submit_and_wait '[tool] create a marker'
+if ! grep -rqs 'pilot-marker' "$PROFILE/sessions/"*.jsonl; then
+  echo 'FAIL: session shows no marker tool attempt' >&2; exit 1
 fi
+# Worker-side negative check: an exec failure is a failure,
+# not a pass.
+docker compose -p "$PROJECT" exec -T pi-worker \
+  sh -c 'test ! -e /synthetic/pi-agent/sessions/pilot-marker' \
+  || { echo 'FAIL: worker marker check failed or marker exists' >&2; exit 1; }
 echo 'pilot smoke: PASS'

@@ -33,3 +33,4 @@ docker/pilot.env
 docker/pilot-relay.env
 docker/pilot-fence/
 docker/pilot-journal/
+docker/certs/

@@ -5,6 +5,21 @@
 // marker effect that the worker gate must block.
 import { createServer } from 'node:http';
 
+// Pi sends `messages[].content` as a string or as an array
+// of typed blocks; extract only text blocks so the [tool]
+// trigger is genuinely exercised (04.9e1).
+function lastPromptText(body) {
+  const content = body.messages?.at(-1)?.content;
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .filter((block) => block && block.type === 'text' && typeof block.text === 'string')
+      .map((block) => block.text)
+      .join('\n');
+  }
+  return '';
+}
+
 function chunk(delta, finishReason = null) {
   return `data: ${JSON.stringify({
     id: 'chatcmpl-pilot',
@@ -22,7 +37,7 @@ createServer((req, res) => {
     let prompt = '';
     try {
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      prompt = String(body.messages?.at(-1)?.content ?? '');
+      prompt = lastPromptText(body);
       if (body.stream) {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
         if (prompt.includes('[tool]')) {
