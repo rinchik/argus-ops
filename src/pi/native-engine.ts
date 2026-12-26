@@ -151,6 +151,11 @@ export class NativeEngine implements PiEngine {
       const { events, nextCursor } = pollEvents(this.store, runId, cursor, 200);
       cursor = nextCursor;
       for (const event of events) {
+        if (event.type === 'run.error') {
+          this.accumulatedText = '';
+          if (this.activeRunId === runId) this.activeRunId = null;
+          throw new TaskError('run_error', 'run failed on the worker');
+        }
         if (event.type === 'run.delta') {
           const text = (JSON.parse(event.payload_json) as { text?: string }).text ?? '';
           this.accumulatedText += text;
@@ -175,34 +180,39 @@ export class NativeEngine implements PiEngine {
         this.emit('event', mapBridgeEvent(event.type, event.payload_json));
       }
       if (!this.runnerConnected()) {
+        this.accumulatedText = '';
         throw new TaskError('runner_offline', 'runner disconnected during run');
       }
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
+    this.accumulatedText = '';
     throw new TaskError('run_timeout', 'run did not settle within the timeout');
   }
 
   abort(): Promise<void> {
     if (!this.activeRunId || !this.runnerConnected()) return Promise.resolve();
     const runId = this.activeRunId;
-    enqueueCommand(this.store, {
-      id: randomUUID(),
-      runId,
-      op: 'abort',
-      payloadJson: '{}',
-      epoch: this.epoch,
-      ttlMs: this.commandTtlMs,
-    });
+    const epoch = this.store.getProfileOwnership().epoch;
+    const send = (op: 'abort' | 'clear_queue') =>
+      enqueueCommand(this.store, {
+        id: randomUUID(),
+        runId,
+        op,
+        payloadJson: JSON.stringify({
+          protocolVersion: 1,
+          kind: 'request',
+          id: randomUUID(),
+          epoch,
+          op,
+          runId,
+        }),
+        epoch,
+        ttlMs: this.commandTtlMs,
+      });
     // Clear the Pi pending queue before settling so a queued
     // prompt cannot start after the abort (task 04.7).
-    enqueueCommand(this.store, {
-      id: randomUUID(),
-      runId,
-      op: 'clear_queue',
-      payloadJson: '{}',
-      epoch: this.epoch,
-      ttlMs: this.commandTtlMs,
-    });
+    send('clear_queue');
+    send('abort');
     return Promise.resolve();
   }
 

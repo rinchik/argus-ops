@@ -1723,6 +1723,15 @@ export class Store {
     return row ?? null;
   }
 
+  /** Run ids with an in-flight (claimed or started) command,
+   *  for relay restart event recovery (04.9e4). */
+  activeBridgeRunIds(): string[] {
+    const rows = this.db
+      .prepare("SELECT DISTINCT run_id FROM bridge_commands WHERE status IN ('claimed', 'started')")
+      .all() as { run_id: string }[];
+    return rows.map((row) => row.run_id);
+  }
+
   insertBridgeCommand(input: {
     id: string;
     runId: string;

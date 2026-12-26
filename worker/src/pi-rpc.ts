@@ -126,11 +126,14 @@ export class PiRpcProcess implements PiProcess {
             res.end(JSON.stringify({ allow: false, reason: 'ownership lease not held' }));
             return;
           }
-          const decision = this.options.toolGate!.evaluate({
-            toolCallId: call.toolCallId,
-            name: call.toolName,
-            args: call.input ?? {},
-          });
+          const decision = this.options.toolGate!.evaluate(
+            {
+              toolCallId: call.toolCallId,
+              name: call.toolName,
+              args: call.input ?? {},
+            },
+            [...this.activeRun.keys()][0],
+          );
           res.writeHead(200, { 'content-type': 'application/json' });
           res.end(
             JSON.stringify(
@@ -422,6 +425,12 @@ export class PiRpcProcess implements PiProcess {
     void this.request({ type: 'clear_queue' }, 2_000)
       .catch(() => undefined)
       .then(() => this.send({ type: 'abort' }));
+  }
+
+  /** Clear Pi's pending queue for a run (04.9e4). */
+  clearQueue(runId: string): void {
+    if (!this.activeRun.has(runId)) return;
+    void this.request({ type: 'clear_queue' }, 2_000).catch(() => undefined);
   }
 
   stop(): void {

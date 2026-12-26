@@ -3,6 +3,8 @@ import { RelayRuntime } from '../src/runtime.js';
 import type { BridgeClient, BridgeCommandRow } from '../src/bridge-client.js';
 import type { ExecutionClient } from '../src/execution-client.js';
 
+let activeRunIds: string[] = [];
+
 function stubBridge(
   initial: BridgeCommandRow[],
   failAckFirst = false,
@@ -29,6 +31,9 @@ function stubBridge(
       const command = queue.shift() ?? null;
       if (command) claimed.push(command);
       return { status: 200, body: JSON.stringify({ command }) };
+    },
+    async activeRuns() {
+      return { status: 200, body: JSON.stringify({ runIds: activeRunIds }) };
     },
     async ack() {
       ackCalls += 1;
@@ -146,5 +151,23 @@ describe('relay runtime (04.9c)', () => {
     await runtime.tick();
     expect(execution.calls).toHaveLength(1);
     runtime.stop();
+  });
+});
+
+describe('relay restart recovery (04.9e4)', () => {
+  it('resumes pumping in-flight runs from cursor 0 on start', async () => {
+    activeRunIds = ['run-cmd-1'];
+    try {
+      const { bridge, appended } = stubBridge([]);
+      const execution = stubExecution();
+      const runtime = new RelayRuntime({ workerId: 'worker-1', epoch: 1, bridge, execution });
+      await runtime.start();
+      await runtime.tick();
+      expect(appended.map((a) => (a as { cursor: number }).cursor)).toEqual([1, 2, 3]);
+      expect(runtime.cursorFor('run-cmd-1')).toBe(3);
+      runtime.stop();
+    } finally {
+      activeRunIds = [];
+    }
   });
 });

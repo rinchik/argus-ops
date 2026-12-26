@@ -24,6 +24,7 @@ export interface PiProcess {
   readonly id: string;
   submitTurn(turn: WorkerTurn): Promise<SubmitOutcome>;
   abort(runId: string): void;
+  clearQueue?(runId: string): void;
   onEvent(listener: (event: RunEvent) => void): () => void;
 }
 

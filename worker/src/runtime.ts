@@ -5,6 +5,7 @@ import { createExecutionServer, type ExecutionServerConfig } from './execution-s
 import { PiRpcProcess } from './pi-rpc.js';
 import { RunnerSupervisor } from './supervisor.js';
 import { ToolGate, type GrantCheck } from './pi-extension/gate.js';
+import { GrantStore } from './grant-store.js';
 import { loadProviderPolicy } from './policy.js';
 import { validateWorkerAccess, type JournalSnapshot } from './profile-ownership.js';
 import { fenceLeaseCheck } from './ownership.js';
@@ -59,7 +60,8 @@ export function createWorkerRuntime(
   const homeDir = options.homeDir ?? '/var/lib/argus/home';
   mkdirSync(config.piSessionDir, { recursive: true });
   mkdirSync(homeDir, { recursive: true });
-  const grantCheck: GrantCheck = options.grantCheck ?? { consume: () => false };
+  const grantStore = new GrantStore();
+  const grantCheck: GrantCheck = options.grantCheck ?? grantStore;
   const leaseCheck: (expectedEpoch?: number) => boolean = options.fenceDir
     ? fenceLeaseCheck(options.fenceDir)
     : options.journalSnapshot !== undefined
@@ -90,6 +92,7 @@ export function createWorkerRuntime(
     leaseCheck,
     modelAllowlist: policy.allowedModels,
     onShutdown: () => supervisor.stop(2_000),
+    grants: grantStore,
   };
   const server = createExecutionServer(serverConfig, pi);
   return {

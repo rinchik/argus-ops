@@ -13,11 +13,14 @@ export interface ExecutionClient {
     kind: 'request';
     id: string;
     epoch: number;
-    op: 'submit' | 'abort';
+    op: 'submit' | 'abort' | 'grant' | 'clear_queue' | 'shutdown';
     sessionId?: string;
     prompt?: string;
     modelId?: string;
     runId?: string;
+    tool?: string;
+    args?: unknown;
+    expiresAt?: number;
   }): Promise<{ status: number; body: string }>;
   fetchEvents(
     runId: string,

@@ -17,8 +17,9 @@ export interface ToolCall {
 }
 
 export interface GrantCheck {
-  /** Returns true exactly once for a matching, valid grant. */
-  consume(digest: string): boolean;
+  /** Returns true exactly once for a matching, valid grant.
+   *  runId scopes the grant to the active run (04.9e4). */
+  consume(digest: string, runId?: string): boolean;
 }
 
 export type GateDecision =
@@ -51,7 +52,7 @@ function canonicalize(value: unknown): unknown {
 export class ToolGate {
   constructor(private readonly grants: GrantCheck) {}
 
-  evaluate(call: ToolCall): GateDecision {
+  evaluate(call: ToolCall, runId?: string): GateDecision {
     if (SAFE_READ_TOOLS.has(call.name)) {
       return { verdict: 'allow', reason: 'safe-read' };
     }
@@ -59,7 +60,7 @@ export class ToolGate {
     // one-use grant for the exact digest permits execution.
     // Nested calls get no exemption.
     const digest = toolCallDigest(call);
-    return this.grants.consume(digest)
+    return this.grants.consume(digest, runId)
       ? { verdict: 'allow', reason: 'grant' }
       : { verdict: 'deny', reason: 'grant-invalid' };
   }

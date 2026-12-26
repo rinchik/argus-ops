@@ -28,6 +28,16 @@ export interface ExecutionServerConfig extends WorkerConfig {
    *  The control plane waits for this acknowledgment before
    *  releasing profile ownership. */
   readonly onShutdown?: () => Promise<void>;
+  /** One-use tool grants installed by grant commands (04.9e4). */
+  readonly grants?: {
+    add(input: {
+      runId: string;
+      tool: string;
+      args: unknown;
+      epoch: number;
+      expiresAt: number;
+    }): void;
+  };
 }
 
 function peerFingerprint(req: IncomingMessage): string | null {
@@ -133,7 +143,13 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         return;
       }
       const request = parsed.data;
-      if (request.op !== 'submit' && request.op !== 'abort' && request.op !== 'shutdown') {
+      if (
+        request.op !== 'submit' &&
+        request.op !== 'abort' &&
+        request.op !== 'shutdown' &&
+        request.op !== 'grant' &&
+        request.op !== 'clear_queue'
+      ) {
         sendJson(res, 501, { error: `operation '${request.op}' is not handled by the worker` });
         return;
       }
@@ -179,6 +195,44 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         return;
       }
       journal.recordBeforeEffect(request.id, request.op, digest);
+      if (request.op === 'grant') {
+        if (!config.grants) {
+          sendJson(res, 501, { error: 'grants are not wired in this worker' });
+          return;
+        }
+        config.grants.add({
+          runId: request.runId,
+          tool: request.tool,
+          args: request.args,
+          epoch: request.epoch,
+          expiresAt: request.expiresAt,
+        });
+        journal.markDone(request.id, digest);
+        sendJson(res, 200, {
+          protocolVersion: PROTOCOL_VERSION,
+          kind: 'response',
+          id: request.id,
+          epoch: request.epoch,
+          op: 'grant',
+          runId: request.runId,
+          granted: true,
+        });
+        return;
+      }
+      if (request.op === 'clear_queue') {
+        pi.clearQueue?.(request.runId);
+        journal.markDone(request.id, digest);
+        sendJson(res, 200, {
+          protocolVersion: PROTOCOL_VERSION,
+          kind: 'response',
+          id: request.id,
+          epoch: request.epoch,
+          op: 'clear_queue',
+          runId: request.runId,
+          cleared: true,
+        });
+        return;
+      }
       if (request.op === 'shutdown') {
         // Drain and close Pi before acknowledging: the control
         // plane only releases ownership after this response.

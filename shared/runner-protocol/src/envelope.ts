@@ -68,6 +68,21 @@ export const ShutdownRequestSchema = z.object({
   op: z.literal('shutdown'),
 });
 
+export const GrantRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('grant'),
+  runId: idSchema,
+  tool: idSchema,
+  args: z.unknown(),
+  expiresAt: z.number().int().positive(),
+});
+
+export const ClearQueueRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('clear_queue'),
+  runId: idSchema,
+});
+
 export const RunnerRequestSchema = z.discriminatedUnion('op', [
   RegisterRequestSchema,
   DiscoverRequestSchema,
@@ -75,6 +90,8 @@ export const RunnerRequestSchema = z.discriminatedUnion('op', [
   AbortRequestSchema,
   EventsRequestSchema,
   ShutdownRequestSchema,
+  GrantRequestSchema,
+  ClearQueueRequestSchema,
 ]);
 
 export type RunnerRequest = z.infer<typeof RunnerRequestSchema>;
@@ -137,6 +154,20 @@ export const ShutdownResponseSchema = z.object({
   stopped: z.boolean(),
 });
 
+export const GrantResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('grant'),
+  runId: idSchema,
+  granted: z.boolean(),
+});
+
+export const ClearQueueResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('clear_queue'),
+  runId: idSchema,
+  cleared: z.boolean(),
+});
+
 export const RunnerResponseSchema = z.discriminatedUnion('op', [
   RegisterResponseSchema,
   DiscoverResponseSchema,
@@ -144,6 +175,8 @@ export const RunnerResponseSchema = z.discriminatedUnion('op', [
   AbortResponseSchema,
   EventsResponseSchema,
   ShutdownResponseSchema,
+  GrantResponseSchema,
+  ClearQueueResponseSchema,
 ]);
 
 export type RunnerResponse = z.infer<typeof RunnerResponseSchema>;

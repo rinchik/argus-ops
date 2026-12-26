@@ -122,6 +122,7 @@ export function createBridgeListener(store: Store, config: BridgeConfig, logger:
         '/bridge/commands/ack',
         '/bridge/commands/complete',
         '/bridge/commands/reject',
+        '/bridge/commands/active',
         '/bridge/events',
       ]);
       if (req.method === 'POST' && dispatchRoutes.has(path)) {
@@ -156,6 +157,10 @@ export function createBridgeListener(store: Store, config: BridgeConfig, logger:
             typeof body['workerId'] === 'string'
               ? body['workerId']
               : (identity.worker_id ?? 'worker-1');
+          if (path === '/bridge/commands/active') {
+            sendJson(res, 200, { runIds: store.activeBridgeRunIds() });
+            return;
+          }
           if (path === '/bridge/commands/claim') {
             const command = claimCommand(store, workerId);
             sendJson(res, 200, { command });

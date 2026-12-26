@@ -247,3 +247,65 @@ describe('execution shutdown (04.9e2)', () => {
     }
   });
 });
+
+describe('execution grant commands (04.9e4)', () => {
+  it('installs a one-use grant and clears the queue', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-worker-'));
+    const { GrantStore } = await import('../src/grant-store.js');
+    const grants = new GrantStore();
+    const server = createExecutionServer(
+      {
+        workerId: 'worker-1',
+        enabled: true,
+        piExecutable: '/fake/pi',
+        piAgentDir: '/fake/agent',
+        piSessionDir: '/fake/sessions',
+        executionPort: 0,
+        allowedClientFingerprints: [],
+        journalDir: join(dir, 'journal'),
+        grants,
+      },
+      new FakePiProcess(),
+    );
+    const port = await listen(server);
+    try {
+      const grant = await fetch(`http://127.0.0.1:${port}/commands`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          protocolVersion: 1,
+          kind: 'request',
+          id: 'grant-1',
+          epoch: 1,
+          op: 'grant',
+          runId: 'run-1',
+          tool: 'bash',
+          args: { command: 'touch marker' },
+          expiresAt: Date.now() + 60_000,
+        }),
+      });
+      expect(grant.status).toBe(200);
+      expect(await grant.json()).toMatchObject({ op: 'grant', granted: true });
+      const { toolCallDigest } = await import('../src/pi-extension/gate.js');
+      const digest = toolCallDigest({ name: 'bash', args: { command: 'touch marker' } });
+      expect(grants.consume(digest, 'run-1')).toBe(true);
+      expect(grants.consume(digest, 'run-1')).toBe(false);
+      const cleared = await fetch(`http://127.0.0.1:${port}/commands`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          protocolVersion: 1,
+          kind: 'request',
+          id: 'clear-1',
+          epoch: 1,
+          op: 'clear_queue',
+          runId: 'run-1',
+        }),
+      });
+      expect(cleared.status).toBe(200);
+      expect(await cleared.json()).toMatchObject({ op: 'clear_queue', cleared: true });
+    } finally {
+      server.close();
+    }
+  });
+});

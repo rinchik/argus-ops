@@ -55,6 +55,23 @@ export class RelayRuntime {
     if (!(await this.register())) {
       throw new Error('relay registration rejected');
     }
+    // Restart recovery: resume pumping in-flight runs from
+    // cursor 0. Duplicate appends are idempotent (409), so
+    // ordering and cursors survive a relay restart mid-run.
+    try {
+      const active = await this.options.bridge.activeRuns(
+        this.options.workerId,
+        this.options.epoch,
+      );
+      if (active.status === 200) {
+        const parsed = JSON.parse(active.body) as { runIds?: string[] };
+        for (const runId of parsed.runIds ?? []) {
+          if (!this.cursors.has(runId)) this.cursors.set(runId, 0);
+        }
+      }
+    } catch {
+      // Bridge unreachable at startup: ticks will retry.
+    }
     this.stopping = false;
     this.schedule();
     // Re-register on an interval so the control plane can
@@ -247,6 +264,34 @@ function toExecutionInput(
       id: typeof request['id'] === 'string' ? request['id'] : command.id,
       epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
       op: 'abort',
+      runId: request['runId'],
+    };
+  }
+  if (
+    request['op'] === 'grant' &&
+    typeof request['runId'] === 'string' &&
+    typeof request['tool'] === 'string'
+  ) {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'grant',
+      runId: request['runId'],
+      tool: request['tool'],
+      args: request['args'] ?? {},
+      expiresAt:
+        typeof request['expiresAt'] === 'number' ? request['expiresAt'] : Date.now() + 60_000,
+    };
+  }
+  if (request['op'] === 'clear_queue' && typeof request['runId'] === 'string') {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'clear_queue',
       runId: request['runId'],
     };
   }
