@@ -252,7 +252,9 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
           sendJson(res, 400, { error: 'afterCursor must be a non-negative integer' });
           return;
         }
-        const events = stored.filter((event) => event.cursor > afterCursor).slice(0, LIMITS.maxEventBatch);
+        const events = stored
+          .filter((event) => event.cursor > afterCursor)
+          .slice(0, LIMITS.maxEventBatch);
         sendJson(res, 200, { runId, events, nextCursor: events.at(-1)?.cursor ?? afterCursor });
       }
       return;

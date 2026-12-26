@@ -80,7 +80,9 @@ describe('PiRpcProcess (04.1)', () => {
     await proc.ensureReady(5_000);
     proc.submitTurn({ runId: 'run-read', prompt: 'please [read]', epoch: 0 });
     await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(events.some((e) => e.type === 'run.tool' && e.status === 'started' && e.name === 'read')).toBe(true);
+    expect(
+      events.some((e) => e.type === 'run.tool' && e.status === 'started' && e.name === 'read'),
+    ).toBe(true);
     proc.submitTurn({ runId: 'run-bash', prompt: 'please [tool]', epoch: 0 });
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(events.some((e) => e.type === 'run.error' && e.code === 'tool_denied')).toBe(true);

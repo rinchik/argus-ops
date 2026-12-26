@@ -313,7 +313,6 @@ Commit: 04.9a preflight safety corrections (this commit).
 Next: 04.9b — real Pi process and typed worker composition. The owner has assigned implementation
 to the local model; Codex verifies and coordinates the remaining work.
 
-
 ### Task: 04.9b — Real Pi process and typed worker composition
 
 State: done (synthetic qualification).

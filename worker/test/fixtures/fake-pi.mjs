@@ -19,11 +19,21 @@ rl.on('line', (line) => {
   } else if (cmd.type === 'prompt') {
     if (cmd.message.includes('[read]')) {
       process.stdout.write(
-        JSON.stringify({ type: 'tool_execution_start', toolCallId: 'tc-read', toolName: 'read', args: { path: 'README.md' } }) + '\n',
+        JSON.stringify({
+          type: 'tool_execution_start',
+          toolCallId: 'tc-read',
+          toolName: 'read',
+          args: { path: 'README.md' },
+        }) + '\n',
       );
     } else if (cmd.message.includes('[tool]')) {
       process.stdout.write(
-        JSON.stringify({ type: 'tool_execution_start', toolCallId: 'tc-bash', toolName: 'bash', args: { command: 'echo hi' } }) + '\n',
+        JSON.stringify({
+          type: 'tool_execution_start',
+          toolCallId: 'tc-bash',
+          toolName: 'bash',
+          args: { command: 'echo hi' },
+        }) + '\n',
       );
     }
     const delta = JSON.stringify({
@@ -36,7 +46,8 @@ rl.on('line', (line) => {
     setTimeout(() => {
       process.stdout.write(delta.slice(20) + '\n');
       process.stdout.write(
-        JSON.stringify({ type: 'response', success: true, sessionId: 'synthetic-session-1' }) + '\n',
+        JSON.stringify({ type: 'response', success: true, sessionId: 'synthetic-session-1' }) +
+          '\n',
       );
       process.stdout.write(JSON.stringify({ type: 'agent_settled' }) + '\n');
     }, 10);

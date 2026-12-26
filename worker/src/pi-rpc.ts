@@ -213,7 +213,10 @@ export class PiRpcProcess implements PiProcess {
             { type: 'run.tool', toolCallId: call.toolCallId, name: call.name, status: 'failed' },
             activeRunId,
           );
-          this.emit({ type: 'run.error', code: 'tool_denied', message: decision.reason }, activeRunId);
+          this.emit(
+            { type: 'run.error', code: 'tool_denied', message: decision.reason },
+            activeRunId,
+          );
           this.send({ type: 'abort' });
         } else {
           this.emit(

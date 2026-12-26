@@ -33,13 +33,19 @@ function postHttps(
         rejectUnauthorized: false,
         cert: client.certPem,
         key: client.keyPem,
-        headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) },
+        headers: {
+          'content-type': 'application/json',
+          'content-length': Buffer.byteLength(payload),
+        },
       },
       (res) => {
         const chunks: Buffer[] = [];
         res.on('data', (chunk: Buffer) => chunks.push(chunk));
         res.on('end', () =>
-          resolve({ status: res.statusCode ?? 0, json: JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown> }),
+          resolve({
+            status: res.statusCode ?? 0,
+            json: JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>,
+          }),
         );
       },
     );
@@ -105,7 +111,14 @@ describe('worker runtime composition (04.9b)', () => {
         await new Promise((resolve) => setTimeout(resolve, 50));
         events = await new Promise<{ events: { type: string }[] }>((resolve, reject) => {
           const req = httpsRequest(
-            { host: '127.0.0.1', port, path: '/events?runId=run-rt-1&afterCursor=0', rejectUnauthorized: false, cert: clientIdentity.certPem, key: clientIdentity.keyPem },
+            {
+              host: '127.0.0.1',
+              port,
+              path: '/events?runId=run-rt-1&afterCursor=0',
+              rejectUnauthorized: false,
+              cert: clientIdentity.certPem,
+              key: clientIdentity.keyPem,
+            },
             (resp) => {
               const chunks: Buffer[] = [];
               resp.on('data', (c: Buffer) => chunks.push(c));
@@ -121,7 +134,15 @@ describe('worker runtime composition (04.9b)', () => {
       const denied = await postHttps(
         port,
         '/commands',
-        { protocolVersion: 1, kind: 'request', id: 'rt-2', epoch: 2, op: 'submit', sessionId: 's', prompt: 'x' },
+        {
+          protocolVersion: 1,
+          kind: 'request',
+          id: 'rt-2',
+          epoch: 2,
+          op: 'submit',
+          sessionId: 's',
+          prompt: 'x',
+        },
         clientIdentity,
       );
       expect(denied.status).toBe(403);
