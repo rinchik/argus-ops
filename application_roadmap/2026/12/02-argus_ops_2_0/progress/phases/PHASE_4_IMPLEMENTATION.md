@@ -367,3 +367,29 @@ with worker authority (documented).
 Commit: 04.9b1 blocking tool gate (this commit).
 
 Next: 04.9b2 — real ownership fence and manifest.
+
+### Task: 04.9b2 — Real ownership fence and manifest
+
+State: done.
+
+Files changed: `worker/src/ownership.ts` (new), `worker/src/config.ts`,
+`worker/src/runtime.ts`, `worker/src/execution-server.ts`,
+`worker/src/main.ts`, `src/sessions/profile-ownership.ts`,
+tests `worker/test/ownership.test.ts`, `test/profile-ownership.test.ts`.
+
+Acceptance: worker lease is read fresh from `<fenceDir>/lock/owner.json`
++ `<fenceDir>/journal.json` (browser only, nonce hash + exact epoch);
+controller mirrors the journal atomically on transitions and
+`canDispatch` verifies the nonce hash. `verifyOwnership()` runs
+before Pi spawn; per-command epoch check in the server. Invalid
+configured manifest and empty provider allowlists refuse startup.
+Worker binds 0.0.0.0 inside the container (internal network only,
+no host port).
+
+Tests: ownership 4/4, profile-ownership 7/7, full verify exit 0.
+
+Security: no env-snapshot lease; missing/malformed fence denies.
+
+Commit: 04.9b2 ownership fence and manifest (this commit).
+
+Next: 04.9b3 — correlated RPC, single turn, journal honesty.

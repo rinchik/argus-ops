@@ -20,6 +20,8 @@ export interface WorkerConfig {
   readonly allowedClientFingerprints: readonly string[];
   readonly journalDir: string;
   readonly profileManifest?: string;
+  readonly fenceDir?: string;
+  readonly trustProject?: boolean;
 }
 
 const ConfigSchema = z.object({
@@ -36,6 +38,11 @@ const ConfigSchema = z.object({
   executionKeyFile: z.string().min(1).optional(),
   journalDir: z.string().min(1).default('/var/lib/argus/journal'),
   profileManifest: z.string().min(1).optional(),
+  fenceDir: z.string().min(1).default('/var/lib/argus/fence'),
+  trustProject: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 });
 
 export function loadWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
@@ -51,6 +58,8 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
     executionKeyFile: env['WORKER_EXECUTION_KEY_FILE'],
     journalDir: env['WORKER_JOURNAL_DIR'],
     profileManifest: env['WORKER_PROFILE_MANIFEST'],
+    fenceDir: env['WORKER_FENCE_DIR'],
+    trustProject: env['WORKER_TRUST_PROJECT'],
   });
   if (!parsed.success) {
     throw new Error(

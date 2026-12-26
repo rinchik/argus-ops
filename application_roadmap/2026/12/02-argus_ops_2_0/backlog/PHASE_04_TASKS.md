@@ -119,7 +119,7 @@ Read X2–X5 and the shared profile P4–P5 sections for every affected boundary
       pinned Pi `tool_call` extension hook consulting a loopback-only worker gate server (token,
       bounded body, one-use grants, fail closed). Prove with real Pi 1.10 + synthetic local model
       that an ungranted destructive `bash` marker effect cannot execute, and a safe read can.
-- [ ] **04.9b2 — Real ownership fence and manifest.** Worker reads the cooperative fence record
+- [x] **04.9b2 — Real ownership fence and manifest.** Worker reads the cooperative fence record
       and durable ownership journal file (epoch + nonce hash) fresh on every check; verify before
       spawning Pi and per command (request epoch must match journal epoch). Restore mandatory
       manifest validation when configured; require non-empty provider endpoint/model allowlists.

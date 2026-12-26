@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
-import type { Store } from '../db/store.js';
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import type { Store, ProfileOwnershipRow } from '../db/store.js';
 import { TaskError } from '../core/errors.js';
 
 /**
@@ -29,7 +31,27 @@ export class ProfileOwnership {
   constructor(
     private readonly store: Store,
     private readonly fence: OwnershipFence,
+    /** Durable journal file the worker reads (04.9b2). Optional. */
+    private readonly journalFile?: string,
   ) {}
+
+  /** Atomically mirror the DB journal row for the worker. */
+  private writeJournal(row: ProfileOwnershipRow): void {
+    if (!this.journalFile) return;
+    mkdirSync(dirname(this.journalFile), { recursive: true });
+    const tmp = `${this.journalFile}.tmp`;
+    writeFileSync(
+      tmp,
+      JSON.stringify({
+        state: row.state,
+        epoch: row.epoch,
+        nonceHash: row.nonce_hash,
+        owner: row.owner,
+        updatedAt: row.updated_at,
+      }),
+    );
+    renameSync(tmp, this.journalFile);
+  }
 
   state() {
     return this.store.getProfileOwnership();
@@ -58,6 +80,7 @@ export class ProfileOwnership {
       throw new TaskError('ownership_conflict', 'journal transition raced');
     }
     this.heldNonce = nonce;
+    this.writeJournal(next);
     return { epoch: next.epoch };
   }
 
@@ -81,12 +104,14 @@ export class ProfileOwnership {
     this.heldNonce = null;
     const next = this.store.setProfileOwnership(owner, { state: 'released' });
     if (!next) this.markUncertain('journal transition raced');
+    else this.writeJournal(next);
   }
 
   markUncertain(reason: string): void {
     const current = this.store.getProfileOwnership();
     if (current.state !== 'uncertain') {
-      this.store.setProfileOwnership(current.state, { state: 'uncertain' });
+      const next = this.store.setProfileOwnership(current.state, { state: 'uncertain' });
+      if (next) this.writeJournal(next);
     }
     void reason;
   }
@@ -95,6 +120,10 @@ export class ProfileOwnership {
     const current = this.store.getProfileOwnership();
     if (current.state !== 'browser') return false;
     const held = this.fence.current();
-    return held?.owner === 'browser' && current.nonce_hash !== null;
+    return (
+      held?.owner === 'browser' &&
+      current.nonce_hash !== null &&
+      hashNonce(held.nonce) === current.nonce_hash
+    );
   }
 }

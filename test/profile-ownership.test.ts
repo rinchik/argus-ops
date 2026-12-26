@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -6,6 +6,7 @@ import { openDatabase } from '../src/db/connection.js';
 import { runMigrations } from '../src/db/migrations.js';
 import { Store } from '../src/db/store.js';
 import { ProfileOwnership, type OwnershipFence } from '../src/sessions/profile-ownership.js';
+import { FileFence } from '../src/sessions/fence.js';
 
 /** In-memory fake fence for state-transition tests only (04.8). */
 class FakeFence implements OwnershipFence {
@@ -84,6 +85,27 @@ describe('profile ownership (04.8)', () => {
     ownership.release();
     expect(ownership.state().state).toBe('released');
     expect(ownership.acquire('cli', 'nonce-99999')).toEqual({ epoch: 3 });
+  });
+
+  it('mirrors durable journal file for the worker (04.9b2)', () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-ownership-journal-'));
+    const { db, fts5 } = openDatabase(join(dir, 'test.db'));
+    runMigrations(db, fts5);
+    const localStore = new Store(db, fts5);
+    const fenceDir = join(dir, 'fence');
+    const journalFile = join(fenceDir, 'journal.json');
+    const ownership = new ProfileOwnership(localStore, new FileFence(fenceDir), journalFile);
+    ownership.acquire('browser', 'nonce-journal-1');
+    const written = JSON.parse(readFileSync(journalFile, 'utf8')) as {
+      state: string;
+      epoch: number;
+      nonceHash: string;
+    };
+    expect(written.state).toBe('browser');
+    expect(written.epoch).toBe(1);
+    expect(written.nonceHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(ownership.canDispatch()).toBe(true);
+    localStore.close();
   });
 
   it('interrupted release stays uncertain', () => {

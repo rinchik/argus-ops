@@ -2,12 +2,13 @@ import { loadWorkerConfig } from './config.js';
 import { createWorkerRuntime } from './runtime.js';
 
 /**
- * Worker entry point (task 04.9b). Disabled by default. When
- * enabled, composition is fail-closed and throws synchronously
- * unless TLS material, a fingerprint allowlist, and a provider
- * policy are present; the lease check reads the ownership
- * journal snapshot from explicit environment values — absent
- * values deny.
+ * Worker entry point (task 04.9b2). Disabled by default. When
+ * enabled, composition is fail-closed (TLS material, fingerprint
+ * allowlist, non-empty provider allowlists, manifest when
+ * configured) and ownership is verified from the actual
+ * cooperative fence + durable journal in `WORKER_FENCE_DIR`
+ * before Pi is spawned — never from environment snapshots.
+ * Every command re-verifies the lease with its request epoch.
  */
 function main(): void {
   const config = loadWorkerConfig(process.env);
@@ -15,20 +16,18 @@ function main(): void {
     console.log(`worker ${config.workerId} disabled (WORKER_ENABLED is not 'true')`);
     return;
   }
-  const runtime = createWorkerRuntime(config, {
-    leaseCheck: () => {
-      if (process.env['WORKER_JOURNAL_STATE'] !== 'browser') return false;
-      const nonce = process.env['WORKER_JOURNAL_NONCE_HASH'];
-      return Boolean(nonce) && process.env['WORKER_FENCE_NONCE_HASH'] === nonce;
-    },
-  });
+  const runtime = createWorkerRuntime(config, { fenceDir: config.fenceDir });
   void (async () => {
+    runtime.verifyOwnership();
     await runtime.supervisor.start();
     await new Promise<void>((resolve, reject) => {
       runtime.server.once('error', reject);
-      runtime.server.listen(config.executionPort, '127.0.0.1', resolve);
+      // Bind all container interfaces so the relay can reach the
+      // worker over the internal `execution` network. Compose
+      // publishes no host port for this service.
+      runtime.server.listen(config.executionPort, '0.0.0.0', resolve);
     });
-    console.log(`worker ${config.workerId} listening on 127.0.0.1:${config.executionPort}`);
+    console.log(`worker ${config.workerId} listening on 0.0.0.0:${config.executionPort} (internal network only)`);
     const shutdown = (): void => {
       void runtime.stop().then(() => process.exit(0));
     };

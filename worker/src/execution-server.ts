@@ -20,8 +20,8 @@ export interface ExecutionServerConfig extends WorkerConfig {
   readonly allowedClientFingerprints: readonly string[];
   readonly journalDir: string;
   readonly artifactDir?: string;
-  /** Verified ownership lease, re-checked at effect time (task 04.9b). */
-  readonly leaseCheck?: () => boolean;
+  /** Verified ownership lease, re-checked at effect time with the request epoch. */
+  readonly leaseCheck?: (expectedEpoch?: number) => boolean;
   /** Local model allowlist; a submit naming another model is denied. */
   readonly modelAllowlist?: readonly string[];
 }
@@ -85,7 +85,7 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
     spool.set(event.runId, list);
   });
 
-  const leaseHeld = (): boolean => !config.leaseCheck || config.leaseCheck();
+  const leaseHeld = (epoch?: number): boolean => !config.leaseCheck || config.leaseCheck(epoch);
 
   const handler = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     if (config.allowedClientFingerprints.length > 0) {
@@ -133,7 +133,7 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         sendJson(res, 501, { error: `operation '${request.op}' is not handled by the worker` });
         return;
       }
-      if (!leaseHeld()) {
+      if (!leaseHeld(request.epoch)) {
         sendJson(res, 403, { error: 'ownership lease not held' });
         return;
       }
