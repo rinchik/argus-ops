@@ -342,3 +342,28 @@ full `./scripts/verify.sh` required for this commit.
 Commit: 04.9b real Pi process and typed worker composition (this commit).
 
 Next: 04.9c — typed relay dispatch and bridge integration.
+
+### Task: 04.9b1 — Blocking tool-call gate
+
+State: done (real Pi 1.10 + synthetic local model; fake fixture alone not used).
+
+Files changed: `worker/src/pi-extension/argus-tool-gate.ts` (new),
+`worker/src/pi-rpc.ts` (loopback gate server, `--extension` only when
+gated, `--no-approve` default), `worker/test/real-pi.test.ts` (new),
+`worker/test/pi-process.test.ts`.
+
+Acceptance: ungranted `bash touch <marker>` was blocked by the
+`tool_call` hook before execution (marker absent, run settled);
+safe `read` completed. Gate server is loopback-only, token-checked,
+bounded, one-use grants via ToolGate, fail closed on any error.
+
+Tests: focused real-pi + pi-process 5/5; full `./scripts/verify.sh`
+required for this commit.
+
+Security: no async-abort gating remains; `--approve` only with an
+explicit `trustProject` decision. Residual: extension still runs
+with worker authority (documented).
+
+Commit: 04.9b1 blocking tool gate (this commit).
+
+Next: 04.9b2 — real ownership fence and manifest.

@@ -109,13 +109,28 @@ Read X2–X5 and the shared profile P4–P5 sections for every affected boundary
       reject broad/sensitive and overlapping mounts, and prevent enabled pilot entry points from starting
       incomplete services. The execution server must receive an explicit process adapter. Test that worker,
       relay and control plane refuse incomplete startup and the 1.x control plane still composes.
-- [x] **04.9b — Real Pi process and typed worker composition.** Inspect `worker/src/main.ts`,
-      `execution-server.ts`, `pi-rpc.ts`, `supervisor.ts`, `profile-ownership.ts`, and shared DTOs.
-      Route validated command and actual prompt/session data to the pinned Pi process. Remove literal
-      synthetic prompt and unconditional approval; qualify version-specific flags, readiness, session
-      mapping, tool interception, local provider policy and shutdown. Enforce the verified lease at effect
-      time, mandatory mTLS peer identity, bounded input, durable dedup and cursor ack/replay. Split into
-      individual worker cards if necessary. Pass V11–16, V21–22, V26, V30–33 with synthetic native RPC.
+- [ ] **04.9b — Real Pi process and typed worker composition.** Split into 04.9b1–04.9b4 below;
+      parent closes only when all children pass. Original scope: route validated command and actual
+      prompt/session data to the pinned Pi process; qualify version-specific flags, readiness, session
+      mapping, tool interception, local provider policy and shutdown; enforce the verified lease at
+      effect time, mandatory mTLS peer identity, bounded input, durable dedup and cursor ack/replay.
+      Pass V11–16, V21–22, V26, V30–33 with synthetic native RPC and real pinned Pi.
+- [x] **04.9b1 — Blocking tool-call gate.** Replace async abort on `tool_execution_start` with the
+      pinned Pi `tool_call` extension hook consulting a loopback-only worker gate server (token,
+      bounded body, one-use grants, fail closed). Prove with real Pi 1.10 + synthetic local model
+      that an ungranted destructive `bash` marker effect cannot execute, and a safe read can.
+- [ ] **04.9b2 — Real ownership fence and manifest.** Worker reads the cooperative fence record
+      and durable ownership journal file (epoch + nonce hash) fresh on every check; verify before
+      spawning Pi and per command (request epoch must match journal epoch). Restore mandatory
+      manifest validation when configured; require non-empty provider endpoint/model allowlists.
+- [ ] **04.9b3 — Correlated RPC, single turn, journal honesty.** Id-correlated responses;
+      session reopen via `switch_session` by file path, `set_model` from allowlist, prompt
+      disposition handling; single active turn; text-only deltas (never thinking); process-exit
+      correlation. Command journal: only a confirmed Pi acceptance marks done; interrupted
+      commands stay uncertain and are never replayed.
+- [ ] **04.9b4 — Local-model enforcement in the Pi path.** Default/turn/saved-session models
+      validated against the allowlist in the actual execution path (get_state check before prompt);
+      no unconditional `--approve` (explicit trust flag only); gateway/allowlist failure denies.
 - [ ] **04.9c — Typed relay dispatch and bridge integration.** Inspect `relay/src/main.ts`,
       `bridge-client.ts`, `execution-client.ts`, `src/bridge/listener.ts`, and durable command/event store.
       Connect authenticated register/heartbeat, command claim/dispatch/ack and scoped event recovery.

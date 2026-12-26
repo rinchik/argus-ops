@@ -63,7 +63,11 @@ describe('PiRpcProcess (04.1)', () => {
     expect(events.at(-1)?.type).toBe('run.done');
   });
 
-  it('gates tool calls: safe reads pass, ungranted bash is denied and aborted', async () => {
+  it('observes tool events without async-abort gating (blocking gate is 04.9b1)', async () => {
+    // The fake-pi shim does not load the real Pi extension; the
+    // blocking decision is proven against real Pi in real-pi.test.ts.
+    // Here only observation is asserted: tool events are surfaced,
+    // and no abort is synthesised from tool_execution_start.
     dir = mkdtempSync(join(tmpdir(), 'argus-pi-rpc-'));
     const { ToolGate } = await import('../src/pi-extension/gate.js');
     proc = new PiRpcProcess({
@@ -83,9 +87,7 @@ describe('PiRpcProcess (04.1)', () => {
     expect(
       events.some((e) => e.type === 'run.tool' && e.status === 'started' && e.name === 'read'),
     ).toBe(true);
-    proc.submitTurn({ runId: 'run-bash', prompt: 'please [tool]', epoch: 0 });
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(events.some((e) => e.type === 'run.error' && e.code === 'tool_denied')).toBe(true);
+    expect(events.some((e) => e.type === 'run.error')).toBe(false);
     expect(proc.sessionIdFor('run-read')).toBe('synthetic-session-1');
   });
 });
