@@ -224,6 +224,11 @@ export const api = {
     apiWrite<{ ok: boolean; id: string; decision: string }>(`/v1/approvals/${id}/decide`, {
       decision,
     }),
+  piProfile: () =>
+    apiFetch<{ state: string; epoch: number; owner: string | null }>('/v1/pi-profile'),
+  acquireProfile: (nonce: string) =>
+    apiWrite<{ epoch: number }>('/v1/pi-profile/acquire', { owner: 'browser', nonce }),
+  releaseProfile: () => apiWrite<{ ok: boolean }>('/v1/pi-profile/release', {}),
   runnerStatus: () => apiFetch<{ connected: boolean; synthetic: boolean }>('/v1/runner/status'),
   nativeSessions: () =>
     apiFetch<{ items: NativeSessionSummary[] }>('/v1/native-sessions', { limit: 50 }),

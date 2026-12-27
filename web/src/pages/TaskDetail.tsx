@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/client.js';
+import type { ExecutionEvent } from '../api/types.js';
 import { useApi } from '../hooks/useApi.js';
 import {
   CopyButton,
@@ -17,6 +19,20 @@ import { formatDateTime, formatDurationMs, formatNumber } from '../lib/format.js
 export function TaskDetail() {
   const { id = '' } = useParams();
   const { data, loading, error, refresh } = useApi(() => api.task(id), [id]);
+  const [events, setEvents] = useState<ExecutionEvent[]>([]);
+  const running = data?.task.status === 'queued' || data?.task.status === 'running';
+  useEffect(() => {
+    if (!running) return undefined;
+    const poll = () => {
+      void api
+        .taskEvents(id, { limit: 200 })
+        .then((page) => setEvents(page.items))
+        .catch(() => undefined);
+    };
+    poll();
+    const timer = setInterval(poll, 1500);
+    return () => clearInterval(timer);
+  }, [id, running]);
   if (loading) return <Loading label="Loading task…" />;
   if (error || !data) return <ErrorState error={error} onRetry={refresh} />;
 
@@ -68,6 +84,27 @@ export function TaskDetail() {
         </DetailTable>
       </section>
 
+      {running ? (
+        <section className="card">
+          <h2>Live events</h2>
+          {events.length === 0 ? (
+            <p className="muted">Waiting for worker events…</p>
+          ) : (
+            <ul>
+              {events.map((event) => {
+                const payload =
+                  typeof event.payload === 'string' ? event.payload : JSON.stringify(event.payload);
+                return (
+                  <li key={event.id}>
+                    <span className="badge">{event.event_type}</span>{' '}
+                    <span className="mono">{payload.slice(0, 200)}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      ) : null}
       {task.result ? (
         <section className="card">
           <h2>Final response</h2>

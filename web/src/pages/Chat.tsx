@@ -25,6 +25,10 @@ export function Chat() {
   const [nativeMode, setNativeMode] = useState(false);
   const [nativeSessions, setNativeSessions] = useState<NativeSessionSummary[]>([]);
   const [selectedRef, setSelectedRef] = useState<string>('');
+  const [models, setModels] = useState<{ id: string; provider: string; available: boolean }[]>([]);
+  const [selectedModel, setSelectedModel] = useState<string>('');
+  const [ownership, setOwnership] = useState<{ state: string; epoch: number } | null>(null);
+  const [pendingApprovals, setPendingApprovals] = useState(0);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const refresh = useCallback(async (id: string) => {
@@ -49,11 +53,22 @@ export function Chat() {
       .runnerStatus()
       .then(async (status) => {
         if (cancelled || !status.connected || status.synthetic) return;
-        const page = await api.nativeSessions();
+        const [page, modelPage, profile] = await Promise.all([
+          api.nativeSessions(),
+          api.nativeModels().catch(() => ({ models: [] as typeof models })),
+          api.piProfile().catch(() => null),
+        ]);
         if (cancelled) return;
         setNativeSessions(page.items);
         setSelectedRef(page.items[0]?.ref ?? '');
+        setModels(modelPage.models);
+        setSelectedModel(modelPage.models[0]?.id ?? '');
+        if (profile) setOwnership(profile);
         setNativeMode(true);
+        void api
+          .approvals()
+          .then((a) => setPendingApprovals(a.items.filter((x) => x.status === 'pending').length))
+          .catch(() => undefined);
       })
       .catch(() => {
         // Legacy mode when the runner is offline/unconfigured.
@@ -102,7 +117,11 @@ export function Chat() {
         conversationId: conversationId ?? undefined,
         ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
         ...(nativeMode && selectedRef
-          ? { nativeSessionRef: selectedRef, idempotencyKey: crypto.randomUUID() }
+          ? {
+              nativeSessionRef: selectedRef,
+              ...(selectedModel ? { model: selectedModel } : {}),
+              idempotencyKey: crypto.randomUUID(),
+            }
           : {}),
       });
       if (result.conversation_id) {
@@ -193,6 +212,68 @@ export function Chat() {
             </li>
           ))}
         </ol>
+      ) : null}
+      {nativeMode ? (
+        <p className="muted" data-testid="ownership-state">
+          Profile: {ownership?.state ?? 'unknown'} (epoch {ownership?.epoch ?? '—'})
+          {ownership?.state === 'released' ? (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                void api
+                  .acquireProfile(crypto.randomUUID())
+                  .then(() => api.piProfile())
+                  .then(setOwnership)
+                  .catch((err: unknown) =>
+                    setError(err instanceof ApiError ? err.message : 'acquire failed'),
+                  );
+              }}
+            >
+              Acquire profile
+            </button>
+          ) : ownership?.state === 'browser' ? (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                void api
+                  .releaseProfile()
+                  .then(() => api.piProfile())
+                  .then(setOwnership)
+                  .catch((err: unknown) =>
+                    setError(err instanceof ApiError ? err.message : 'release failed'),
+                  );
+              }}
+            >
+              Release profile
+            </button>
+          ) : null}
+          {pendingApprovals > 0 ? (
+            <Link to="/native"> {pendingApprovals} pending approval(s)</Link>
+          ) : null}
+        </p>
+      ) : null}
+      {nativeMode ? (
+        <label>
+          Model
+          <select
+            aria-label="Model"
+            value={selectedModel}
+            onChange={(e) => setSelectedModel(e.target.value)}
+            disabled={models.length === 0}
+          >
+            {models.length === 0 ? (
+              <option value="">No allowlisted models</option>
+            ) : (
+              models.map((model) => (
+                <option key={model.id} value={model.id}>
+                  {model.id}
+                </option>
+              ))
+            )}
+          </select>
+        </label>
       ) : null}
       {nativeMode ? (
         <label>

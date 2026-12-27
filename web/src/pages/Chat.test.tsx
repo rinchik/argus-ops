@@ -86,6 +86,13 @@ describe('Chat native mode (04.9e5b)', () => {
               },
             ],
           });
+        if (url.includes('/v1/native-resources/models'))
+          return json({
+            models: [{ id: 'fake-local/fake-1', provider: 'local', available: true }],
+          });
+        if (url.includes('/v1/pi-profile'))
+          return json({ state: 'released', epoch: 1, owner: null });
+        if (url.includes('/v1/approvals')) return json({ items: [] });
         if (url.includes('/v1/conversations')) return json({ items: [] });
         if (url.endsWith('/v1/tasks') && init?.method === 'POST')
           return json({ taskId: 'task-1', nativeSessionId: 'n-1' }, 201);
