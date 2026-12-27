@@ -20,6 +20,7 @@ export interface BridgeClient {
   register(workerId: string, epoch: number): Promise<{ status: number; body: string }>;
   status(): Promise<{ status: number; body: string }>;
   claim(workerId: string, epoch: number): Promise<{ status: number; body: string }>;
+  currentEpoch(): Promise<{ status: number; body: string }>;
   activeRuns(workerId: string, epoch: number): Promise<{ status: number; body: string }>;
   ack(
     commandId: string,
@@ -81,6 +82,16 @@ export function createBridgeClient(config: RelayConfig): BridgeClient {
         certFile: config.bridgeClientCertFile,
         keyFile: config.bridgeClientKeyFile,
         caFile: config.bridgeCaFile,
+      });
+    },
+    async currentEpoch() {
+      return tlsRequest({
+        url: `${config.bridgeUrl}/bridge/epoch`,
+        method: 'POST',
+        certFile: config.bridgeClientCertFile,
+        keyFile: config.bridgeClientKeyFile,
+        caFile: config.bridgeCaFile,
+        body: '{}',
       });
     },
     async activeRuns(workerId, epoch) {

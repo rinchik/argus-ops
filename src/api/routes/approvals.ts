@@ -38,7 +38,46 @@ export function registerApprovalRoutes(app: FastifyInstance, options: { store: S
     // be JSON {tool, args}; anything else grants nothing.
     if (parsed.data.decision === 'approved') {
       const row = options.store.getApproval(id);
-      if (row?.run_id && row.epoch !== null && row.details) {
+      if (row?.action_digest && row.run_id && row.epoch !== null) {
+        // Durable grant (04.9e7b): consume exactly once against
+        // the recorded digest/epoch/run before any worker grant
+        // is enqueued. Already-consumed, expired, or mismatched
+        // grants get a 409 and no worker grant.
+        const consumed = options.store.consumeApproval(id, {
+          digest: row.action_digest,
+          epoch: row.epoch,
+          runId: row.run_id,
+        });
+        if (!consumed) {
+          return reply.code(409).send({
+            error: { code: 'grant_unavailable', message: 'grant already consumed or expired' },
+          });
+        }
+        const details = row.details
+          ? (JSON.parse(row.details) as { tool?: unknown; args?: unknown })
+          : {};
+        if (typeof details.tool === 'string') {
+          const commandId = randomUUID();
+          enqueueCommand(options.store, {
+            id: commandId,
+            runId: row.run_id,
+            op: 'grant',
+            payloadJson: JSON.stringify({
+              protocolVersion: 1,
+              kind: 'request',
+              id: commandId,
+              epoch: row.epoch,
+              op: 'grant',
+              runId: row.run_id,
+              tool: details.tool,
+              args: details.args ?? {},
+              expiresAt: Date.now() + 120_000,
+            }),
+            epoch: row.epoch,
+            ttlMs: 120_000,
+          });
+        }
+      } else if (row?.run_id && row.epoch !== null && row.details) {
         try {
           const parsedDetails = JSON.parse(row.details) as { tool?: unknown; args?: unknown };
           if (typeof parsedDetails.tool === 'string') {

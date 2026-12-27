@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Store } from '../db/store.js';
+import { approvalDigest } from '../approvals/digest.js';
 import { TaskError } from '../core/errors.js';
 import { enqueueCommand, payloadDigest } from '../bridge/commands.js';
 import { pollEvents } from '../bridge/events.js';
@@ -165,6 +166,9 @@ export class NativeEngine implements PiEngine {
           const text = (JSON.parse(event.payload_json) as { text?: string }).text ?? '';
           this.accumulatedText += text;
         }
+        if (event.type === 'run.approval_requested') {
+          this.requestApproval(event);
+        }
         if (event.type === 'run.done') {
           this.emit('event', {
             type: 'message_end',
@@ -192,6 +196,32 @@ export class NativeEngine implements PiEngine {
     }
     this.accumulatedText = '';
     throw new TaskError('run_timeout', 'run did not settle within the timeout');
+  }
+
+  /** Record a durable pending approval for a blocked tool
+   *  call (04.9e7b). Idempotent per run+digest. */
+  private requestApproval(event: { payload_json: string; run_id: string; epoch: number }): void {
+    try {
+      const payload = JSON.parse(event.payload_json) as { tool?: string; args?: unknown };
+      const runId = event.run_id;
+      if (!payload.tool || !runId) return;
+      const digest = approvalDigest(payload.tool, payload.args ?? {});
+      const existing = this.store
+        .listApprovalsForRun(runId)
+        .some((row) => row.status === 'pending' && row.action_digest === digest);
+      if (existing) return;
+      this.store.createApprovalWithGrant({
+        taskId: null,
+        action: payload.tool,
+        details: JSON.stringify({ tool: payload.tool, args: payload.args ?? {}, runId }),
+        actionDigest: digest,
+        epoch: event.epoch,
+        runId,
+        expiresAt: new Date(Date.now() + 120_000).toISOString(),
+      });
+    } catch {
+      // Malformed approval event: the gate still denies.
+    }
   }
 
   abort(): Promise<void> {

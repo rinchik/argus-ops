@@ -1503,6 +1503,12 @@ export class Store {
     return (this.db.prepare('SELECT COUNT(*) AS c FROM native_sessions').get() as { c: number }).c;
   }
 
+  listApprovalsForRun(runId: string): ApprovalRow[] {
+    return this.db
+      .prepare('SELECT * FROM approvals WHERE run_id = ? ORDER BY requested_at ASC')
+      .all(runId) as ApprovalRow[];
+  }
+
   listApprovals(taskId: string): ApprovalRow[] {
     return this.db
       .prepare('SELECT * FROM approvals WHERE task_id = ? ORDER BY requested_at ASC')

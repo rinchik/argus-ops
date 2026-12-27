@@ -4,6 +4,7 @@ import type { BridgeClient, BridgeCommandRow } from '../src/bridge-client.js';
 import type { ExecutionClient } from '../src/execution-client.js';
 
 let activeRunIds: string[] = [];
+let relayEpoch = 1;
 
 function stubBridge(
   initial: BridgeCommandRow[],
@@ -34,6 +35,9 @@ function stubBridge(
     },
     async activeRuns() {
       return { status: 200, body: JSON.stringify({ runIds: activeRunIds }) };
+    },
+    async currentEpoch() {
+      return { status: 200, body: JSON.stringify({ epoch: relayEpoch }) };
     },
     async ack() {
       ackCalls += 1;
@@ -168,6 +172,23 @@ describe('relay restart recovery (04.9e4)', () => {
       runtime.stop();
     } finally {
       activeRunIds = [];
+    }
+  });
+});
+
+describe('relay epoch sync (04.9e7b)', () => {
+  it('adopts a newer fence epoch and re-registers', async () => {
+    relayEpoch = 2;
+    try {
+      const { bridge } = stubBridge([submitCommand('cmd-2', 2)]);
+      const execution = stubExecution();
+      const runtime = new RelayRuntime({ workerId: 'worker-1', epoch: 1, bridge, execution });
+      await runtime.tick();
+      expect(execution.calls).toHaveLength(1);
+      expect((execution.calls[0] as { epoch: number }).epoch).toBe(2);
+      runtime.stop();
+    } finally {
+      relayEpoch = 1;
     }
   });
 });

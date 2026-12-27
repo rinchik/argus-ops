@@ -35,6 +35,7 @@ interface PendingAck {
 }
 
 export class RelayRuntime {
+  private currentEpoch: number;
   private readonly pollIntervalMs: number;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private heartbeatTimer: ReturnType<typeof setInterval> | undefined;
@@ -43,12 +44,28 @@ export class RelayRuntime {
   private readonly pendingAcks: PendingAck[] = [];
 
   constructor(private readonly options: RelayRuntimeOptions) {
+    this.currentEpoch = options.epoch;
     this.pollIntervalMs = options.pollIntervalMs ?? 250;
   }
 
   async register(): Promise<boolean> {
-    const res = await this.options.bridge.register(this.options.workerId, this.options.epoch);
+    const res = await this.options.bridge.register(this.options.workerId, this.currentEpoch);
     return res.status === 200;
+  }
+
+  /** Adopt a newer fence epoch and re-register (04.9e7b).
+   *  Returns true when the epoch changed. */
+  async syncEpoch(): Promise<boolean> {
+    try {
+      const res = await this.options.bridge.currentEpoch();
+      if (res.status !== 200) return false;
+      const parsed = JSON.parse(res.body) as { epoch?: number };
+      if (typeof parsed.epoch !== 'number' || parsed.epoch === this.currentEpoch) return false;
+      this.currentEpoch = parsed.epoch;
+      return await this.register();
+    } catch {
+      return false;
+    }
   }
 
   async start(): Promise<void> {
@@ -59,10 +76,7 @@ export class RelayRuntime {
     // cursor 0. Duplicate appends are idempotent (409), so
     // ordering and cursors survive a relay restart mid-run.
     try {
-      const active = await this.options.bridge.activeRuns(
-        this.options.workerId,
-        this.options.epoch,
-      );
+      const active = await this.options.bridge.activeRuns(this.options.workerId, this.currentEpoch);
       if (active.status === 200) {
         const parsed = JSON.parse(active.body) as { runIds?: string[] };
         for (const runId of parsed.runIds ?? []) {
@@ -100,19 +114,20 @@ export class RelayRuntime {
 
   /** One claim/dispatch/pump cycle. Exposed for tests. */
   async tick(): Promise<void> {
+    await this.syncEpoch();
     // Retry lost acks first: worker already accepted, so never
     // redispatch; only confirm completion with the bridge.
     for (const pending of [...this.pendingAcks]) {
       const acked = await this.options.bridge.ack(
         pending.commandId,
         this.options.workerId,
-        this.options.epoch,
+        this.currentEpoch,
       );
       if (acked.status === 200 || acked.status === 409) {
         const done = await this.options.bridge.complete(
           pending.commandId,
           this.options.workerId,
-          this.options.epoch,
+          this.currentEpoch,
           pending.responseDigest,
           pending.responseBody,
         );
@@ -122,7 +137,7 @@ export class RelayRuntime {
       }
     }
     try {
-      const claimed = await this.options.bridge.claim(this.options.workerId, this.options.epoch);
+      const claimed = await this.options.bridge.claim(this.options.workerId, this.currentEpoch);
       if (claimed.status === 200) {
         const parsed = JSON.parse(claimed.body) as { command?: BridgeCommandRow | null };
         if (parsed.command) await this.dispatch(parsed.command);
@@ -136,20 +151,20 @@ export class RelayRuntime {
   }
 
   private async dispatch(command: BridgeCommandRow): Promise<void> {
-    if (command.epoch !== this.options.epoch) {
-      await this.options.bridge.reject(command.id, this.options.workerId, this.options.epoch);
+    if (command.epoch !== this.currentEpoch) {
+      await this.options.bridge.reject(command.id, this.options.workerId, this.currentEpoch);
       return;
     }
     let request: Record<string, unknown>;
     try {
       request = JSON.parse(command.payload_json) as Record<string, unknown>;
     } catch {
-      await this.options.bridge.reject(command.id, this.options.workerId, this.options.epoch);
+      await this.options.bridge.reject(command.id, this.options.workerId, this.currentEpoch);
       return;
     }
     const input = toExecutionInput(command, request);
     if (!input) {
-      await this.options.bridge.reject(command.id, this.options.workerId, this.options.epoch);
+      await this.options.bridge.reject(command.id, this.options.workerId, this.currentEpoch);
       return;
     }
     let response: { status: number; body: string };
@@ -164,7 +179,7 @@ export class RelayRuntime {
     if (response.status !== 200) {
       // Worker rejected before (or uncertain about) the effect:
       // terminal reject, never replay.
-      await this.options.bridge.reject(command.id, this.options.workerId, this.options.epoch);
+      await this.options.bridge.reject(command.id, this.options.workerId, this.currentEpoch);
       return;
     }
     const digest = createHash('sha256').update(response.body, 'utf8').digest('hex');
@@ -188,13 +203,13 @@ export class RelayRuntime {
     const acked = await this.options.bridge.ack(
       pending.commandId,
       this.options.workerId,
-      this.options.epoch,
+      this.currentEpoch,
     );
     if (acked.status === 200 || acked.status === 409) {
       const done = await this.options.bridge.complete(
         pending.commandId,
         this.options.workerId,
-        this.options.epoch,
+        this.currentEpoch,
         pending.responseDigest,
         pending.responseBody,
       );
@@ -220,7 +235,7 @@ export class RelayRuntime {
         cursor: ev.cursor,
         type: ev.type ?? 'run.event',
         payloadJson: JSON.stringify(event),
-        epoch: this.options.epoch,
+        epoch: this.currentEpoch,
       });
       if (appended.status === 200 || appended.status === 409) {
         // 409 is a duplicate (same cursor already appended): the

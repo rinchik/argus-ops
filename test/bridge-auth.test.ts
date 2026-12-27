@@ -110,6 +110,12 @@ describe('bridge enrollment and listener (03.3)', () => {
       label: 'fake-relay',
       epoch: 3,
     });
+    // Registration is checked against the live fence epoch
+    // (04.9e7b), so advance it to 3 first.
+    store.setProfileOwnership('released', { state: 'browser', owner: 'browser' });
+    store.setProfileOwnership('browser', { state: 'released' });
+    store.setProfileOwnership('released', { state: 'browser', owner: 'browser' });
+    expect(store.getProfileOwnership().epoch).toBe(3);
     const status = await call(port, '/bridge/status', {
       cert: relay.certPem,
       key: relay.keyPem,
@@ -177,6 +183,15 @@ describe('bridge dispatch (04.9c)', () => {
       workerId: 'worker-1',
       epoch: 5,
     });
+    // Dispatch epoch checks use the live fence epoch (04.9e7b).
+    for (let i = 0; i < 5; i += 1) {
+      const current = store.getProfileOwnership().state;
+      store.setProfileOwnership(current, {
+        state: current === 'released' ? 'browser' : 'released',
+        owner: 'browser',
+      });
+    }
+    expect(store.getProfileOwnership().epoch).toBe(5);
     const auth = { cert: relay.certPem, key: relay.keyPem };
     enqueueCommand(store, {
       id: 'cmd-bridge-1',

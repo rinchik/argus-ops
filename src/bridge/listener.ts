@@ -100,7 +100,10 @@ export function createBridgeListener(store: Store, config: BridgeConfig, logger:
             });
             return;
           }
-          if (request.epoch !== identity.epoch) {
+          // Registration must match the current fence epoch so a
+          // reacquire bumps the relay epoch instead of pinning it
+          // to the enrollment-time value (04.9e7b).
+          if (request.epoch !== store.getProfileOwnership().epoch) {
             sendJson(res, 409, { error: { code: 'epoch_mismatch', message: 'stale epoch' } });
             return;
           }
@@ -115,6 +118,10 @@ export function createBridgeListener(store: Store, config: BridgeConfig, logger:
             workerId: identity.worker_id ?? request.workerId,
           });
         });
+        return;
+      }
+      if (req.method === 'POST' && path === '/bridge/epoch') {
+        sendJson(res, 200, { epoch: store.getProfileOwnership().epoch });
         return;
       }
       const dispatchRoutes = new Set([
@@ -149,7 +156,12 @@ export function createBridgeListener(store: Store, config: BridgeConfig, logger:
             });
             return;
           }
-          if (typeof body['epoch'] === 'number' && body['epoch'] !== identity.epoch) {
+          // Dispatch must match the current fence epoch, not the
+          // enrollment-time epoch, so reacquire works (04.9e7b).
+          if (
+            typeof body['epoch'] === 'number' &&
+            body['epoch'] !== store.getProfileOwnership().epoch
+          ) {
             sendJson(res, 409, { error: { code: 'epoch_mismatch', message: 'stale epoch' } });
             return;
           }
