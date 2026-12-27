@@ -2,7 +2,7 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_04_TASKS.md) · [Progress index](README.md)
 
-**Status:** reopened following independent review of 8ce6ffd. Resume 04.9e1–04.9e6 before Phase 9; basic native transport is verified.
+**Status:** complete. 04.9e1–04.9e6 closed after independent review of 8ce6ffd; synthetic MVP qualified. Phase 9 remains operator-gated.
 
 - Prerequisite: Phase 3 complete.
 - First card: 04.1.
@@ -573,3 +573,42 @@ bypassed; readiness reports bridge configuration instead of actual connectivity;
 and cancellation are incomplete; the browser route still uses polling/legacy chat and mock sidebar
 ports. Real profile attachment is blocked. Continue 04.9e1–04.9e6 in order and retain the verified
 transport and blocking hook. No application code was changed by this review.
+
+## 04.9e1–04.9e6 — Requalification after independent review
+
+Commits: 04.9e1 `c19009e` (safe synthetic pilot), 04.9e2 `64050ac`
+(ownership lifecycle), 04.9e3 `6b1d3b2` (local-inference enforcement),
+04.9e4 `2ad5d7b` (approvals/cancellation/event recovery), 04.9e5a
+`8452fe3` (session/model binding), 04.9e5b `2e535a6` (Chat/Sidebar),
+04.9e5c `22b6a5c` (panels).
+
+Evidence (redacted, synthetic only):
+
+- `./scripts/verify.sh` exit 0: backend 330, web 50, worker 67,
+  relay 15, egress 8 passed; 7 skipped.
+- Opt-in real-Pi native pipeline test 1/1: enqueue → relay →
+  worker → Pi 1.10 + synthetic model, blocking tool gate,
+  cursor-ordered events, session continuation, relay restart
+  recovery without duplicate cursors.
+- `./scripts/pilot-smoke.sh` PASS: staged synthetic Compose
+  pilot through real entry points — ownership acquire, browser
+  task reply, `[tool]` marker denied by the gate.
+- Browser tests: Chat binds submissions to the selected
+  native session; NativePanels renders allowlisted models and
+  memory and decides approvals through the API.
+
+Audit disposition unchanged from 04.9e: runtime `--omit=dev`
+shows only the zod high advisory, mitigated by bounded body
+schemas; the fix is a breaking zod v4 upgrade, deferred as a
+reviewed follow-up. Dev-only tinypool/vitest advisories are
+absent from production images.
+
+Residuals: gate extension runs with worker authority; file/
+terminal/memory providers are filesystem/synthetic-backed
+until worker-backed providers land; CLI handoff is proven at
+the fence/journal level; host CLI Pi 1.11 vs container Pi
+1.10 parity and real-profile storage semantics remain
+Phase 9 operator gates. Real profile/SSH attachment blocked.
+
+Next: STOP — verification handoff to Codex. Do not start
+Phase 9 without operator approval.
