@@ -23,7 +23,7 @@ flowchart LR
             Manager[Task lifecycle manager<br/>src/tasks/manager]
             Sessions[Session / continuation<br/>policy src/sessions]
             PiClient[Pi RPC client<br/>src/pi/client]
-            Pi[pi --mode rpc --no-session<br/>pinned 1.10.0]
+            Pi[pi --mode rpc --no-session<br/>pinned 1.12.0]
             Store[(SQLite WAL<br/>src/db/store)]
             API[REST API /v1 + dashboard<br/>src/api/server + web/]
             Metrics[Prometheus metrics<br/>src/metrics]

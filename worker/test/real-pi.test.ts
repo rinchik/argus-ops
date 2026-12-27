@@ -10,7 +10,7 @@ import type { RunEvent } from '@argus/runner-protocol';
 
 /**
  * Real pinned Pi acceptance (task 04.9b1). Spawns the actual
- * `pi` binary (1.10.0 in the isolated dev image) against a
+ * `pi` binary (1.12.0 in the isolated dev image) against a
  * synthetic agent dir and a synthetic local OpenAI-compatible
  * model server. The model asks for a destructive `bash`
  * marker effect; the blocking tool_call extension + worker

@@ -28,8 +28,8 @@ docker build -q -t argus-worker-preflight:local --target worker -f Dockerfile . 
   || fail "worker image build failed"
 PI_VERSION=$(docker run --rm --entrypoint pi argus-worker-preflight:local --version 2>/dev/null || true)
 case "$PI_VERSION" in
-  1.10.0*) ok "pinned container Pi is $PI_VERSION" ;;
-  *) fail "pinned container Pi version mismatch: ${PI_VERSION:-unknown} (expected 1.10.0)" ;;
+  1.12.0*) ok "pinned container Pi is $PI_VERSION" ;;
+  *) fail "pinned container Pi version mismatch: ${PI_VERSION:-unknown} (expected 1.12.0)" ;;
 esac
 
 if [ -f "$ENV_FILE" ]; then

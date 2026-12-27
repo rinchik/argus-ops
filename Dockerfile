@@ -36,10 +36,15 @@ WORKDIR /app
 RUN apt-get update \
   && apt-get install -y --no-install-recommends git \
   && rm -rf /var/lib/apt/lists/*
+# Pi pin (09.1a1): @earendil-works/pi-coding-agent@1.12.0, the latest
+# stable security-patched release (fixes GHSA-rfgr-cjwv-66j6).
+# Tarball integrity (npm registry, recorded 2026-12-27):
+# sha512-DI7YaoRnLoudJD1Foj+eN1aqTuXowMkM8Biix+IAstlSNPOMSdcESqQO8/YGLenf/JZOBzt5Cgc4FZs+ZANtXQ==
+# Exact version only; --ignore-scripts; no `latest`, no auto-update.
 # Real Pi installation (same pinned version as the runtime image) so
 # integration tests gated on ARGUS_INTEGRATION_TESTS can run against the
 # actual agent instead of the mock fixture.
-RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.10.0 \
+RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.12.0 \
   && npm cache clean --force
 COPY . .
 # Dashboard dependencies for frontend dev/test inside the container.
@@ -82,7 +87,7 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates curl git ripgrep "openssh-client=${OPENSSH_CLIENT_VERSION}" \
   && ssh -V 2>&1 | grep -q 'OpenSSH_9.2p1' \
   && rm -rf /var/lib/apt/lists/*
-RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.10.0 \
+RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.12.0 \
   && npm cache clean --force
 RUN groupadd --system --gid 10002 worker \
   && useradd --system --uid 10002 --gid worker --home-dir /var/lib/argus --create-home worker
@@ -153,7 +158,7 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 
 # Pinned Pi coding agent, fully independent of any host Pi installation.
-RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.10.0 \
+RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.12.0 \
   && npm cache clean --force
 
 # Dedicated non-root user with its own home; no host mounts, no host Pi config.

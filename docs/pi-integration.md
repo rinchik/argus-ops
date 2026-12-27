@@ -16,7 +16,7 @@ session/context policy, and model configuration. Relevant ADRs:
 ## Process model
 
 - The Pi version is **pinned** in the image:
-  `@earendil-works/pi-coding-agent@1.10.0` (installed globally, independent
+  `@earendil-works/pi-coding-agent@1.12.0` (installed globally, independent
   of any host Pi installation).
 - Exactly one long-lived child process is spawned at startup:
 

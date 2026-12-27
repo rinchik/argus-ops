@@ -6,7 +6,7 @@
 > memory through scoped bind mounts and safe CLI handoff. The web/control plane never mounts it.
 
 Argus Ops supports the Pi resource ecosystem **inside the container only**,
-against the pinned Pi 1.10.0. The host Pi installation is never mounted,
+against the pinned Pi 1.12.0. The host Pi installation is never mounted,
 read, or modified. Inventory is exposed read-only at `GET /v1/resources`
 and in the dashboard's Resources page.
 

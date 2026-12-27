@@ -1,5 +1,5 @@
 /**
- * TypeScript shapes for the Pi RPC protocol (verified against Pi 1.10.0
+ * TypeScript shapes for the Pi RPC protocol (verified against Pi 1.12.0
  * docs: docs/rpc.md, docs/rpc-commands.md, docs/json.md).
  *
  * Shapes are intentionally permissive where the protocol may evolve
