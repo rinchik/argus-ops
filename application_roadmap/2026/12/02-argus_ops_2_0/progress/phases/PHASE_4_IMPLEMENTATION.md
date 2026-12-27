@@ -2,7 +2,7 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_04_TASKS.md) · [Progress index](README.md)
 
-**Status:** complete. 04.9e1–04.9e6 closed after independent review of 8ce6ffd; synthetic MVP qualified. Phase 9 remains operator-gated.
+**Status:** core transport and synthetic smoke verified at e54a740. Final MVP acceptance remains open (04.9e7a–c); no real profile attachment.
 
 - Prerequisite: Phase 3 complete.
 - First card: 04.1.
@@ -612,3 +612,32 @@ Phase 9 operator gates. Real profile/SSH attachment blocked.
 
 Next: STOP — verification handoff to Codex. Do not start
 Phase 9 without operator approval.
+
+### Independent requalification review of e54a740
+
+Full `./scripts/verify.sh` plus the opt-in real-Pi native pipeline test passed independently: 330
+backend, 50 web, 67 worker, 15 relay, 8 egress (470 tests passed, 7 skipped); integration 1/1.
+The staged pilot also exited 0. It was run with an explicitly cleared app/Compose environment and
+an empty disposable workspace, because the repository script still inherits `HOST_WORKSPACE` and
+its base deployment mount. No real profile, SSH key, Ollama configuration or infrastructure was used.
+
+Decisive failing acceptance probe: while the actual synthetic services were running, a worker-side
+HTTP request to fake-model `/api/pull` with an unapproved model returned 200; the same prohibited
+request through the allowlisted CONNECT tunnel also returned 200. The upstream was a disposable
+fixture and no actual model management occurred. CONNECT pipes raw bytes and bypasses the gateway's
+method/path/model contract. The shared worker-egress network allows direct access as well. Real
+Ollama attachment remains blocked until this is corrected.
+
+The synthetic pilot's `/v1/native-sessions` returned zero mapped sessions during the run. The
+control plane still lacks worker discovery, actual ID reconciliation, and real resource/memory/file/
+terminal providers. The Chat route still polls and lacks a real model-selection submission. The
+browser and panel tests use mocked API responses. Ownership source review found an uncertain
+supervisor stop acknowledged as success and no actual process/epoch reacquire lifecycle. Approval
+source review found no production tool-originated pending request, no exact durable consumption,
+and `GrantStore.consume` does not check epoch. These are blocking functional/security gaps, despite
+the improved smoke and passed module tests.
+
+Resume 04.9e7a–c in order with real Compose acceptance tests; complete 09.0a–b (synthetic SSH) in the
+same development handoff if possible. Stop before real profile/key attachment. Core transport,
+blocking hook, heartbeat, migrations and existing implementation are retained. No runtime source
+was changed by Codex during this review.

@@ -69,3 +69,11 @@ These are synthetic-only implementation and integration cards followed by the re
 acceptance check in 09.4. The current Phase 4 implementation order does not change. No host SSH
 configuration, key, profile, server account or infrastructure was accessed or modified during this
 planning update.
+
+### Requalification checkpoint
+
+The independent review of e54a740 confirms native transport and the synthetic smoke. The real
+local-inference boundary still permits a prohibited management request in the synthetic fixture;
+actual session discovery, approval and release/reacquire remain incomplete. The final Phase 4
+acceptance cards 04.9e7a–c must finish before the existing 09.0a–b synthetic SSH tasks. No new
+operator choices are required for this synthetic work. Stop before 09.1 real profile/key attachment.
