@@ -1,0 +1,104 @@
+import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { resolve, sep } from 'node:path';
+import { z } from 'zod';
+
+/**
+ * Scoped SSH targets (09.0a). Operator-declared, exact
+ * alias → host/port/user/identity mapping. No discovery,
+ * no shell interpolation, no forwarding. Identity and
+ * known-hosts files live under a declared credential
+ * root and must be non-symlink, worker-owned, mode 0400.
+ */
+
+export const SshTargetSchema = z
+  .object({
+    alias: z.string().regex(/^[a-z][a-z0-9-]{1,31}$/),
+    host: z.string().min(1).max(253),
+    address: z.string().min(1).max(64),
+    port: z.number().int().min(1).max(65535),
+    username: z.string().regex(/^[a-z_][a-z0-9_-]{0,31}$/),
+    identityRef: z.string().min(1).max(200),
+    knownHostsRef: z.string().min(1).max(200),
+  })
+  .strict();
+
+export type SshTarget = z.infer<typeof SshTargetSchema>;
+
+export const SshTargetsSchema = z
+  .object({ targets: z.array(SshTargetSchema).min(1).max(16) })
+  .strict();
+
+export function loadSshTargets(file: string): SshTarget[] {
+  const parsed = SshTargetsSchema.safeParse(JSON.parse(readFileSync(file, 'utf8')));
+  if (!parsed.success) throw new Error('invalid SSH target declaration');
+  const aliases = new Set<string>();
+  for (const target of parsed.data.targets) {
+    if (aliases.has(target.alias)) throw new Error(`duplicate SSH alias ${target.alias}`);
+    aliases.add(target.alias);
+  }
+  return parsed.data.targets;
+}
+
+/** Resolve a declared ref inside the credential root.
+ *  Rejects traversal, symlinks, and non-regular files. */
+export function resolveCredentialPath(credentialRoot: string, ref: string): string {
+  const root = realpathSync(credentialRoot);
+  const candidate = resolve(root, ref);
+  if (!candidate.startsWith(root + sep)) throw new Error('credential ref escapes credential root');
+  try {
+    if (lstatSync(candidate).isSymbolicLink()) throw new Error('credential ref is a symlink');
+  } catch (error) {
+    if (error instanceof Error && error.message === 'credential ref is a symlink') throw error;
+    throw new Error('credential ref does not resolve');
+  }
+  let real: string;
+  try {
+    real = realpathSync(candidate);
+  } catch {
+    throw new Error('credential ref does not resolve');
+  }
+  if (!real.startsWith(root + sep))
+    throw new Error('credential ref is a symlink escaping the root');
+  const stat = statSync(real);
+  if (!stat.isFile()) throw new Error('credential ref is not a regular file');
+  const uid = process.getuid?.();
+  if (uid !== undefined && stat.uid !== uid)
+    throw new Error('credential file must be owned by the worker');
+  const mode = stat.mode & 0o777;
+  if (mode & 0o077) throw new Error('credential file mode must be 0400');
+  return real;
+}
+
+export interface SshConfigOptions {
+  readonly credentialRoot: string;
+  readonly configDir: string;
+}
+
+/** Render a minimal, hardened client config for one target. */
+export function renderSshConfig(target: SshTarget, options: SshConfigOptions): string {
+  const identity = resolveCredentialPath(options.credentialRoot, target.identityRef);
+  const knownHosts = resolveCredentialPath(options.credentialRoot, target.knownHostsRef);
+  return [
+    `Host ${target.alias}`,
+    `    HostName ${target.address}`,
+    `    Port ${target.port}`,
+    `    User ${target.username}`,
+    `    IdentityFile ${identity}`,
+    '    IdentitiesOnly yes',
+    '    BatchMode yes',
+    '    StrictHostKeyChecking yes',
+    `    UserKnownHostsFile ${knownHosts}`,
+    '    GlobalKnownHostsFile /dev/null',
+    '    CheckHostIP no',
+    '    ProxyCommand none',
+    '    ProxyJump none',
+    '    ForwardAgent no',
+    '    ForwardX11 no',
+    '    ForwardX11Trusted no',
+    '    RequestTTY no',
+    '    ConnectTimeout 10',
+    '    ServerAliveInterval 5',
+    '    ServerAliveCountMax 2',
+    '',
+  ].join('\n');
+}

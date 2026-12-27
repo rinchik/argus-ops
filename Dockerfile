@@ -75,8 +75,12 @@ RUN npm --prefix shared/runner-protocol run build && npm --prefix worker run bui
 
 FROM node:24-bookworm-slim AS worker
 ENV NODE_ENV=production
+# Pinned, image-reviewed OpenSSH client (09.0a).
+# Only the worker stage receives it.
+ARG OPENSSH_CLIENT_VERSION=1:9.2p1-2+deb12u10
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates curl git ripgrep \
+  && apt-get install -y --no-install-recommends ca-certificates curl git ripgrep "openssh-client=${OPENSSH_CLIENT_VERSION}" \
+  && ssh -V 2>&1 | grep -q 'OpenSSH_9.2p1' \
   && rm -rf /var/lib/apt/lists/*
 RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.10.0 \
   && npm cache clean --force
