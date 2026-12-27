@@ -30,7 +30,11 @@ export interface PiEngine {
   getState(): Promise<StateResponseData>;
   /** Submit a prompt; resolves once accepted/queued/handled. Images are
    *  sent as Pi's `images` field and require a vision-declared model. */
-  prompt(message: string, images?: readonly PiPromptImage[]): Promise<PromptResponseData>;
+  prompt(
+    message: string,
+    images?: readonly PiPromptImage[],
+    options?: { sessionId?: string; modelId?: string },
+  ): Promise<PromptResponseData>;
   /** Resolve when the active run settles; rejects on timeout/exit. */
   waitForSettled(timeoutMs: number): Promise<{ aborted: boolean }>;
   /** Abort the current operation. */

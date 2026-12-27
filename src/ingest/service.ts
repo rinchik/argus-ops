@@ -36,6 +36,9 @@ export interface SubmitInput {
   readonly externalMessageId?: string | null;
   readonly sentAt?: string | null;
   readonly attachments?: readonly AttachmentRef[];
+  /** Native binding: Pi session + selected model (04.9e5a). */
+  readonly piSessionId?: string | null;
+  readonly model?: string | null;
 }
 
 export interface TaskOperations {

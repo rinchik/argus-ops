@@ -68,11 +68,12 @@ export class NativeDispatch {
       source: 'web',
       prompt: input.prompt,
       notifyKey: conversation.id,
+      piSessionId: session.native_id,
+      model: input.model ?? null,
     });
     if (!result.task || result.rejection) {
       throw new DispatchError(503, result.rejection ?? 'submission rejected');
     }
-    this.store.setTaskPiSessionId(result.task.id, session.native_id);
     if (input.idempotencyKey) this.store.recordIdempotency(input.idempotencyKey, result.task.id);
     return { taskId: result.task.id, idempotent: false, nativeSessionId: session.native_id };
   }

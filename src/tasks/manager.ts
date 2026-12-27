@@ -52,6 +52,9 @@ export interface TaskManagerOptions {
   readonly progressEnabled: boolean;
   /** Phase 9 history injection; 0 disables (history-free dispatch). */
   readonly contextMessages?: number;
+  /** Native engine: Pi owns session+context; no reset, no
+   *  transcript reinjection (04.9e5a). */
+  readonly native?: boolean;
   readonly contextMaxBytes?: number;
   /** Phase 10 media store; required to dispatch tasks with attachments. */
   readonly mediaStore?: MediaStore;
@@ -71,6 +74,9 @@ export interface SubmitInput {
   readonly senderDisplayName?: string | null;
   readonly externalMessageId?: string | null;
   readonly sentAt?: string | null;
+  /** Native binding: Pi session + selected model (04.9e5a). */
+  readonly piSessionId?: string | null;
+  readonly model?: string | null;
   /** Stored attachment refs (Phase 10); metadata is recorded on submit. */
   readonly attachments?: readonly AttachmentRef[];
 }
@@ -174,6 +180,8 @@ export class TaskManager {
       conversationId: input.conversationId,
       source: input.source,
       prompt: input.prompt,
+      piSessionId: input.piSessionId ?? null,
+      model: input.model ?? null,
     });
     const userMessage = this.opts.store.appendMessage({
       conversationId: input.conversationId,
@@ -440,7 +448,11 @@ export class TaskManager {
       // 1. Session policy: every independent request resets the Pi session;
       //    continuation requests reuse the original task's active session.
       const continuationOf = this.continuations.get(task.id);
-      if (continuationOf) {
+      if (this.opts.native) {
+        // Native sessions are selected by the browser and
+        // reopened by Pi; never reset or reinject history.
+        this.opts.sessions.touch();
+      } else if (continuationOf) {
         this.opts.sessions.touch();
       } else {
         const sessionResult = await opts.pi.newSession();
@@ -453,7 +465,9 @@ export class TaskManager {
         }
       }
       const state = await opts.pi.getState();
-      const piSessionId = state.sessionId ?? null;
+      const piSessionId = this.opts.native
+        ? (task.pi_session_id ?? state.sessionId ?? null)
+        : (state.sessionId ?? null);
       opts.store.transitionTask(task.id, 'running', {
         started_at: new Date().toISOString(),
         pi_session_id: piSessionId,
@@ -494,8 +508,14 @@ export class TaskManager {
         finish('failed', { error: prepared.error, reason: 'attachment' });
         return;
       }
-      const prompt = continuationOf ? prepared.prompt : this.withContext(task, prepared.prompt);
-      const { disposition } = await opts.pi.prompt(prompt, prepared.images);
+      const prompt =
+        this.opts.native || continuationOf
+          ? prepared.prompt
+          : this.withContext(task, prepared.prompt);
+      const { disposition } = await opts.pi.prompt(prompt, prepared.images, {
+        sessionId: task.pi_session_id ?? undefined,
+        modelId: task.model ?? undefined,
+      });
       if (disposition === 'handled') {
         this.detachEvent(onEvent);
         finish('failed', {

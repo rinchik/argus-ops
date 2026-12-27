@@ -435,7 +435,13 @@ export class Store {
 
   // --- tasks -----------------------------------------------------------------
 
-  createTask(input: { conversationId: string; source: string; prompt: string }): TaskRow {
+  createTask(input: {
+    conversationId: string;
+    source: string;
+    prompt: string;
+    piSessionId?: string | null;
+    model?: string | null;
+  }): TaskRow {
     const now = new Date().toISOString();
     const row: TaskRow = {
       id: randomUUID(),
@@ -445,8 +451,8 @@ export class Store {
       prompt: input.prompt,
       result: null,
       error: null,
-      pi_session_id: null,
-      model: null,
+      pi_session_id: input.piSessionId ?? null,
+      model: input.model ?? null,
       follow_up_count: 0,
       created_at: now,
       started_at: null,
@@ -460,8 +466,8 @@ export class Store {
     this.db.transaction(() => {
       this.db
         .prepare(
-          `INSERT INTO tasks (id, conversation_id, source, status, prompt, created_at, follow_up_count)
-           VALUES (@id, @conversationId, @source, @status, @prompt, @createdAt, 0)`,
+          `INSERT INTO tasks (id, conversation_id, source, status, prompt, pi_session_id, model, created_at, follow_up_count)
+           VALUES (@id, @conversationId, @source, @status, @prompt, @piSessionId, @model, @createdAt, 0)`,
         )
         .run({
           id: row.id,
@@ -469,6 +475,8 @@ export class Store {
           source: row.source,
           status: row.status,
           prompt: row.prompt,
+          piSessionId: row.pi_session_id,
+          model: row.model,
           createdAt: row.created_at,
         });
       this.recordStatusTransition(row.id, null, 'queued', 'task accepted');

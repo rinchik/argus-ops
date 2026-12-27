@@ -204,7 +204,11 @@ export class PiClient extends EventEmitter<PiClientEvents> {
   }
 
   /** Prompt Pi. Resolves once the prompt is accepted/queued/handled. */
-  async prompt(message: string, images?: readonly PiPromptImage[]): Promise<PromptResponseData> {
+  async prompt(
+    message: string,
+    images?: readonly PiPromptImage[],
+    _options?: { sessionId?: string; modelId?: string },
+  ): Promise<PromptResponseData> {
     // Each prompt starts a new run; a previous settlement must not satisfy
     // a waitForSettled registered for this one.
     this.lastSettled = null;

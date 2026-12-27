@@ -142,6 +142,7 @@ export async function createApp(
     piTimeoutMs: config.pi.timeoutMs,
     redactSecrets: config.logging.redactSecrets,
     progressEnabled: config.progress.enabled,
+    native: !!nativeEngine,
     contextMessages: DEFAULT_CONTEXT_MESSAGES,
     contextMaxBytes: DEFAULT_CONTEXT_MAX_BYTES,
     mediaStore: new MediaStore(MEDIA_DIR),

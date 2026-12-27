@@ -96,7 +96,11 @@ export class NativeEngine implements PiEngine {
     });
   }
 
-  prompt(message: string, _images?: readonly PiPromptImage[]): Promise<PromptResponseData> {
+  prompt(
+    message: string,
+    _images?: readonly PiPromptImage[],
+    options?: { sessionId?: string; modelId?: string },
+  ): Promise<PromptResponseData> {
     try {
       if (!this.runnerConnected()) {
         throw new TaskError('runner_offline', 'runner is disconnected; dispatch is unavailable');
@@ -119,7 +123,8 @@ export class NativeEngine implements PiEngine {
           id: commandId,
           epoch,
           op: 'submit',
-          sessionId: 'native-session',
+          sessionId: options?.sessionId ?? 'native-session',
+          ...(options?.modelId ? { modelId: options.modelId } : {}),
           prompt: message,
         }),
         epoch,
