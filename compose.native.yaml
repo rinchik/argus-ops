@@ -1,0 +1,189 @@
+# Native shared-profile deployment overlay (09.1a2).
+#
+#   docker compose --env-file docker/native.env \
+#     -f compose.yaml -f compose.native.yaml --profile bridge up -d --build
+#
+# All values come from docker/native.env (see
+# docker/native.env.example; copy it and fill in real values
+# OUTSIDE version control). This overlay never contains
+# secrets. It is intended for use only after
+# `scripts/preflight.sh --native --env-file docker/native.env`
+# and `scripts/check-native-config.sh` pass.
+#
+# Boundaries:
+#   - argus (control plane): no Pi profile, session, memory,
+#     workspace, or SSH mounts. Data only via named volumes.
+#   - pi-relay: only bridge/execution client identities.
+#   - pi-worker: profile read-only except the sessions and
+#     memory subtrees; fence read-only; journal writable;
+#     SSH credential dir read-only; project roots read-only.
+#   - Only argus publishes a host port, on the configured
+#     bind (loopback by default; a VPN interface IP only
+#     with ARGUS_API_ALLOWED_HOSTS + v2 login). The browser
+#     reaches Argus over the operator's existing private VPN
+#     ingress terminating HTTPS in front of loopback:8090;
+#     Host/Origin/CSRF and v2 sessions are enforced by Argus.
+name: argus-ops-native
+
+services:
+  argus:
+    image: argus-ops-native:latest
+    # Replace (not merge) the base env_file/volumes: native mode
+    # must not inherit .env or the HOST_WORKSPACE bind.
+    env_file: !override
+      - path: ${ARGUS_NATIVE_ENV_FILE:-docker/native.env}
+        required: true
+    environment:
+      ARGUS_NATIVE_MODE: 'true'
+      ARGUS_BRIDGE_ENABLED: 'true'
+      ARGUS_BRIDGE_CERT_FILE: /run/certs/bridge/bridge.crt
+      ARGUS_BRIDGE_KEY_FILE: /run/certs/bridge/bridge.key
+      ARGUS_BRIDGE_IDENTITIES_FILE: /run/certs/bridge/identities.json
+      ARGUS_FENCE_DIR: /var/lib/argus/fence
+      ARGUS_AUTH_MODE: v2
+    volumes: !override
+      - argus-data:/var/lib/argus
+      - argus-pi-config:/var/lib/argus/pi-config
+      - type: bind
+        source: ${ARGUS_NATIVE_FENCE_DIR:?native fence directory required}
+        target: /var/lib/argus/fence
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ARGUS_NATIVE_CERTS_DIR:?native certs directory required}
+        target: /run/certs
+        read_only: true
+        bind:
+          create_host_path: false
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+
+  pi-relay:
+    image: argus-relay-native:isolated
+    environment:
+      RELAY_ENABLED: 'true'
+      RELAY_EPOCH: '0'
+      RELAY_WORKER_ID: worker-1
+      RELAY_BRIDGE_URL: https://argus:8091
+      RELAY_BRIDGE_CLIENT_CERT_FILE: /run/certs/relay-bridge/relay-bridge.crt
+      RELAY_BRIDGE_CLIENT_KEY_FILE: /run/certs/relay-bridge/relay-bridge.key
+      RELAY_BRIDGE_CA_FILE: /run/certs/bridge-ca/bridge.crt
+      RELAY_EXECUTION_CLIENT_CERT_FILE: /run/certs/relay-exec/relay-exec.crt
+      RELAY_EXECUTION_CLIENT_KEY_FILE: /run/certs/relay-exec/relay-exec.key
+      RELAY_EXECUTION_CA_FILE: /run/certs/worker-ca/worker.crt
+      RELAY_WORKER_URL: https://pi-worker:8092
+      RELAY_POLL_INTERVAL_MS: '100'
+    volumes:
+      - type: bind
+        source: ${ARGUS_NATIVE_CERTS_DIR:?native certs directory required}
+        target: /run/certs
+        read_only: true
+        bind:
+          create_host_path: false
+
+  pi-worker:
+    image: argus-worker-native:isolated
+    environment:
+      WORKER_ENABLED: 'true'
+      WORKER_FENCE_DIR: /pi-fence
+      WORKER_PI_AGENT_DIR: ${ARGUS_PI_CONTAINER_PROFILE_DIR:-/pi-profile}
+      WORKER_PI_SESSION_DIR: ${ARGUS_PI_CONTAINER_PROFILE_DIR:-/pi-profile}/sessions
+      WORKER_PROFILE_MANIFEST: /run/manifest/manifest.json
+      WORKER_EXECUTION_CERT_FILE: /run/certs/worker/worker.crt
+      WORKER_EXECUTION_KEY_FILE: /run/certs/worker/worker.key
+      WORKER_PROVIDER_ENDPOINTS: ${ARGUS_OLLAMA_ENDPOINT:?Ollama endpoint required}
+      WORKER_PROVIDER_MODELS: ${ARGUS_PI_ALLOWED_MODELS:?allowlisted models required}
+      WORKER_TRUST_PROJECT: 'true'
+      WORKER_PI_PROVIDER: ${ARGUS_PI_PROVIDER:-ollama}
+      WORKER_JOURNAL_DIR: /pi-journal
+      WORKER_SSH_TARGETS_FILE: /ssh/targets.json
+      WORKER_SSH_CREDENTIAL_ROOT: /ssh
+      HTTP_PROXY: http://pi-egress:3128
+      HTTPS_PROXY: http://pi-egress:3128
+      NO_PROXY: 127.0.0.1,localhost,pi-worker,pi-relay,argus
+    volumes:
+      - type: bind
+        source: ${ARGUS_NATIVE_FENCE_DIR:?native fence directory required}
+        target: /pi-fence
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ARGUS_PI_HOST_PROFILE_DIR:?host Pi profile required}
+        target: ${ARGUS_PI_CONTAINER_PROFILE_DIR:-/pi-profile}
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ARGUS_PI_HOST_SESSIONS_DIR:?host Pi sessions directory required}
+        target: ${ARGUS_PI_CONTAINER_PROFILE_DIR:-/pi-profile}/sessions
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ARGUS_PI_HOST_MEMORY_DIR:?host Pi memory directory required}
+        target: ${ARGUS_PI_CONTAINER_PROFILE_DIR:-/pi-profile}/memory
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ARGUS_NATIVE_JOURNAL_DIR:?native journal directory required}
+        target: /pi-journal
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ARGUS_NATIVE_CERTS_DIR:?native certs directory required}
+        target: /run/certs
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ARGUS_NATIVE_MANIFEST:?native manifest file required}
+        target: /run/manifest/manifest.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ARGUS_SSH_TARGETS_FILE:?SSH targets file required}
+        target: /ssh/targets.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ARGUS_SSH_CREDENTIAL_DIR:?SSH credential directory required}
+        target: /ssh/keys
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ARGUS_WORKSPACE:?read-only workspace root required}
+        target: /workspace
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      pi-egress:
+        condition: service_started
+
+  pi-egress:
+    image: argus-egress-native:isolated
+    environment:
+      EGRESS_ENABLED: 'true'
+      EGRESS_ALLOWED_HOSTS: ${ARGUS_OLLAMA_HOST:-host.docker.internal}
+      EGRESS_ALLOWED_MODELS: ${ARGUS_PI_ALLOWED_MODELS:?allowlisted models required}
+      EGRESS_ALLOWED_PATHS: /v1/chat/completions
+      EGRESS_ALLOWED_CONNECT_HOSTS: ${ARGUS_OLLAMA_HOST:-host.docker.internal}:${ARGUS_OLLAMA_PORT:-11434}
+      EGRESS_ALLOWED_PORTS: ${ARGUS_OLLAMA_PORT:-11434}
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    depends_on: []
+
+volumes:
+  argus-data:
+  argus-pi-config:
+
+networks:
+  bridge:
+    internal: true
+  execution:
+    internal: true
+  worker-egress:
+    internal: true

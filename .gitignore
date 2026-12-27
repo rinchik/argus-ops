@@ -30,6 +30,7 @@ web/dist/
 docker/pilot-certs/
 docker/pilot-profile/
 docker/pilot.env
+docker/native.env
 docker/pilot-relay.env
 docker/pilot-fence/
 docker/pilot-journal/

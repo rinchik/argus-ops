@@ -11,6 +11,45 @@ Docker + Docker Compose are the only host prerequisites
 and 2.0 do **not** create launchd/systemd services. See the
 [roadmap](roadmap.md) for the shared-profile container design.
 
+## Native 2.0 shared-profile deployment (09.1a2)
+
+The native overlay (`compose.native.yaml` + `docker/native.env`, from
+`docker/native.env.example`) is the deployable shared-profile
+configuration. It is **not** the legacy `compose.yaml` alone: the
+overlay replaces the control plane's `env_file` and volumes so
+`.env` and the `HOST_WORKSPACE` bind cannot leak in.
+
+Boundaries enforced by the overlay and checked by
+`scripts/check-native-config.sh`:
+
+- Control plane: named data volumes + fence/certs binds only. No
+  Pi profile, session, memory, workspace, or SSH mount.
+- Worker: profile read-only except the `sessions` and `memory`
+  subtrees; fence read-only; journal writable; SSH credential
+  directory read-only; project root read-only; egress only via
+  `pi-egress` to the configured local Ollama endpoint.
+- Only `argus` publishes a host port, loopback by default. A
+  non-loopback bind requires `ARGUS_API_ALLOWED_HOSTS` and v2
+  login (`ARGUS_AUTH_MODE=v2`); browser access uses the
+  operator's existing private VPN ingress terminating HTTPS in
+  front of loopback:8090. Host/Origin and CSRF validation are
+  enforced by Argus.
+
+Prepare, in order (all read-only until the owner approves
+attachment in 09.1b):
+
+```sh
+cp docker/native.env.example docker/native.env   # fill real values, never commit
+scripts/check-native-config.sh                    # dummy-path topology check
+scripts/preflight.sh --native --env-file docker/native.env
+docker compose --env-file docker/native.env -f compose.yaml \
+  -f compose.native.yaml --profile bridge up -d --build
+```
+
+The Pi pin is 1.12.0 (latest stable security-patched release).
+Back up first with `scripts/backup.sh` (stopped owner) and prove
+the restore with `scripts/backup-rehearsal.sh` (staged, synthetic).
+
 ## Requirements
 
 - Docker Engine with the Compose plugin (verified with Docker 29.x,

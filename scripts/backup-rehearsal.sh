@@ -1,14 +1,29 @@
 #!/bin/sh
-# Backup/restore rehearsal (Phase 10.1 prep). Runs entirely
-# inside a disposable node container with synthetic data:
-# seeds a migrated database + media, backs up, wipes the
-# data directory, restores, and asserts exact recovery.
-# Never touches host data or the real profile.
+# Backup/restore rehearsal (Phase 10.1 prep, staged in
+# 09.1a2). Runs entirely inside a disposable node container
+# with synthetic data: seeds a migrated database + media,
+# backs up, wipes the data directory, restores, and asserts
+# exact recovery. The live repo is never mounted: only
+# scripts/backup.sh and scripts/restore.sh are staged into
+# a temp dir outside the repo first. Never touches host
+# data or the real profile.
 set -eu
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
-docker run --rm -v "$REPO:/src:ro" -w /tmp/backup-rehearsal node:24-bookworm-slim sh -eu -c '
-  cp -R /src/scripts /tmp/scripts
+command -v docker >/dev/null || { echo 'docker required' >&2; exit 1; }
+
+STAGE=$(mktemp -d "${TMPDIR:-/tmp}/argus-backup-rehearsal.XXXXXXXX")
+trap 'rm -rf "$STAGE"' EXIT
+mkdir -p "$STAGE/scripts"
+for script in backup.sh restore.sh; do
+  case "$script" in .env*|*.key|*.pem) echo "refusing to stage $script" >&2; exit 1 ;; esac
+  cp -p "$REPO/scripts/$script" "$STAGE/scripts/$script"
+done
+[ -f "$STAGE/scripts/backup.sh" ] && [ -f "$STAGE/scripts/restore.sh" ] \
+  || { echo 'staged scripts missing' >&2; exit 1; }
+
+docker run --rm -v "$STAGE:/staged:ro" -w /tmp/backup-rehearsal node:24-bookworm-slim sh -eu -c '
+  cp -R /staged/scripts /tmp/scripts
   npm init -y >/dev/null 2>&1
   npm install better-sqlite3@12.2.0 >/dev/null 2>&1
   node -e "
