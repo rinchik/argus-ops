@@ -114,7 +114,11 @@ export function createWorkerRuntime(
     journalDir: config.journalDir,
     leaseCheck,
     modelAllowlist: policy.allowedModels,
-    onShutdown: () => supervisor.stop(2_000),
+    onShutdown: async () => {
+      if (!(await supervisor.stop(2_000))) {
+        throw new Error('pi child did not confirm exit; ownership release blocked');
+      }
+    },
     grants: grantStore,
   };
   const server = createExecutionServer(serverConfig, pi);

@@ -30,21 +30,13 @@ export class GrantStore implements GrantCheck {
     });
   }
 
-  consume(digest: string, runId?: string): boolean {
+  consume(digest: string, runId?: string, epoch?: number): boolean {
     const key = runId ? `${runId}:${digest}` : digest;
     const record = this.grants.get(key);
     if (!record) return false;
+    // A stale-epoch grant is consumed (never reusable) and denied.
     this.grants.delete(key);
+    if (epoch !== undefined && record.epoch !== epoch) return false;
     return Date.now() <= record.expiresAt;
-  }
-
-  /** Epoch-aware consume used by the gate when the current
-   *  journal epoch is known. */
-  consumeForEpoch(digest: string, runId: string, epoch: number): boolean {
-    const key = `${runId}:${digest}`;
-    const record = this.grants.get(key);
-    if (!record) return false;
-    this.grants.delete(key);
-    return record.epoch === epoch && Date.now() <= record.expiresAt;
   }
 }

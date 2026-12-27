@@ -30,10 +30,11 @@ export class RunnerSupervisor {
 
   /**
    * Bounded shutdown: SIGTERM, escalate to SIGKILL after
-   * killTimeoutMs, and resolve only after the child confirms
-   * exit (or the bound elapses, marking the state uncertain).
+   * killTimeoutMs. Resolves true only after the child confirms
+   * exit; false (and state 'uncertain') when the bound elapses,
+   * so callers must never claim a clean close on false.
    */
-  async stop(killTimeoutMs = 2_000): Promise<void> {
+  async stop(killTimeoutMs = 2_000): Promise<boolean> {
     const exited = new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => resolve(false), killTimeoutMs);
       this.pi.onExit(() => {
@@ -44,6 +45,7 @@ export class RunnerSupervisor {
     this.pi.stop();
     const confirmed = await exited;
     this.state = confirmed ? 'closed' : 'uncertain';
+    return confirmed;
   }
 
   scheduleKillEscalation(killTimeoutMs = 2_000): void {

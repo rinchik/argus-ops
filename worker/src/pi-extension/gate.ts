@@ -18,8 +18,9 @@ export interface ToolCall {
 
 export interface GrantCheck {
   /** Returns true exactly once for a matching, valid grant.
-   *  runId scopes the grant to the active run (04.9e4). */
-  consume(digest: string, runId?: string): boolean;
+   *  runId scopes the grant to the active run (04.9e4) and
+   *  epoch rejects stale-epoch grants (04.9e7b). */
+  consume(digest: string, runId?: string, epoch?: number): boolean;
 }
 
 export type GateDecision =
@@ -70,7 +71,7 @@ function canonicalize(value: unknown): unknown {
 export class ToolGate {
   constructor(private readonly grants: GrantCheck) {}
 
-  evaluate(call: ToolCall, runId?: string): GateDecision {
+  evaluate(call: ToolCall, runId?: string, epoch?: number): GateDecision {
     if (touchesCredentialPath(call)) {
       return { verdict: 'deny', reason: 'credential-path' };
     }
@@ -81,7 +82,7 @@ export class ToolGate {
     // one-use grant for the exact digest permits execution.
     // Nested calls get no exemption.
     const digest = toolCallDigest(call);
-    return this.grants.consume(digest, runId)
+    return this.grants.consume(digest, runId, epoch)
       ? { verdict: 'allow', reason: 'grant' }
       : { verdict: 'deny', reason: 'grant-invalid' };
   }

@@ -35,3 +35,19 @@ describe('GrantStore (04.9e4)', () => {
     ).toBe(false);
   });
 });
+
+describe('GrantStore epoch checks (04.9e7b)', () => {
+  it('rejects stale-epoch grants and consumes them', () => {
+    const store = new GrantStore();
+    store.add({
+      runId: 'run-1',
+      tool: 'bash',
+      args: { command: 'touch marker' },
+      epoch: 1,
+      expiresAt: Date.now() + 60_000,
+    });
+    const digest = toolCallDigest({ name: 'bash', args: { command: 'touch marker' } });
+    expect(store.consume(digest, 'run-1', 2)).toBe(false);
+    expect(store.consume(digest, 'run-1', 1)).toBe(false);
+  });
+});

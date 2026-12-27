@@ -39,6 +39,9 @@ export interface PiRpcOptions {
   /** When set, the session model's exact base URL must match
    *  an allowlisted local endpoint before prompting (04.9e3). */
   readonly endpointAllowlist?: readonly string[];
+  /** How long an ungranted tool call waits for an operator
+   *  approval before being denied (04.9e7b). Default 30s. */
+  readonly approvalTimeoutMs?: number;
 }
 
 const MAX_STDERR_BYTES = 64 * 1024;
@@ -106,7 +109,7 @@ export class PiRpcProcess implements PiProcess {
           }
           chunks.push(chunk);
         });
-        req.on('end', () => {
+        req.on('end', async () => {
           let parsed: unknown;
           try {
             parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
@@ -126,22 +129,47 @@ export class PiRpcProcess implements PiProcess {
             res.end(JSON.stringify({ allow: false, reason: 'ownership lease not held' }));
             return;
           }
-          const decision = this.options.toolGate!.evaluate(
-            {
-              toolCallId: call.toolCallId,
-              name: call.toolName,
-              args: call.input ?? {},
-            },
-            [...this.activeRun.keys()][0],
-          );
+          const runId = [...this.activeRun.keys()][0];
+          const epoch = runId ? this.activeRun.get(runId)?.epoch : undefined;
+          const toolCall = {
+            toolCallId: call.toolCallId,
+            name: call.toolName,
+            args: call.input ?? {},
+          };
+          const first = this.options.toolGate!.evaluate(toolCall, runId, epoch);
+          if (first.verdict === 'allow') {
+            res.writeHead(200, { 'content-type': 'application/json' });
+            res.end(JSON.stringify({ allow: true }));
+            return;
+          }
+          // Denied but potentially approvable: request a durable
+          // operator approval and hold the blocking call until a
+          // one-use grant for the exact action arrives (04.9e7b).
+          // Credential-path denies never wait.
+          if (first.reason === 'grant-invalid' && runId) {
+            this.emit(
+              {
+                type: 'run.approval_requested',
+                tool: toolCall.name,
+                args: toolCall.args,
+              },
+              runId,
+              epoch,
+            );
+            const deadline = Date.now() + (this.options.approvalTimeoutMs ?? 30_000);
+            while (Date.now() < deadline) {
+              if (this.options.ownershipCheck && !this.options.ownershipCheck()) break;
+              await new Promise((resolve) => setTimeout(resolve, 250));
+              const decision = this.options.toolGate!.evaluate(toolCall, runId, epoch);
+              if (decision.verdict === 'allow') {
+                res.writeHead(200, { 'content-type': 'application/json' });
+                res.end(JSON.stringify({ allow: true }));
+                return;
+              }
+            }
+          }
           res.writeHead(200, { 'content-type': 'application/json' });
-          res.end(
-            JSON.stringify(
-              decision.verdict === 'allow'
-                ? { allow: true }
-                : { allow: false, reason: decision.reason },
-            ),
-          );
+          res.end(JSON.stringify({ allow: false, reason: first.reason }));
         });
       });
       server.once('error', reject);
