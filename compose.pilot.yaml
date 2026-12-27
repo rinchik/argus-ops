@@ -31,12 +31,9 @@ services:
       ARGUS_BRIDGE_KEY_FILE: /run/bridge/bridge.key
       ARGUS_FENCE_DIR: /var/lib/argus/fence
       ARGUS_BRIDGE_IDENTITIES_FILE: /run/bridge/identities.json
-      ARGUS_MEMORY_FIXTURE_DIR: /run/memory-fixture
     volumes:
       - pilot-data:/var/lib/argus
       - ./docker/pilot-fence:/var/lib/argus/fence
-      - ./docker/pilot-profile/sessions:/var/lib/argus/pi-config/sessions
-      - ./docker/pilot-memory:/run/memory-fixture:ro
       - ./docker/certs/bridge:/run/bridge:ro
     healthcheck:
       test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8090/v1/health']
@@ -89,6 +86,7 @@ services:
       WORKER_FENCE_DIR: /synthetic/argus-fence
       WORKER_PI_AGENT_DIR: /synthetic/pi-agent
       WORKER_PI_SESSION_DIR: /synthetic/pi-agent/sessions
+      ARGUS_MEMORY_FILE: /synthetic/pi-agent/memory/synthetic-memory.json
       WORKER_EXECUTION_CERT_FILE: /run/worker/worker.crt
       WORKER_EXECUTION_KEY_FILE: /run/worker/worker.key
       WORKER_PROVIDER_ENDPOINTS: http://fake-model:11434/v1
@@ -103,6 +101,7 @@ services:
       - ./docker/pilot-fence:/synthetic/argus-fence:ro
       - ./docker/pilot-profile:/synthetic/pi-agent:ro
       - ./docker/pilot-profile/sessions:/synthetic/pi-agent/sessions
+      - ./docker/pilot-profile/memory:/synthetic/pi-agent/memory
       - ./docker/pilot-manifest/manifest.json:/synthetic/manifest.json:ro
       - ./docker/certs/worker:/run/worker:ro
       - ./docker/pilot-journal:/synthetic/journal

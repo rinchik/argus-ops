@@ -253,6 +253,7 @@ export interface BridgeCommandRow {
   acked_at: string | null;
   completed_at: string | null;
   response_digest: string | null;
+  response_body: string | null;
 }
 
 export interface BridgeEventRow {

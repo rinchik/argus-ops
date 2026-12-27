@@ -26,6 +26,8 @@ export interface PiRpcOptions {
   /** When set, the blocking tool_call extension is loaded and every
    *  tool call is decided by this gate before it executes (04.9b1). */
   readonly toolGate?: ToolGate;
+  /** Extra reviewed env for extensions (e.g. ARGUS_MEMORY_FILE). */
+  readonly extensionEnv?: Readonly<Record<string, string>>;
   /** Explicit project-trust decision. Default false (--no-approve). */
   readonly trustProject?: boolean;
   /** Test override for the gate extension file. */
@@ -238,6 +240,7 @@ export class PiRpcProcess implements PiProcess {
             ...(process.env['HTTP_PROXY'] ? { HTTP_PROXY: process.env['HTTP_PROXY'] } : {}),
             ...(process.env['HTTPS_PROXY'] ? { HTTPS_PROXY: process.env['HTTPS_PROXY'] } : {}),
             ...(process.env['NO_PROXY'] ? { NO_PROXY: process.env['NO_PROXY'] } : {}),
+            ...(this.options.extensionEnv ?? {}),
             ...(this.options.toolGate && gatePort
               ? {
                   ARGUS_TOOL_GATE_URL: `http://127.0.0.1:${gatePort}/gate`,
@@ -456,6 +459,16 @@ export class PiRpcProcess implements PiProcess {
   }
 
   /** Clear Pi's pending queue for a run (04.9e4). */
+  /** Create a fresh Pi session and return the Pi-issued id. */
+  async newSession(): Promise<{ sessionId: string }> {
+    if (!this.child) throw new Error('pi process is not running');
+    const data = await this.request<{ cancelled?: boolean }>({ type: 'new_session' });
+    if (data.cancelled) throw new Error('new session cancelled');
+    const state = await this.request<{ sessionId?: string }>({ type: 'get_state' });
+    if (!state.sessionId) throw new Error('pi did not report a session id');
+    return { sessionId: state.sessionId };
+  }
+
   clearQueue(runId: string): void {
     if (!this.activeRun.has(runId)) return;
     void this.request({ type: 'clear_queue' }, 2_000).catch(() => undefined);

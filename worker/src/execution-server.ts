@@ -157,7 +157,8 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         request.op !== 'grant' &&
         request.op !== 'clear_queue' &&
         request.op !== 'discover' &&
-        request.op !== 'ssh_probe'
+        request.op !== 'ssh_probe' &&
+        request.op !== 'new_session'
       ) {
         sendJson(res, 501, { error: `operation '${request.op}' is not handled by the worker` });
         return;
@@ -216,6 +217,29 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
           epoch: request.epoch,
           op: 'discover',
           sessions,
+        });
+        return;
+      }
+      if (request.op === 'new_session') {
+        if (!pi.newSession) {
+          sendJson(res, 501, { error: 'new_session is not wired in this worker' });
+          return;
+        }
+        let created: { sessionId: string };
+        try {
+          created = await pi.newSession();
+        } catch {
+          sendJson(res, 502, { error: 'pi rejected new session' });
+          return;
+        }
+        journal.markDone(request.id, digest);
+        sendJson(res, 200, {
+          protocolVersion: PROTOCOL_VERSION,
+          kind: 'response',
+          id: request.id,
+          epoch: request.epoch,
+          op: 'new_session',
+          sessionId: created.sessionId,
         });
         return;
       }

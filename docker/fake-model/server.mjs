@@ -30,6 +30,34 @@ function chunk(delta, finishReason = null) {
   })}\n\n`;
 }
 
+function toolCallChunk(id, name, args) {
+  return [
+    chunk({
+      role: 'assistant',
+      tool_calls: [{ index: 0, id, type: 'function', function: { name, arguments: '' } }],
+    }),
+    chunk({ tool_calls: [{ index: 0, function: { arguments: JSON.stringify(args) } }] }),
+    chunk({}, 'tool_calls'),
+  ];
+}
+
+// After a tool result arrives, echo the stored value so
+// the browser turn proves the extension round-trip.
+function lastToolResultText(body) {
+  for (const message of [...(body.messages ?? [])].reverse()) {
+    if (message.role === 'tool' || message.role === 'toolResult') {
+      const content = message.content;
+      if (typeof content === 'string') return content;
+      if (Array.isArray(content))
+        return content
+          .filter((b) => b?.type === 'text')
+          .map((b) => b.text)
+          .join('');
+    }
+  }
+  return '';
+}
+
 createServer((req, res) => {
   const chunks = [];
   req.on('data', (c) => chunks.push(c));
@@ -40,7 +68,23 @@ createServer((req, res) => {
       prompt = lastPromptText(body);
       if (body.stream) {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
-        if (prompt.includes('[tool]')) {
+        if (prompt.includes('[memory-write]')) {
+          for (const part of toolCallChunk('call_memory', 'synthetic_memory', {
+            action: 'write',
+            key: 'pilot',
+            value: 'synthetic-memory-value',
+          }))
+            res.write(part);
+        } else if (prompt.includes('[memory-read]')) {
+          for (const part of toolCallChunk('call_memory', 'synthetic_memory', {
+            action: 'read',
+            key: 'pilot',
+          }))
+            res.write(part);
+        } else if (lastToolResultText(body).includes('synthetic-memory-value')) {
+          res.write(chunk({ content: 'memory value: synthetic-memory-value' }));
+          res.write(chunk({}, 'stop'));
+        } else if (prompt.includes('[tool]')) {
           res.write(
             chunk({
               role: 'assistant',

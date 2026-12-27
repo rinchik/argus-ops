@@ -3,7 +3,6 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, MEDIA_DIR, type AppConfig, type ConfigOverrides } from './config/index.js';
-import { FileSessionManager } from './sessions/file-registry.js';
 import {
   createFixtureMemoryProvider,
   createProfileResourceProvider,
@@ -230,6 +229,7 @@ export async function createApp(
     nativeSessionDir: config.native.sessionDir,
     ...(nativeEngine
       ? {
+          nativeEngine,
           sshDiagnostics: {
             enabled: true,
             currentEpoch: () => store.getProfileOwnership().epoch,
@@ -242,8 +242,8 @@ export async function createApp(
       : {}),
     nativeDispatch: nativeEngine
       ? new NativeDispatch(store, taskOps, {
-          sessionExists: (nativeId) =>
-            new FileSessionManager(config.native.sessionDir).list().some((s) => s.id === nativeId),
+          sessionExists: async (nativeId) =>
+            (await nativeEngine.discoverSessions()).some((s) => s.id === nativeId),
           runnerConnected: () => {
             const hb = store.lastBridgeHeartbeat();
             return (

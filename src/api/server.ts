@@ -24,6 +24,7 @@ import {
   registerSshDiagnosticsRoutes,
 } from './routes/ssh-diagnostics.js';
 import { registerPiProfileRoutes } from './routes/pi-profile.js';
+import type { NativeEngine } from '../pi/native-engine.js';
 import { registerNativeSessionRoutes } from './routes/native-sessions.js';
 import { registerNativeStreamRoutes } from './routes/native-stream.js';
 import { registerNativeResourceRoutes } from './routes/native-resources.js';
@@ -86,6 +87,8 @@ export interface ApiServerOptions {
   readonly skills?: readonly { name: string; description: string }[];
   /** Worker/profile resource inventory provider (04.9e7c). */
   readonly resourceProvider?: () => readonly Record<string, unknown>[];
+  /** Native engine for worker-backed session routes (09.0c1). */
+  readonly nativeEngine?: NativeEngine;
   /** SSH diagnostics (09.0b); disabled unless native mode with a fence. */
   readonly sshDiagnostics?: { enabled: boolean; currentEpoch: () => number };
   /** Native memory provider (task 05.6); defaults to an empty store. */
@@ -517,7 +520,11 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
   });
 
   // Native session mapping (task 05.1).
-  registerNativeSessionRoutes(app, { store: options.store, sessionDir: options.nativeSessionDir });
+  registerNativeSessionRoutes(app, {
+    store: options.store,
+    sessionDir: options.nativeSessionDir,
+    engine: options.nativeEngine,
+  });
   registerNativeStreamRoutes(app, { store: options.store });
   registerNativeResourceRoutes(app, {
     allowedModels: options.allowedModels ?? [],

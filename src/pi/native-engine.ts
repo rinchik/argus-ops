@@ -142,6 +142,86 @@ export class NativeEngine implements PiEngine {
     }
   }
 
+  /**
+   * Enqueue a typed worker command and await the bridge ack
+   * response body (09.0c1). Fails closed on expiry or a
+   * missing response; never replays.
+   */
+  private async dispatchAndAwait(
+    op: 'discover' | 'new_session',
+    fields: Record<string, unknown>,
+    timeoutMs = 15_000,
+  ): Promise<Record<string, unknown>> {
+    if (!this.runnerConnected()) {
+      throw new TaskError('runner_offline', 'runner is disconnected; dispatch is unavailable');
+    }
+    if (this.canDispatch && !this.canDispatch()) {
+      throw new TaskError('ownership_denied', 'profile is not owned by the browser');
+    }
+    const commandId = randomUUID();
+    const epoch = this.store.getProfileOwnership().epoch;
+    enqueueCommand(this.store, {
+      id: commandId,
+      runId: `run-${commandId}`,
+      op,
+      payloadJson: JSON.stringify({
+        protocolVersion: 1,
+        kind: 'request',
+        id: commandId,
+        epoch,
+        op,
+        ...fields,
+      }),
+      epoch,
+      ttlMs: this.commandTtlMs,
+    });
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const row = this.store.getBridgeCommand(commandId);
+      if (row?.status === 'done' && row.response_body) {
+        return JSON.parse(row.response_body) as Record<string, unknown>;
+      }
+      if (row && row.status !== 'pending' && row.status !== 'claimed' && row.status !== 'started') {
+        throw new TaskError('command_rejected', `worker command ${op} was rejected`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new TaskError('command_timeout', `worker command ${op} timed out`);
+  }
+
+  /** Worker-discovered Pi sessions (09.0c1). */
+  async discoverSessions(): Promise<
+    { id: string; title: string; status: 'idle' | 'running' | 'error'; messageCount: number }[]
+  > {
+    const response = await this.dispatchAndAwait('discover', {});
+    const sessions = response['sessions'];
+    if (!Array.isArray(sessions)) return [];
+    return sessions.filter(
+      (
+        s,
+      ): s is {
+        id: string;
+        title: string;
+        status: 'idle' | 'running' | 'error';
+        messageCount: number;
+      } =>
+        typeof s === 'object' &&
+        s !== null &&
+        typeof (s as { id?: unknown }).id === 'string' &&
+        typeof (s as { title?: unknown }).title === 'string' &&
+        typeof (s as { messageCount?: unknown }).messageCount === 'number',
+    );
+  }
+
+  /** Create a fresh Pi session via the worker; returns the Pi-issued id. */
+  async createSession(): Promise<string> {
+    const response = await this.dispatchAndAwait('new_session', {});
+    if (typeof response['sessionId'] !== 'string') {
+      throw new TaskError('command_rejected', 'worker did not report a session id');
+    }
+    return response['sessionId'];
+  }
+
   async waitForSettled(timeoutMs: number): Promise<{ aborted: boolean }> {
     const runId = this.activeRunId;
     const turnGeneration = this.generation;

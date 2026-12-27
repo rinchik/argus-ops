@@ -56,7 +56,7 @@ PROFILE=docker/pilot-profile
 rm -rf "$CERTS" "$PROFILE" docker/pilot-fence docker/pilot-journal docker/pilot-manifest
 mkdir -p "$CERTS/bridge" "$CERTS/bridge-ca" "$CERTS/relay-bridge" \
   "$CERTS/relay-exec" "$CERTS/worker" "$CERTS/worker-ca" \
-  "$PROFILE/sessions" docker/pilot-fence docker/pilot-journal docker/pilot-manifest docker/pilot-memory
+  "$PROFILE/sessions" "$PROFILE/memory" docker/pilot-fence docker/pilot-journal docker/pilot-manifest
 chmod 0777 docker/pilot-fence docker/pilot-journal
 
 gen() {
@@ -103,8 +103,60 @@ cat > "$PROFILE/sessions/seed.jsonl" <<'EOF'
 {"type":"session","version":3,"id":"pilot-seed-1","timestamp":"2026-12-26T00:00:00.000Z"}
 {"type":"message","id":"seed-msg-1","timestamp":"2026-12-26T00:00:00.000Z","message":{"role":"user","content":[{"type":"text","text":"seeded synthetic turn"}]}}
 EOF
-cat > docker/pilot-memory/mem-1.json <<'EOF'
-{"id":"pilot-mem-1","text":"Synthetic pilot memory fixture","revision":1,"updatedAt":"2026-12-26T00:00:00.000Z"}
+# Synthetic skill and memory extension (09.0c1): the
+# extension writes to the shared profile memory store.
+mkdir -p "$PROFILE/skills/homelab" "$PROFILE/extensions" "$PROFILE/memory"
+cat > "$PROFILE/skills/homelab/SKILL.md" <<'EOF'
+---
+name: homelab
+description: Synthetic homelab helpers for the pilot
+---
+# Homelab
+Synthetic skill fixture. Use the synthetic_memory tool
+to read and write shared pilot memory.
+EOF
+cat > "$PROFILE/extensions/synthetic-memory.ts" <<'EOF'
+import { readFileSync, writeFileSync } from 'node:fs';
+
+function load(): Record<string, string> {
+  try {
+    return JSON.parse(readFileSync(process.env['ARGUS_MEMORY_FILE'] ?? '', 'utf8')) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+export default function syntheticMemory(pi: {
+  registerTool(tool: Record<string, unknown>): void;
+}): void {
+  pi.registerTool({
+    name: 'synthetic_memory',
+    label: 'Synthetic memory',
+    description: 'Read or write the shared synthetic pilot memory store.',
+    parameters: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['read', 'write'] },
+        key: { type: 'string' },
+        value: { type: 'string' },
+      },
+      required: ['action', 'key'],
+    },
+    async execute(_id: string, params: { action: string; key: string; value?: string }) {
+      const file = process.env['ARGUS_MEMORY_FILE'] ?? '';
+      const store = load();
+      if (params.action === 'write') {
+        store[params.key] = params.value ?? '';
+        writeFileSync(file, JSON.stringify(store, null, 2));
+        return { content: [{ type: 'text', text: `stored ${params.key}` }], details: {} };
+      }
+      return {
+        content: [{ type: 'text', text: store[params.key] ?? '(missing)' }],
+        details: {},
+      };
+    },
+  });
+}
 EOF
 
 cat > "$PROFILE/settings.json" <<'EOF'
@@ -230,8 +282,10 @@ api http://127.0.0.1:8090/v1/native-sessions | grep -q 'pilot-seed-1' \
 SEED_REF=$(api http://127.0.0.1:8090/v1/native-sessions \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["items"][0]["ref"])')
 [ -n "$SEED_REF" ] || { echo 'FAIL: seeded session not discovered' >&2; exit 1; }
-api http://127.0.0.1:8090/v1/native-memory | grep -q 'pilot-mem-1' \
-  || { echo 'FAIL: memory fixture not served' >&2; exit 1; }
+# 09.0c1: the shared memory store starts empty; the
+# synthetic extension (loaded from the profile) owns it.
+[ ! -e "$PROFILE/memory/synthetic-memory.json" ] \
+  || { echo 'FAIL: memory store pre-populated' >&2; exit 1; }
 submit_native() {
   prompt=$1
   task_id=$(api -H 'content-type: application/json' -X POST http://127.0.0.1:8090/v1/tasks \
@@ -245,11 +299,45 @@ submit_native() {
     sleep 1
   done
   [ "$status" = completed ] || { echo "native task $task_id ended: ${status:-timeout}" >&2; exit 1; }
+  printf '%s' "$task_id"
 }
 submit_native 'first seeded turn'
 submit_native 'second seeded turn'
-[ "$(grep -c '"role":"user"' "$PROFILE/sessions/seed.jsonl")" -eq 3 ] \
-  || { echo 'FAIL: expected seed + 2 turns in one session file' >&2; exit 1; }
+# 09.0c1: extension executes inside Pi and writes the
+# authoritative shared memory file; a second turn reads
+# it back through the same extension.
+submit_native_approved() {
+  prompt=$1
+  task_id=$(api -H 'content-type: application/json' -X POST http://127.0.0.1:8090/v1/tasks \
+    -d "{\"prompt\":$(printf '%s' "$prompt" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))'),\"nativeSessionRef\":\"$SEED_REF\",\"model\":\"fake-1\"}" \
+    | python3 -c 'import json,sys; print(json.load(sys.stdin)["taskId"])')
+  [ -n "$task_id" ] || { echo 'native submit returned no task id' >&2; exit 1; }
+  approved=
+  for _ in $(seq 1 45); do
+    approval_id=$(api 'http://127.0.0.1:8090/v1/approvals?limit=20' \
+      | python3 -c 'import json,sys; items=[a for a in json.load(sys.stdin)["items"] if a["status"]=="pending" and "synthetic_memory" in (a.get("details") or "")]; print(items[0]["id"] if items else "")')
+    if [ -n "$approval_id" ]; then
+      api -H 'content-type: application/json' -X POST "http://127.0.0.1:8090/v1/approvals/$approval_id/decide" \
+        -d '{"decision":"approved","decidedBy":"pilot"}' >/dev/null
+      approved=1
+    fi
+    status=$(api "http://127.0.0.1:8090/v1/tasks/$task_id" \
+      | python3 -c 'import json,sys; print(json.load(sys.stdin)["task"]["status"])')
+    case "$status" in completed | failed) break ;; esac
+    sleep 1
+  done
+  [ -n "$approved" ] || { echo 'FAIL: no approval requested for memory write' >&2; exit 1; }
+  [ "$status" = completed ] || { echo "native task $task_id ended: ${status:-timeout}" >&2; exit 1; }
+  printf '%s' "$task_id"
+}
+submit_native_approved '[memory-write] remember pilot'
+grep -q 'synthetic-memory-value' "$PROFILE/memory/synthetic-memory.json" \
+  || { echo 'FAIL: extension did not write shared memory' >&2; exit 1; }
+READ_TASK=$(submit_native_approved '[memory-read] recall pilot')
+api "http://127.0.0.1:8090/v1/tasks/$READ_TASK" | grep -q 'synthetic-memory-value' \
+  || { echo 'FAIL: memory read did not return stored value' >&2; exit 1; }
+[ "$(grep -c '"role":"user"' "$PROFILE/sessions/seed.jsonl")" -eq 5 ] \
+  || { echo 'FAIL: expected seed + 4 turns in one session file' >&2; exit 1; }
 
 submit_and_wait 'hello pilot'
 

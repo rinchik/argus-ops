@@ -91,6 +91,11 @@ export const SshProbeRequestSchema = z.object({
   lines: z.number().int().min(1).max(200).optional(),
 });
 
+export const NewSessionRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('new_session'),
+});
+
 export const RunnerRequestSchema = z.discriminatedUnion('op', [
   RegisterRequestSchema,
   DiscoverRequestSchema,
@@ -101,6 +106,7 @@ export const RunnerRequestSchema = z.discriminatedUnion('op', [
   GrantRequestSchema,
   ClearQueueRequestSchema,
   SshProbeRequestSchema,
+  NewSessionRequestSchema,
 ]);
 
 export type RunnerRequest = z.infer<typeof RunnerRequestSchema>;
@@ -185,6 +191,12 @@ export const SshProbeResponseSchema = z.object({
   output: z.string().max(64 * 1024),
 });
 
+export const NewSessionResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('new_session'),
+  sessionId: idSchema,
+});
+
 export const RunnerResponseSchema = z.discriminatedUnion('op', [
   RegisterResponseSchema,
   DiscoverResponseSchema,
@@ -195,6 +207,7 @@ export const RunnerResponseSchema = z.discriminatedUnion('op', [
   GrantResponseSchema,
   ClearQueueResponseSchema,
   SshProbeResponseSchema,
+  NewSessionResponseSchema,
 ]);
 
 export type RunnerResponse = z.infer<typeof RunnerResponseSchema>;

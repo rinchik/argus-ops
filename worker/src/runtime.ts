@@ -14,9 +14,13 @@ import { assertMountManifest, loadMountManifest } from './mount-policy.js';
 
 /**
  * Materialize a writable Pi agent dir from a (possibly
- * read-only) profile: copy settings.json/models.json when
- * present. Returns the runtime dir, or the profile dir
- * unchanged when it is already writable/identical.
+ * read-only) profile: copy settings.json/models.json and
+ * the reviewed resource trees (skills, extensions, prompt
+ * templates) so Pi loads the authoritative resources, not
+ * an empty runtime dir (09.0c1). Session and memory stores
+ * stay on the shared profile mounts; only config and
+ * resource files are copied. Refresh happens on every
+ * worker start (ownership handoff).
  */
 export function prepareRuntimeAgentDir(profileDir: string, runtimeDir: string): string {
   if (profileDir === runtimeDir) return profileDir;
@@ -24,6 +28,10 @@ export function prepareRuntimeAgentDir(profileDir: string, runtimeDir: string): 
   for (const name of ['settings.json', 'models.json']) {
     const source = join(profileDir, name);
     if (existsSync(source)) cpSync(source, join(runtimeDir, name), { force: true });
+  }
+  for (const sub of ['skills', 'extensions', 'prompts']) {
+    const source = join(profileDir, sub);
+    if (existsSync(source)) cpSync(source, join(runtimeDir, sub), { recursive: true, force: true });
   }
   return runtimeDir;
 }
@@ -102,6 +110,9 @@ export function createWorkerRuntime(
     modelAllowlist: policy.allowedModels,
     endpointAllowlist: policy.allowedEndpoints,
     toolGate: new ToolGate(grantCheck),
+    extensionEnv: process.env['ARGUS_MEMORY_FILE']
+      ? { ARGUS_MEMORY_FILE: process.env['ARGUS_MEMORY_FILE'] }
+      : undefined,
     // Tool effects re-verify live ownership at decision time
     // (04.9e2), not only at spawn/command admission.
     ownershipCheck: () => leaseCheck(),

@@ -25,6 +25,8 @@ export interface PiProcess {
   submitTurn(turn: WorkerTurn): Promise<SubmitOutcome>;
   abort(runId: string): void;
   clearQueue?(runId: string): void;
+  /** Create a fresh Pi session; returns the Pi-issued id. */
+  newSession?(): Promise<{ sessionId: string }>;
   onEvent(listener: (event: RunEvent) => void): () => void;
 }
 
