@@ -22,6 +22,7 @@
     "pretest": "npm --prefix shared/runner-protocol ci --ignore-scripts && npm --prefix shared/runner-protocol run build",
     "test:watch": "vitest",
     "test:integration": "ARGUS_INTEGRATION_TESTS=1 vitest run test/integration/pi-live.test.ts",
+    "pretest:integration": "npm --prefix shared/runner-protocol ci --ignore-scripts && npm --prefix shared/runner-protocol run build",
     "start": "node dist/index.js",
     "auth:bootstrap": "node dist/auth-bootstrap.js",
     "dev": "tsx watch src/index.ts",
