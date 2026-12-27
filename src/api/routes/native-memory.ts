@@ -16,13 +16,15 @@ export interface MemoryRecord {
  * MemoryService through an injected provider. Updates are
  * named, audited operations; no DB/credential export exists.
  */
+export type MemoryProvider = {
+  list(): MemoryRecord[] | Promise<MemoryRecord[]>;
+  search(query: string): MemoryRecord[] | Promise<MemoryRecord[]>;
+  recall(id: string): MemoryRecord | null | Promise<MemoryRecord | null>;
+  update(id: string, text: string): MemoryRecord | Promise<MemoryRecord>;
+};
+
 export interface NativeMemoryOptions {
-  readonly provider: () => {
-    list(): MemoryRecord[];
-    search(query: string): MemoryRecord[];
-    recall(id: string): MemoryRecord | null;
-    update(id: string, text: string): MemoryRecord;
-  };
+  readonly provider: () => MemoryProvider | Promise<MemoryProvider>;
   readonly audit?: (entry: { op: string; detail: string }) => void;
 }
 
@@ -32,13 +34,14 @@ export function registerNativeMemoryRoutes(
 ): void {
   app.get('/v1/native-memory', async (req, reply) => {
     const query = req.query as { q?: string };
-    if (query.q) return reply.send({ records: options.provider().search(query.q) });
-    return reply.send({ records: options.provider().list() });
+    const provider = await options.provider();
+    if (query.q) return reply.send({ records: await provider.search(query.q) });
+    return reply.send({ records: await provider.list() });
   });
 
   app.get('/v1/native-memory/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
-    const record = options.provider().recall(id);
+    const record = await (await options.provider()).recall(id);
     if (!record) {
       return reply
         .code(404)
@@ -56,7 +59,7 @@ export function registerNativeMemoryRoutes(
         .code(400)
         .send({ error: { code: 'invalid_body', message: 'id and text are required' } });
     }
-    const record = options.provider().update(parsed.data.id, parsed.data.text);
+    const record = await (await options.provider()).update(parsed.data.id, parsed.data.text);
     options.audit?.({ op: 'memory-update', detail: parsed.data.id });
     return reply.code(202).send({ record });
   });

@@ -140,6 +140,7 @@ export function createWorkerRuntime(
     certFile: config.executionCertFile,
     keyFile: config.executionKeyFile,
     journalDir: config.journalDir,
+    memoryFile: process.env['ARGUS_MEMORY_FILE'] || undefined,
     leaseCheck,
     modelAllowlist: policy.allowedModels,
     onShutdown: async () => {

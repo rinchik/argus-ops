@@ -111,6 +111,23 @@ export const ListModelsRequestSchema = z.object({
   op: z.literal('list_models'),
 });
 
+export const ListResourcesRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('list_resources'),
+});
+
+export const ListMemoryRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('list_memory'),
+});
+
+export const UpdateMemoryRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('update_memory'),
+  memoryId: z.string().min(1).max(200),
+  text: z.string().min(1).max(4000),
+});
+
 export const RunnerRequestSchema = z.discriminatedUnion('op', [
   RegisterRequestSchema,
   DiscoverRequestSchema,
@@ -124,6 +141,9 @@ export const RunnerRequestSchema = z.discriminatedUnion('op', [
   NewSessionRequestSchema,
   ForkSessionRequestSchema,
   ListModelsRequestSchema,
+  ListResourcesRequestSchema,
+  ListMemoryRequestSchema,
+  UpdateMemoryRequestSchema,
 ]);
 
 export type RunnerRequest = z.infer<typeof RunnerRequestSchema>;
@@ -227,6 +247,42 @@ export const ListModelsResponseSchema = z.object({
   models: z.array(idSchema).max(200),
 });
 
+const ResourceRowSchema = z.object({
+  kind: z.enum(['skill', 'extension', 'prompt-template', 'package']),
+  name: z.string().min(1).max(256),
+  scope: z.enum(['global', 'project']),
+  status: z.enum(['active', 'disabled', 'incompatible', 'unknown']),
+  fingerprint: z.string().min(1).max(128),
+  provenance: z.string().min(1).max(256),
+  capability: z.string().min(1).max(256),
+  issues: z.array(z.string().max(256)).max(10),
+});
+
+export const ListResourcesResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('list_resources'),
+  resources: z.array(ResourceRowSchema).max(500),
+});
+
+const MemoryRecordSchema = z.object({
+  id: z.string().min(1).max(200),
+  text: z.string().max(4000),
+  revision: z.number().int().nonnegative(),
+  updatedAt: z.string().min(1).max(64),
+});
+
+export const ListMemoryResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('list_memory'),
+  records: z.array(MemoryRecordSchema).max(500),
+});
+
+export const UpdateMemoryResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('update_memory'),
+  record: MemoryRecordSchema,
+});
+
 export const RunnerResponseSchema = z.discriminatedUnion('op', [
   RegisterResponseSchema,
   DiscoverResponseSchema,
@@ -240,6 +296,9 @@ export const RunnerResponseSchema = z.discriminatedUnion('op', [
   NewSessionResponseSchema,
   ForkSessionResponseSchema,
   ListModelsResponseSchema,
+  ListResourcesResponseSchema,
+  ListMemoryResponseSchema,
+  UpdateMemoryResponseSchema,
 ]);
 
 export type RunnerResponse = z.infer<typeof RunnerResponseSchema>;

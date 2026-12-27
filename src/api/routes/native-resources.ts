@@ -10,6 +10,9 @@ export interface NativeResourceOptions {
   readonly skills: readonly { name: string; description: string }[];
   /** Worker discovery rows (task 05.5); empty until wired. */
   readonly resourceProvider?: () => readonly Record<string, unknown>[];
+  /** Authoritative worker inventory (09.1a3); preferred
+   *  over the controller-side provider when wired. */
+  readonly resourceProviderAsync?: () => Promise<readonly Record<string, unknown>[]>;
   readonly audit?: (entry: { op: string; detail: string }) => void;
 }
 
@@ -45,8 +48,19 @@ export function registerNativeResourceRoutes(
   app: FastifyInstance,
   options: NativeResourceOptions,
 ): void {
+  async function resolveResources(): Promise<readonly Record<string, unknown>[]> {
+    if (options.resourceProviderAsync) {
+      try {
+        return await options.resourceProviderAsync();
+      } catch {
+        // Worker unreachable: fall back to the controller provider.
+      }
+    }
+    return options.resourceProvider?.() ?? [];
+  }
+
   app.get('/v1/native-resources/inventory', async (_req, reply) => {
-    return reply.send({ resources: options.resourceProvider?.() ?? [] });
+    return reply.send({ resources: await resolveResources() });
   });
 
   async function resolveModels(): Promise<readonly string[]> {
@@ -70,6 +84,21 @@ export function registerNativeResourceRoutes(
   });
 
   app.get('/v1/native-resources/skills', async (_req, reply) => {
+    // Prefer worker-discovered skills in native mode; the
+    // controller-side scan only sees a local (legacy) profile.
+    if (options.resourceProviderAsync) {
+      try {
+        const skills = (await resolveResources())
+          .filter((r) => r['kind'] === 'skill')
+          .map((r) => ({
+            name: typeof r['name'] === 'string' ? r['name'] : '',
+            description: typeof r['description'] === 'string' ? r['description'] : '',
+          }));
+        if (skills.length > 0) return reply.send({ skills });
+      } catch {
+        // Fall through to the controller scan.
+      }
+    }
     return reply.send({ skills: options.skills });
   });
 

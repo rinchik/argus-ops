@@ -15,6 +15,8 @@ import { WorkerArtifactStager } from './artifact-transfer.js';
 import type { PiProcess } from './pi-process.js';
 import { forkSessionFile } from './session-fork.js';
 import { discoverSessionRows } from './session-discovery.js';
+import { discoverResources } from './resource-service.js';
+import { MemoryService } from './memory-service.js';
 
 export interface ExecutionServerConfig extends WorkerConfig {
   readonly certFile?: string;
@@ -37,6 +39,8 @@ export interface ExecutionServerConfig extends WorkerConfig {
     lines?: number;
     command?: string;
   }) => Promise<{ output: string }>;
+  /** Shared memory file for list/update_memory (09.1a3). */
+  readonly memoryFile?: string;
   /** One-use tool grants installed by grant commands (04.9e4). */
   readonly grants?: {
     add(input: {
@@ -162,7 +166,10 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         request.op !== 'ssh_probe' &&
         request.op !== 'new_session' &&
         request.op !== 'fork_session' &&
-        request.op !== 'list_models'
+        request.op !== 'list_models' &&
+        request.op !== 'list_resources' &&
+        request.op !== 'list_memory' &&
+        request.op !== 'update_memory'
       ) {
         sendJson(res, 501, { error: `operation '${request.op}' is not handled by the worker` });
         return;
@@ -170,7 +177,12 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
       // list_models is read-only allowlist metadata: it needs no
       // ownership lease, so the browser selector can render
       // before acquire. Every effect-bearing op still checks.
-      if (request.op !== 'list_models' && !leaseHeld(request.epoch)) {
+      if (
+        request.op !== 'list_models' &&
+        request.op !== 'list_resources' &&
+        request.op !== 'list_memory' &&
+        !leaseHeld(request.epoch)
+      ) {
         sendJson(res, 403, { error: 'ownership lease not held' });
         return;
       }
@@ -183,6 +195,51 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
           epoch: request.epoch,
           op: 'list_models',
           models: config.modelAllowlist ?? [],
+        });
+        return;
+      }
+      if (request.op === 'list_resources') {
+        journal.markDone(request.id, sha256Hex(raw));
+        sendJson(res, 200, {
+          protocolVersion: PROTOCOL_VERSION,
+          kind: 'response',
+          id: request.id,
+          epoch: request.epoch,
+          op: 'list_resources',
+          resources: discoverResources({ global: config.piAgentDir }),
+        });
+        return;
+      }
+      if (request.op === 'list_memory') {
+        if (!config.memoryFile) {
+          sendJson(res, 501, { error: 'memory store is not configured' });
+          return;
+        }
+        journal.markDone(request.id, sha256Hex(raw));
+        sendJson(res, 200, {
+          protocolVersion: PROTOCOL_VERSION,
+          kind: 'response',
+          id: request.id,
+          epoch: request.epoch,
+          op: 'list_memory',
+          records: new MemoryService(config.memoryFile).list(),
+        });
+        return;
+      }
+      if (request.op === 'update_memory') {
+        if (!config.memoryFile || !request.memoryId || !request.text) {
+          sendJson(res, 400, { error: 'update_memory requires memoryId and text' });
+          return;
+        }
+        const record = new MemoryService(config.memoryFile).update(request.memoryId, request.text);
+        journal.markDone(request.id, sha256Hex(raw));
+        sendJson(res, 200, {
+          protocolVersion: PROTOCOL_VERSION,
+          kind: 'response',
+          id: request.id,
+          epoch: request.epoch,
+          op: 'update_memory',
+          record,
         });
         return;
       }

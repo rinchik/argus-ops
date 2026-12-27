@@ -23,7 +23,10 @@ export interface ExecutionClient {
       | 'ssh_probe'
       | 'new_session'
       | 'fork_session'
-      | 'list_models';
+      | 'list_models'
+      | 'list_resources'
+      | 'list_memory'
+      | 'update_memory';
     sessionId?: string;
     prompt?: string;
     modelId?: string;
@@ -35,6 +38,8 @@ export interface ExecutionClient {
     alias?: string;
     probe?: 'health' | 'log-tail' | 'command';
     command?: string;
+    memoryId?: string;
+    text?: string;
     lines?: number;
   }): Promise<{ status: number; body: string }>;
   fetchEvents(

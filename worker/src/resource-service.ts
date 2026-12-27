@@ -43,6 +43,22 @@ function scanDir(
     const path = join(dir, entry.name);
     try {
       if (entry.isDirectory()) {
+        if (kind === 'skill') {
+          const skillFile = join(path, 'SKILL.md');
+          if (existsSync(skillFile)) {
+            const bytes = readFileSync(skillFile);
+            rows.push({
+              kind,
+              name: entry.name,
+              scope,
+              status: 'active',
+              fingerprint: fingerprint(bytes),
+              provenance: `${scope} ${subdir}`,
+              capability: kind,
+              issues: [],
+            });
+          }
+        }
         const manifest = join(path, 'package.json');
         if (existsSync(manifest)) {
           const bytes = readFileSync(manifest);

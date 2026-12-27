@@ -3,11 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, MEDIA_DIR, type AppConfig, type ConfigOverrides } from './config/index.js';
-import {
-  createFixtureMemoryProvider,
-  createProfileResourceProvider,
-  scanProfileSkills,
-} from './providers/native-profile.js';
+import { scanProfileSkills } from './providers/native-profile.js';
 import { createLogger, type Logger } from './logging/logger.js';
 import { MetricsRegistry } from './metrics/registry.js';
 import { openDatabase } from './db/connection.js';
@@ -237,10 +233,17 @@ export async function createApp(
             currentEpoch: () => store.getProfileOwnership().epoch,
           },
           sshDispatchGuard: () => ownership.canDispatch() && !nativeEngine.isRunning(),
-          resourceProvider: createProfileResourceProvider(config.pi.agentDir),
           skills: scanProfileSkills(config.pi.agentDir),
-          memoryProvider: () =>
-            createFixtureMemoryProvider(process.env['ARGUS_MEMORY_FIXTURE_DIR']),
+          memoryProvider: () => ({
+            list: () => nativeEngine.listMemory(),
+            search: async (query: string) =>
+              (await nativeEngine.listMemory()).filter((r) =>
+                r.text.toLowerCase().includes(query.toLowerCase()),
+              ),
+            recall: async (id: string) =>
+              (await nativeEngine.listMemory()).find((r) => r.id === id) ?? null,
+            update: (id: string, text: string) => nativeEngine.updateMemory(id, text),
+          }),
         }
       : {}),
     nativeDispatch: nativeEngine

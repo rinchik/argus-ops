@@ -373,6 +373,26 @@ function toExecutionInput(
       op: 'discover',
     };
   }
+  if (request['op'] === 'list_resources' || request['op'] === 'list_memory') {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: request['op'],
+    };
+  }
+  if (request['op'] === 'update_memory') {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'update_memory',
+      ...(typeof request['memoryId'] === 'string' ? { memoryId: request['memoryId'] } : {}),
+      text: typeof request['text'] === 'string' ? request['text'] : '',
+    };
+  }
   if (request['op'] === 'list_models') {
     return {
       protocolVersion: 1,

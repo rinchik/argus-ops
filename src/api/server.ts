@@ -94,12 +94,19 @@ export interface ApiServerOptions {
   /** Live ownership/active-run recheck before SSH dispatch (09.1a3). */
   readonly sshDispatchGuard?: () => boolean;
   /** Native memory provider (task 05.6); defaults to an empty store. */
-  readonly memoryProvider?: () => {
-    list(): MemoryRecord[];
-    search(query: string): MemoryRecord[];
-    recall(id: string): MemoryRecord | null;
-    update(id: string, text: string): MemoryRecord;
-  };
+  readonly memoryProvider?: () =>
+    | {
+        list(): MemoryRecord[] | Promise<MemoryRecord[]>;
+        search(query: string): MemoryRecord[] | Promise<MemoryRecord[]>;
+        recall(id: string): MemoryRecord | null | Promise<MemoryRecord | null>;
+        update(id: string, text: string): MemoryRecord | Promise<MemoryRecord>;
+      }
+    | Promise<{
+        list(): MemoryRecord[] | Promise<MemoryRecord[]>;
+        search(query: string): MemoryRecord[] | Promise<MemoryRecord[]>;
+        recall(id: string): MemoryRecord | null | Promise<MemoryRecord | null>;
+        update(id: string, text: string): MemoryRecord | Promise<MemoryRecord>;
+      }>;
   /** Ops diagnostics/maintenance providers (task 07.5). */
   readonly diagnosticsProvider?: () => {
     httpProbe(url: string): Promise<{ ok: boolean; status: number | null; ms: number }>;
@@ -531,7 +538,12 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
   registerNativeResourceRoutes(app, {
     allowedModels: options.allowedModels ?? [],
     allowedEndpoints: options.allowedEndpoints ?? [],
-    ...(options.nativeEngine ? { modelProvider: () => options.nativeEngine!.listModels() } : {}),
+    ...(options.nativeEngine
+      ? {
+          modelProvider: () => options.nativeEngine!.listModels(),
+          resourceProviderAsync: () => options.nativeEngine!.listResources(),
+        }
+      : {}),
     skills: options.skills ?? [],
     resourceProvider: options.resourceProvider,
   });

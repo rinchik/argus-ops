@@ -149,7 +149,14 @@ export class NativeEngine implements PiEngine {
    * missing response; never replays.
    */
   private async dispatchAndAwait(
-    op: 'discover' | 'new_session' | 'fork_session' | 'list_models',
+    op:
+      | 'discover'
+      | 'new_session'
+      | 'fork_session'
+      | 'list_models'
+      | 'list_resources'
+      | 'list_memory'
+      | 'update_memory',
     fields: Record<string, unknown>,
     timeoutMs = 15_000,
     requireOwnership = true,
@@ -222,6 +229,37 @@ export class NativeEngine implements PiEngine {
     const response = await this.dispatchAndAwait('list_models', {}, 15_000, false);
     const models = response['models'];
     return Array.isArray(models) ? models.filter((m): m is string => typeof m === 'string') : [];
+  }
+
+  /** Worker-authoritative resource inventory (09.1a3).
+   *  Read-only metadata: no ownership lease is required. */
+  async listResources(): Promise<Record<string, unknown>[]> {
+    const response = await this.dispatchAndAwait('list_resources', {}, 15_000, false);
+    return Array.isArray(response['resources'])
+      ? (response['resources'] as Record<string, unknown>[])
+      : [];
+  }
+
+  /** Worker-authoritative shared memory records (09.1a3). */
+  async listMemory(): Promise<{ id: string; text: string; revision: number; updatedAt: string }[]> {
+    const response = await this.dispatchAndAwait('list_memory', {}, 15_000, false);
+    return Array.isArray(response['records'])
+      ? (response['records'] as { id: string; text: string; revision: number; updatedAt: string }[])
+      : [];
+  }
+
+  /** Append a memory record in the worker's shared store. */
+  async updateMemory(
+    id: string,
+    text: string,
+  ): Promise<{ id: string; text: string; revision: number; updatedAt: string }> {
+    const response = await this.dispatchAndAwait(
+      'update_memory',
+      { memoryId: id, text },
+      15_000,
+      true,
+    );
+    return response['record'] as { id: string; text: string; revision: number; updatedAt: string };
   }
 
   /** Fork a session in the worker; returns the fork's new id. */
