@@ -330,6 +330,15 @@ function toExecutionInput(
       ...(typeof request['lines'] === 'number' ? { lines: request['lines'] } : {}),
     };
   }
+  if (request['op'] === 'shutdown') {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'shutdown',
+    };
+  }
   if (request['op'] === 'discover') {
     return {
       protocolVersion: 1,

@@ -264,4 +264,14 @@ fi
 docker compose -p "$PROJECT" exec -T pi-worker \
   sh -c 'test ! -e /synthetic/pi-agent/sessions/pilot-marker' \
   || { echo 'FAIL: worker marker check failed or marker exists' >&2; exit 1; }
+# 09.0c3: clean release drains Pi, then reacquire restarts
+# it from the fence watcher and chat works again.
+api -H 'content-type: application/json' -X POST http://127.0.0.1:8090/v1/pi-profile/release -d '{}' >/dev/null \
+  || { echo 'FAIL: release failed' >&2; exit 1; }
+sleep 3
+api -H 'content-type: application/json' -X POST http://127.0.0.1:8090/v1/pi-profile/acquire \
+  -d '{"owner":"browser","nonce":"pilot-nonce-67890"}' >/dev/null \
+  || { echo 'FAIL: reacquire failed' >&2; exit 1; }
+submit_and_wait 'hello after reacquire'
+
 echo 'pilot smoke: PASS'

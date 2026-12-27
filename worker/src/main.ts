@@ -88,6 +88,29 @@ function main(): void {
     console.log(
       `worker ${config.workerId} listening on 0.0.0.0:${config.executionPort} (internal network only)`,
     );
+    // Reacquire after a clean release: the shutdown command
+    // drains Pi, but the execution server stays up. Watch the
+    // real fence and restart Pi when browser ownership returns
+    // (09.0c3); release itself is driven by the shutdown op.
+    const watchOwnership = async (): Promise<void> => {
+      for (;;) {
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+        try {
+          runtime.verifyOwnership();
+        } catch {
+          continue;
+        }
+        if (runtime.supervisor.currentState !== 'running') {
+          try {
+            await runtime.supervisor.start();
+          } catch {
+            // Retry on the next poll; never exit on a transient
+            // fence or spawn failure.
+          }
+        }
+      }
+    };
+    void watchOwnership();
     const shutdown = (): void => {
       void runtime.stop().then(() => process.exit(0));
     };
