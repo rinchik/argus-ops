@@ -31,9 +31,12 @@ services:
       ARGUS_BRIDGE_KEY_FILE: /run/bridge/bridge.key
       ARGUS_FENCE_DIR: /var/lib/argus/fence
       ARGUS_BRIDGE_IDENTITIES_FILE: /run/bridge/identities.json
+      ARGUS_MEMORY_FIXTURE_DIR: /run/memory-fixture
     volumes:
       - pilot-data:/var/lib/argus
       - ./docker/pilot-fence:/var/lib/argus/fence
+      - ./docker/pilot-profile/sessions:/var/lib/argus/pi-config/sessions
+      - ./docker/pilot-memory:/run/memory-fixture:ro
       - ./docker/certs/bridge:/run/bridge:ro
     healthcheck:
       test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8090/v1/health']
@@ -48,7 +51,9 @@ services:
       - ./docker/pilot-relay.env
     environment:
       RELAY_ENABLED: 'true'
-      RELAY_EPOCH: '1'
+      # Fence epoch starts at 0; the relay adopts
+      # the acquired epoch via /bridge/epoch sync.
+      RELAY_EPOCH: '0'
       RELAY_WORKER_ID: worker-1
       RELAY_BRIDGE_URL: https://argus:8091
       RELAY_BRIDGE_CLIENT_CERT_FILE: /run/relay-bridge/relay-bridge.crt

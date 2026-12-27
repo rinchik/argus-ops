@@ -80,6 +80,8 @@ export interface ApiServerOptions {
   readonly allowedModels?: readonly string[];
   readonly allowedEndpoints?: readonly string[];
   readonly skills?: readonly { name: string; description: string }[];
+  /** Worker/profile resource inventory provider (04.9e7c). */
+  readonly resourceProvider?: () => readonly Record<string, unknown>[];
   /** Native memory provider (task 05.6); defaults to an empty store. */
   readonly memoryProvider?: () => {
     list(): MemoryRecord[];
@@ -507,6 +509,7 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     allowedModels: options.allowedModels ?? [],
     allowedEndpoints: options.allowedEndpoints ?? [],
     skills: options.skills ?? [],
+    resourceProvider: options.resourceProvider,
   });
   registerNativeMemoryRoutes(app, {
     provider:

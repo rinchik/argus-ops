@@ -4,6 +4,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, MEDIA_DIR, type AppConfig, type ConfigOverrides } from './config/index.js';
 import { FileSessionManager } from './sessions/file-registry.js';
+import {
+  createFixtureMemoryProvider,
+  createProfileResourceProvider,
+  scanProfileSkills,
+} from './providers/native-profile.js';
 import { createLogger, type Logger } from './logging/logger.js';
 import { MetricsRegistry } from './metrics/registry.js';
 import { openDatabase } from './db/connection.js';
@@ -223,6 +228,14 @@ export async function createApp(
     ingest,
     taskOps,
     nativeSessionDir: config.native.sessionDir,
+    ...(nativeEngine
+      ? {
+          resourceProvider: createProfileResourceProvider(config.pi.agentDir),
+          skills: scanProfileSkills(config.pi.agentDir),
+          memoryProvider: () =>
+            createFixtureMemoryProvider(process.env['ARGUS_MEMORY_FIXTURE_DIR']),
+        }
+      : {}),
     nativeDispatch: nativeEngine
       ? new NativeDispatch(store, taskOps, {
           sessionExists: (nativeId) =>

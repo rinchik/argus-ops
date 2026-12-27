@@ -56,7 +56,7 @@ PROFILE=docker/pilot-profile
 rm -rf "$CERTS" "$PROFILE" docker/pilot-fence docker/pilot-journal docker/pilot-manifest
 mkdir -p "$CERTS/bridge" "$CERTS/bridge-ca" "$CERTS/relay-bridge" \
   "$CERTS/relay-exec" "$CERTS/worker" "$CERTS/worker-ca" \
-  "$PROFILE/sessions" docker/pilot-fence docker/pilot-journal docker/pilot-manifest
+  "$PROFILE/sessions" docker/pilot-fence docker/pilot-journal docker/pilot-manifest docker/pilot-memory
 chmod 0777 docker/pilot-fence docker/pilot-journal
 
 gen() {
@@ -94,6 +94,17 @@ cat > docker/pilot-manifest/manifest.json <<'EOF'
   "projectRoots": [],
   "fenceDir": "/synthetic/argus-fence"
 }
+EOF
+
+# Seed an existing synthetic Pi session and a memory
+# fixture so discovery and two-turn continuation are
+# exercised against real files (04.9e7c).
+cat > "$PROFILE/sessions/seed.jsonl" <<'EOF'
+{"type":"session","version":3,"id":"pilot-seed-1","timestamp":"2026-12-26T00:00:00.000Z"}
+{"type":"message","id":"seed-msg-1","timestamp":"2026-12-26T00:00:00.000Z","message":{"role":"user","content":[{"type":"text","text":"seeded synthetic turn"}]}}
+EOF
+cat > docker/pilot-memory/mem-1.json <<'EOF'
+{"id":"pilot-mem-1","text":"Synthetic pilot memory fixture","revision":1,"updatedAt":"2026-12-26T00:00:00.000Z"}
 EOF
 
 cat > "$PROFILE/settings.json" <<'EOF'
@@ -175,6 +186,10 @@ for _ in $(seq 1 30); do
   sleep 2
 done
 api http://127.0.0.1:8090/v1/health >/dev/null
+for _ in $(seq 1 30); do
+  api http://127.0.0.1:8090/v1/runner/status 2>/dev/null | grep -q '"connected":true' && break
+  sleep 2
+done
 api http://127.0.0.1:8090/v1/runner/status | grep -q '"connected":true'
 
 api -H 'content-type: application/json' -X POST http://127.0.0.1:8090/v1/pi-profile/acquire \
@@ -207,6 +222,34 @@ docker compose -p "$PROJECT" exec -T pi-worker \
   -H 'content-type: application/json' \
   -d '{"model":"fake-1"}' http://fake-model:11434/api/pull >/dev/null 2>&1 \
   && { echo 'FAIL: gateway allowed /api/pull' >&2; exit 1; } || true
+
+# 04.9e7c: the seeded session is discovered by the API
+# and the memory fixture is served.
+api http://127.0.0.1:8090/v1/native-sessions | grep -q 'pilot-seed-1' \
+  && { echo 'FAIL: native ids must stay server-side' >&2; exit 1; } || true
+SEED_REF=$(api http://127.0.0.1:8090/v1/native-sessions \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["items"][0]["ref"])')
+[ -n "$SEED_REF" ] || { echo 'FAIL: seeded session not discovered' >&2; exit 1; }
+api http://127.0.0.1:8090/v1/native-memory | grep -q 'pilot-mem-1' \
+  || { echo 'FAIL: memory fixture not served' >&2; exit 1; }
+submit_native() {
+  prompt=$1
+  task_id=$(api -H 'content-type: application/json' -X POST http://127.0.0.1:8090/v1/tasks \
+    -d "{\"prompt\":$(printf '%s' "$prompt" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))'),\"nativeSessionRef\":\"$SEED_REF\",\"model\":\"fake-1\"}" \
+    | python3 -c 'import json,sys; print(json.load(sys.stdin)["taskId"])')
+  [ -n "$task_id" ] || { echo 'native submit returned no task id' >&2; exit 1; }
+  for _ in $(seq 1 60); do
+    status=$(api "http://127.0.0.1:8090/v1/tasks/$task_id" \
+      | python3 -c 'import json,sys; print(json.load(sys.stdin)["task"]["status"])')
+    case "$status" in completed | failed) break ;; esac
+    sleep 1
+  done
+  [ "$status" = completed ] || { echo "native task $task_id ended: ${status:-timeout}" >&2; exit 1; }
+}
+submit_native 'first seeded turn'
+submit_native 'second seeded turn'
+[ "$(grep -c '"role":"user"' "$PROFILE/sessions/seed.jsonl")" -eq 3 ] \
+  || { echo 'FAIL: expected seed + 2 turns in one session file' >&2; exit 1; }
 
 submit_and_wait 'hello pilot'
 
