@@ -236,6 +236,7 @@ export async function createApp(
             enabled: true,
             currentEpoch: () => store.getProfileOwnership().epoch,
           },
+          sshDispatchGuard: () => ownership.canDispatch() && !nativeEngine.isRunning(),
           resourceProvider: createProfileResourceProvider(config.pi.agentDir),
           skills: scanProfileSkills(config.pi.agentDir),
           memoryProvider: () =>

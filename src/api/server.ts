@@ -91,6 +91,8 @@ export interface ApiServerOptions {
   readonly nativeEngine?: NativeEngine;
   /** SSH diagnostics (09.0b); disabled unless native mode with a fence. */
   readonly sshDiagnostics?: { enabled: boolean; currentEpoch: () => number };
+  /** Live ownership/active-run recheck before SSH dispatch (09.1a3). */
+  readonly sshDispatchGuard?: () => boolean;
   /** Native memory provider (task 05.6); defaults to an empty store. */
   readonly memoryProvider?: () => {
     list(): MemoryRecord[];
@@ -500,7 +502,7 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
   // Approval decisions (task 04.5).
   registerApprovalRoutes(app, {
     store: options.store,
-    onApproved: (row) => dispatchApprovedSshProbe(options.store, row),
+    onApproved: (row) => dispatchApprovedSshProbe(options.store, row, options.sshDispatchGuard),
   });
   registerSshDiagnosticsRoutes(app, {
     store: options.store,

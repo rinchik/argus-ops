@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Store } from '../db/store.js';
+import { redactText, redactValue } from '../logging/redact.js';
 
 /**
  * Command delivery (task 03.4). Enqueue is deduplicated by
@@ -63,7 +64,18 @@ export function completeCommand(
     // Idempotent only for the identical response from the claimant.
     return existing.response_digest === responseDigest && existing.claimed_by === workerId;
   }
-  return store.completeBridgeCommand(commandId, workerId, responseDigest, responseBody);
+  // Redact before persistence (09.1a3): bridge responses carry
+  // SSH/tool output that must never be stored raw. The digest
+  // remains over the original body for idempotency checks.
+  let storedBody = responseBody;
+  if (storedBody !== undefined) {
+    try {
+      storedBody = JSON.stringify(redactValue(JSON.parse(storedBody) as unknown));
+    } catch {
+      storedBody = redactText(storedBody);
+    }
+  }
+  return store.completeBridgeCommand(commandId, workerId, responseDigest, storedBody);
 }
 
 export function expireCommands(store: Store): number {

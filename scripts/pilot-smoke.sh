@@ -114,7 +114,7 @@ chmod 400 "$SSH/keys/synthetic"
 # identity; the sshd fixture generates a matching key
 # pair at build time and ships a health file.
 cat > "$SSH/targets.json" <<EOF
-{"targets":[{"alias":"synthetic-host","host":"sshd-fixture.internal","address":"sshd-fixture","port":2222,"username":"argus-probe","identityRef":"synthetic","knownHostsRef":"known_hosts"}]}
+{"targets":[{"alias":"synthetic-host","host":"sshd-fixture.internal","address":"sshd-fixture","port":2222,"username":"argus-probe","identityRef":"synthetic","knownHostsRef":"known_hosts","diagnostics":{"healthFile":"/srv/synthetic/health.txt","logFile":"/srv/synthetic/service.log"},"approvedCommands":["cat /srv/synthetic/health.txt"]}]}
 EOF
 cat > "$PROFILE/skills/homelab/SKILL.md" <<'EOF'
 ---
@@ -385,6 +385,24 @@ for _ in $(seq 1 30); do
 done
 echo "$SSH_RESULT" | grep -q 'synthetic-healthy' \
   || { echo 'FAIL: approved SSH diagnostic did not report health' >&2; exit 1; }
+
+# 09.1a3: an exact-approved remote command runs only after
+# approval, and the declared per-target diagnostic paths
+# (not hard-coded defaults) drive health/log probes.
+CMD_RESPONSE=$(api -H 'content-type: application/json' -X POST http://127.0.0.1:8090/v1/ssh/diagnostics \
+  -d '{"alias":"synthetic-host","probe":"command","command":"cat /srv/synthetic/health.txt"}')
+CMD_APPROVAL=$(printf '%s' "$CMD_RESPONSE" | python3 -c 'import json,sys; print(json.load(sys.stdin)["approvalId"])')
+CMD_RUN=$(printf '%s' "$CMD_RESPONSE" | python3 -c 'import json,sys; print(json.load(sys.stdin)["runId"])')
+[ -n "$CMD_APPROVAL" ] && [ -n "$CMD_RUN" ] || { echo 'FAIL: approved command request failed' >&2; exit 1; }
+api -H 'content-type: application/json' -X POST "http://127.0.0.1:8090/v1/approvals/$CMD_APPROVAL/decide" \
+  -d '{"decision":"approved","decidedBy":"pilot"}' >/dev/null
+for _ in $(seq 1 30); do
+  CMD_RESULT=$(api "http://127.0.0.1:8090/v1/ssh/diagnostics/$CMD_RUN" 2>/dev/null || true)
+  echo "$CMD_RESULT" | grep -q 'synthetic-healthy' && break
+  sleep 1
+done
+echo "$CMD_RESULT" | grep -q 'synthetic-healthy' \
+  || { echo 'FAIL: approved remote command did not report health' >&2; exit 1; }
 
 SSH_TASK=$(submit_and_wait '[ssh] check health')
 api "http://127.0.0.1:8090/v1/tasks/$SSH_TASK" | grep -q 'ssh health: synthetic-healthy' \

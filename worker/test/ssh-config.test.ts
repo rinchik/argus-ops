@@ -74,11 +74,44 @@ describe('SSH target declaration (09.0a)', () => {
 
 describe('structured probes (09.0a)', () => {
   it('builds only enum commands with bounded line counts', () => {
-    expect(probeCommand({ kind: 'health' })).toBe('cat /srv/synthetic/health.txt');
+    expect(probeCommand({ kind: 'health' })).toBe("cat '/srv/synthetic/health.txt'");
     expect(probeCommand({ kind: 'log-tail', lines: 20 })).toBe(
-      'tail -n 20 /srv/synthetic/service.log',
+      "tail -n 20 '/srv/synthetic/service.log'",
     );
     expect(() => probeCommand({ kind: 'log-tail', lines: 0 })).toThrow('integer between');
     expect(() => probeCommand({ kind: 'log-tail', lines: 201 })).toThrow('integer between');
+  });
+
+  it('uses per-target diagnostic paths (09.1a3)', () => {
+    const target = {
+      alias: 'svc-1',
+      diagnostics: { healthFile: '/var/lib/svc/health.txt', logFile: '/var/log/svc.log' },
+    } as Parameters<typeof probeCommand>[1];
+    expect(probeCommand({ kind: 'health' }, target)).toBe("cat '/var/lib/svc/health.txt'");
+    expect(probeCommand({ kind: 'log-tail', lines: 5 }, target)).toBe(
+      "tail -n 5 '/var/log/svc.log'",
+    );
+  });
+
+  it('rejects unsafe diagnostic paths and multi-line approved commands', () => {
+    const bad = join(tmpdir(), 'argus-ssh-bad.json');
+    writeFileSync(
+      bad,
+      JSON.stringify({
+        targets: [
+          {
+            alias: 'svc-1',
+            host: 'h',
+            address: '10.0.0.1',
+            port: 22,
+            username: 'probe',
+            identityRef: 'k',
+            knownHostsRef: 'kh',
+            diagnostics: { healthFile: '/x; rm -rf /' },
+          },
+        ],
+      }),
+    );
+    expect(() => loadSshTargets(bad)).toThrow('invalid SSH target declaration');
   });
 });

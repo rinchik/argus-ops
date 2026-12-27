@@ -88,8 +88,11 @@ export const SshProbeRequestSchema = z.object({
   ...baseRequest,
   op: z.literal('ssh_probe'),
   alias: idSchema,
-  probe: z.enum(['health', 'log-tail']),
+  probe: z.enum(['health', 'log-tail', 'command']),
   lines: z.number().int().min(1).max(200).optional(),
+  // Exact operator-declared remote command (09.1a3). The worker
+  // rejects it unless it byte-matches a target's approvedCommands.
+  command: z.string().min(1).max(500).optional(),
 });
 
 export const NewSessionRequestSchema = z.object({
@@ -201,7 +204,7 @@ export const SshProbeResponseSchema = z.object({
   ...baseResponse,
   op: z.literal('ssh_probe'),
   alias: idSchema,
-  probe: z.enum(['health', 'log-tail']),
+  probe: z.enum(['health', 'log-tail', 'command']),
   output: z.string().max(64 * 1024),
 });
 

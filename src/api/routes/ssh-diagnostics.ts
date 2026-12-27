@@ -21,15 +21,29 @@ export interface SshDiagnosticsOptions {
 const requestSchema = z
   .object({
     alias: z.string().regex(/^[a-z][a-z0-9-]{1,31}$/),
-    probe: z.enum(['health', 'log-tail']),
+    probe: z.enum(['health', 'log-tail', 'command']),
     lines: z.number().int().min(1).max(200).optional(),
+    command: z.string().min(1).max(500).optional(),
   })
-  .strict();
+  .strict()
+  .refine((v) => v.probe !== 'command' || typeof v.command === 'string', {
+    message: 'command is required for probe=command',
+  });
 
-export function sshProbeDigest(input: { alias: string; probe: string; lines?: number }): string {
+export function sshProbeDigest(input: {
+  alias: string;
+  probe: string;
+  lines?: number;
+  command?: string;
+}): string {
   return createHash('sha256')
     .update(
-      JSON.stringify({ alias: input.alias, probe: input.probe, lines: input.lines ?? null }),
+      JSON.stringify({
+        alias: input.alias,
+        probe: input.probe,
+        lines: input.lines ?? null,
+        command: input.command ?? null,
+      }),
       'utf8',
     )
     .digest('hex');
@@ -38,9 +52,15 @@ export function sshProbeDigest(input: { alias: string; probe: string; lines?: nu
 export function dispatchApprovedSshProbe(
   store: Store,
   row: { id: string; run_id: string | null; epoch: number | null; details: string | null },
+  dispatchGuard?: () => boolean,
 ): void {
   if (!row.run_id || row.epoch === null || !row.details) return;
-  let parsed: { ssh?: { alias?: unknown; probe?: unknown; lines?: unknown } };
+  // Re-verify live ownership at the execution point (09.1a3):
+  // a stale epoch or a released/no-longer-owned profile, or an
+  // active Pi run, must never dispatch an approved probe.
+  if (store.getProfileOwnership().epoch !== row.epoch) return;
+  if (dispatchGuard && !dispatchGuard()) return;
+  let parsed: { ssh?: { alias?: unknown; probe?: unknown; lines?: unknown; command?: unknown } };
   try {
     parsed = JSON.parse(row.details) as typeof parsed;
   } catch {
@@ -50,10 +70,11 @@ export function dispatchApprovedSshProbe(
   if (
     !ssh ||
     typeof ssh.alias !== 'string' ||
-    (ssh.probe !== 'health' && ssh.probe !== 'log-tail')
+    (ssh.probe !== 'health' && ssh.probe !== 'log-tail' && ssh.probe !== 'command')
   ) {
     return;
   }
+  if (ssh.probe === 'command' && typeof ssh.command !== 'string') return;
   const commandId = randomUUID();
   enqueueCommand(store, {
     id: commandId,
@@ -68,6 +89,7 @@ export function dispatchApprovedSshProbe(
       alias: ssh.alias,
       probe: ssh.probe,
       ...(typeof ssh.lines === 'number' ? { lines: ssh.lines } : {}),
+      ...(typeof ssh.command === 'string' ? { command: ssh.command } : {}),
     }),
     epoch: row.epoch,
     ttlMs: 120_000,
@@ -89,7 +111,7 @@ export function registerSshDiagnosticsRoutes(
       return reply.code(400).send({
         error: {
           code: 'invalid_body',
-          message: 'alias and probe (health|log-tail) are required',
+          message: 'alias and probe (health|log-tail|command) are required',
         },
       });
     }

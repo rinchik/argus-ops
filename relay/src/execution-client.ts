@@ -33,7 +33,8 @@ export interface ExecutionClient {
     args?: unknown;
     expiresAt?: number;
     alias?: string;
-    probe?: 'health' | 'log-tail';
+    probe?: 'health' | 'log-tail' | 'command';
+    command?: string;
     lines?: number;
   }): Promise<{ status: number; body: string }>;
   fetchEvents(

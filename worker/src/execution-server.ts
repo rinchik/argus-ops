@@ -33,8 +33,9 @@ export interface ExecutionServerConfig extends WorkerConfig {
   /** Structured SSH read-only probe handler (09.0b). */
   readonly sshProbe?: (request: {
     alias: string;
-    probe: 'health' | 'log-tail';
+    probe: 'health' | 'log-tail' | 'command';
     lines?: number;
+    command?: string;
   }) => Promise<{ output: string }>;
   /** One-use tool grants installed by grant commands (04.9e4). */
   readonly grants?: {
@@ -294,6 +295,7 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
             alias: request.alias,
             probe: request.probe,
             lines: request.lines,
+            command: request.command,
           });
         } catch {
           sendJson(res, 502, { error: 'ssh probe failed' });

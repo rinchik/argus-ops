@@ -17,17 +17,28 @@ export interface SshProbeExecution {
 export function createSshProbeHandler(options: SshProbeExecution) {
   return async (request: {
     alias: string;
-    probe: 'health' | 'log-tail';
+    probe: 'health' | 'log-tail' | 'command';
     lines?: number;
+    command?: string;
   }): Promise<{ output: string }> => {
     const target = loadSshTargets(options.targetsFile).find(
       (candidate) => candidate.alias === request.alias,
     );
     if (!target) throw new Error(`unknown SSH alias ${request.alias}`);
-    const probe: SshProbe =
-      request.probe === 'health'
-        ? { kind: 'health' }
-        : { kind: 'log-tail', lines: request.lines ?? 20 };
+    let probe: SshProbe;
+    if (request.probe === 'health') {
+      probe = { kind: 'health' };
+    } else if (request.probe === 'log-tail') {
+      probe = { kind: 'log-tail', lines: request.lines ?? 20 };
+    } else {
+      // Exact-approved commands only: byte-identical to a
+      // declaration entry; anything else is denied before
+      // any SSH contact.
+      if (!request.command || !target.approvedCommands?.includes(request.command)) {
+        throw new Error('remote command is not in the approved list for this target');
+      }
+      probe = { kind: 'command', command: request.command };
+    }
     const runner = options.runner ?? runSshProbe;
     return { output: await runner(target, probe, { credentialRoot: options.credentialRoot }) };
   };

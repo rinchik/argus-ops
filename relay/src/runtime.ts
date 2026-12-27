@@ -320,7 +320,9 @@ function toExecutionInput(
   if (
     request['op'] === 'ssh_probe' &&
     typeof request['alias'] === 'string' &&
-    (request['probe'] === 'health' || request['probe'] === 'log-tail')
+    (request['probe'] === 'health' ||
+      request['probe'] === 'log-tail' ||
+      request['probe'] === 'command')
   ) {
     return {
       protocolVersion: 1,
@@ -331,6 +333,7 @@ function toExecutionInput(
       alias: request['alias'],
       probe: request['probe'],
       ...(typeof request['lines'] === 'number' ? { lines: request['lines'] } : {}),
+      ...(typeof request['command'] === 'string' ? { command: request['command'] } : {}),
     };
   }
   if (request['op'] === 'new_session') {

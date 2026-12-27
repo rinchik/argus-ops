@@ -10,15 +10,46 @@ import { z } from 'zod';
  * root and must be non-symlink, worker-owned, mode 0400.
  */
 
+const remotePath = z
+  .string()
+  .min(1)
+  .max(200)
+  .regex(/^\/[A-Za-z0-9._/-]+$/, 'remote path must be an absolute, shell-safe path')
+  .refine((value) => !value.split('/').includes('..'), 'remote path must not contain ..');
+
 export const SshTargetSchema = z
   .object({
     alias: z.string().regex(/^[a-z][a-z0-9-]{1,31}$/),
     host: z.string().min(1).max(253),
-    address: z.string().min(1).max(64),
+    address: z
+      .string()
+      .min(1)
+      .max(64)
+      .refine(
+        (value) => !/\s/.test(value) && !value.startsWith('-'),
+        'address must be a single token',
+      ),
     port: z.number().int().min(1).max(65535),
     username: z.string().regex(/^[a-z_][a-z0-9_-]{0,31}$/),
     identityRef: z.string().min(1).max(200),
     knownHostsRef: z.string().min(1).max(200),
+    /** Per-target read-only diagnostic paths (09.1a3). */
+    diagnostics: z
+      .object({ healthFile: remotePath.optional(), logFile: remotePath.optional() })
+      .strict()
+      .optional(),
+    /** Exact remote commands an operator approved verbatim (09.1a3).
+     *  The worker runs only a byte-identical member of this list. */
+    approvedCommands: z
+      .array(
+        z
+          .string()
+          .min(1)
+          .max(500)
+          .refine((value) => !/[\n\r\0]/.test(value), 'approved command must be a single line'),
+      )
+      .max(16)
+      .optional(),
   })
   .strict();
 

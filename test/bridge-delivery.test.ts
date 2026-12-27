@@ -68,6 +68,28 @@ describe('command delivery (03.4)', () => {
     expect(completeCommand(s, 'cmd-2', 'worker-2', payloadDigest('ok'))).toBe(false);
   });
 
+  it('redacts bridge response bodies before persistence (09.1a3)', () => {
+    const s = freshStore();
+    enqueueCommand(s, {
+      id: 'cmd-secret',
+      runId: 'run-secret',
+      op: 'ssh_probe',
+      payloadJson: '{}',
+      epoch: 1,
+      ttlMs: 60_000,
+    });
+    expect(claimCommand(s, 'worker-1')?.id).toBe('cmd-secret');
+    expect(ackCommand(s, 'cmd-secret', 'worker-1')).toBe(true);
+    const raw = JSON.stringify({
+      op: 'ssh_probe',
+      output: 'api_key=supersecretvalue123 status ok',
+    });
+    expect(completeCommand(s, 'cmd-secret', 'worker-1', payloadDigest(raw), raw)).toBe(true);
+    const stored = s.getBridgeCommandResponse('run-secret') ?? '';
+    expect(stored).not.toContain('supersecretvalue123');
+    expect(stored).toContain('***redacted***');
+  });
+
   it('expired commands are unavailable, never replayed', () => {
     const s = freshStore();
     enqueueCommand(s, {

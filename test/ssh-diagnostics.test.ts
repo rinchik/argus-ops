@@ -29,7 +29,7 @@ async function startApi() {
     token: 'secret',
     readiness: () => ({ database: 'ok', pi: 'running', discord: 'disabled' }),
     startedAtMs: Date.now(),
-    sshDiagnostics: { enabled: true, currentEpoch: () => 7 },
+    sshDiagnostics: { enabled: true, currentEpoch: () => store.getProfileOwnership().epoch },
   });
 }
 
@@ -76,7 +76,7 @@ describe('SSH diagnostics approval pipeline (09.0b)', () => {
       expect(JSON.parse(commands[0]!.payload_json)).toMatchObject({
         alias: 'synthetic-1',
         probe: 'health',
-        epoch: 7,
+        epoch: store.getProfileOwnership().epoch,
       });
 
       const before = await app.inject({
