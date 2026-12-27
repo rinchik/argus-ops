@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -190,5 +190,23 @@ describe('prepareRuntimeAgentDir (04.9e7a)', () => {
     expect(prepareRuntimeAgentDir(profile, runtime)).toBe(runtime);
     expect(readFileSync(join(runtime, 'settings.json'), 'utf8')).toContain('fake-local');
     expect(readFileSync(join(runtime, 'models.json'), 'utf8')).toContain('providers');
+  });
+
+  it('refresh removes stale resources and config absent from the profile (09.1a1)', async () => {
+    const { prepareRuntimeAgentDir } = await import('../src/runtime.js');
+    const profile = mkdtempSync(join(tmpdir(), 'argus-profile-'));
+    const runtime = join(profile, 'runtime-agent');
+    mkdirSync(join(profile, 'skills', 'kept'), { recursive: true });
+    writeFileSync(join(profile, 'skills', 'kept', 'SKILL.md'), 'kept');
+    writeFileSync(join(profile, 'settings.json'), '{}');
+    prepareRuntimeAgentDir(profile, runtime);
+    expect(existsSync(join(runtime, 'skills', 'kept', 'SKILL.md'))).toBe(true);
+    // Upstream removes the skill and settings.json; refresh must
+    // not leave the stale copies behind.
+    rmSync(join(profile, 'skills', 'kept'), { recursive: true });
+    rmSync(join(profile, 'settings.json'));
+    prepareRuntimeAgentDir(profile, runtime);
+    expect(existsSync(join(runtime, 'skills', 'kept', 'SKILL.md'))).toBe(false);
+    expect(existsSync(join(runtime, 'settings.json'))).toBe(false);
   });
 });

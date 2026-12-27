@@ -1,12 +1,13 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JsonlFramer, encodeRecord, type RunEvent } from '@argus/runner-protocol';
 import type { PiProcess, SubmitOutcome, WorkerTurn } from './pi-process.js';
 import type { ToolGate } from './pi-extension/gate.js';
+import { findSessionFileByHeader } from './session-discovery.js';
 
 /**
  * Real Pi RPC adapter (task 04.1). Spawns the pinned Linux Pi
@@ -382,27 +383,12 @@ export class PiRpcProcess implements PiProcess {
     return this.runSessions.get(runId) ?? this.activeRun.get(runId)?.sessionId;
   }
 
-  /** Resolve a requested session id to its file, or null when none exists yet. */
+  /** Resolve a requested session id to its file, or null when none exists yet.
+   *  Recursive header lookup (09.1a1): Pi 1.12 nests session files. */
   private sessionFileFor(sessionId: string): string | null {
     const direct = join(this.options.sessionDir, `${sessionId}.jsonl`);
     if (existsSync(direct)) return direct;
-    try {
-      for (const name of readdirSync(this.options.sessionDir)) {
-        if (!name.endsWith('.jsonl')) continue;
-        const first = readFileSync(join(this.options.sessionDir, name), 'utf8').split('\n')[0];
-        try {
-          const header = JSON.parse(first ?? '{}') as { type?: string; id?: string };
-          if (header.type === 'session' && header.id === sessionId) {
-            return join(this.options.sessionDir, name);
-          }
-        } catch {
-          // Skip malformed headers.
-        }
-      }
-    } catch {
-      // Session dir may not exist yet.
-    }
-    return null;
+    return findSessionFileByHeader(this.options.sessionDir, sessionId);
   }
 
   async submitTurn(turn: WorkerTurn): Promise<SubmitOutcome> {

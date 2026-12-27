@@ -6,31 +6,13 @@
  * session files. The source must be a real file under the
  * configured session directory.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { findSessionFileByHeader } from './session-discovery.js';
 
-function* walk(dir: string): Generator<string> {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) yield* walk(path);
-    else if (entry.isFile() && entry.name.endsWith('.jsonl')) yield path;
-  }
-}
-
-export function findSessionFile(sessionDir: string, sessionId: string): string | null {
-  if (!existsSync(sessionDir)) return null;
-  for (const path of walk(sessionDir)) {
-    try {
-      const first = readFileSync(path, 'utf8').split('\n', 1)[0];
-      const parsed = JSON.parse(first ?? '{}') as { type?: unknown; id?: unknown };
-      if (parsed.type === 'session' && parsed.id === sessionId) return path;
-    } catch {
-      // Unparseable header: not a match.
-    }
-  }
-  return null;
-}
+const findSessionFile = findSessionFileByHeader;
+export { findSessionFileByHeader as findSessionFile };
 
 export function forkSessionFile(
   sessionDir: string,

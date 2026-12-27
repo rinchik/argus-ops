@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Server } from 'node:http';
 import type { WorkerConfig } from './config.js';
@@ -20,19 +20,26 @@ import { createSshProbeHandler } from './ssh/execution.js';
  * templates) so Pi loads the authoritative resources, not
  * an empty runtime dir (09.0c1). Session and memory stores
  * stay on the shared profile mounts; only config and
- * resource files are copied. Refresh happens on every
- * worker start (ownership handoff).
+ * resource files are copied. Refresh is destructive of
+ * stale state only: runtime resource trees and config
+ * files absent from the profile are removed, so a resource
+ * deleted upstream never lingers in the runtime dir
+ * (09.1a1). Safe to re-run before each ownership acquire.
  */
 export function prepareRuntimeAgentDir(profileDir: string, runtimeDir: string): string {
   if (profileDir === runtimeDir) return profileDir;
   mkdirSync(runtimeDir, { recursive: true });
   for (const name of ['settings.json', 'models.json']) {
     const source = join(profileDir, name);
-    if (existsSync(source)) cpSync(source, join(runtimeDir, name), { force: true });
+    const target = join(runtimeDir, name);
+    if (existsSync(source)) cpSync(source, target, { force: true });
+    else rmSync(target, { force: true });
   }
   for (const sub of ['skills', 'extensions', 'prompts']) {
     const source = join(profileDir, sub);
-    if (existsSync(source)) cpSync(source, join(runtimeDir, sub), { recursive: true, force: true });
+    const target = join(runtimeDir, sub);
+    rmSync(target, { recursive: true, force: true });
+    if (existsSync(source)) cpSync(source, target, { recursive: true, force: true });
   }
   return runtimeDir;
 }
@@ -66,6 +73,7 @@ export function createWorkerRuntime(
   supervisor: RunnerSupervisor;
   pi: PiRpcProcess;
   verifyOwnership: () => void;
+  refreshAgentDir: () => string;
   stop: () => Promise<void>;
 } {
   if (!config.executionCertFile || !config.executionKeyFile) {
@@ -147,6 +155,9 @@ export function createWorkerRuntime(
     server,
     supervisor,
     pi,
+    /** Re-copy authoritative profile resources into the runtime
+     *  agent dir (removing stale ones) before Pi (re)starts. */
+    refreshAgentDir: () => prepareRuntimeAgentDir(config.piAgentDir, join(homeDir, 'pi-agent')),
     /** Verify the fence/journal lease before spawning Pi. */
     verifyOwnership: () => {
       if (!leaseCheck()) {

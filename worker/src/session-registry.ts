@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { findSessionFileByHeader, walkSessionFiles } from './session-discovery.js';
 
 /**
  * Worker session registry (task 04.2). Operates on real Pi
@@ -37,9 +38,8 @@ export class SessionRegistry {
 
   list(): SessionSummary[] {
     if (!existsSync(this.sessionDir)) return [];
-    return readdirSync(this.sessionDir)
-      .filter((name) => name.endsWith('.jsonl'))
-      .map((name) => this.summarize(join(this.sessionDir, name)))
+    return [...walkSessionFiles(this.sessionDir)]
+      .map((file) => this.summarize(file))
       .sort((a, b) => a.id.localeCompare(b.id));
   }
 
@@ -84,13 +84,12 @@ export class SessionRegistry {
   }
 
   private pathFor(sessionId: string): string {
-    // Prefer an exact filename match, then a header-id scan.
+    // Prefer an exact filename match, then a recursive header-id scan
+    // (09.1a1: Pi 1.12 nests session files under default subdirs).
     const direct = join(this.sessionDir, `${sessionId}.jsonl`);
     if (existsSync(direct)) return direct;
-    for (const summary of this.list()) {
-      if (summary.id === sessionId) return summary.file;
-    }
-    return direct;
+    const found = findSessionFileByHeader(this.sessionDir, sessionId);
+    return found ?? direct;
   }
 
   private summarize(file: string): SessionSummary {

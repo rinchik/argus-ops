@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { createServer, type Server, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import {
@@ -15,6 +14,7 @@ import { CommandJournal } from './command-journal.js';
 import { WorkerArtifactStager } from './artifact-transfer.js';
 import type { PiProcess } from './pi-process.js';
 import { forkSessionFile } from './session-fork.js';
+import { discoverSessionRows } from './session-discovery.js';
 
 export interface ExecutionServerConfig extends WorkerConfig {
   readonly certFile?: string;
@@ -491,30 +491,12 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
   });
 }
 
-/** Scan a Pi session directory: header id + message count
- *  per .jsonl file, sorted by id (04.9e7c). */
+/** Scan every nested Pi session file: header id + message count
+ *  per .jsonl file, sorted by id (04.9e7c, recursive in 09.1a1). */
 export function discoverSessions(
   sessionDir: string,
 ): { id: string; title: string; status: 'idle'; messageCount: number }[] {
-  if (!existsSync(sessionDir)) return [];
-  const sessions: { id: string; title: string; status: 'idle'; messageCount: number }[] = [];
-  for (const name of readdirSync(sessionDir)
-    .filter((n) => n.endsWith('.jsonl'))
-    .sort()) {
-    let id = name.replace(/\.jsonl$/, '');
-    let messageCount = 0;
-    for (const line of readFileSync(join(sessionDir, name), 'utf8').split('\n').filter(Boolean)) {
-      try {
-        const parsed = JSON.parse(line) as { type?: string; id?: string };
-        if (parsed.type === 'session' && typeof parsed.id === 'string') id = parsed.id;
-        if (parsed.type === 'message') messageCount += 1;
-      } catch {
-        // Preserve history as-is.
-      }
-    }
-    sessions.push({ id, title: id, status: 'idle', messageCount });
-  }
-  return sessions;
+  return discoverSessionRows(sessionDir);
 }
 
 export function sha256Hex(value: string): string {

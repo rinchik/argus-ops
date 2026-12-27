@@ -111,6 +111,9 @@ function main(): void {
         }
         if (runtime.supervisor.currentState !== 'running') {
           try {
+            // Refresh authoritative resources (09.1a1) while Pi
+            // is stopped, so reacquire never serves stale state.
+            runtime.refreshAgentDir();
             await runtime.supervisor.start();
           } catch {
             // Retry on the next poll; never exit on a transient
