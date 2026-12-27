@@ -160,6 +160,7 @@ most cards require owner-approved live checks).
 
 Phase 8 synthetic evidence still stands; the native
 pipeline was re-qualified end to end after 09.0c:
+
 - `./scripts/verify.sh` exit 0 (backend 338, web 50,
   worker 80, relay 16, egress 16 passed).
 - `scripts/pilot-smoke.sh` PASS (real Compose entry
