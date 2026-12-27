@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -177,5 +177,18 @@ describe('worker runtime composition (04.9b)', () => {
         { leaseCheck: () => true },
       ),
     ).toThrow();
+  });
+});
+
+describe('prepareRuntimeAgentDir (04.9e7a)', () => {
+  it('copies profile config into a writable runtime dir', async () => {
+    const { prepareRuntimeAgentDir } = await import('../src/runtime.js');
+    const profile = mkdtempSync(join(tmpdir(), 'argus-profile-'));
+    const runtime = join(profile, 'runtime-agent');
+    writeFileSync(join(profile, 'settings.json'), '{"defaultProvider":"fake-local"}');
+    writeFileSync(join(profile, 'models.json'), '{"providers":{}}');
+    expect(prepareRuntimeAgentDir(profile, runtime)).toBe(runtime);
+    expect(readFileSync(join(runtime, 'settings.json'), 'utf8')).toContain('fake-local');
+    expect(readFileSync(join(runtime, 'models.json'), 'utf8')).toContain('providers');
   });
 });

@@ -1,17 +1,21 @@
 import { lookup } from 'node:dns/promises';
-import { connect as netConnect } from 'node:net';
+import type { Duplex } from 'node:stream';
 import { request as httpRequest, createServer, type Server } from 'node:http';
 import type { EgressPolicy } from './policy.js';
 
 /**
- * Scoped egress gateway (task 04.4, X3; CONNECT in 04.9e3).
- * A forward proxy for absolute-URI HTTP requests only, enforcing:
- * host allowlist, private-IP DNS resolution, method allowlist,
- * Ollama path contracts (no model management), allowlisted model
- * names, no cross-allowlist redirects. CONNECT is allowed only
- * for exact host:port pairs in allowedConnectHosts (the pinned
- * Pi client tunnels model traffic this way); there is no
- * generic proxy and no credential forwarding.
+ * Scoped egress gateway (task 04.4, X3; CONNECT in 04.9e3;
+ * application-protocol inspection in 04.9e7a). A forward proxy
+ * for absolute-URI HTTP requests only, enforcing: host
+ * allowlist, private-IP DNS resolution, method allowlist,
+ * Ollama path contracts (no model management), allowlisted
+ * model names, no cross-allowlist redirects. CONNECT is
+ * allowed only for exact host:port pairs in
+ * allowedConnectHosts, and the tunneled HTTP request is
+ * inspected (destination, method, path, model) before it is
+ * forwarded to the pinned resolved IP — never a byte-
+ * transparent tunnel. There is no generic proxy and no
+ * credential forwarding.
  */
 export interface GatewayConfig {
   readonly policy: EgressPolicy;
@@ -35,6 +39,99 @@ function isPrivateIp(ip: string): boolean {
     ip.startsWith('fd') ||
     ip.startsWith('fe80:')
   );
+}
+
+interface TunneledRequest {
+  readonly method: string;
+  readonly target: string;
+  readonly headers: Record<string, string>;
+  readonly body: Buffer;
+}
+
+/**
+ * Buffer-backed reader for HTTP requests arriving over an
+ * established CONNECT tunnel. Handles content-length and
+ * chunked bodies; returns null on EOF/parse failure.
+ */
+function createTunnelReader(socket: Duplex, initial: Buffer) {
+  let buffer = initial;
+  let ended = false;
+  socket.on('data', (chunk: Buffer) => {
+    buffer = Buffer.concat([buffer, chunk]);
+  });
+  socket.once('close', () => {
+    ended = true;
+  });
+  async function waitFor(predicate: () => boolean): Promise<boolean> {
+    while (!predicate()) {
+      if (ended) return false;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    return true;
+  }
+  async function readRequest(): Promise<TunneledRequest | null> {
+    if (!(await waitFor(() => buffer.includes('\r\n\r\n') || ended))) return null;
+    const headerEnd = buffer.indexOf('\r\n\r\n');
+    if (headerEnd === -1) return null;
+    const headerText = buffer.subarray(0, headerEnd).toString('utf8');
+    buffer = buffer.subarray(headerEnd + 4);
+    const [requestLine, ...headerLines] = headerText.split('\r\n');
+    const [method, target] = (requestLine ?? '').split(' ');
+    if (!method || !target) return null;
+    const headers: Record<string, string> = {};
+    for (const line of headerLines) {
+      const colon = line.indexOf(':');
+      if (colon > 0)
+        headers[line.slice(0, colon).trim().toLowerCase()] = line.slice(colon + 1).trim();
+    }
+    const body = await readBody(headers);
+    if (body === null) return null;
+    return { method, target, headers, body };
+  }
+  async function readBody(headers: Record<string, string>): Promise<Buffer | null> {
+    const length = Number(headers['content-length']);
+    if (Number.isInteger(length) && length >= 0) {
+      if (!(await waitFor(() => buffer.length >= length || ended))) return null;
+      if (buffer.length < length) return null;
+      const body = buffer.subarray(0, length);
+      buffer = buffer.subarray(length);
+      return body;
+    }
+    if (headers['transfer-encoding']?.toLowerCase().includes('chunked')) {
+      const chunks: Buffer[] = [];
+      for (;;) {
+        if (!(await waitFor(() => buffer.includes('\r\n') || ended))) return null;
+        const lineEnd = buffer.indexOf('\r\n');
+        if (lineEnd === -1) return null;
+        const size = Number.parseInt(
+          buffer.subarray(0, lineEnd).toString('utf8').split(';')[0] ?? '',
+          16,
+        );
+        buffer = buffer.subarray(lineEnd + 2);
+        if (!Number.isFinite(size) || size < 0) return null;
+        if (size === 0) {
+          // Consume trailing CRLF (and any trailers).
+          if (!(await waitFor(() => buffer.length >= 2 || ended))) return null;
+          buffer = buffer.subarray(2);
+          break;
+        }
+        if (!(await waitFor(() => buffer.length >= size + 2 || ended))) return null;
+        if (buffer.length < size + 2) return null;
+        chunks.push(buffer.subarray(0, size));
+        buffer = buffer.subarray(size + 2);
+      }
+      return Buffer.concat(chunks);
+    }
+    return Buffer.alloc(0);
+  }
+  return { readRequest };
+}
+
+function tunnelError(socket: Duplex, status: number, message: string): void {
+  socket.write(
+    `HTTP/1.1 ${status} ${message}\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
+  );
+  socket.end();
 }
 
 function sendError(
@@ -179,21 +276,101 @@ export function createGateway(config: GatewayConfig): Server {
         socket.end();
         return;
       }
-      const upstream = netConnect({ host, port });
-      upstream.once('error', () => {
-        if (!socket.destroyed) {
-          socket.write('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n');
-          socket.end();
+      socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      // Inspect every tunneled request before forwarding to
+      // the pinned IP; never splice a byte-transparent tunnel.
+      const reader = createTunnelReader(socket, head ?? Buffer.alloc(0));
+      for (;;) {
+        const tunneled = await reader.readRequest();
+        if (!tunneled) return;
+        if (!ALLOWED_METHODS.has(tunneled.method)) {
+          tunnelError(socket, 405, 'Method Not Allowed');
+          return;
         }
-      });
-      upstream.once('connect', () => {
-        socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
-        if (head?.length) upstream.write(head);
-        socket.pipe(upstream);
-        upstream.pipe(socket);
-        socket.once('close', () => upstream.destroy());
-        upstream.once('close', () => socket.destroy());
-      });
+        let pathname: string;
+        try {
+          pathname = new URL(tunneled.target, `http://${host}`).pathname;
+        } catch {
+          tunnelError(socket, 400, 'Bad Request');
+          return;
+        }
+        if (!config.allowedPaths.includes(pathname)) {
+          tunnelError(socket, 403, 'Forbidden');
+          return;
+        }
+        if (tunneled.body.length > MAX_BODY_BYTES) {
+          tunnelError(socket, 413, 'Payload Too Large');
+          return;
+        }
+        if (tunneled.body.length > 0 && config.allowedModels.length > 0) {
+          try {
+            const parsed = JSON.parse(tunneled.body.toString('utf8')) as { model?: unknown };
+            if (typeof parsed.model !== 'string' || !config.allowedModels.includes(parsed.model)) {
+              tunnelError(socket, 403, 'Forbidden');
+              return;
+            }
+          } catch {
+            tunnelError(socket, 400, 'Bad Request');
+            return;
+          }
+        }
+        const keepAlive = !tunneled.headers['connection']?.toLowerCase().includes('close');
+        const upstream = httpRequest(
+          {
+            hostname: address,
+            port,
+            path: tunneled.target,
+            method: tunneled.method,
+            headers: {
+              ...tunneled.headers,
+              host: `${host}:${port}`,
+              'content-length': String(tunneled.body.length),
+            },
+          },
+          (upstreamRes) => {
+            const headerLines = Object.entries(upstreamRes.headers)
+              .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+              .map(([name, value]) => `${name}: ${value}`);
+            socket.write(
+              `HTTP/1.1 ${upstreamRes.statusCode ?? 502} ${upstreamRes.statusMessage ?? ''}\r\n${headerLines.join('\r\n')}\r\n\r\n`,
+            );
+            // Node's HTTP client de-chunks upstream bodies, so a
+            // chunked upstream response must be re-framed here.
+            if (upstreamRes.headers['transfer-encoding']?.toLowerCase().includes('chunked')) {
+              upstreamRes.on('data', (chunk: Buffer) => {
+                socket.write(`${chunk.length.toString(16)}\r\n`);
+                socket.write(chunk);
+                socket.write('\r\n');
+              });
+              upstreamRes.on('end', () => {
+                socket.write('0\r\n\r\n');
+                if (!keepAlive) socket.end();
+              });
+            } else {
+              upstreamRes.pipe(socket, { end: false });
+              upstreamRes.on('end', () => {
+                if (!keepAlive) socket.end();
+              });
+            }
+          },
+        );
+        upstream.on('error', () => {
+          tunnelError(socket, 502, 'Bad Gateway');
+        });
+        upstream.end(tunneled.body);
+        // Wait for the response to finish before reading the
+        // next request on this tunnel.
+        await new Promise((resolve) => {
+          const timer = setTimeout(resolve, 30_000);
+          upstream.once('response', (upstreamRes) =>
+            upstreamRes.once('end', () => {
+              clearTimeout(timer);
+              resolve(undefined);
+            }),
+          );
+        });
+        if (socket.destroyed || !keepAlive) return;
+      }
     })();
   });
   return server;

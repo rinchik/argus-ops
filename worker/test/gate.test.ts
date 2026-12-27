@@ -75,3 +75,29 @@ describe('execution-point gate (04.6)', () => {
     expect(a).toBe(b);
   });
 });
+
+describe('credential-path deny (04.9e7a)', () => {
+  it('denies read of SSH private keys even for safe-read tools', () => {
+    const gate = new ToolGate(fakeGrants([]));
+    expect(
+      gate.evaluate({
+        toolCallId: '1',
+        name: 'read',
+        args: { path: '/home/owner/.ssh/id_ed25519' },
+      }),
+    ).toEqual({ verdict: 'deny', reason: 'credential-path' });
+    expect(
+      gate.evaluate({ toolCallId: '2', name: 'bash', args: { command: 'cat ~/.ssh/id_rsa' } }),
+    ).toEqual({ verdict: 'deny', reason: 'credential-path' });
+  });
+
+  it('still allows ordinary safe reads', () => {
+    const gate = new ToolGate(fakeGrants([]));
+    expect(
+      gate.evaluate({ toolCallId: '1', name: 'read', args: { path: '/synthetic/file.txt' } }),
+    ).toEqual({
+      verdict: 'allow',
+      reason: 'safe-read',
+    });
+  });
+});

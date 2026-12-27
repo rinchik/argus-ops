@@ -160,3 +160,82 @@ describe('egress gateway (04.4)', () => {
     expect(res.status).toBe(403);
   });
 });
+
+describe('egress gateway CONNECT inspection (04.9e7a)', () => {
+  async function tunnel(
+    gatewayPort: number,
+    upstreamPort: number,
+    request: string,
+  ): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const socket = netConnect(gatewayPort, '127.0.0.1', () => {
+        socket.write(
+          `CONNECT 127.0.0.1:${upstreamPort} HTTP/1.1\r\nHost: 127.0.0.1:${upstreamPort}\r\n\r\n`,
+        );
+      });
+      let data = '';
+      const onData = (chunk: Buffer) => {
+        data += chunk.toString('utf8');
+        if (data.includes('200 Connection Established')) {
+          socket.removeListener('data', onData);
+          socket.write(request);
+          socket.once('data', (rest: Buffer) => {
+            data += rest.toString('utf8');
+            socket.destroy();
+            resolve(data);
+          });
+        }
+      };
+      socket.on('data', onData);
+      socket.on('error', reject);
+    });
+  }
+
+  it('forwards a valid tunneled chat request to the pinned IP', async () => {
+    const fixture = await startFixture();
+    const firstGateway = gateway;
+    gateway = createGateway({
+      policy: createEgressPolicy(['127.0.0.1']),
+      allowedModels: ['local-model-1'],
+      allowedPaths: ['/api/chat'],
+      allowedConnectHosts: [`127.0.0.1:${fixture.upstreamPort}`],
+    });
+    const gatewayPort = await listen(gateway);
+    const body = JSON.stringify({ model: 'local-model-1', prompt: 'hi' });
+    const data = await tunnel(
+      gatewayPort,
+      fixture.upstreamPort,
+      `POST /api/chat HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`,
+    );
+    expect(data).toContain('200');
+    expect(data).toContain('"ok":true');
+    await new Promise<void>((resolve) => firstGateway.close(() => resolve()));
+  });
+
+  it('denies tunneled model-management paths and unapproved models', async () => {
+    const fixture = await startFixture();
+    const firstGateway = gateway;
+    gateway = createGateway({
+      policy: createEgressPolicy(['127.0.0.1']),
+      allowedModels: ['local-model-1'],
+      allowedPaths: ['/api/chat'],
+      allowedConnectHosts: [`127.0.0.1:${fixture.upstreamPort}`],
+    });
+    const gatewayPort = await listen(gateway);
+    const pullBody = JSON.stringify({ model: 'local-model-1' });
+    const pull = await tunnel(
+      gatewayPort,
+      fixture.upstreamPort,
+      `POST /api/pull HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(pullBody)}\r\nConnection: close\r\n\r\n${pullBody}`,
+    );
+    expect(pull).toContain('403');
+    const badModel = JSON.stringify({ model: 'cloud-model' });
+    const denied = await tunnel(
+      gatewayPort,
+      fixture.upstreamPort,
+      `POST /api/chat HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(badModel)}\r\nConnection: close\r\n\r\n${badModel}`,
+    );
+    expect(denied).toContain('403');
+    await new Promise<void>((resolve) => firstGateway.close(() => resolve()));
+  });
+});

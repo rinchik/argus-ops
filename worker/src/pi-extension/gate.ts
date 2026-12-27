@@ -26,8 +26,26 @@ export type GateDecision =
   | { readonly verdict: 'allow'; readonly reason: 'safe-read' | 'grant' }
   | {
       readonly verdict: 'deny';
-      readonly reason: 'unknown-tool' | 'grant-required' | 'grant-invalid';
+      readonly reason: 'unknown-tool' | 'grant-required' | 'grant-invalid' | 'credential-path';
     };
+
+/** Credential/private-key locations a model tool call must
+ *  never touch, even for auto-allowed read tools (04.9e7a). */
+const CREDENTIAL_PATTERNS: readonly RegExp[] = [
+  /(?:^|["'\s])(?:~\/|\/)?\.ssh\//i,
+  /(?:^|["'\s])(?:~\/|\/)?\.aws\/(?:credentials|config)\b/i,
+  /(?:^|["'\s])(?:~\/|\/)?\.kube\//i,
+  /(?:^|["'\s])(?:~\/|\/)?\.gnupg\//i,
+  /\bid_(?:rsa|ed25519|ecdsa|dsa)(?:\.pub)?\b/i,
+  /BEGIN (?:OPENSSH|RSA|EC|DSA|PGP) PRIVATE KEY/i,
+  /(?:^|["'\s])\/run\/secrets(?:\/|\b)/i,
+  /(?:^|["'\s])\/var\/run\/docker\.sock\b/i,
+];
+
+function touchesCredentialPath(call: ToolCall): boolean {
+  const serialized = JSON.stringify(call.args ?? {});
+  return CREDENTIAL_PATTERNS.some((pattern) => pattern.test(serialized));
+}
 
 export const SAFE_READ_TOOLS = new Set(['read', 'grep', 'find', 'ls']);
 
@@ -53,6 +71,9 @@ export class ToolGate {
   constructor(private readonly grants: GrantCheck) {}
 
   evaluate(call: ToolCall, runId?: string): GateDecision {
+    if (touchesCredentialPath(call)) {
+      return { verdict: 'deny', reason: 'credential-path' };
+    }
     if (SAFE_READ_TOOLS.has(call.name)) {
       return { verdict: 'allow', reason: 'safe-read' };
     }

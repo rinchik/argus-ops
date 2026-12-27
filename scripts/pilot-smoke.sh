@@ -10,6 +10,13 @@
 # file check), and clean teardown. Synthetic data only.
 set -eu
 
+# Self-contained: never inherit the operator's app/Compose
+# environment (04.9e7a). Only PATH/HOME/TMPDIR pass through.
+for var in $(compgen -e); do
+  case "$var" in ARGUS_*|COMPOSE_*|WORKER_*|RELAY_*|EGRESS_*|PI_*|DOCKER_*) unset "$var" ;; esac
+done
+export PATH HOME TMPDIR
+
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 command -v openssl >/dev/null 2>&1 || { echo 'openssl required for pilot certs' >&2; exit 1; }
 command -v docker >/dev/null 2>&1 || { echo 'docker required' >&2; exit 1; }
@@ -46,10 +53,10 @@ done < <(git -C "$REPO" ls-files -z --cached --others --exclude-standard)
 cd "$STAGE"
 CERTS=docker/certs
 PROFILE=docker/pilot-profile
-rm -rf "$CERTS" "$PROFILE" docker/pilot-fence docker/pilot-journal
+rm -rf "$CERTS" "$PROFILE" docker/pilot-fence docker/pilot-journal docker/pilot-manifest
 mkdir -p "$CERTS/bridge" "$CERTS/bridge-ca" "$CERTS/relay-bridge" \
   "$CERTS/relay-exec" "$CERTS/worker" "$CERTS/worker-ca" \
-  "$PROFILE/sessions" docker/pilot-fence docker/pilot-journal
+  "$PROFILE/sessions" docker/pilot-fence docker/pilot-journal docker/pilot-manifest
 chmod 0777 docker/pilot-fence docker/pilot-journal
 
 gen() {
@@ -78,6 +85,16 @@ EOF
 printf 'ARGUS_API_TOKEN=pilot-synthetic-token\nARGUS_BRIDGE_ENABLED=true\n' > docker/pilot.env
 printf '# relay needs no secrets beyond its client keys (mounted).\n' > docker/pilot-relay.env
 printf 'WORKER_EXECUTION_CLIENT_FINGERPRINTS=%s\n' "$EXEC_FP" > docker/pilot-worker.env
+
+cat > docker/pilot-manifest/manifest.json <<'EOF'
+{
+  "agentDir": { "source": "/synthetic/pi-agent", "target": "/synthetic/pi-agent", "readOnly": true },
+  "sessionsDir": { "source": "/synthetic/pi-agent/sessions", "target": "/synthetic/pi-agent/sessions", "readOnly": false },
+  "memoryDirs": [],
+  "projectRoots": [],
+  "fenceDir": "/synthetic/argus-fence"
+}
+EOF
 
 cat > "$PROFILE/settings.json" <<'EOF'
 {"defaultProvider":"fake-local","defaultModel":"fake-1"}
@@ -119,6 +136,15 @@ grep -Fq 'ARGUS_NATIVE_MODE: "true"' "$RENDERED" || fail 'native mode not set'
 grep -Fq 'argus-ops-pilot:latest' "$RENDERED" || fail 'pilot image tag missing'
 # Only the argus service may publish a host port.
 [ "$(grep -c 'published:' "$RENDERED")" -eq 1 ] || fail 'unexpected host port publication'
+# 04.9e7a: the model upstream is isolated from the worker.
+awk '/^  fake-model:/,/^  pi-egress:/' "$RENDERED" | grep -A3 '^    networks:' | grep -Fq 'worker-egress' \
+  && fail 'fake-model is on the worker network'
+awk '/^  pi-worker:/,/^volumes:/' "$RENDERED" | grep -A4 '^    networks:' | grep -Fq 'model:' \
+  && fail 'worker is on the model network'
+awk '/^  pi-worker:/,/^volumes:/' "$RENDERED" | grep -Fq 'WORKER_PROFILE_MANIFEST' \
+  || fail 'worker has no profile manifest'
+awk '/^  pi-worker:/,/^volumes:/' "$RENDERED" | grep -B1 -A1 '/synthetic/argus-fence' | grep -Fq 'read_only: true' \
+  || fail 'worker fence mount is not read-only'
 # Relay must not receive the API token; worker must not mount
 # any relay private key directory.
 awk '/^  pi-relay:/,/^  pi-worker:/' "$RENDERED" | grep -Fq 'ARGUS_API_TOKEN' \
@@ -169,6 +195,18 @@ submit_and_wait() {
   done
   [ "$status" = completed ] || { echo "task $task_id ended: ${status:-timeout}" >&2; exit 1; }
 }
+
+# 04.9e7a: direct worker->model access must fail (no
+# shared network); a model-management request through the
+# gateway must be denied before reaching the upstream.
+docker compose -p "$PROJECT" exec -T pi-worker \
+  curl -fsS --max-time 3 http://fake-model:11434/v1/models >/dev/null 2>&1 \
+  && { echo 'FAIL: worker reached the model directly' >&2; exit 1; } || true
+docker compose -p "$PROJECT" exec -T pi-worker \
+  curl -fsS --max-time 5 --proxytunnel -x http://pi-egress:3128 -X POST \
+  -H 'content-type: application/json' \
+  -d '{"model":"fake-1"}' http://fake-model:11434/api/pull >/dev/null 2>&1 \
+  && { echo 'FAIL: gateway allowed /api/pull' >&2; exit 1; } || true
 
 submit_and_wait 'hello pilot'
 

@@ -14,8 +14,10 @@ services:
     command: ['node', '/app/server.mjs']
     volumes:
       - ./docker/fake-model:/app:ro
+    # The model upstream is reachable only from the egress
+    # gateway; the worker has no route to it (04.9e7a).
     networks:
-      - worker-egress
+      - model
     restart: 'no'
 
   argus:
@@ -89,9 +91,14 @@ services:
       WORKER_TRUST_PROJECT: 'true'
       WORKER_PI_PROVIDER: fake-local
       WORKER_JOURNAL_DIR: /synthetic/journal
+      WORKER_PROFILE_MANIFEST: /synthetic/manifest.json
     volumes:
-      - ./docker/pilot-fence:/synthetic/argus-fence
-      - ./docker/pilot-profile:/synthetic/pi-agent
+      # Profile root is read-only; only the sessions subtree
+      # is writable, and the fence is controller-writable only.
+      - ./docker/pilot-fence:/synthetic/argus-fence:ro
+      - ./docker/pilot-profile:/synthetic/pi-agent:ro
+      - ./docker/pilot-profile/sessions:/synthetic/pi-agent/sessions
+      - ./docker/pilot-manifest/manifest.json:/synthetic/manifest.json:ro
       - ./docker/certs/worker:/run/worker:ro
       - ./docker/pilot-journal:/synthetic/journal
     depends_on:
@@ -109,6 +116,13 @@ services:
       EGRESS_ALLOWED_PATHS: /v1/chat/completions
       EGRESS_ALLOWED_CONNECT_HOSTS: fake-model:11434
     restart: 'no'
+    networks:
+      - worker-egress
+      - model
 
 volumes:
   pilot-data:
+
+networks:
+  model:
+    internal: true

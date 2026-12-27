@@ -1,4 +1,5 @@
-import { mkdirSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Server } from 'node:http';
 import type { WorkerConfig } from './config.js';
 import { createExecutionServer, type ExecutionServerConfig } from './execution-server.js';
@@ -10,6 +11,22 @@ import { loadProviderPolicy } from './policy.js';
 import { validateWorkerAccess, type JournalSnapshot } from './profile-ownership.js';
 import { fenceLeaseCheck } from './ownership.js';
 import { assertMountManifest, loadMountManifest } from './mount-policy.js';
+
+/**
+ * Materialize a writable Pi agent dir from a (possibly
+ * read-only) profile: copy settings.json/models.json when
+ * present. Returns the runtime dir, or the profile dir
+ * unchanged when it is already writable/identical.
+ */
+export function prepareRuntimeAgentDir(profileDir: string, runtimeDir: string): string {
+  if (profileDir === runtimeDir) return profileDir;
+  mkdirSync(runtimeDir, { recursive: true });
+  for (const name of ['settings.json', 'models.json']) {
+    const source = join(profileDir, name);
+    if (existsSync(source)) cpSync(source, join(runtimeDir, name), { force: true });
+  }
+  return runtimeDir;
+}
 
 export interface WorkerRuntimeOptions {
   /** Test shim: arguments placed before the Pi flags. */
@@ -60,6 +77,12 @@ export function createWorkerRuntime(
   const homeDir = options.homeDir ?? '/var/lib/argus/home';
   mkdirSync(config.piSessionDir, { recursive: true });
   mkdirSync(homeDir, { recursive: true });
+  // The shared profile may be mounted read-only; Pi needs a
+  // writable agent dir for auth.json/settings locks (04.9e7a).
+  // Copy the read-only configuration into a worker-local
+  // runtime dir and spawn Pi against that, keeping the
+  // profile itself untouched.
+  const agentDir = prepareRuntimeAgentDir(config.piAgentDir, join(homeDir, 'pi-agent'));
   const grantStore = new GrantStore();
   const grantCheck: GrantCheck = options.grantCheck ?? grantStore;
   const leaseCheck: (expectedEpoch?: number) => boolean = options.fenceDir
@@ -70,7 +93,7 @@ export function createWorkerRuntime(
   const pi = new PiRpcProcess({
     piExecutable: config.piExecutable,
     argsPrefix: options.piArgsPrefix,
-    agentDir: config.piAgentDir,
+    agentDir,
     sessionDir: config.piSessionDir,
     cwd: config.piSessionDir,
     homeDir,
