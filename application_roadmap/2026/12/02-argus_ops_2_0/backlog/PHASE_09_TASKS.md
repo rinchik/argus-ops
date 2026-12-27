@@ -151,7 +151,7 @@ version, with a reviewed exact pin and compatibility check before attaching thei
       print or copy key contents, change host SSH settings or provision new accounts.
       **Pass:** V27/V29/V31 actual scoped mount and verified relay-only identity and no undeclared host path, resource inventory accounted for,
       egress enforced, worker has no active ownership before 09.2 starts in CLI. No unreviewed extension executes.
-- [ ] **09.1a1 — Update Pi to the current reviewed stable release and qualify real layouts.**
+- [x] **09.1a1 — Update Pi to the current reviewed stable release and qualify real layouts.**
       Owner requires the latest security-patched Pi. At review, npm and the upstream GitHub latest
       release identify `@earendil-works/pi-coding-agent@1.12.0` (tag `v1.12.0`, commit `145f6b3`,
       released 2026-12-25). It fixes a semver version-range denial-of-service issue
@@ -173,7 +173,7 @@ version, with a reviewed exact pin and compatibility check before attaching thei
       owner stores untouched. **Pass:** all Pi runtime pins match the latest reviewed stable
       release, no unreviewed package installs, full gate and real Pi integration tests pass,
       nested existing session and refreshed resources verified through normal service entry points.
-- [ ] **09.1a2 — Build the actual native deployment configuration and private preflight.**
+- [x] **09.1a2 — Build the actual native deployment configuration and private preflight.**
       The repository currently has only a legacy deployment Compose base and a synthetic pilot
       overlay. Prepare a distinct deployable native configuration/template with no real secret
       values: authenticated Argus control plane, relay-only mTLS, non-root worker, read-only
@@ -194,7 +194,7 @@ version, with a reviewed exact pin and compatibility check before attaching thei
       DB/media/profile fixtures. **Pass:** normal native deployment entry points work with synthetic
       inputs, actual config fails closed without the required identities/manifest/TLS/local
       endpoint, backup/restore preserves synthetic contents, no live data touched.
-- [ ] **09.1a3 — Complete the practical operator chat and SSH configuration.** The actual pilot
+- [x] **09.1a3 — Complete the practical operator chat and SSH configuration.** The actual pilot
       demonstrated Pi SSH health and synthetic memory, but `/v1/native-resources/models` returned
       zero entries (controller does not receive the worker allowlist). Connect the browser model
       selector, resource inventory and memory views to the authoritative typed worker operations;
