@@ -5,7 +5,7 @@
 **Status:** blocked on integrated native runtime qualification (Phase 4 reopened). Owner scope established; first local launch pending.
 
 - Prerequisite: reopened Phase 4 integrated runtime gate and refreshed Phase 8 results.
-- First card: 09.0a (synthetic SSH client and credential configuration).
+- First remaining card: 09.0c1 (authoritative profile and real browser chat).
 - Validation: pending the card-specific checks and full verification gate.
 - Deviations or blockers: incomplete native service composition, actual profile compatibility and live validation.
 
@@ -77,3 +77,11 @@ local-inference boundary still permits a prohibited management request in the sy
 actual session discovery, approval and release/reacquire remain incomplete. The final Phase 4
 acceptance cards 04.9e7a–c must finish before the existing 09.0a–b synthetic SSH tasks. No new
 operator choices are required for this synthetic work. Stop before 09.1 real profile/key attachment.
+
+### Final synthetic integration checkpoint
+
+Reviewer `gpt-6.2-sol` (high reasoning, Codex) verified the default gate and SSH component smoke
+at `630a30b`. Finish 09.0c1–c3 before using any personal profile or existing SSH key. The new
+cards complete the real browser/native Pi/SSH workflow and correct the observed regression and
+gateway-policy gap. Owner choices already recorded remain sufficient for synthetic work; the
+real attachment and account/target verification belong to 09.1–09.5.

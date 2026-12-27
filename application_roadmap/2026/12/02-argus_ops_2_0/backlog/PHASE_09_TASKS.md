@@ -46,7 +46,7 @@ before attaching the real shared profile or selecting actual SSH identities.
       the separate local-inference contract. **Pass:** synthetic key/config/known-hosts fixtures work
       from the non-root worker, unknown or changed host keys and inaccessible credentials fail closed,
       arbitrary target/port/forwarding and broad credential mounts are denied; no owner key is used.
-- [x] **09.0b — Integrated browser SSH diagnostics.** Use a disposable synthetic SSH server, generated
+- [ ] **09.0b — Integrated browser SSH diagnostics.** Use a disposable synthetic SSH server, generated
       fixture key and known-hosts entry in an isolated Compose test. From the actual browser/API →
       relay → Pi worker path, ask the local-model fixture to SSH to the approved alias and read a
       synthetic service log or health status. Reuse the normal Pi tool, task, event, redaction and
@@ -57,7 +57,71 @@ before attaching the real shared profile or selecting actual SSH identities.
       formatted results, reconnect, timeout/cancel, no credential disclosure and no unauthorized
       egress. **Pass:** F17, V11/V12/V14 demonstrated via actual composed services; record focused
       checks, full verification and redacted evidence. Do not mount or read any real SSH private key
-      or connect to real infrastructure in this card. Proceed to 09.1 only after synthetic SSH passes.
+      or connect to real infrastructure in this card. The component smoke passes; integrated
+      acceptance is completed by 09.0c2. Resume 09.0c1–c3 before proceeding to 09.1.
+
+## 09.0c — Finish the actual MVP workflow before attaching owner data
+
+Independent review of `630a30b`: the full default gate, real approval fixture and synthetic SSH
+component smoke pass. The prior native-pipeline integration fails relay registration. Normal Pi
+worker and SSH-only fixture remain separate, so the browser cannot ask Pi to investigate a real
+server using this implementation. Finish these slices in one synthetic development handoff; keep
+Phase 4 parents and 09.0b open until 09.0c3. Reuse working modules. Focus on the owner's core workflow
+and use actual composed service tests (no mocked-only closure).
+
+- [ ] **09.0c1 — Authoritative profile and real browser chat.** `prepareRuntimeAgentDir` currently
+      copies only `settings.json`/`models.json`; skills, extensions, prompt templates and memory
+      state are omitted. Implement a scoped worker-only mechanism that loads the original reviewed
+      resources, with Linux dependencies/caches separate and the authoritative session/memory
+      stores shared. Temporary runtime config/lock locations may be separate where needed, with
+      explicit source mapping, refresh at ownership handoff and no independent memory. Account for
+      normal nested Pi session directories. The pilot currently bind-mounts sessions read-write and
+      memory into `argus` and uses control-plane FileSessionManager. Remove those mounts (including
+      inherited workspace access in native mode); use typed worker discovery/history/resource/
+      memory operations via relay, including new/resumed Pi-issued session IDs. Do not use
+      controller-side file registry to mutate native session files. Wire primary Chat to actual
+      per-session context, local model selection, live cursor-based text/tool progress and Markdown
+      code highlighting. Prove in real Compose that the selected synthetic skill and extension
+      execute inside Pi, a synthetic shared-memory fixture is read/written by its extension and
+      remains authoritative, and two browser turns append to the same native session file. React
+      components/fixture JSON panels alone do not demonstrate this. Keep standalone file/terminal/
+      media parity explicitly open for 09.5 if unavailable; core Pi tools must work in chat.
+- [ ] **09.0c2 — Authenticated SSH from the actual Pi chat.** The normal worker runtime has no
+      `sshProbe` handler; `WORKER_SSH_ONLY` disables TLS and fingerprint checks and the direct
+      unauthenticated fixture call succeeds without approval. The current two probes hard-code
+      `/srv/synthetic` paths and the browser/agent has no SSH tool integration. Use a reviewed
+      Pi tool or scoped execution adapter in the actual native flow, with mTLS and relay-only
+      identity for any separate worker. Remove or isolate the plaintext test-only path so it cannot
+      receive real credentials. Use the owner's chosen existing SSH identities/aliases later;
+      support configured real diagnostic targets and exact-approved remote commands (e.g.
+      service/log inspection through structured, safely quoted arguments). Do not require new
+      server accounts. Validate hostname/address/port/username and credential path/config tokens,
+      strict trusted host keys, no forwarding, no private key reads by model tools, and target-only
+      network mediation. Exact-action grants bind host/port/account/command/run/epoch/expiry and
+      are one-use; deny unexpected targets and privilege or state changes without approval.
+      Return bounded redacted tool output through Pi chat, audit and task statistics. The existing
+      `wrong-port` fixture points at a closed declared port; prove an unapproved listening target
+      or port is denied before contact. **Pass:** real browser/API → native Pi with synthetic skill
+      → approval if required → authenticated SSH worker → synthetic sshd → model interprets the
+      returned log output, with no raw request bypass, stale grant or unknown target. No real key or
+      host. Close 09.0b with this evidence.
+- [ ] **09.0c3 — Final safety and restart checks.** In the synthetic pilot, direct worker access
+      to fake-model `/api/pull` is now blocked and inspected CONNECT returns 403; absolute-URI
+      forwarding still returned 200 for a null model. Apply the same exact endpoint/port/method/
+      path/model schema (including missing/invalid model denial and pinned resolved IP) to both
+      request paths and verify no forbidden request reaches the fixture. `scripts/pilot-smoke.sh`
+      still inherits the default `HOST_WORKSPACE`; require all bind sources inside the staged
+      synthetic directory, no inherited deployment config. Fix the opt-in native-pipeline test's
+      relay registration rejection (new epoch contract); relay startup must sync the actual epoch
+      after restart. Worker main starts Pi once; after release it never restarts on reacquire; the
+      integration test manually calls supervisor.start. Implement/verify real acquire → chat →
+      clean close → reacquire → chat in the actual Compose entry points. Align blocking approval
+      extension timeout with operator decision deadline (currently 5s client vs 30s server).
+      Verify closed child/fence, no concurrent stores, and stale/denied actions fail closed. Run
+      the default gate, both opt-in real-Pi integration tests, native pilot and expanded integrated
+      SSH pilot with actual services; no mock-only results. Record exact outcomes. Close Phase 4
+      parents and 09.0 only when these pass, refresh Phase 8 evidence and progress index, and return
+      a handoff before 09.1. No real profile, SSH credential or infrastructure attachment yet.
 
 ## 09.1–09.5 — Local shared-profile pilot
 

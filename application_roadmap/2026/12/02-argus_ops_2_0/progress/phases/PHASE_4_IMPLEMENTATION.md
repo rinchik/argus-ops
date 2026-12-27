@@ -2,7 +2,7 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_04_TASKS.md) · [Progress index](README.md)
 
-**Status:** core transport and synthetic smoke verified at e54a740. Final MVP acceptance remains open (04.9e7a–c); no real profile attachment.
+**Status:** core transport and SSH component checks verified at 630a30b. Integrated acceptance remains open; resume 09.0c1–c3. No real profile attachment.
 
 - Prerequisite: Phase 3 complete.
 - First card: 04.1.
@@ -682,3 +682,34 @@ PASS. Synthetic data only; no real Pi profile, SSH
 credential, VPN, or Ollama changes. STOPPED before 09.1
 pending Codex verification / operator approval. Nothing
 pushed.
+
+### Independent review of 630a30b
+
+The default isolated `./scripts/verify.sh` gate passed (338 backend, 50 web, 78 worker, 16 relay,
+10 egress, 492 total; 8 skipped). The opt-in approval-handoff test passed; the prior opt-in
+native-pipeline test failed with `relay registration rejected` at runtime start. Its enrollment
+uses epoch 1 while current ownership is still epoch 0; actual startup must sync the epoch as well.
+The synthetic pilot and SSH smoke were run with an explicitly empty workspace and cleared
+inherited application variables. The SSH component smoke passed. The pilot's first independent
+run passed the two seeded-session turns and ordinary chat, but the final marker task failed. A
+second isolated run without additional network probes completed all four tasks and reported PASS;
+the initial failure remains recorded as intermittent, with cause unverified.
+
+Independent network probe inside the actual synthetic Pi worker: direct `fake-model` access was
+blocked by isolated networks; inspected CONNECT denied `/api/pull` with HTTP 403. These confirm
+both previous bypasses were addressed. However the absolute-URI proxy forwarded a null-model
+request to `/v1/chat/completions` and received HTTP 200 from the synthetic upstream. No real
+inference, model-management or infrastructure effect occurred.
+
+Source review: the native runtime copies only settings/models, omitting shared skill/extension and
+memory resources. The control plane mounts synthetic sessions directly with a writable file
+registry; it does not consume the worker discover operation. Chat still polls while TaskDetail
+shows task events. SSH fixture mode disables mTLS and has no approval check on its raw HTTP command
+endpoint (the smoke invokes that endpoint directly). The ordinary Pi runtime does not configure an
+SSH handler or tool, and probes target fixed synthetic paths. The approval/handoff integration
+manually restarts the supervisor, whereas actual worker main is one-shot; no actual Compose
+reacquire is proven. The remaining workflow is described in Phase 9 synthetic cards 09.0c1–c3.
+
+Review model per Codex thread metadata: `gpt-6.2-sol`, reasoning effort `high`, harness Codex.
+Codex performed verification and coordination only; no application source, personal profile,
+SSH identity or infrastructure changes.
