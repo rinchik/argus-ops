@@ -274,6 +274,9 @@ function toExecutionInput(
       ...(typeof request['sessionId'] === 'string' ? { sessionId: request['sessionId'] } : {}),
       prompt: request['prompt'],
       ...(typeof request['modelId'] === 'string' ? { modelId: request['modelId'] } : {}),
+      ...(typeof request['thinkingLevel'] === 'string'
+        ? { thinkingLevel: request['thinkingLevel'] }
+        : {}),
     };
   }
   if (request['op'] === 'abort' && typeof request['runId'] === 'string') {
@@ -337,6 +340,16 @@ function toExecutionInput(
       id: typeof request['id'] === 'string' ? request['id'] : command.id,
       epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
       op: 'new_session',
+    };
+  }
+  if (request['op'] === 'fork_session') {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'fork_session',
+      sessionId: typeof request['sessionId'] === 'string' ? request['sessionId'] : '',
     };
   }
   if (request['op'] === 'shutdown') {

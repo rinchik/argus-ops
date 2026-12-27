@@ -76,6 +76,7 @@ export class NativeDispatch {
       notifyKey: conversation.id,
       piSessionId: session.native_id,
       model: input.model ?? null,
+      thinkingLevel: input.thinking ?? null,
     });
     if (!result.task || result.rejection) {
       throw new DispatchError(503, result.rejection ?? 'submission rejected');

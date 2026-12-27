@@ -364,6 +364,23 @@ api "http://127.0.0.1:8090/v1/tasks/$READ_TASK" | grep -q 'synthetic-memory-valu
 [ "$(grep -c '"role":"user"' "$PROFILE/sessions/seed.jsonl")" -eq 5 ] \
   || { echo 'FAIL: expected seed + 4 turns in one session file' >&2; exit 1; }
 
+# 09.0b integrated: approval-gated SSH diagnostics via
+# the browser API, dispatched only after approval.
+SSH_RESPONSE=$(api -H 'content-type: application/json' -X POST http://127.0.0.1:8090/v1/ssh/diagnostics \
+  -d '{"alias":"synthetic-host","probe":"health"}')
+SSH_APPROVAL=$(printf '%s' "$SSH_RESPONSE" | python3 -c 'import json,sys; print(json.load(sys.stdin)["approvalId"])')
+SSH_RUN=$(printf '%s' "$SSH_RESPONSE" | python3 -c 'import json,sys; print(json.load(sys.stdin)["runId"])')
+[ -n "$SSH_APPROVAL" ] && [ -n "$SSH_RUN" ] || { echo 'FAIL: ssh diagnostic request failed' >&2; exit 1; }
+api -H 'content-type: application/json' -X POST "http://127.0.0.1:8090/v1/approvals/$SSH_APPROVAL/decide" \
+  -d '{"decision":"approved","decidedBy":"pilot"}' >/dev/null
+for _ in $(seq 1 30); do
+  SSH_RESULT=$(api "http://127.0.0.1:8090/v1/ssh/diagnostics/$SSH_RUN" 2>/dev/null || true)
+  echo "$SSH_RESULT" | grep -q 'synthetic-healthy' && break
+  sleep 1
+done
+echo "$SSH_RESULT" | grep -q 'synthetic-healthy' \
+  || { echo 'FAIL: approved SSH diagnostic did not report health' >&2; exit 1; }
+
 SSH_TASK=$(submit_and_wait '[ssh] check health')
 api "http://127.0.0.1:8090/v1/tasks/$SSH_TASK" | grep -q 'ssh health: synthetic-healthy' \
   || { echo 'FAIL: Pi SSH diagnostic did not report health' >&2; exit 1; }

@@ -48,6 +48,7 @@ export const SubmitRequestSchema = z.object({
   sessionId: idSchema,
   prompt: z.string().min(1).max(LIMITS.maxPromptChars),
   modelId: idSchema.optional(),
+  thinkingLevel: z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh']).optional(),
 });
 
 export const AbortRequestSchema = z.object({
@@ -96,6 +97,12 @@ export const NewSessionRequestSchema = z.object({
   op: z.literal('new_session'),
 });
 
+export const ForkSessionRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('fork_session'),
+  sessionId: z.string().min(1).max(256),
+});
+
 export const RunnerRequestSchema = z.discriminatedUnion('op', [
   RegisterRequestSchema,
   DiscoverRequestSchema,
@@ -107,6 +114,7 @@ export const RunnerRequestSchema = z.discriminatedUnion('op', [
   ClearQueueRequestSchema,
   SshProbeRequestSchema,
   NewSessionRequestSchema,
+  ForkSessionRequestSchema,
 ]);
 
 export type RunnerRequest = z.infer<typeof RunnerRequestSchema>;
@@ -197,6 +205,13 @@ export const NewSessionResponseSchema = z.object({
   sessionId: idSchema,
 });
 
+export const ForkSessionResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('fork_session'),
+  sessionId: idSchema,
+  sessionPath: z.string().min(1),
+});
+
 export const RunnerResponseSchema = z.discriminatedUnion('op', [
   RegisterResponseSchema,
   DiscoverResponseSchema,
@@ -208,6 +223,7 @@ export const RunnerResponseSchema = z.discriminatedUnion('op', [
   ClearQueueResponseSchema,
   SshProbeResponseSchema,
   NewSessionResponseSchema,
+  ForkSessionResponseSchema,
 ]);
 
 export type RunnerResponse = z.infer<typeof RunnerResponseSchema>;

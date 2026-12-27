@@ -428,6 +428,9 @@ export class PiRpcProcess implements PiProcess {
         const data = await this.request<{ cancelled?: boolean }>({ type: 'new_session' });
         if (data.cancelled) throw new Error('new session cancelled');
       }
+      if (turn.thinkingLevel) {
+        await this.request({ type: 'set_thinking_level', thinkingLevel: turn.thinkingLevel });
+      }
       if (turn.modelId) {
         const [provider, ...rest] = turn.modelId.split('/');
         const modelId = rest.length ? rest.join('/') : provider;

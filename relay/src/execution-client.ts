@@ -21,10 +21,12 @@ export interface ExecutionClient {
       | 'shutdown'
       | 'discover'
       | 'ssh_probe'
-      | 'new_session';
+      | 'new_session'
+      | 'fork_session';
     sessionId?: string;
     prompt?: string;
     modelId?: string;
+    thinkingLevel?: string;
     runId?: string;
     tool?: string;
     args?: unknown;

@@ -39,6 +39,7 @@ export interface SubmitInput {
   /** Native binding: Pi session + selected model (04.9e5a). */
   readonly piSessionId?: string | null;
   readonly model?: string | null;
+  readonly thinkingLevel?: string | null;
 }
 
 export interface TaskOperations {

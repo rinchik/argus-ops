@@ -100,7 +100,7 @@ export class NativeEngine implements PiEngine {
   prompt(
     message: string,
     _images?: readonly PiPromptImage[],
-    options?: { sessionId?: string; modelId?: string },
+    options?: { sessionId?: string; modelId?: string; thinkingLevel?: string },
   ): Promise<PromptResponseData> {
     try {
       if (!this.runnerConnected()) {
@@ -126,6 +126,7 @@ export class NativeEngine implements PiEngine {
           op: 'submit',
           sessionId: options?.sessionId ?? 'native-session',
           ...(options?.modelId ? { modelId: options.modelId } : {}),
+          ...(options?.thinkingLevel ? { thinkingLevel: options.thinkingLevel } : {}),
           prompt: message,
         }),
         epoch,
@@ -148,7 +149,7 @@ export class NativeEngine implements PiEngine {
    * missing response; never replays.
    */
   private async dispatchAndAwait(
-    op: 'discover' | 'new_session',
+    op: 'discover' | 'new_session' | 'fork_session',
     fields: Record<string, unknown>,
     timeoutMs = 15_000,
   ): Promise<Record<string, unknown>> {
@@ -211,6 +212,15 @@ export class NativeEngine implements PiEngine {
         typeof (s as { title?: unknown }).title === 'string' &&
         typeof (s as { messageCount?: unknown }).messageCount === 'number',
     );
+  }
+
+  /** Fork a session in the worker; returns the fork's new id. */
+  async forkSession(sessionId: string): Promise<string> {
+    const response = await this.dispatchAndAwait('fork_session', { sessionId });
+    if (typeof response['sessionId'] !== 'string') {
+      throw new TaskError('command_rejected', 'worker did not report a fork session id');
+    }
+    return response['sessionId'];
   }
 
   /** Create a fresh Pi session via the worker; returns the Pi-issued id. */

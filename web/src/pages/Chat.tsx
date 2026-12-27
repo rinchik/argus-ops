@@ -27,6 +27,8 @@ export function Chat() {
   const [selectedRef, setSelectedRef] = useState<string>('');
   const [models, setModels] = useState<{ id: string; provider: string; available: boolean }[]>([]);
   const [selectedModel, setSelectedModel] = useState<string>('');
+  const [thinkingLevel, setThinkingLevel] = useState<string>('');
+  const [liveText, setLiveText] = useState<string>('');
   const [ownership, setOwnership] = useState<{ state: string; epoch: number } | null>(null);
   const [pendingApprovals, setPendingApprovals] = useState(0);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -120,6 +122,7 @@ export function Chat() {
           ? {
               nativeSessionRef: selectedRef,
               ...(selectedModel ? { model: selectedModel } : {}),
+              ...(thinkingLevel ? { thinking: thinkingLevel } : {}),
               idempotencyKey: crypto.randomUUID(),
             }
           : {}),
@@ -127,6 +130,40 @@ export function Chat() {
       if (result.conversation_id) {
         setConversationId(result.conversation_id);
         await refresh(result.conversation_id);
+      }
+      if (nativeMode && result.taskId) {
+        // Live cursor-based progress: stream run.delta text
+        // until the task settles, then refresh the thread.
+        setLiveText('');
+        let afterSeq = 0;
+        const deadline = Date.now() + 120_000;
+        while (Date.now() < deadline) {
+          try {
+            const page = await api.taskEvents(result.taskId, { afterSeq, limit: 100 });
+            afterSeq = page.items.at(-1)?.seq ?? afterSeq;
+            for (const event of page.items) {
+              if (event.event_type === 'run.delta') {
+                try {
+                  const raw =
+                    typeof event.payload === 'string'
+                      ? (JSON.parse(event.payload) as { text?: unknown })
+                      : event.payload;
+                  const text = (raw as { text?: unknown }).text;
+                  if (typeof text === 'string') setLiveText((prev) => prev + text);
+                } catch {
+                  // Malformed event payloads are ignored.
+                }
+              }
+            }
+            const task = await api.task(result.taskId).catch(() => null);
+            if (task && (task.task.status === 'completed' || task.task.status === 'failed')) break;
+          } catch {
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+        setLiveText('');
+        if (conversationId) await refresh(conversationId);
       }
       setDraft('');
       setPendingFiles([]);
@@ -275,6 +312,24 @@ export function Chat() {
           </select>
         </label>
       ) : null}
+      {nativeMode ? (
+        <label>
+          Thinking
+          <select
+            aria-label="Thinking level"
+            value={thinkingLevel}
+            onChange={(e) => setThinkingLevel(e.target.value)}
+          >
+            <option value="">Default</option>
+            {['off', 'minimal', 'low', 'medium', 'high', 'xhigh'].map((level) => (
+              <option key={level} value={level}>
+                {level}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      {liveText ? <p aria-label="Live response">{liveText}</p> : null}
       {nativeMode ? (
         <label>
           Native session

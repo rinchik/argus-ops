@@ -12,6 +12,7 @@ export interface WorkerTurn {
   readonly sessionId?: string;
   readonly prompt: string;
   readonly modelId?: string;
+  readonly thinkingLevel?: 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
   readonly epoch: number;
 }
 

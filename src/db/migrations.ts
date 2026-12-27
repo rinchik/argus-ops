@@ -373,6 +373,14 @@ export const MIGRATIONS: readonly Migration[] = [
       db.exec(`ALTER TABLE bridge_commands ADD COLUMN response_body TEXT;`);
     },
   },
+  {
+    version: 12,
+    name: 'task-thinking-level',
+    up(db) {
+      // Browser-selected thinking level for native turns (09.0c3).
+      db.exec(`ALTER TABLE tasks ADD COLUMN thinking_level TEXT;`);
+    },
+  },
 ];
 
 export interface MigrationResult {

@@ -14,6 +14,7 @@ import type { WorkerConfig } from './config.js';
 import { CommandJournal } from './command-journal.js';
 import { WorkerArtifactStager } from './artifact-transfer.js';
 import type { PiProcess } from './pi-process.js';
+import { forkSessionFile } from './session-fork.js';
 
 export interface ExecutionServerConfig extends WorkerConfig {
   readonly certFile?: string;
@@ -158,7 +159,8 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         request.op !== 'clear_queue' &&
         request.op !== 'discover' &&
         request.op !== 'ssh_probe' &&
-        request.op !== 'new_session'
+        request.op !== 'new_session' &&
+        request.op !== 'fork_session'
       ) {
         sendJson(res, 501, { error: `operation '${request.op}' is not handled by the worker` });
         return;
@@ -241,6 +243,28 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
           op: 'new_session',
           sessionId: created.sessionId,
         });
+        return;
+      }
+      if (request.op === 'fork_session') {
+        if (!config.piSessionDir) {
+          sendJson(res, 501, { error: 'fork_session is not wired in this worker' });
+          return;
+        }
+        try {
+          const forked = forkSessionFile(config.piSessionDir, request.sessionId);
+          journal.markDone(request.id, digest);
+          sendJson(res, 200, {
+            protocolVersion: PROTOCOL_VERSION,
+            kind: 'response',
+            id: request.id,
+            epoch: request.epoch,
+            op: 'fork_session',
+            sessionId: forked.sessionId,
+            sessionPath: forked.sessionPath,
+          });
+        } catch {
+          sendJson(res, 404, { error: 'source session not found' });
+        }
         return;
       }
       if (request.op === 'ssh_probe') {
@@ -343,6 +367,7 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
             sessionId: request.sessionId,
             prompt: request.prompt,
             modelId: request.modelId,
+            thinkingLevel: request.thinkingLevel,
             epoch: request.epoch,
           });
         } catch {

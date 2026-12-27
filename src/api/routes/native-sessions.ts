@@ -216,15 +216,14 @@ export function registerNativeSessionRoutes(
     if (!row)
       return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
     if (options.engine) {
-      // Worker-backed fork: a fresh Pi session linked to its
-      // parent. History copying stays a documented limitation
-      // until a typed worker fork op lands.
+      // Worker-backed fork: copies the source session file
+      // in the authoritative session directory.
       let nativeId: string;
       try {
-        nativeId = await options.engine.createSession();
+        nativeId = await options.engine.forkSession(row.native_id);
       } catch {
         return reply.code(503).send({
-          error: { code: 'sessions_unavailable', message: 'worker session creation failed' },
+          error: { code: 'sessions_unavailable', message: 'worker fork failed' },
         });
       }
       const forked = options.store.upsertNativeSession({

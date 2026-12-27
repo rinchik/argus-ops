@@ -31,6 +31,7 @@ export interface TaskRow {
   error: string | null;
   pi_session_id: string | null;
   model: string | null;
+  thinking_level: string | null;
   follow_up_count: number;
   created_at: string;
   started_at: string | null;
@@ -442,6 +443,7 @@ export class Store {
     prompt: string;
     piSessionId?: string | null;
     model?: string | null;
+    thinkingLevel?: string | null;
   }): TaskRow {
     const now = new Date().toISOString();
     const row: TaskRow = {
@@ -454,6 +456,7 @@ export class Store {
       error: null,
       pi_session_id: input.piSessionId ?? null,
       model: input.model ?? null,
+      thinking_level: input.thinkingLevel ?? null,
       follow_up_count: 0,
       created_at: now,
       started_at: null,
@@ -467,8 +470,8 @@ export class Store {
     this.db.transaction(() => {
       this.db
         .prepare(
-          `INSERT INTO tasks (id, conversation_id, source, status, prompt, pi_session_id, model, created_at, follow_up_count)
-           VALUES (@id, @conversationId, @source, @status, @prompt, @piSessionId, @model, @createdAt, 0)`,
+          `INSERT INTO tasks (id, conversation_id, source, status, prompt, pi_session_id, model, thinking_level, created_at, follow_up_count)
+           VALUES (@id, @conversationId, @source, @status, @prompt, @piSessionId, @model, @thinkingLevel, @createdAt, 0)`,
         )
         .run({
           id: row.id,
@@ -478,6 +481,7 @@ export class Store {
           prompt: row.prompt,
           piSessionId: row.pi_session_id,
           model: row.model,
+          thinkingLevel: row.thinking_level,
           createdAt: row.created_at,
         });
       this.recordStatusTransition(row.id, null, 'queued', 'task accepted');
