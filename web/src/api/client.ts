@@ -204,6 +204,26 @@ export const api = {
       taskId?: string;
       nativeSessionId?: string;
     }>('/v1/tasks', body),
+  nativeMemory: (query: Record<string, QueryValue> = {}) =>
+    apiFetch<{ records: { id: string; text: string; revision: number; updatedAt: string }[] }>(
+      '/v1/native-memory',
+      query,
+    ),
+  nativeFileRoots: () =>
+    apiFetch<{ roots: { name: string; handle: string; kind: string; sizeBytes: number | null }[] }>(
+      '/v1/native-files/roots',
+    ),
+  nativeTerminals: () => apiFetch<{ active: string[] }>('/v1/native-terminals'),
+  nativeResourceInventory: () =>
+    apiFetch<{ resources: Record<string, unknown>[] }>('/v1/native-resources/inventory'),
+  nativeModels: () =>
+    apiFetch<{ models: { id: string; provider: string; available: boolean }[] }>(
+      '/v1/native-resources/models',
+    ),
+  decideApproval: (id: string, decision: 'approved' | 'denied') =>
+    apiWrite<{ ok: boolean; id: string; decision: string }>(`/v1/approvals/${id}/decide`, {
+      decision,
+    }),
   runnerStatus: () => apiFetch<{ connected: boolean; synthetic: boolean }>('/v1/runner/status'),
   nativeSessions: () =>
     apiFetch<{ items: NativeSessionSummary[] }>('/v1/native-sessions', { limit: 50 }),

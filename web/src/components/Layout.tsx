@@ -15,6 +15,7 @@ const NAV = [
   { to: '/audit', label: 'Audit' },
   { to: '/analytics', label: 'Analytics' },
   { to: '/resources', label: 'Resources' },
+  { to: '/native', label: 'Native panels' },
 ];
 
 export type Theme = 'dark' | 'light';

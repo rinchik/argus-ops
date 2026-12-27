@@ -13,6 +13,7 @@ import { ExecutionDetail } from './pages/ExecutionDetail.js';
 import { Audit } from './pages/Audit.js';
 import { Analytics } from './pages/Analytics.js';
 import { Resources } from './pages/Resources.js';
+import { NativePanels } from './pages/NativePanels.js';
 import { Chat } from './pages/Chat.js';
 import { Login } from './pages/Login.js';
 import { EmptyState } from './components/ui.js';
@@ -60,6 +61,7 @@ export function App() {
           <Route path="audit" element={<Audit />} />
           <Route path="analytics" element={<Analytics />} />
           <Route path="resources" element={<Resources />} />
+          <Route path="native" element={<NativePanels />} />
           <Route
             path="*"
             element={<EmptyState title="Page not found.">Use the sidebar to navigate.</EmptyState>}
