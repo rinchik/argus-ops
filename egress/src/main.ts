@@ -19,6 +19,10 @@ function main(): void {
     .split(',')
     .map((value) => value.trim())
     .filter(Boolean);
+  const allowedPorts = (process.env['EGRESS_ALLOWED_PORTS'] ?? '')
+    .split(',')
+    .map((value) => Number(value.trim()))
+    .filter((value) => Number.isInteger(value) && value > 0);
   const allowedConnectHosts = (process.env['EGRESS_ALLOWED_CONNECT_HOSTS'] ?? '')
     .split(',')
     .map((value) => value.trim())
@@ -29,6 +33,7 @@ function main(): void {
     allowedModels,
     allowedPaths,
     allowedConnectHosts,
+    allowedPorts,
   });
   gateway.listen(port, '0.0.0.0', () => {
     console.log(`egress gateway listening on ${port}`);

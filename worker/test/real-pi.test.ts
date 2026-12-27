@@ -155,6 +155,7 @@ async function makeProcess(port: number, marker: string, modelAllowlist?: readon
     trustProject: true, // explicit decision for this synthetic workspace only
     ...(modelAllowlist ? { modelAllowlist } : {}),
     toolGate: new ToolGate({ consume: () => false }),
+    approvalTimeoutMs: 2_000,
   });
   const events: RunEvent[] = [];
   proc.onEvent((event) => events.push(event));

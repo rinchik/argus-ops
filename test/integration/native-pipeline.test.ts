@@ -147,7 +147,7 @@ describe.skipIf(!ENABLED || !piAvailable)('integrated native pipeline (04.9e)', 
       role: 'bridge-client',
       label: 'relay',
       workerId: 'worker-1',
-      epoch: 1,
+      epoch: 0,
     });
 
     bridgeServer = createBridgeListener(
@@ -200,6 +200,7 @@ describe.skipIf(!ENABLED || !piAvailable)('integrated native pipeline (04.9e)', 
       homeDir: join(dir, 'home'),
       trustProject: true,
       toolGate: new ToolGate({ consume: () => false }),
+      approvalTimeoutMs: 2_000,
     });
     workerServer = createExecutionServer(
       {
@@ -237,7 +238,7 @@ describe.skipIf(!ENABLED || !piAvailable)('integrated native pipeline (04.9e)', 
       } as NodeJS.ProcessEnv);
       return new RelayRuntime({
         workerId: 'worker-1',
-        epoch: 1,
+        epoch: 0,
         bridge: createBridgeClient(config),
         execution: createExecutionClient({
           workerUrl: config.workerUrl,
@@ -258,13 +259,13 @@ describe.skipIf(!ENABLED || !piAvailable)('integrated native pipeline (04.9e)', 
           protocolVersion: 1,
           kind: 'request',
           id,
-          epoch: 1,
+          epoch: 0,
           op: 'submit',
           sessionId,
           prompt,
           modelId: 'fake-local/fake-1',
         }),
-        epoch: 1,
+        epoch: 0,
         ttlMs: 60_000,
       });
     };

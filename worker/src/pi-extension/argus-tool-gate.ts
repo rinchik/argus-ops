@@ -48,7 +48,7 @@ export default function argusToolGate(pi: {
           toolName: call.toolName,
           input: call.input ?? {},
         }),
-        signal: AbortSignal.timeout(5_000),
+        signal: AbortSignal.timeout(30_000),
       });
       if (!response.ok) return { block: true, reason: 'tool gate denied' };
       const decision = (await response.json()) as { allow?: unknown; reason?: unknown };

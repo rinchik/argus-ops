@@ -13,7 +13,7 @@ set -eu
 # Self-contained: never inherit the operator's app/Compose
 # environment (04.9e7a). Only PATH/HOME/TMPDIR pass through.
 for var in $(compgen -e); do
-  case "$var" in ARGUS_*|COMPOSE_*|WORKER_*|RELAY_*|EGRESS_*|PI_*|DOCKER_*) unset "$var" ;; esac
+  case "$var" in ARGUS_*|COMPOSE_*|WORKER_*|RELAY_*|EGRESS_*|PI_*|DOCKER_*|HOST_WORKSPACE) unset "$var" ;; esac
 done
 export PATH HOME TMPDIR
 

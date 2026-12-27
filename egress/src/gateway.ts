@@ -23,6 +23,8 @@ export interface GatewayConfig {
   readonly allowedPaths: readonly string[];
   /** Exact `host:port` authorities permitted for CONNECT. */
   readonly allowedConnectHosts?: readonly string[];
+  /** Exact ports permitted on the absolute-URI path. */
+  readonly allowedPorts?: readonly number[];
 }
 
 const ALLOWED_METHODS = new Set(['GET', 'POST']);
@@ -176,6 +178,19 @@ export function createGateway(config: GatewayConfig): Server {
         sendError(res, 403, 'path is not in the service contract');
         return;
       }
+      const targetPort = target.port
+        ? Number(target.port)
+        : target.protocol === 'https:'
+          ? 443
+          : 80;
+      if (
+        config.allowedPorts &&
+        config.allowedPorts.length > 0 &&
+        !config.allowedPorts.includes(targetPort)
+      ) {
+        sendError(res, 403, 'port is not in the service contract');
+        return;
+      }
       let address: string;
       try {
         ({ address } = await lookup(target.hostname));
@@ -202,7 +217,7 @@ export function createGateway(config: GatewayConfig): Server {
       if (body.length > 0 && config.allowedModels.length > 0) {
         try {
           const parsed = JSON.parse(body.toString('utf8')) as { model?: unknown };
-          if (typeof parsed.model === 'string' && !config.allowedModels.includes(parsed.model)) {
+          if (typeof parsed.model !== 'string' || !config.allowedModels.includes(parsed.model)) {
             sendError(res, 403, 'model is not in the allowlist');
             return;
           }

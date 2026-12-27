@@ -120,6 +120,7 @@ services:
       EGRESS_ALLOWED_MODELS: fake-1
       EGRESS_ALLOWED_PATHS: /v1/chat/completions
       EGRESS_ALLOWED_CONNECT_HOSTS: fake-model:11434
+      EGRESS_ALLOWED_PORTS: '11434'
     restart: 'no'
     networks:
       - worker-egress

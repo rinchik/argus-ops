@@ -60,7 +60,7 @@ export class RelayRuntime {
       const res = await this.options.bridge.currentEpoch();
       if (res.status !== 200) return false;
       const parsed = JSON.parse(res.body) as { epoch?: number };
-      if (typeof parsed.epoch !== 'number' || parsed.epoch === this.currentEpoch) return false;
+      if (typeof parsed.epoch !== 'number' || parsed.epoch <= this.currentEpoch) return false;
       this.currentEpoch = parsed.epoch;
       return await this.register();
     } catch {
@@ -69,6 +69,10 @@ export class RelayRuntime {
   }
 
   async start(): Promise<void> {
+    // Adopt the live fence epoch before the first
+    // registration so a stale configured epoch never
+    // rejects startup after restart (09.0c3).
+    await this.syncEpoch();
     if (!(await this.register())) {
       throw new Error('relay registration rejected');
     }

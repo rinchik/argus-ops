@@ -95,6 +95,20 @@ describe('egress gateway (04.4)', () => {
     expect(external.status).toBe(403);
   });
 
+  it('denies missing and null models on the absolute-URI path', async () => {
+    const { gatewayPort, upstreamPort } = await startFixture();
+    const missing = await proxyRequest(gatewayPort, `http://127.0.0.1:${upstreamPort}/api/chat`, {
+      method: 'POST',
+      body: JSON.stringify({ prompt: 'hi' }),
+    });
+    expect(missing.status).toBe(403);
+    const nullModel = await proxyRequest(gatewayPort, `http://127.0.0.1:${upstreamPort}/api/chat`, {
+      method: 'POST',
+      body: JSON.stringify({ model: null, prompt: 'hi' }),
+    });
+    expect(nullModel.status).toBe(403);
+  });
+
   it('denies unallowlisted models and CONNECT', async () => {
     const { gatewayPort, upstreamPort } = await startFixture();
     const res = await proxyRequest(gatewayPort, `http://127.0.0.1:${upstreamPort}/api/chat`, {
