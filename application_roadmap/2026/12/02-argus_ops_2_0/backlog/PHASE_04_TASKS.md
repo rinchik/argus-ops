@@ -245,7 +245,7 @@ missing wiring below. Implement the following small slices using failing end-to-
 checks first; do not substitute mocked route tests for actual Compose evidence. After these pass,
 continue immediately with 09.0a–09.0b (synthetic SSH MVP), then hand off to Codex before 09.1.
 
-- [ ] **04.9e7a — Real egress and mount isolation.** Make `scripts/pilot-smoke.sh` self-contained:
+- [x] **04.9e7a — Real egress and mount isolation.** Make `scripts/pilot-smoke.sh` self-contained:
       clear inherited app/Compose variables, supply staged synthetic workspace, remove live `.env`
       inheritance and verify every source mount/build path (the independent run used a cleared
       environment and an extra disposable workspace). Pilot worker still mounts the whole profile
@@ -257,7 +257,7 @@ continue immediately with 09.0a–09.0b (synthetic SSH MVP), then hand off to Co
       upstream IP after resolution; preserve the owner profile and Ollama configuration. **Pass:**
       real Pi chat succeeds via gateway; raw/direct socket attempts and `/api/pull`, unapproved
       model, auxiliary and external-provider requests fail without reaching the fake upstream.
-- [ ] **04.9e7b — Real approval and handoff workflow.** `RunnerSupervisor.stop()` can resolve
+- [x] **04.9e7b — Real approval and handoff workflow.** `RunnerSupervisor.stop()` can resolve
       `uncertain` and execution-server still reports shutdown success; worker startup and relay
       epoch are one-shot. Require confirmed close of all Pi/extension handles before releasing the
       fence, then fresh worker/epoch on reacquire and actual worker health. The CLI helper must
@@ -269,7 +269,7 @@ continue immediately with 09.0a–09.0b (synthetic SSH MVP), then hand off to Co
       chat → release with verified child closed → reacquire and chat; uncertain close blocks release;
       browser/API approves a requested harmless marker exactly once, denial/expired/stale-epoch
       grants cannot create the marker. Use the actual relay and Pi here, not FakeRelayWorker.
-- [ ] **04.9e7c — Real native browser chat and profile providers.** The current chat session selector
+- [x] **04.9e7c — Real native browser chat and profile providers.** The current chat session selector
       reads DB mappings, yet worker discovery and native ID reconciliation are missing; create/fork
       routes invent identifiers. Wire actual worker session discovery and stable opaque mapping; new
       and resumed turns must use the Pi-issued header ID, unknown resume fails instead of silently

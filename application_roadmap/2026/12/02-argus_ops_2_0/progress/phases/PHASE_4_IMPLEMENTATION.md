@@ -641,3 +641,44 @@ Resume 04.9e7a–c in order with real Compose acceptance tests; complete 09.0a�
 same development handoff if possible. Stop before real profile/key attachment. Core transport,
 blocking hook, heartbeat, migrations and existing implementation are retained. No runtime source
 was changed by Codex during this review.
+
+## 04.9e7 requalification close (2026-12-27)
+
+04.9e7a–c and synthetic SSH MVP 09.0a–b completed in small
+validated commits (HEAD `4bc9876`):
+
+- 04.9e7a: application-protocol-inspecting egress CONNECT
+  gateway; separate `model` vs `worker-egress` networks;
+  read-only profile/fence mounts with a writable sessions
+  subtree and manifest; runtime agent-dir copy; credential
+  path gate deny. Pilot smoke PASS with real Pi chat via
+  the gateway.
+- 04.9e7b: confirmed Pi exit on shutdown; epoch-aware
+  one-use grants; blocking gate approval wait with
+  `run.approval_requested`; durable approval creation and
+  exactly-once consumption; live-fence epoch sync for the
+  relay; durable handoff journal on acquire/release.
+- 04.9e7c: worker `discover` op and real session
+  reconciliation (missing session files return 404);
+  Chat model selection, ownership controls, and live
+  TaskDetail events; profile-backed resource/memory
+  providers; pilot seeds a real Pi session and memory
+  fixture and proves two-turn continuation in one file.
+- 09.0a: pinned OpenSSH client in the worker image only;
+  strict target declarations and credential-root
+  validation; hardened generated SSH config; structured
+  read-only probes. `scripts/ssh-smoke.sh` PASS
+  (probes, forged host-key denial, unapproved-port denial).
+- 09.0b: typed `ssh_probe` op through the approval,
+  bridge, relay, and worker pipeline; ssh-only worker
+  mode with fence lease checks; migration 11 stores
+  acked response bodies. ssh-smoke phase 2 PASS
+  (execution-server probe, stale-epoch 403).
+
+Final validation: `./scripts/verify.sh` exit 0 (backend
+338, web 50, worker 78, relay 16, egress 10; 8 skipped);
+`./scripts/pilot-smoke.sh` PASS; `./scripts/ssh-smoke.sh`
+PASS. Synthetic data only; no real Pi profile, SSH
+credential, VPN, or Ollama changes. STOPPED before 09.1
+pending Codex verification / operator approval. Nothing
+pushed.

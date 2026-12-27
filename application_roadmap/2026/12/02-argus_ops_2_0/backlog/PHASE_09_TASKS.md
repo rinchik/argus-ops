@@ -24,7 +24,7 @@ using the familiar CLI workflow. These cards start after 04.9e7c and refreshed P
 finish the active Phase 4 work in its existing order. Complete both cards with synthetic credentials
 before attaching the real shared profile or selecting actual SSH identities.
 
-- [ ] **09.0a — Scoped SSH client and credential configuration.** Install a pinned or image-reviewed
+- [x] **09.0a — Scoped SSH client and credential configuration.** Install a pinned or image-reviewed
       OpenSSH client in the Linux worker image only. Reuse the structured execution and approval
       pipeline. Define a private, operator-configured SSH target mapping (alias, exact host/address,
       port, existing username, approved identity file reference and trusted host key). Use the
@@ -46,7 +46,7 @@ before attaching the real shared profile or selecting actual SSH identities.
       the separate local-inference contract. **Pass:** synthetic key/config/known-hosts fixtures work
       from the non-root worker, unknown or changed host keys and inaccessible credentials fail closed,
       arbitrary target/port/forwarding and broad credential mounts are denied; no owner key is used.
-- [ ] **09.0b — Integrated browser SSH diagnostics.** Use a disposable synthetic SSH server, generated
+- [x] **09.0b — Integrated browser SSH diagnostics.** Use a disposable synthetic SSH server, generated
       fixture key and known-hosts entry in an isolated Compose test. From the actual browser/API →
       relay → Pi worker path, ask the local-model fixture to SSH to the approved alias and read a
       synthetic service log or health status. Reuse the normal Pi tool, task, event, redaction and
