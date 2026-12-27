@@ -83,6 +83,14 @@ export const ClearQueueRequestSchema = z.object({
   runId: idSchema,
 });
 
+export const SshProbeRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('ssh_probe'),
+  alias: idSchema,
+  probe: z.enum(['health', 'log-tail']),
+  lines: z.number().int().min(1).max(200).optional(),
+});
+
 export const RunnerRequestSchema = z.discriminatedUnion('op', [
   RegisterRequestSchema,
   DiscoverRequestSchema,
@@ -92,6 +100,7 @@ export const RunnerRequestSchema = z.discriminatedUnion('op', [
   ShutdownRequestSchema,
   GrantRequestSchema,
   ClearQueueRequestSchema,
+  SshProbeRequestSchema,
 ]);
 
 export type RunnerRequest = z.infer<typeof RunnerRequestSchema>;
@@ -168,6 +177,14 @@ export const ClearQueueResponseSchema = z.object({
   cleared: z.boolean(),
 });
 
+export const SshProbeResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('ssh_probe'),
+  alias: idSchema,
+  probe: z.enum(['health', 'log-tail']),
+  output: z.string().max(64 * 1024),
+});
+
 export const RunnerResponseSchema = z.discriminatedUnion('op', [
   RegisterResponseSchema,
   DiscoverResponseSchema,
@@ -177,6 +194,7 @@ export const RunnerResponseSchema = z.discriminatedUnion('op', [
   ShutdownResponseSchema,
   GrantResponseSchema,
   ClearQueueResponseSchema,
+  SshProbeResponseSchema,
 ]);
 
 export type RunnerResponse = z.infer<typeof RunnerResponseSchema>;

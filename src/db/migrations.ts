@@ -364,6 +364,15 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 11,
+    name: 'bridge-command-response-body',
+    up(db) {
+      // Acked worker response bodies, so read-only SSH
+      // diagnostics can report results to the browser (09.0b).
+      db.exec(`ALTER TABLE bridge_commands ADD COLUMN response_body TEXT;`);
+    },
+  },
 ];
 
 export interface MigrationResult {

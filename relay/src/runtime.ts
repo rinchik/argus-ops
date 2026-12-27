@@ -310,6 +310,22 @@ function toExecutionInput(
       runId: request['runId'],
     };
   }
+  if (
+    request['op'] === 'ssh_probe' &&
+    typeof request['alias'] === 'string' &&
+    (request['probe'] === 'health' || request['probe'] === 'log-tail')
+  ) {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'ssh_probe',
+      alias: request['alias'],
+      probe: request['probe'],
+      ...(typeof request['lines'] === 'number' ? { lines: request['lines'] } : {}),
+    };
+  }
   if (request['op'] === 'discover') {
     return {
       protocolVersion: 1,

@@ -29,6 +29,12 @@ export interface ExecutionServerConfig extends WorkerConfig {
    *  The control plane waits for this acknowledgment before
    *  releasing profile ownership. */
   readonly onShutdown?: () => Promise<void>;
+  /** Structured SSH read-only probe handler (09.0b). */
+  readonly sshProbe?: (request: {
+    alias: string;
+    probe: 'health' | 'log-tail';
+    lines?: number;
+  }) => Promise<{ output: string }>;
   /** One-use tool grants installed by grant commands (04.9e4). */
   readonly grants?: {
     add(input: {
@@ -150,7 +156,8 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         request.op !== 'shutdown' &&
         request.op !== 'grant' &&
         request.op !== 'clear_queue' &&
-        request.op !== 'discover'
+        request.op !== 'discover' &&
+        request.op !== 'ssh_probe'
       ) {
         sendJson(res, 501, { error: `operation '${request.op}' is not handled by the worker` });
         return;
@@ -209,6 +216,35 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
           epoch: request.epoch,
           op: 'discover',
           sessions,
+        });
+        return;
+      }
+      if (request.op === 'ssh_probe') {
+        if (!config.sshProbe) {
+          sendJson(res, 501, { error: 'ssh probes are not wired in this worker' });
+          return;
+        }
+        let result: { output: string };
+        try {
+          result = await config.sshProbe({
+            alias: request.alias,
+            probe: request.probe,
+            lines: request.lines,
+          });
+        } catch {
+          sendJson(res, 502, { error: 'ssh probe failed' });
+          return;
+        }
+        journal.markDone(request.id, digest);
+        sendJson(res, 200, {
+          protocolVersion: PROTOCOL_VERSION,
+          kind: 'response',
+          id: request.id,
+          epoch: request.epoch,
+          op: 'ssh_probe',
+          alias: request.alias,
+          probe: request.probe,
+          output: result.output,
         });
         return;
       }

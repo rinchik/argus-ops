@@ -19,6 +19,10 @@ import { MAX_ATTACHMENTS_PER_MESSAGE, type MediaStore } from '../media/store.js'
 import { verifyPassword } from './auth/password.js';
 import { DispatchError, type NativeDispatch } from '../ingest/native-dispatch.js';
 import { registerApprovalRoutes } from './routes/approvals.js';
+import {
+  dispatchApprovedSshProbe,
+  registerSshDiagnosticsRoutes,
+} from './routes/ssh-diagnostics.js';
 import { registerPiProfileRoutes } from './routes/pi-profile.js';
 import { registerNativeSessionRoutes } from './routes/native-sessions.js';
 import { registerNativeStreamRoutes } from './routes/native-stream.js';
@@ -82,6 +86,8 @@ export interface ApiServerOptions {
   readonly skills?: readonly { name: string; description: string }[];
   /** Worker/profile resource inventory provider (04.9e7c). */
   readonly resourceProvider?: () => readonly Record<string, unknown>[];
+  /** SSH diagnostics (09.0b); disabled unless native mode with a fence. */
+  readonly sshDiagnostics?: { enabled: boolean; currentEpoch: () => number };
   /** Native memory provider (task 05.6); defaults to an empty store. */
   readonly memoryProvider?: () => {
     list(): MemoryRecord[];
@@ -489,7 +495,15 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
   }
 
   // Approval decisions (task 04.5).
-  registerApprovalRoutes(app, { store: options.store });
+  registerApprovalRoutes(app, {
+    store: options.store,
+    onApproved: (row) => dispatchApprovedSshProbe(options.store, row),
+  });
+  registerSshDiagnosticsRoutes(app, {
+    store: options.store,
+    enabled: options.sshDiagnostics?.enabled ?? false,
+    currentEpoch: options.sshDiagnostics?.currentEpoch ?? (() => 0),
+  });
 
   // Profile ownership (task 04.8): live access disabled by
   // default; state is always reported.

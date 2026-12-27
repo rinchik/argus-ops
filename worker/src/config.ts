@@ -21,6 +21,9 @@ export interface WorkerConfig {
   readonly journalDir: string;
   readonly profileManifest?: string;
   readonly fenceDir?: string;
+  readonly sshOnly?: boolean;
+  readonly sshTargetsFile?: string;
+  readonly sshCredentialRoot?: string;
   readonly trustProject?: boolean;
 }
 
@@ -39,6 +42,12 @@ const ConfigSchema = z.object({
   journalDir: z.string().min(1).default('/var/lib/argus/journal'),
   profileManifest: z.string().min(1).optional(),
   fenceDir: z.string().min(1).default('/var/lib/argus/fence'),
+  sshOnly: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  sshTargetsFile: z.string().min(1).optional(),
+  sshCredentialRoot: z.string().min(1).optional(),
   trustProject: z
     .enum(['true', 'false'])
     .default('false')
@@ -59,6 +68,9 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
     journalDir: env['WORKER_JOURNAL_DIR'],
     profileManifest: env['WORKER_PROFILE_MANIFEST'],
     fenceDir: env['WORKER_FENCE_DIR'],
+    sshOnly: env['WORKER_SSH_ONLY'],
+    sshTargetsFile: env['WORKER_SSH_TARGETS_FILE'],
+    sshCredentialRoot: env['WORKER_SSH_CREDENTIAL_ROOT'],
     trustProject: env['WORKER_TRUST_PROJECT'],
   });
   if (!parsed.success) {

@@ -230,6 +230,10 @@ export async function createApp(
     nativeSessionDir: config.native.sessionDir,
     ...(nativeEngine
       ? {
+          sshDiagnostics: {
+            enabled: true,
+            currentEpoch: () => store.getProfileOwnership().epoch,
+          },
           resourceProvider: createProfileResourceProvider(config.pi.agentDir),
           skills: scanProfileSkills(config.pi.agentDir),
           memoryProvider: () =>

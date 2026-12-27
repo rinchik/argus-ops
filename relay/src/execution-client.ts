@@ -13,7 +13,7 @@ export interface ExecutionClient {
     kind: 'request';
     id: string;
     epoch: number;
-    op: 'submit' | 'abort' | 'grant' | 'clear_queue' | 'shutdown' | 'discover';
+    op: 'submit' | 'abort' | 'grant' | 'clear_queue' | 'shutdown' | 'discover' | 'ssh_probe';
     sessionId?: string;
     prompt?: string;
     modelId?: string;
@@ -21,6 +21,9 @@ export interface ExecutionClient {
     tool?: string;
     args?: unknown;
     expiresAt?: number;
+    alias?: string;
+    probe?: 'health' | 'log-tail';
+    lines?: number;
   }): Promise<{ status: number; body: string }>;
   fetchEvents(
     runId: string,

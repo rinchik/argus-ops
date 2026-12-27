@@ -55,6 +55,7 @@ export function completeCommand(
   commandId: string,
   workerId: string,
   responseDigest: string,
+  responseBody?: string,
 ): boolean {
   const existing = store.getBridgeCommand(commandId);
   if (!existing) return false;
@@ -62,7 +63,7 @@ export function completeCommand(
     // Idempotent only for the identical response from the claimant.
     return existing.response_digest === responseDigest && existing.claimed_by === workerId;
   }
-  return store.completeBridgeCommand(commandId, workerId, responseDigest);
+  return store.completeBridgeCommand(commandId, workerId, responseDigest, responseBody);
 }
 
 export function expireCommands(store: Store): number {

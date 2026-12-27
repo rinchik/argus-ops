@@ -200,7 +200,13 @@ export function createBridgeListener(store: Store, config: BridgeConfig, logger:
                   );
             const ok =
               typeof body['commandId'] === 'string' &&
-              completeCommand(store, body['commandId'], workerId, digest);
+              completeCommand(
+                store,
+                body['commandId'],
+                workerId,
+                digest,
+                typeof body['responseBody'] === 'string' ? body['responseBody'] : undefined,
+              );
             sendJson(
               res,
               ok ? 200 : 409,

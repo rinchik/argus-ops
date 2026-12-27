@@ -1,5 +1,9 @@
 import { loadWorkerConfig } from './config.js';
 import { createWorkerRuntime } from './runtime.js';
+import { createExecutionServer } from './execution-server.js';
+import { createSshProbeHandler } from './ssh/execution.js';
+import { fenceLeaseCheck } from './ownership.js';
+import type { PiProcess } from './pi-process.js';
 
 /**
  * Worker entry point (task 04.9b2). Disabled by default. When
@@ -14,6 +18,50 @@ function main(): void {
   const config = loadWorkerConfig(process.env);
   if (!config.enabled) {
     console.log(`worker ${config.workerId} disabled (WORKER_ENABLED is not 'true')`);
+    return;
+  }
+  if (config.sshOnly) {
+    // Diagnostics-only worker (09.0b): typed execution server
+    // with SSH probes only. No Pi, no TLS requirement, but
+    // every command still re-verifies the cooperative fence.
+    const targetsFile = config.sshTargetsFile;
+    const credentialRoot = config.sshCredentialRoot;
+    const fenceDir = config.fenceDir;
+    if (!targetsFile || !credentialRoot || !fenceDir) {
+      throw new Error(
+        'ssh-only worker requires WORKER_SSH_TARGETS_FILE, WORKER_SSH_CREDENTIAL_ROOT, and WORKER_FENCE_DIR',
+      );
+    }
+    const noPi: PiProcess = {
+      id: 'no-pi',
+      submitTurn: () => Promise.reject(new Error('ssh-only worker does not run Pi')),
+      abort: () => undefined,
+      onEvent: () => () => undefined,
+    };
+    const server = createExecutionServer(
+      {
+        ...config,
+        workerId: config.workerId,
+        journalDir: config.journalDir,
+        allowedClientFingerprints: [],
+        leaseCheck: fenceLeaseCheck(fenceDir),
+        sshProbe: createSshProbeHandler({ targetsFile, credentialRoot }),
+      },
+      noPi,
+    );
+    void new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(config.executionPort, '0.0.0.0', resolve);
+    })
+      .then(() =>
+        console.log(
+          `ssh-only worker ${config.workerId} listening on 0.0.0.0:${config.executionPort}`,
+        ),
+      )
+      .catch((error: unknown) => {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exit(1);
+      });
     return;
   }
   const runtime = createWorkerRuntime(config, { fenceDir: config.fenceDir });

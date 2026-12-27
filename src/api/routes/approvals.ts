@@ -14,7 +14,19 @@ const decideSchema = z.object({
  * API server so the existing v2 session/CSRF guard and the
  * legacy token/loopback guard apply unchanged.
  */
-export function registerApprovalRoutes(app: FastifyInstance, options: { store: Store }): void {
+export function registerApprovalRoutes(
+  app: FastifyInstance,
+  options: {
+    store: Store;
+    /** Fires once per successful approval decision (09.0b SSH). */
+    onApproved?: (row: {
+      id: string;
+      run_id: string | null;
+      epoch: number | null;
+      details: string | null;
+    }) => void;
+  },
+): void {
   app.post('/v1/approvals/:id/decide', (req, reply) => {
     const parsed = decideSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -105,6 +117,10 @@ export function registerApprovalRoutes(app: FastifyInstance, options: { store: S
           // Malformed details: decision stands, no grant issued.
         }
       }
+    }
+    if (parsed.data.decision === 'approved') {
+      const row = options.store.getApproval(id);
+      if (row) options.onApproved?.(row);
     }
     return { ok: true, id, decision: parsed.data.decision };
   });

@@ -18,7 +18,7 @@ IMAGE="argus-worker-ssh-smoke:$$"
 NETWORK="$PROJECT-net"
 CREDS="$STAGE/ssh-creds"
 mkdir -p "$CREDS/creds"
-trap 'docker network rm "$NETWORK" >/dev/null 2>&1 || true; docker rm -f "$PROJECT-sshd" >/dev/null 2>&1 || true; rm -rf "$STAGE"' EXIT
+trap 'docker network rm "$NETWORK" >/dev/null 2>&1 || true; docker rm -f "$PROJECT-sshd" "$PROJECT-worker" >/dev/null 2>&1 || true; rm -rf "$STAGE"' EXIT
 
 # Synthetic keypair, generated in a disposable container.
 docker run --rm alpine:3.20 sh -c '
@@ -108,5 +108,38 @@ if run_probe wrong-port health >/dev/null 2>&1; then
   echo "FAIL: probe succeeded on an unapproved port" >&2
   exit 1
 fi
+
+# Phase 2 (09.0b): the ssh-only worker execution server
+# verifies the cooperative fence and dispatches typed
+# ssh_probe commands over HTTP.
+FENCE="$STAGE/ssh-fence"
+mkdir -p "$FENCE/lock"
+NONCE="synthetic-nonce-$$"
+NONCE_HASH=$(printf '%s' "$NONCE" | python3 -c 'import hashlib,sys; print(hashlib.sha256(sys.stdin.read().encode()).hexdigest())')
+printf '{"owner":"browser","nonce":"%s","generation":1}' "$NONCE" > "$FENCE/lock/owner.json"
+printf '{"state":"browser","epoch":1,"nonceHash":"%s","owner":"browser"}' "$NONCE_HASH" > "$FENCE/journal.json"
+mkdir -p "$STAGE/worker-journal"
+docker run -d --name "$PROJECT-worker" --network "$NETWORK" \
+  -e WORKER_ENABLED=true -e WORKER_SSH_ONLY=true -e WORKER_ID=ssh-worker \
+  -e WORKER_EXECUTION_PORT=8092 -e WORKER_FENCE_DIR=/fence \
+  -e WORKER_JOURNAL_DIR=/journal \
+  -e WORKER_SSH_TARGETS_FILE=/creds/targets.json \
+  -e WORKER_SSH_CREDENTIAL_ROOT=/creds \
+  -v "$FENCE:/fence:ro" -v "$CREDS:/creds:ro" \
+  -v "$STAGE/worker-journal:/journal" "$IMAGE" >/dev/null
+for _ in $(seq 1 30); do
+  docker exec "$PROJECT-worker" sh -c 'nc -z 127.0.0.1 8092' 2>/dev/null && break || true
+  sleep 1
+done
+probe_out=$(docker exec "$PROJECT-worker" sh -c 'curl -s -X POST http://127.0.0.1:8092/commands -H "content-type: application/json" -d "{\"protocolVersion\":1,\"kind\":\"request\",\"id\":\"smoke-1\",\"epoch\":1,\"op\":\"ssh_probe\",\"alias\":\"synthetic-1\",\"probe\":\"health\"}"') \
+  || { echo "FAIL: execution-server ssh_probe" >&2; exit 1; }
+case "$probe_out" in
+  *'"op":"ssh_probe"'*synthetic-healthy*) ;;
+  *) echo "FAIL: unexpected ssh_probe response: $probe_out" >&2; exit 1 ;;
+esac
+# Wrong epoch must be denied by the fence lease check.
+bad_out=$(docker exec "$PROJECT-worker" sh -c 'curl -s -o /dev/null -w "%{http_code}" -X POST http://127.0.0.1:8092/commands -H "content-type: application/json" -d "{\"protocolVersion\":1,\"kind\":\"request\",\"id\":\"smoke-2\",\"epoch\":99,\"op\":\"ssh_probe\",\"alias\":\"synthetic-1\",\"probe\":\"health\"}"')
+[ "$bad_out" = 403 ] || { echo "FAIL: stale-epoch ssh_probe returned $bad_out" >&2; exit 1; }
+docker rm -f "$PROJECT-worker" >/dev/null
 
 echo "ssh smoke: PASS"

@@ -1731,6 +1731,23 @@ export class Store {
 
   // ---- Bridge delivery journal (task 03.4) ----
 
+  /** Bridge commands enqueued for a run (tests / diagnostics). */
+  listBridgeCommandsForRun(runId: string): BridgeCommandRow[] {
+    return this.db
+      .prepare('SELECT * FROM bridge_commands WHERE run_id = ? ORDER BY created_at ASC')
+      .all(runId) as BridgeCommandRow[];
+  }
+
+  /** Latest acked response body for a run (SSH diagnostics, 09.0b). */
+  getBridgeCommandResponse(runId: string): string | null {
+    const row = this.db
+      .prepare(
+        "SELECT response_body FROM bridge_commands WHERE run_id = ? AND response_body IS NOT NULL AND status = 'done' ORDER BY completed_at DESC LIMIT 1",
+      )
+      .get(runId) as { response_body: string } | undefined;
+    return row?.response_body ?? null;
+  }
+
   getBridgeCommand(id: string): BridgeCommandRow | null {
     const row = this.db.prepare('SELECT * FROM bridge_commands WHERE id = ?').get(id) as
       BridgeCommandRow | undefined;
@@ -1802,12 +1819,23 @@ export class Store {
     return result.changes > 0;
   }
 
-  completeBridgeCommand(id: string, workerId: string, responseDigest: string): boolean {
+  completeBridgeCommand(
+    id: string,
+    workerId: string,
+    responseDigest: string,
+    responseBody?: string,
+  ): boolean {
     const result = this.db
       .prepare(
-        "UPDATE bridge_commands SET status = 'done', completed_at = ?, response_digest = ? WHERE id = ? AND status = 'started' AND claimed_by = ?",
+        "UPDATE bridge_commands SET status = 'done', completed_at = ?, response_digest = ?, response_body = ? WHERE id = ? AND status = 'started' AND claimed_by = ?",
       )
-      .run(new Date().toISOString(), responseDigest, id, workerId);
+      .run(
+        new Date().toISOString(),
+        responseDigest,
+        responseBody?.slice(0, 64 * 1024) ?? null,
+        id,
+        workerId,
+      );
     return result.changes > 0;
   }
 
