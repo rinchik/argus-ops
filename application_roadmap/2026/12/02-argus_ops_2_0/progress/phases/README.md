@@ -10,12 +10,12 @@ cards determine the next task. Check the active phase note for a blocker or save
 | [1 — Frontend foundation](PHASE_1_IMPLEMENTATION.md)                 | Recorded complete                   | 01.1                      |
 | [2 — Auth and ingress](PHASE_2_IMPLEMENTATION.md)                    | Recorded complete                   | 02.1                      |
 | [3 — Runner and bridge](PHASE_3_IMPLEMENTATION.md)                   | Recorded complete                   | 03.1                      |
-| [4 — Pi worker and safety](PHASE_4_IMPLEMENTATION.md)                | Reopened                            | 09.0c1–c3                 |
+| [4 — Pi worker and safety](PHASE_4_IMPLEMENTATION.md)                | Synthetic workflow verified         | 09.1a1–a3                 |
 | [5 — Sessions, chat, resources, memory](PHASE_5_IMPLEMENTATION.md)   | Module work recorded                | 05.1                      |
 | [6 — Full Pi Web parity](PHASE_6_IMPLEMENTATION.md)                  | Module work recorded                | 06.1                      |
 | [7 — Argus operations and data](PHASE_7_IMPLEMENTATION.md)           | Recorded complete                   | 07.1                      |
 | [8 — Security qualification](PHASE_8_IMPLEMENTATION.md)              | Requires integrated requalification | 08.1                      |
-| [9 — Actual shared profile and VPN pilot](PHASE_9_IMPLEMENTATION.md) | Blocked                             | 09.0c1–c3 → 09.1          |
+| [9 — Actual shared profile and VPN pilot](PHASE_9_IMPLEMENTATION.md) | Launch preparation                  | 09.1a1–a3 → 09.1b         |
 | [10 — Discord retirement and release](PHASE_10_IMPLEMENTATION.md)    | Pending                             | 10.1                      |
 
 The final column identifies the first card of each phase. Update the phase state and evidence

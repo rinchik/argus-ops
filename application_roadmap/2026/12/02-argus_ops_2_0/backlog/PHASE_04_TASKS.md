@@ -115,9 +115,10 @@ Read X2–X5 and the shared profile P4–P5 sections for every affected boundary
       mapping, tool interception, local provider policy and shutdown; enforce the verified lease at
       effect time, mandatory mTLS peer identity, bounded input, durable dedup and cursor ack/replay.
       Pass V11–16, V21–22, V26, V30–33 with synthetic native RPC and real pinned Pi. The
-      independent review keeps integrated acceptance open. The implemented 04.9e7a–c and SSH
-      component smoke are recorded; resume [09.0c1–c3](PHASE_09_TASKS.md) in synthetic scope.
-      Closed with 04.9e after 09.0c3 passed (2026-12-27).
+      independent review verified the 09.0c synthetic fixture workflow. The implementation cards
+      are recorded. Remaining launch-specific acceptance is consolidated in
+      [09.1a1–a3](PHASE_09_TASKS.md), including a current Pi pin. Resume there before any real
+      attachment; do not repeat completed fixture work.
 - [x] **04.9b1 — Blocking tool-call gate.** Replace async abort on `tool_execution_start` with the
       pinned Pi `tool_call` extension hook consulting a loopback-only worker gate server (token,
       bounded body, one-use grants, fail closed). Prove with real Pi 1.10 + synthetic local model

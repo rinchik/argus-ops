@@ -20,9 +20,11 @@ development contained in Docker Compose, subject to the security boundaries belo
 - **Deployment:** all Argus services, the Pi worker, development, builds, and tests run through Docker
   Compose. No host-side developer dependency, Node/npm installation, Argus runner, LaunchAgent or
   host service is introduced. The existing host Pi CLI, Docker Desktop, Ollama and VPN are external
-  prerequisites already used by the operator. The 2.0 worker uses a pinned Linux Pi runtime compatible
-  with the existing CLI's profile/session formats. The only host integration exception is explicitly
-  scoped bind-mounted Pi profile/resource data and selected project paths, not a native executable.
+  prerequisites already used by the operator. The 2.0 worker uses the current reviewed stable security-patched
+  Linux Pi release, pinned exactly and compatible with the existing CLI's profile/session formats.
+  Recheck the official latest stable release before launch and review any version change; no automatic
+  runtime updates. The only host integration exception is explicitly scoped bind-mounted Pi
+  profile/resource data and selected project paths, not a native executable.
 
 ## Non-negotiable constraints
 
@@ -181,7 +183,8 @@ file-sharing, memory, and CLI handoff checks; use only the already-installed CLI
   logical slice per commit (for example one isolated config split, one
   script, or one docs update), validated before committing, rather than
   batching a whole task or session into a single end-of-session commit.
-  Use `<MODEL> <HARNESS>:` in uppercase, resolved from runtime context.
+  Use `<MODEL> <HARNESS>:` in uppercase, resolved from runtime context. Include the exact model
+  identifier and available reasoning effort, size or quantization in commit metadata; never guess.
   Never push without explicit authorization from the project owner.
 - Never commit `.env`, `node_modules/`, `dist/`, logs, private profile data, or runtime data directories.
 - Keep `README.md`, this file, `docs/architecture.md`, `docs/configuration.md`, `docs/discord-setup.md`

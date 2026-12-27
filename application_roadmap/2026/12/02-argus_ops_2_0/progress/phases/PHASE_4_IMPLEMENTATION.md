@@ -2,7 +2,7 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_04_TASKS.md) · [Progress index](README.md)
 
-**Status:** core transport and SSH component checks verified at 630a30b. Integrated acceptance remains open; resume 09.0c1–c3. No real profile attachment.
+**Status:** native synthetic Compose workflow verified at 7527583. Remaining launch readiness is consolidated in Phase 9 cards 09.1a1–a3.
 
 - Prerequisite: Phase 3 complete.
 - First card: 04.1.
@@ -713,3 +713,36 @@ reacquire is proven. The remaining workflow is described in Phase 9 synthetic ca
 Review model per Codex thread metadata: `gpt-6.2-sol`, reasoning effort `high`, harness Codex.
 Codex performed verification and coordination only; no application source, personal profile,
 SSH identity or infrastructure changes.
+
+### Independent verification of 7527583
+
+Reviewer model `gpt-6.2-sol` (high reasoning, Codex desktop). Standard isolated gate passed with
+338 backend, 50 web, 80 worker, 16 relay, 11 egress (495 total, 8 skipped); the handoff's egress
+count of 16 was not reproduced. Both opt-in real-Pi integration tests passed. Native pilot,
+SSH smoke, backup/restore rehearsal and valid synthetic preflight all exited 0. Synthetic Discord
+configuration was rejected as expected. Scripts were exercised in a disposable Git checkout with
+the base workspace source overridden to a staged synthetic fixture. The unmodified repository
+pilot still scrubs HOST_WORKSPACE without replacing the base default, and backup rehearsal
+mounts its source root; no actual private source, profile or credential was exposed in this review.
+
+The synthetic pilot now proves a real Pi session, extension memory read/write, SSH health from Pi
+and API, and release/reacquire. Remaining deployment-specific observations: runtime is pinned to
+1.10.0, host Pi is 1.12.0; a disposable host Pi 1.12 session created a nested default session file,
+whereas discover and resume still scan only the top level. Actual browser-facing model inventory
+returned zero available entries during the running synthetic pilot. SSH probe implementation still
+uses fixed fixture health/log paths; the production workflow needs configurable real diagnostics and
+exact-approved commands. Bridge SSH responses are persisted raw; redact before Argus persistence.
+The base Compose still lacks deployable real native mounts, credentials and private TLS/auth
+composition. These are explicit pre-attachment preparation tasks, not evidence of real-profile
+parity. Worker runtime resource copying occurs at container startup, not each Pi reacquire.
+
+Owner requested latest Pi. [Official latest release](https://github.com/earendil-works/pi/releases/latest)
+and [npm versions](https://www.npmjs.com/package/@earendil-works/pi-coding-agent?activeTab=versions)
+identify 1.12.0, including the semver ReDoS fix. I changed the three Dockerfile pins to exactly 1.12.0
+in a separate disposable review checkout only. `pi --version` confirmed 1.12.0; the full standard
+verification passed (495 tests, 8 skipped), and both opt-in real-Pi integration tests passed 2/2.
+The candidate pin is qualified for implementation subject to normal supply-chain review and final
+native/SSH smoke on the committed release. No runtime source or host Pi installation was changed.
+
+Continue 09.1a1–a3 as one unattended development handoff before the owner-controlled 09.1b real
+attachment. No additional owner choices are needed for these synthetic preparation tasks.

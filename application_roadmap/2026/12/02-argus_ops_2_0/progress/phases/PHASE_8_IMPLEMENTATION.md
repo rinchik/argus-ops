@@ -172,3 +172,12 @@ pipeline was re-qualified end to end after 09.0c:
 
 Live-only blockers unchanged: 09.1–09.5 and Phase 10
 cutover require owner profile, VPN and real SSH.
+
+### Independent synthetic verification checkpoint (7527583)
+
+Standard isolated verification passed (495 tests, 8 skipped), both opt-in Pi integration tests
+passed, and native/SSH/backup smoke scripts passed from a disposable source checkout with a staged
+synthetic workspace. A review-only candidate using exact Pi 1.12.0 also passed the full standard
+suite and both real Pi integration tests. The repository pin remains 1.10.0; upgrade is assigned in
+09.1a1. Deployable private native configuration and actual profile/SSH compatibility still require
+09.1a1–a3 before owner attachment. No private data was used in this review.

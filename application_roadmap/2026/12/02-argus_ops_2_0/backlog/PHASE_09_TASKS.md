@@ -132,6 +132,11 @@ and use actual composed service tests (no mocked-only closure).
 
 ## 09.1–09.5 — Local shared-profile pilot
 
+The 09.0 fixture workflows have now been independently exercised. Start 09.1 with the synthetic
+launch preparation children below (09.1a1–a3), then perform 09.1b only after operator notice and
+controlled attachment authorization. The owner requests the latest stable security-patched Pi
+version, with a reviewed exact pin and compatibility check before attaching their existing profile.
+
 - [ ] **09.1 — Controlled shared profile attachment.** Confirm host Pi version, compatible pinned Linux
       worker, actual profile/memory/session paths, mount modes, UID/GID and reviewed resource manifest.
       After preflight, apply the owner-approved backup and Argus history procedure in
@@ -146,6 +151,79 @@ and use actual composed service tests (no mocked-only closure).
       print or copy key contents, change host SSH settings or provision new accounts.
       **Pass:** V27/V29/V31 actual scoped mount and verified relay-only identity and no undeclared host path, resource inventory accounted for,
       egress enforced, worker has no active ownership before 09.2 starts in CLI. No unreviewed extension executes.
+- [ ] **09.1a1 — Update Pi to the current reviewed stable release and qualify real layouts.**
+      Owner requires the latest security-patched Pi. At review, npm and the upstream GitHub latest
+      release identify `@earendil-works/pi-coding-agent@1.12.0` (tag `v1.12.0`, commit `145f6b3`,
+      released 2026-12-25). It fixes a semver version-range denial-of-service issue
+      ([GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6)); see the
+      [release notes](https://github.com/earendil-works/pi/releases/tag/v1.12.0) and
+      [npm versions](https://www.npmjs.com/package/@earendil-works/pi-coding-agent?activeTab=versions).
+      Host CLI version 1.12.0 was confirmed with an isolated agent directory. Upgrade every
+      Dockerfile Pi pin (runtime, worker, dev), central version/preflight checks and documentation;
+      record exact package integrity and reviewed transitive dependencies, no floating `latest`,
+      auto-update or host installs. The independent host 1.12 synthetic session probe produced a
+      nested file under the default `sessions/` directory. Current worker discovery/resume only
+      scan top-level JSONL (fork has recursive discovery). Reuse bounded, root-contained recursive
+      session discovery and native header lookup for all operations, validate stored cwd against
+      the read-only project mounts, and keep no missing-session fallback. Refresh the runtime
+      settings/skills/extensions/prompts from the authoritative profile **after each verified
+      ownership acquire**, eliminate stale removed resources, and qualify extension dependencies
+      before use. Test host 1.12 ↔ Linux 1.12 with a nested disposable native session, same ID/file
+      and real extension memory round-trip, with CLI closed before worker access. Keep actual
+      owner stores untouched. **Pass:** all Pi runtime pins match the latest reviewed stable
+      release, no unreviewed package installs, full gate and real Pi integration tests pass,
+      nested existing session and refreshed resources verified through normal service entry points.
+- [ ] **09.1a2 — Build the actual native deployment configuration and private preflight.**
+      The repository currently has only a legacy deployment Compose base and a synthetic pilot
+      overlay. Prepare a distinct deployable native configuration/template with no real secret
+      values: authenticated Argus control plane, relay-only mTLS, non-root worker, read-only
+      selected profile/resources and approved project paths, only verified session/memory state
+      writable, separately scoped fence/journal, scoped SSH secret files and exact egress targets.
+      The control plane must receive no profile/session/memory/workspace mount. Map the existing
+      configured local Ollama service without changing host Ollama/VPN; default to loopback and
+      provide the existing private VPN ingress with HTTPS, independent v2 login, Host/Origin and
+      CSRF validation. No 0.0.0.0 host publish or worker/relay shell/API port. Test rendered config
+      with dummy Mac paths and synthetic certs before any real attachment; validate actual mount
+      sources, symlinks, modes, UID/GID, manifest coverage, credential separation and local-model
+      scope, without printing private values. The existing pilot script scrubs `HOST_WORKSPACE`
+      but the base then defaults to the real workspace; override it with a staged synthetic
+      fixture and validate every bind/build source. Backup rehearsal currently mounts the live
+      repo; stage it in an isolated source copy and use reviewed existing dependencies. Prepare
+      private two-domain backup/restore with verified stopped-owner barrier, restrictive modes,
+      integrity manifests, exact replacement/rollback without stale media, and synthetic migrated
+      DB/media/profile fixtures. **Pass:** normal native deployment entry points work with synthetic
+      inputs, actual config fails closed without the required identities/manifest/TLS/local
+      endpoint, backup/restore preserves synthetic contents, no live data touched.
+- [ ] **09.1a3 — Complete the practical operator chat and SSH configuration.** The actual pilot
+      demonstrated Pi SSH health and synthetic memory, but `/v1/native-resources/models` returned
+      zero entries (controller does not receive the worker allowlist). Connect the browser model
+      selector, resource inventory and memory views to the authoritative typed worker operations;
+      no synthetic or independent profile services in a live deployment. Verify one real allowlisted
+      model is visible and selectable from the actual composed application. SSH currently uses
+      hard-coded `/srv/synthetic/health.txt` and `service.log`, even though the owner needs existing
+      infrastructure logs. Support private per-target read-only service/log configuration and
+      exact-approved, safely quoted remote diagnostic commands using the existing SSH account/key;
+      no new server users. Validate hostname/address and generated SSH config against newline/
+      option injection, strict trusted host keys, read-only credential mounts and target-specific
+      egress. Check active run and live lease again at the `/ssh` execution point, and ensure model
+      file tools cannot open credentials. Redact bounded SSH/API/bridge response bodies before
+      persistence (current response_body stores raw returned output). Test real synthetic model
+      requesting a configured service/log probe and approved remote command, operator approval
+      and denial, returned result visible in browser chat, no unauthorized command or credential
+      disclosure. Keep all existing user-facing Pi Web parity tasks active; implement independently
+      testable file/terminal/media features while preparing launch; clearly mark any remaining live
+      compatibility work for 09.5. **Pass:** actual native deployment fixture with model selection,
+      resource/skill use, native session continuation, memory, SSH from chat, approval/cancellation,
+      formatted live output and preserved statistics; full gate, both opt-in real Pi integration
+      tests, corrected native and SSH pilots, backup rehearsal and config preflight all pass with
+      Pi 1.12.0 (or the then-current reviewed stable release). Return a single verification handoff
+      before 09.1b; do not stop after each synthetic child.
+- [ ] **09.1b — Owner-controlled real attachment.** Execute the live portions of 09.1 only after
+      09.1a1–a3 pass independent verification and the owner has notice before the private backup/
+      CLI pause. Use the already agreed standard Pi agent dir, existing local Ollama endpoint,
+      read-only workspace and owner-selected existing SSH credential/target scope. Verify actual
+      store/extension compatibility, ownership and mount modes before permitting writes or real
+      diagnostics. Continue 09.2–09.5 with the owner present for the live acceptance checks.
 - [ ] **09.2 — Real bidirectional session continuity.** Follow the shared profile P5 sequence. In CLI
       select an inactive/reversible session and use a harmless exchange, close CLI, acquire web, resume
       with same session ID and existing context and perform harmless local chat. Release worker fully,

@@ -2,10 +2,10 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_09_TASKS.md) · [Progress index](README.md)
 
-**Status:** blocked on integrated native runtime qualification (Phase 4 reopened). Owner scope established; first local launch pending.
+**Status:** synthetic fixture workflows verified; native launch preparation 09.1a1–a3 pending before owner attachment.
 
 - Prerequisite: reopened Phase 4 integrated runtime gate and refreshed Phase 8 results.
-- First remaining card: 09.0c1 (authoritative profile and real browser chat).
+- First remaining card: 09.1a1 (latest reviewed Pi pin and actual native session layout).
 - Validation: pending the card-specific checks and full verification gate.
 - Deviations or blockers: incomplete native service composition, actual profile compatibility and live validation.
 
@@ -85,3 +85,20 @@ at `630a30b`. Finish 09.0c1–c3 before using any personal profile or existing S
 cards complete the real browser/native Pi/SSH workflow and correct the observed regression and
 gateway-policy gap. Owner choices already recorded remain sufficient for synthetic work; the
 real attachment and account/target verification belong to 09.1–09.5.
+
+### Latest Pi and deployment preparation
+
+Owner requests the latest stable security-patched Pi. The official
+[latest release](https://github.com/earendil-works/pi/releases/latest) and
+[npm package](https://www.npmjs.com/package/@earendil-works/pi-coding-agent?activeTab=versions)
+identify 1.12.0 at this checkpoint. Release notes include the semver security fix
+GHSA-rfgr-cjwv-66j6. Host version confirmed as 1.12.0 using a disposable agent directory.
+Current repository pin remains 1.10.0; no host or repository runtime changes were made by Codex.
+A disposable exact-pin 1.12.0 candidate passed all 495 standard tests (8 skipped) and both opt-in
+real-Pi integrations. The local model must apply the reviewed pin and requalify the composed pilot.
+
+09.1a1–a3 complete the exact reviewed upgrade and deployment readiness before the real 09.1b
+attachment. A synthetic host Pi session demonstrated nested default storage that the current
+worker's flat scan misses; actual private profile data was never accessed. The live owner scope
+remains the previously approved Mac, standard Pi profile, current local Ollama, read-only workspace,
+and existing selected SSH identities. No VPN or host configuration changes are needed.
