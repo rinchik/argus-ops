@@ -48,7 +48,7 @@ function touchesCredentialPath(call: ToolCall): boolean {
   return CREDENTIAL_PATTERNS.some((pattern) => pattern.test(serialized));
 }
 
-export const SAFE_READ_TOOLS = new Set(['read', 'grep', 'find', 'ls']);
+export const SAFE_READ_TOOLS = new Set(['read', 'grep', 'find', 'ls', 'ssh-diagnostic']);
 
 export function toolCallDigest(call: Pick<ToolCall, 'name' | 'args'>): string {
   return createHash('sha256')

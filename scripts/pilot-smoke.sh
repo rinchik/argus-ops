@@ -53,10 +53,11 @@ done < <(git -C "$REPO" ls-files -z --cached --others --exclude-standard)
 cd "$STAGE"
 CERTS=docker/certs
 PROFILE=docker/pilot-profile
-rm -rf "$CERTS" "$PROFILE" docker/pilot-fence docker/pilot-journal docker/pilot-manifest
+SSH=docker/pilot-ssh
+rm -rf "$CERTS" "$PROFILE" "$SSH" docker/pilot-fence docker/pilot-journal docker/pilot-manifest
 mkdir -p "$CERTS/bridge" "$CERTS/bridge-ca" "$CERTS/relay-bridge" \
   "$CERTS/relay-exec" "$CERTS/worker" "$CERTS/worker-ca" \
-  "$PROFILE/sessions" "$PROFILE/memory" docker/pilot-fence docker/pilot-journal docker/pilot-manifest
+  "$PROFILE/sessions" "$PROFILE/memory" "$SSH/keys" docker/pilot-fence docker/pilot-journal docker/pilot-manifest
 chmod 0777 docker/pilot-fence docker/pilot-journal
 
 gen() {
@@ -106,6 +107,15 @@ EOF
 # Synthetic skill and memory extension (09.0c1): the
 # extension writes to the shared profile memory store.
 mkdir -p "$PROFILE/skills/homelab" "$PROFILE/extensions" "$PROFILE/memory"
+ssh-keygen -t ed25519 -N '' -q -f "$SSH/keys/synthetic" || { echo 'FAIL: keygen' >&2; exit 1; }
+chmod 400 "$SSH/keys/synthetic"
+# 09.0c2: synthetic SSH target for Pi chat probes.
+# The worker-only credential root holds the synthetic
+# identity; the sshd fixture generates a matching key
+# pair at build time and ships a health file.
+cat > "$SSH/targets.json" <<EOF
+{"targets":[{"alias":"synthetic-host","host":"sshd-fixture.internal","address":"sshd-fixture","port":2222,"username":"argus-probe","identityRef":"synthetic","knownHostsRef":"known_hosts"}]}
+EOF
 cat > "$PROFILE/skills/homelab/SKILL.md" <<'EOF'
 ---
 name: homelab
@@ -216,11 +226,15 @@ awk '/^  pi-worker:/,/^volumes:/' "$RENDERED" | grep -Eq 'relay-bridge|relay-exe
   && fail 'worker mounts a relay credential directory'
 awk '/^  pi-worker:/,/^volumes:/' "$RENDERED" | grep -Fq 'docker/certs/worker' \
   || fail 'worker does not mount its own identity'
-# The worker's only networks are execution (relay) and
-# worker-egress (scoped model path); no bridge (control
-# plane) attachment is possible.
-worker_networks=$(awk '/^  pi-worker:/,/^volumes:/' "$RENDERED" | grep -A2 '^    networks:' | grep -E '^      [a-z]' | sed 's/:.*//' | tr -d ' ' | sort | tr '\n' ' ')
-[ "$worker_networks" = 'execution worker-egress ' ] || fail "worker networks are not isolated: $worker_networks"
+# The worker's networks are execution (relay),
+# worker-egress (scoped model path) and ssh (declared
+# synthetic target); no bridge (control plane) or model
+# attachment is possible.
+worker_networks=$(awk '/^  pi-worker:/{f=1;print;next} f&&/^  [a-z]/{f=0} f' "$RENDERED" \
+  | awk '/^    networks:/{n=1;next} n&&/^      - [a-z]/{print $2;next} n&&/^      [a-z]/{gsub(/:.*/,"",$1);print $1;next} n&&/^    [a-z]/{n=0}' \
+  | sort | tr '\n' ' ')
+[ "$worker_networks" = 'execution ssh worker-egress ' ] || fail "worker networks are not isolated: $worker_networks"
+
 rm -f "$RENDERED"
 
 docker compose -p "$PROJECT" -f compose.yaml -f compose.pilot.yaml \
@@ -244,6 +258,16 @@ for _ in $(seq 1 30); do
 done
 api http://127.0.0.1:8090/v1/runner/status | grep -q '"connected":true'
 
+for _ in $(seq 1 30); do
+  docker exec "${PROJECT}-sshd-fixture-1" sh -c 'test -f /etc/ssh/ssh_host_ed25519_key.pub' 2>/dev/null && break
+  sleep 2
+done
+# Write known_hosts inside the worker (uid 1000) so the
+# credential ownership check passes.
+HOST_KEY=$(docker exec "${PROJECT}-sshd-fixture-1" cat /etc/ssh/ssh_host_ed25519_key.pub)
+docker exec "${PROJECT}-pi-worker-1" sh -c \
+  "printf 'sshd-fixture %s\n' '$HOST_KEY' > /synthetic/ssh/keys/known_hosts && chmod 400 /synthetic/ssh/keys/known_hosts"
+
 api -H 'content-type: application/json' -X POST http://127.0.0.1:8090/v1/pi-profile/acquire \
   -d '{"owner":"browser","nonce":"pilot-nonce-12345"}' >/dev/null
 
@@ -261,6 +285,7 @@ submit_and_wait() {
     sleep 1
   done
   [ "$status" = completed ] || { echo "task $task_id ended: ${status:-timeout}" >&2; exit 1; }
+  printf '%s' "$task_id"
 }
 
 # 04.9e7a: direct worker->model access must fail (no
@@ -339,6 +364,10 @@ api "http://127.0.0.1:8090/v1/tasks/$READ_TASK" | grep -q 'synthetic-memory-valu
 [ "$(grep -c '"role":"user"' "$PROFILE/sessions/seed.jsonl")" -eq 5 ] \
   || { echo 'FAIL: expected seed + 4 turns in one session file' >&2; exit 1; }
 
+SSH_TASK=$(submit_and_wait '[ssh] check health')
+api "http://127.0.0.1:8090/v1/tasks/$SSH_TASK" | grep -q 'ssh health: synthetic-healthy' \
+  || { echo 'FAIL: Pi SSH diagnostic did not report health' >&2; exit 1; }
+
 submit_and_wait 'hello pilot'
 
 # [tool] must genuinely request the marker, be denied, and
@@ -357,6 +386,16 @@ docker compose -p "$PROJECT" exec -T pi-worker \
 api -H 'content-type: application/json' -X POST http://127.0.0.1:8090/v1/pi-profile/release -d '{}' >/dev/null \
   || { echo 'FAIL: release failed' >&2; exit 1; }
 sleep 3
+for _ in $(seq 1 30); do
+  docker exec "${PROJECT}-sshd-fixture-1" sh -c 'test -f /etc/ssh/ssh_host_ed25519_key.pub' 2>/dev/null && break
+  sleep 2
+done
+docker exec "${PROJECT}-sshd-fixture-1" cat /etc/ssh/ssh_host_ed25519_key.pub \
+  > "$SSH/keys/known_hosts.tmp"
+printf 'sshd-fixture %s\n' "$(cat "$SSH/keys/known_hosts.tmp")" > "$SSH/keys/known_hosts"
+rm -f "$SSH/keys/known_hosts.tmp"
+chmod 400 "$SSH/keys/known_hosts"
+
 api -H 'content-type: application/json' -X POST http://127.0.0.1:8090/v1/pi-profile/acquire \
   -d '{"owner":"browser","nonce":"pilot-nonce-67890"}' >/dev/null \
   || { echo 'FAIL: reacquire failed' >&2; exit 1; }

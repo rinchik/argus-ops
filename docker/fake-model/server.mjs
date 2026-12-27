@@ -84,6 +84,15 @@ createServer((req, res) => {
         } else if (lastToolResultText(body).includes('synthetic-memory-value')) {
           res.write(chunk({ content: 'memory value: synthetic-memory-value' }));
           res.write(chunk({}, 'stop'));
+        } else if (prompt.includes('[ssh]')) {
+          for (const part of toolCallChunk('call_ssh', 'ssh-diagnostic', {
+            alias: 'synthetic-host',
+            probe: 'health',
+          }))
+            res.write(part);
+        } else if (lastToolResultText(body).includes('synthetic-healthy')) {
+          res.write(chunk({ content: 'ssh health: synthetic-healthy' }));
+          res.write(chunk({}, 'stop'));
         } else if (prompt.includes('[tool]')) {
           res.write(
             chunk({

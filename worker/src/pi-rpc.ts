@@ -28,6 +28,12 @@ export interface PiRpcOptions {
   readonly toolGate?: ToolGate;
   /** Extra reviewed env for extensions (e.g. ARGUS_MEMORY_FILE). */
   readonly extensionEnv?: Readonly<Record<string, string>>;
+  /** Structured SSH read-only probe executor (09.0c2). */
+  readonly sshProbe?: (request: {
+    alias: string;
+    probe: 'health' | 'log-tail';
+    lines?: number;
+  }) => Promise<{ output: string }>;
   /** Explicit project-trust decision. Default false (--no-approve). */
   readonly trustProject?: boolean;
   /** Test override for the gate extension file. */
@@ -71,6 +77,14 @@ export class PiRpcProcess implements PiProcess {
 
   constructor(private readonly options: PiRpcOptions) {}
 
+  private sshExtensionFile(): string {
+    for (const ext of ['.ts', '.js']) {
+      const candidate = fileURLToPath(new URL(`./pi-extension/argus-ssh${ext}`, import.meta.url));
+      if (existsSync(candidate)) return candidate;
+    }
+    return fileURLToPath(new URL('./pi-extension/argus-ssh.js', import.meta.url));
+  }
+
   private gateExtensionFile(): string {
     if (this.options.gateExtensionPath) return this.options.gateExtensionPath;
     // Source layout under Vitest (worker/src) and compiled layout
@@ -93,7 +107,7 @@ export class PiRpcProcess implements PiProcess {
         const presented = Buffer.from(String(req.headers['authorization'] ?? ''));
         if (
           req.method !== 'POST' ||
-          req.url !== '/gate' ||
+          (req.url !== '/gate' && req.url !== '/ssh') ||
           presented.length !== expected.length ||
           !timingSafeEqual(presented, expected)
         ) {
@@ -112,6 +126,48 @@ export class PiRpcProcess implements PiProcess {
           chunks.push(chunk);
         });
         req.on('end', async () => {
+          if (req.url === '/ssh') {
+            // Allowlisted read-only SSH probes only (09.0c2).
+            // The handler re-validates the alias against the
+            // target declaration and rejects anything else.
+            if (!this.options.sshProbe) {
+              res.writeHead(200, { 'content-type': 'application/json' });
+              res.end(JSON.stringify({ allow: false, reason: 'ssh probes are not wired' }));
+              return;
+            }
+            let parsed: unknown;
+            try {
+              parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+            } catch {
+              res.writeHead(400, { 'content-type': 'application/json' });
+              res.end(JSON.stringify({ allow: false, reason: 'invalid request' }));
+              return;
+            }
+            const call = parsed as { alias?: unknown; probe?: unknown; lines?: unknown };
+            if (
+              typeof call.alias !== 'string' ||
+              (call.probe !== 'health' && call.probe !== 'log-tail') ||
+              (call.lines !== undefined &&
+                (typeof call.lines !== 'number' || call.lines < 1 || call.lines > 200))
+            ) {
+              res.writeHead(200, { 'content-type': 'application/json' });
+              res.end(JSON.stringify({ allow: false, reason: 'probe is not allowlisted' }));
+              return;
+            }
+            try {
+              const result = await this.options.sshProbe({
+                alias: call.alias,
+                probe: call.probe,
+                lines: typeof call.lines === 'number' ? call.lines : undefined,
+              });
+              res.writeHead(200, { 'content-type': 'application/json' });
+              res.end(JSON.stringify({ allow: true, output: result.output }));
+            } catch {
+              res.writeHead(200, { 'content-type': 'application/json' });
+              res.end(JSON.stringify({ allow: false, reason: 'ssh probe failed' }));
+            }
+            return;
+          }
           let parsed: unknown;
           try {
             parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
@@ -226,6 +282,7 @@ export class PiRpcProcess implements PiProcess {
           '--session-dir',
           this.options.sessionDir,
           ...(this.options.toolGate ? ['--extension', this.gateExtensionFile()] : []),
+          ...(this.options.sshProbe ? ['--extension', this.sshExtensionFile()] : []),
         ],
         {
           cwd: this.options.cwd,

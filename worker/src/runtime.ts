@@ -11,6 +11,7 @@ import { loadProviderPolicy } from './policy.js';
 import { validateWorkerAccess, type JournalSnapshot } from './profile-ownership.js';
 import { fenceLeaseCheck } from './ownership.js';
 import { assertMountManifest, loadMountManifest } from './mount-policy.js';
+import { createSshProbeHandler } from './ssh/execution.js';
 
 /**
  * Materialize a writable Pi agent dir from a (possibly
@@ -98,6 +99,13 @@ export function createWorkerRuntime(
     : options.journalSnapshot !== undefined
       ? () => validateWorkerAccess(options.journalSnapshot!, options.fenceNonceHash ?? null)
       : (options.leaseCheck ?? fenceLeaseCheck(config.fenceDir ?? '/var/lib/argus/fence'));
+  const sshProbe =
+    config.sshTargetsFile && config.sshCredentialRoot
+      ? createSshProbeHandler({
+          targetsFile: config.sshTargetsFile,
+          credentialRoot: config.sshCredentialRoot,
+        })
+      : undefined;
   const pi = new PiRpcProcess({
     piExecutable: config.piExecutable,
     argsPrefix: options.piArgsPrefix,
@@ -110,6 +118,7 @@ export function createWorkerRuntime(
     modelAllowlist: policy.allowedModels,
     endpointAllowlist: policy.allowedEndpoints,
     toolGate: new ToolGate(grantCheck),
+    sshProbe,
     extensionEnv: process.env['ARGUS_MEMORY_FILE']
       ? { ARGUS_MEMORY_FILE: process.env['ARGUS_MEMORY_FILE'] }
       : undefined,
@@ -131,6 +140,7 @@ export function createWorkerRuntime(
       }
     },
     grants: grantStore,
+    sshProbe,
   };
   const server = createExecutionServer(serverConfig, pi);
   return {

@@ -22,11 +22,18 @@ function main(): void {
   }
   if (config.sshOnly) {
     // Diagnostics-only worker (09.0b): typed execution server
-    // with SSH probes only. No Pi, no TLS requirement, but
-    // every command still re-verifies the cooperative fence.
+    // with SSH probes only. mTLS is required; every command
+    // still re-verifies the cooperative fence.
     const targetsFile = config.sshTargetsFile;
     const credentialRoot = config.sshCredentialRoot;
     const fenceDir = config.fenceDir;
+    if (
+      !config.executionCertFile ||
+      !config.executionKeyFile ||
+      !config.allowedClientFingerprints.length
+    ) {
+      throw new Error('ssh-only mode requires mTLS cert, key and execution client fingerprints');
+    }
     if (!targetsFile || !credentialRoot || !fenceDir) {
       throw new Error(
         'ssh-only worker requires WORKER_SSH_TARGETS_FILE, WORKER_SSH_CREDENTIAL_ROOT, and WORKER_FENCE_DIR',

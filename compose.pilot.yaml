@@ -87,6 +87,8 @@ services:
       WORKER_PI_AGENT_DIR: /synthetic/pi-agent
       WORKER_PI_SESSION_DIR: /synthetic/pi-agent/sessions
       ARGUS_MEMORY_FILE: /synthetic/pi-agent/memory/synthetic-memory.json
+      WORKER_SSH_TARGETS_FILE: /synthetic/ssh/targets.json
+      WORKER_SSH_CREDENTIAL_ROOT: /synthetic/ssh/keys
       WORKER_EXECUTION_CERT_FILE: /run/worker/worker.crt
       WORKER_EXECUTION_KEY_FILE: /run/worker/worker.key
       WORKER_PROVIDER_ENDPOINTS: http://fake-model:11434/v1
@@ -105,11 +107,27 @@ services:
       - ./docker/pilot-manifest/manifest.json:/synthetic/manifest.json:ro
       - ./docker/certs/worker:/run/worker:ro
       - ./docker/pilot-journal:/synthetic/journal
+      - ./docker/pilot-ssh:/synthetic/ssh
     depends_on:
       pi-egress:
         condition: service_started
       fake-model:
         condition: service_started
+    networks:
+      - execution
+      - worker-egress
+      - ssh
+
+  sshd-fixture:
+    build:
+      context: ./docker/sshd-fixture
+    image: argus-sshd-fixture-pilot:${PILOT_TAG:-pilot}
+    environment:
+      SSH_HOST_KEY_SEED: pilot
+    volumes:
+      - ./docker/pilot-ssh/keys/synthetic.pub:/run/authorized_key:ro
+    networks:
+      - ssh
 
   pi-egress:
     image: argus-egress-pilot:isolated
@@ -131,3 +149,6 @@ volumes:
 networks:
   model:
     internal: true
+  ssh:
+    internal: true
+    name: ${PILOT_PROJECT:-argus-ops-pilot}-ssh
