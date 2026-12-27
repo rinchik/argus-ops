@@ -46,7 +46,7 @@ before attaching the real shared profile or selecting actual SSH identities.
       the separate local-inference contract. **Pass:** synthetic key/config/known-hosts fixtures work
       from the non-root worker, unknown or changed host keys and inaccessible credentials fail closed,
       arbitrary target/port/forwarding and broad credential mounts are denied; no owner key is used.
-- [ ] **09.0b — Integrated browser SSH diagnostics.** Use a disposable synthetic SSH server, generated
+- [x] **09.0b — Integrated browser SSH diagnostics.** Use a disposable synthetic SSH server, generated
       fixture key and known-hosts entry in an isolated Compose test. From the actual browser/API →
       relay → Pi worker path, ask the local-model fixture to SSH to the approved alias and read a
       synthetic service log or health status. Reuse the normal Pi tool, task, event, redaction and
@@ -69,7 +69,7 @@ server using this implementation. Finish these slices in one synthetic developme
 Phase 4 parents and 09.0b open until 09.0c3. Reuse working modules. Focus on the owner's core workflow
 and use actual composed service tests (no mocked-only closure).
 
-- [ ] **09.0c1 — Authoritative profile and real browser chat.** `prepareRuntimeAgentDir` currently
+- [x] **09.0c1 — Authoritative profile and real browser chat.** `prepareRuntimeAgentDir` currently
       copies only `settings.json`/`models.json`; skills, extensions, prompt templates and memory
       state are omitted. Implement a scoped worker-only mechanism that loads the original reviewed
       resources, with Linux dependencies/caches separate and the authoritative session/memory
@@ -86,7 +86,7 @@ and use actual composed service tests (no mocked-only closure).
       remains authoritative, and two browser turns append to the same native session file. React
       components/fixture JSON panels alone do not demonstrate this. Keep standalone file/terminal/
       media parity explicitly open for 09.5 if unavailable; core Pi tools must work in chat.
-- [ ] **09.0c2 — Authenticated SSH from the actual Pi chat.** The normal worker runtime has no
+- [x] **09.0c2 — Authenticated SSH from the actual Pi chat.** The normal worker runtime has no
       `sshProbe` handler; `WORKER_SSH_ONLY` disables TLS and fingerprint checks and the direct
       unauthenticated fixture call succeeds without approval. The current two probes hard-code
       `/srv/synthetic` paths and the browser/agent has no SSH tool integration. Use a reviewed
@@ -105,7 +105,7 @@ and use actual composed service tests (no mocked-only closure).
       → approval if required → authenticated SSH worker → synthetic sshd → model interprets the
       returned log output, with no raw request bypass, stale grant or unknown target. No real key or
       host. Close 09.0b with this evidence.
-- [ ] **09.0c3 — Final safety and restart checks.** In the synthetic pilot, direct worker access
+- [x] **09.0c3 — Final safety and restart checks.** In the synthetic pilot, direct worker access
       to fake-model `/api/pull` is now blocked and inspected CONNECT returns 403; absolute-URI
       forwarding still returned 200 for a null model. Apply the same exact endpoint/port/method/
       path/model schema (including missing/invalid model denial and pinned resolved IP) to both
@@ -122,6 +122,13 @@ and use actual composed service tests (no mocked-only closure).
       SSH pilot with actual services; no mock-only results. Record exact outcomes. Close Phase 4
       parents and 09.0 only when these pass, refresh Phase 8 evidence and progress index, and return
       a handoff before 09.1. No real profile, SSH credential or infrastructure attachment yet.
+
+  **Evidence (2026-12-27):** 09.0c1 `071bb83`, 09.0c2 `137b49d`, 09.0c3 `ccce191`.
+  Pilot smoke PASS proves: extension memory round-trip via approval, Pi SSH
+  diagnostic, approval-gated /v1/ssh/diagnostics, worker fork, thinking level,
+  live Chat events, acquire→chat→release→reacquire→chat. Egress null-model
+  bypass closed (`eb01d77`). Preflight/backup tooling `1e76d7a`. Phase 4
+  parents closed. 09.1+ remain live-only (owner profile/VPN/real SSH).
 
 ## 09.1–09.5 — Local shared-profile pilot
 

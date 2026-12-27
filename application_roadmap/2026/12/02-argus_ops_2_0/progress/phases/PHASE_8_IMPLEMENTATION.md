@@ -155,3 +155,19 @@ Final gate at close: ./scripts/verify.sh exit 0 — backend
 
 Next: Phase 9 — Shared profile pilot (operator live scope;
 most cards require owner-approved live checks).
+
+## Evidence refresh (2026-12-27, 09.0c close)
+
+Phase 8 synthetic evidence still stands; the native
+pipeline was re-qualified end to end after 09.0c:
+- `./scripts/verify.sh` exit 0 (backend 338, web 50,
+  worker 80, relay 16, egress 16 passed).
+- `scripts/pilot-smoke.sh` PASS (real Compose entry
+  points, pinned Pi 1.10, synthetic model/SSH).
+- `scripts/ssh-smoke.sh` PASS.
+- Opt-in real-Pi integration tests: native-pipeline
+  1/1, approval-handoff 1/1.
+- `scripts/backup-rehearsal.sh` PASS.
+
+Live-only blockers unchanged: 09.1–09.5 and Phase 10
+cutover require owner profile, VPN and real SSH.
