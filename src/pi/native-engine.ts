@@ -149,14 +149,15 @@ export class NativeEngine implements PiEngine {
    * missing response; never replays.
    */
   private async dispatchAndAwait(
-    op: 'discover' | 'new_session' | 'fork_session',
+    op: 'discover' | 'new_session' | 'fork_session' | 'list_models',
     fields: Record<string, unknown>,
     timeoutMs = 15_000,
+    requireOwnership = true,
   ): Promise<Record<string, unknown>> {
     if (!this.runnerConnected()) {
       throw new TaskError('runner_offline', 'runner is disconnected; dispatch is unavailable');
     }
-    if (this.canDispatch && !this.canDispatch()) {
+    if (requireOwnership && this.canDispatch && !this.canDispatch()) {
       throw new TaskError('ownership_denied', 'profile is not owned by the browser');
     }
     const commandId = randomUUID();
@@ -212,6 +213,15 @@ export class NativeEngine implements PiEngine {
         typeof (s as { title?: unknown }).title === 'string' &&
         typeof (s as { messageCount?: unknown }).messageCount === 'number',
     );
+  }
+
+  /** Worker-authoritative allowlisted model ids (09.1a3).
+   *  Read-only metadata: no ownership lease is required, so
+   *  the browser selector works before acquire. */
+  async listModels(): Promise<string[]> {
+    const response = await this.dispatchAndAwait('list_models', {}, 15_000, false);
+    const models = response['models'];
+    return Array.isArray(models) ? models.filter((m): m is string => typeof m === 'string') : [];
   }
 
   /** Fork a session in the worker; returns the fork's new id. */

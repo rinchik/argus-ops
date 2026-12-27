@@ -83,7 +83,7 @@ EXEC_FP=$(fp relay-exec)
 cat > "$CERTS/bridge/identities.json" <<EOF
 [{"fingerprint":"$BRIDGE_FP","role":"bridge-client","label":"pilot-relay","workerId":"worker-1","epoch":1}]
 EOF
-printf 'ARGUS_API_TOKEN=pilot-synthetic-token\nARGUS_BRIDGE_ENABLED=true\n' > docker/pilot.env
+printf 'ARGUS_API_TOKEN=pilot-synthetic-token\nARGUS_BRIDGE_ENABLED=true\nARGUS_PI_ALLOWED_MODELS=fake-1\nARGUS_PI_ALLOWED_ENDPOINTS=http://fake-model:11434/v1\n' > docker/pilot.env
 printf '# relay needs no secrets beyond its client keys (mounted).\n' > docker/pilot-relay.env
 printf 'WORKER_EXECUTION_CLIENT_FINGERPRINTS=%s\n' "$EXEC_FP" > docker/pilot-worker.env
 
@@ -270,6 +270,11 @@ docker exec "${PROJECT}-pi-worker-1" sh -c \
 
 api -H 'content-type: application/json' -X POST http://127.0.0.1:8090/v1/pi-profile/acquire \
   -d '{"owner":"browser","nonce":"pilot-nonce-12345"}' >/dev/null
+
+# 09.1a3: the model selector must see the worker allowlist,
+# not an empty controller list.
+api http://127.0.0.1:8090/v1/native-resources/models | grep -q 'fake-1' \
+  || { echo 'FAIL: native model list is empty' >&2; exit 1; }
 
 submit_and_wait() {
   prompt=$1

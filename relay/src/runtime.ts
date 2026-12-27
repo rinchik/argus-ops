@@ -370,6 +370,15 @@ function toExecutionInput(
       op: 'discover',
     };
   }
+  if (request['op'] === 'list_models') {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'list_models',
+    };
+  }
   // Legacy minimal payload { prompt } from the pre-04.9c engine.
   if (typeof request['prompt'] === 'string') {
     return {

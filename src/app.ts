@@ -226,6 +226,8 @@ export async function createApp(
       : {}),
     ingest,
     taskOps,
+    allowedModels: config.pi.allowedModels,
+    allowedEndpoints: config.pi.allowedEndpoints,
     nativeSessionDir: config.native.sessionDir,
     ...(nativeEngine
       ? {

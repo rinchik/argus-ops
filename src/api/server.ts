@@ -529,6 +529,7 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
   registerNativeResourceRoutes(app, {
     allowedModels: options.allowedModels ?? [],
     allowedEndpoints: options.allowedEndpoints ?? [],
+    ...(options.nativeEngine ? { modelProvider: () => options.nativeEngine!.listModels() } : {}),
     skills: options.skills ?? [],
     resourceProvider: options.resourceProvider,
   });

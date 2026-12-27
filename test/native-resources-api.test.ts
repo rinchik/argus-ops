@@ -90,4 +90,33 @@ describe('native resources API (05.4)', () => {
       ).statusCode,
     ).toBe(202);
   });
+
+  it('prefers the worker model list and falls back when unreachable (09.1a3)', async () => {
+    const { default: Fastify } = await import('fastify');
+    const { registerNativeResourceRoutes } = await import('../src/api/routes/native-resources.js');
+    const workerApp = Fastify();
+    registerNativeResourceRoutes(workerApp, {
+      allowedModels: ['controller-mirror'],
+      allowedEndpoints: [],
+      skills: [],
+      modelProvider: () => Promise.resolve(['worker-model-1']),
+    });
+    const res = await workerApp.inject({ method: 'GET', url: '/v1/native-resources/models' });
+    expect(res.json()).toMatchObject({ models: [{ id: 'worker-model-1' }] });
+    await workerApp.close();
+
+    const fallbackApp = Fastify();
+    registerNativeResourceRoutes(fallbackApp, {
+      allowedModels: ['controller-mirror'],
+      allowedEndpoints: [],
+      skills: [],
+      modelProvider: () => Promise.reject(new Error('worker unreachable')),
+    });
+    const fallback = await fallbackApp.inject({
+      method: 'GET',
+      url: '/v1/native-resources/models',
+    });
+    expect(fallback.json()).toMatchObject({ models: [{ id: 'controller-mirror' }] });
+    await fallbackApp.close();
+  });
 });

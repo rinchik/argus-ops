@@ -4,6 +4,9 @@ import type { FastifyInstance } from 'fastify';
 export interface NativeResourceOptions {
   readonly allowedModels: readonly string[];
   readonly allowedEndpoints: readonly string[];
+  /** Authoritative worker model query (09.1a3); falls back
+   *  to `allowedModels` when the worker is unreachable. */
+  readonly modelProvider?: () => Promise<readonly string[]>;
   readonly skills: readonly { name: string; description: string }[];
   /** Worker discovery rows (task 05.5); empty until wired. */
   readonly resourceProvider?: () => readonly Record<string, unknown>[];
@@ -46,9 +49,22 @@ export function registerNativeResourceRoutes(
     return reply.send({ resources: options.resourceProvider?.() ?? [] });
   });
 
+  async function resolveModels(): Promise<readonly string[]> {
+    if (options.modelProvider) {
+      try {
+        const fromWorker = await options.modelProvider();
+        if (fromWorker.length > 0) return fromWorker;
+      } catch {
+        // Worker unreachable: fall back to the configured mirror.
+      }
+    }
+    return options.allowedModels;
+  }
+
   app.get('/v1/native-resources/models', async (_req, reply) => {
+    const models = await resolveModels();
     return reply.send({
-      models: options.allowedModels.map((id) => ({ id, provider: 'local', available: true })),
+      models: models.map((id) => ({ id, provider: 'local', available: true })),
       thinkingLevels: THINKING_LEVELS,
     });
   });
@@ -68,7 +84,8 @@ export function registerNativeResourceRoutes(
         .code(400)
         .send({ error: { code: 'invalid_body', message: 'model is required' } });
     }
-    if (!options.allowedModels.includes(parsed.data.model)) {
+    const models = await resolveModels();
+    if (!models.includes(parsed.data.model)) {
       return reply
         .code(403)
         .send({ error: { code: 'model_denied', message: 'model is not in the local allowlist' } });

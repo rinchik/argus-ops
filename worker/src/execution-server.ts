@@ -160,13 +160,29 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         request.op !== 'discover' &&
         request.op !== 'ssh_probe' &&
         request.op !== 'new_session' &&
-        request.op !== 'fork_session'
+        request.op !== 'fork_session' &&
+        request.op !== 'list_models'
       ) {
         sendJson(res, 501, { error: `operation '${request.op}' is not handled by the worker` });
         return;
       }
-      if (!leaseHeld(request.epoch)) {
+      // list_models is read-only allowlist metadata: it needs no
+      // ownership lease, so the browser selector can render
+      // before acquire. Every effect-bearing op still checks.
+      if (request.op !== 'list_models' && !leaseHeld(request.epoch)) {
         sendJson(res, 403, { error: 'ownership lease not held' });
+        return;
+      }
+      if (request.op === 'list_models') {
+        journal.markDone(request.id, sha256Hex(raw));
+        sendJson(res, 200, {
+          protocolVersion: PROTOCOL_VERSION,
+          kind: 'response',
+          id: request.id,
+          epoch: request.epoch,
+          op: 'list_models',
+          models: config.modelAllowlist ?? [],
+        });
         return;
       }
       if (request.op === 'submit' && config.modelAllowlist) {

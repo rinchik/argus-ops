@@ -22,7 +22,8 @@ export interface ExecutionClient {
       | 'discover'
       | 'ssh_probe'
       | 'new_session'
-      | 'fork_session';
+      | 'fork_session'
+      | 'list_models';
     sessionId?: string;
     prompt?: string;
     modelId?: string;
