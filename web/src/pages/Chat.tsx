@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError } from '../api/client.js';
 import type { Message, Task } from '../api/types.js';
+import type { NativeSessionSummary } from '../api/client.js';
 import { CopyButton, EmptyState, ErrorState, Loading } from '../components/ui.js';
 import { MarkdownView } from '../components/MarkdownView.js';
 import { Attachments } from '../components/Attachments.js';
@@ -21,6 +22,9 @@ export function Chat() {
   const [sending, setSending] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [nativeMode, setNativeMode] = useState(false);
+  const [nativeSessions, setNativeSessions] = useState<NativeSessionSummary[]>([]);
+  const [selectedRef, setSelectedRef] = useState<string>('');
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const refresh = useCallback(async (id: string) => {
@@ -39,6 +43,21 @@ export function Chat() {
 
   useEffect(() => {
     let cancelled = false;
+    // Native mode: the worker/bridge is connected; turns bind
+    // to a mapped Pi session instead of the legacy pipeline.
+    api
+      .runnerStatus()
+      .then(async (status) => {
+        if (cancelled || !status.connected || status.synthetic) return;
+        const page = await api.nativeSessions();
+        if (cancelled) return;
+        setNativeSessions(page.items);
+        setSelectedRef(page.items[0]?.ref ?? '');
+        setNativeMode(true);
+      })
+      .catch(() => {
+        // Legacy mode when the runner is offline/unconfigured.
+      });
     api
       .conversations({ limit: 200 })
       .then((page) => {
@@ -82,6 +101,9 @@ export function Chat() {
         ...(text ? { prompt: text } : {}),
         conversationId: conversationId ?? undefined,
         ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
+        ...(nativeMode && selectedRef
+          ? { nativeSessionRef: selectedRef, idempotencyKey: crypto.randomUUID() }
+          : {}),
       });
       if (result.conversation_id) {
         setConversationId(result.conversation_id);
@@ -171,6 +193,27 @@ export function Chat() {
             </li>
           ))}
         </ol>
+      ) : null}
+      {nativeMode ? (
+        <label>
+          Native session
+          <select
+            aria-label="Native session"
+            value={selectedRef}
+            onChange={(e) => setSelectedRef(e.target.value)}
+            disabled={nativeSessions.length === 0}
+          >
+            {nativeSessions.length === 0 ? (
+              <option value="">No native sessions mapped yet</option>
+            ) : (
+              nativeSessions.map((session) => (
+                <option key={session.ref} value={session.ref}>
+                  {session.title ?? session.ref.slice(0, 8)}…
+                </option>
+              ))
+            )}
+          </select>
+        </label>
       ) : null}
       <form
         className="filter-bar"

@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { Sidebar } from '../features/workspace/Sidebar.js';
+import {
+  createMockWorkspacePort,
+  type WorkspacePort,
+} from '../features/workspace/workspace-port.js';
 
 const NAV = [
   { to: '/', label: 'Overview', end: true },
@@ -23,7 +27,11 @@ export function getTheme(): Theme {
   }
 }
 
-export function Layout() {
+export function Layout({
+  workspacePort = createMockWorkspacePort(),
+}: {
+  workspacePort?: WorkspacePort;
+} = {}) {
   const [theme, setTheme] = useState<Theme>(() => getTheme());
   const [navOpen, setNavOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -66,7 +74,7 @@ export function Layout() {
             ))}
           </ul>
         </nav>
-        <Sidebar />
+        <Sidebar port={workspacePort} />
         <p className="sidebar-note">Read-only · Local only · No login</p>
       </aside>
       <div className="main-column">

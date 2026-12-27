@@ -6,6 +6,16 @@ import type {
   NativeSession,
   NativeTool,
 } from './native-types.js';
+
+export interface NativeSessionSummary {
+  ref: string;
+  title: string | null;
+  projectScope: string | null;
+  busy: boolean;
+  messageCount: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
 import type {
   Analytics,
   Approval,
@@ -180,8 +190,23 @@ export const api = {
   resources: () => apiFetch<ResourceInventory>('/v1/resources'),
   /** Web-chat write endpoints (Phase 7). Bearer token from localStorage
    *  when stored; never placed in a URL. */
-  submitTask: (body: { prompt?: string; conversationId?: string; attachmentIds?: string[] }) =>
-    apiWrite<{ task: Task; conversation_id: string | null }>('/v1/tasks', body),
+  submitTask: (body: {
+    prompt?: string;
+    conversationId?: string;
+    attachmentIds?: string[];
+    nativeSessionRef?: string;
+    model?: string;
+    idempotencyKey?: string;
+  }) =>
+    apiWrite<{
+      task?: Task;
+      conversation_id: string | null;
+      taskId?: string;
+      nativeSessionId?: string;
+    }>('/v1/tasks', body),
+  runnerStatus: () => apiFetch<{ connected: boolean; synthetic: boolean }>('/v1/runner/status'),
+  nativeSessions: () =>
+    apiFetch<{ items: NativeSessionSummary[] }>('/v1/native-sessions', { limit: 50 }),
   continueTask: (id: string, prompt: string) =>
     apiWrite<{ task: Task; conversation_id: string }>(`/v1/tasks/${id}/continue`, { prompt }),
   cancelTask: (id: string) =>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { sessionStatus } from './api/client.js';
 import { Layout } from './components/Layout.js';
+import { createApiWorkspacePort } from './features/workspace/api-port.js';
 import { Overview } from './pages/Overview.js';
 import { Tasks } from './pages/Tasks.js';
 import { TaskDetail } from './pages/TaskDetail.js';
@@ -47,7 +48,7 @@ export function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route element={<Layout />}>
+        <Route element={<Layout workspacePort={createApiWorkspacePort()} />}>
           <Route index element={<Overview />} />
           <Route path="chat" element={<Chat />} />
           <Route path="tasks" element={<Tasks />} />

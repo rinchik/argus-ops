@@ -18,7 +18,7 @@ export interface NativeProject {
   lastActiveAt: string | null;
 }
 
-export type NativeSessionStatus = 'idle' | 'streaming' | 'error' | 'unavailable';
+export type NativeSessionStatus = 'idle' | 'streaming' | 'busy' | 'error' | 'unavailable';
 
 export interface NativeSession {
   id: string;
