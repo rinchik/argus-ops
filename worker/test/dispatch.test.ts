@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -138,7 +138,10 @@ describe('execution dispatch (04.9b)', () => {
       });
     try {
       expect((await post(submitBody({ modelId: 'cloud-model' }))).status).toBe(403);
-      expect((await post(submitBody({ op: 'discover', id: 'cmd-2' }))).status).toBe(501);
+      expect(
+        (await post(submitBody({ op: 'events', id: 'cmd-2', runId: 'run-cmd-1', afterCursor: 0 })))
+          .status,
+      ).toBe(501);
       lease = false;
       expect((await post(submitBody())).status).toBe(403);
       lease = true;
@@ -307,5 +310,30 @@ describe('execution grant commands (04.9e4)', () => {
     } finally {
       server.close();
     }
+  });
+});
+
+describe('worker session discovery (04.9e7c)', () => {
+  it('lists Pi session files by header id', async () => {
+    const { discoverSessions } = await import('../src/execution-server.js');
+    dir = mkdtempSync(join(tmpdir(), 'argus-sessions-'));
+    writeFileSync(
+      join(dir, '2026-12-27T00-00-00-000Z_header-1.jsonl'),
+      [
+        JSON.stringify({
+          type: 'session',
+          version: 3,
+          id: 'header-1',
+          timestamp: '2026-12-27T00:00:00Z',
+        }),
+        JSON.stringify({ type: 'message', role: 'user', content: 'hi' }),
+        JSON.stringify({ type: 'message', role: 'assistant', content: 'yo' }),
+        '',
+      ].join('\n'),
+    );
+    expect(discoverSessions(dir)).toEqual([
+      { id: 'header-1', title: 'header-1', status: 'idle', messageCount: 2 },
+    ]);
+    expect(discoverSessions(join(dir, 'missing'))).toEqual([]);
   });
 });

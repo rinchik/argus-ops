@@ -3,6 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, MEDIA_DIR, type AppConfig, type ConfigOverrides } from './config/index.js';
+import { FileSessionManager } from './sessions/file-registry.js';
 import { createLogger, type Logger } from './logging/logger.js';
 import { MetricsRegistry } from './metrics/registry.js';
 import { openDatabase } from './db/connection.js';
@@ -221,8 +222,11 @@ export async function createApp(
       : {}),
     ingest,
     taskOps,
+    nativeSessionDir: config.native.sessionDir,
     nativeDispatch: nativeEngine
       ? new NativeDispatch(store, taskOps, {
+          sessionExists: (nativeId) =>
+            new FileSessionManager(config.native.sessionDir).list().some((s) => s.id === nativeId),
           runnerConnected: () => {
             const hb = store.lastBridgeHeartbeat();
             return (

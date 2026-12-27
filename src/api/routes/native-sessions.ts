@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Store } from '../../db/store.js';
@@ -23,6 +25,21 @@ export function registerNativeSessionRoutes(
 ): void {
   const files = options.sessionDir ? new FileSessionManager(options.sessionDir) : null;
 
+  /** Map every real session file to a stable opaque ref
+   *  (04.9e7c). Existing mappings are kept; new files get
+   *  a deterministic ref from the Pi header id. */
+  const reconcile = (): void => {
+    if (!files) return;
+    for (const summary of files.list()) {
+      if (!options.store.getNativeSessionByNativeId(summary.id)) {
+        options.store.upsertNativeSession({
+          nativeId: summary.id,
+          ref: refForNativeId(summary.id),
+        });
+      }
+    }
+  };
+
   const view = (
     row: ReturnType<Store['getNativeSessionByRef']> & object,
   ): Record<string, unknown> => {
@@ -40,6 +57,7 @@ export function registerNativeSessionRoutes(
   };
 
   app.get('/v1/native-sessions', (req, reply) => {
+    reconcile();
     const query = new URL(req.url, 'http://localhost').searchParams;
     const limit = Number.parseInt(query.get('limit') ?? '50', 10);
     const offset = Number.parseInt(query.get('offset') ?? '0', 10);
@@ -103,10 +121,17 @@ export function registerNativeSessionRoutes(
     if (!parsed.success) {
       return reply.code(400).send({ error: { code: 'invalid_body', message: 'bad create body' } });
     }
-    const nativeId = randomUUID();
+    // Create the real Pi session file first; never invent an
+    // identifier that no session file backs (04.9e7c).
+    if (!files || !options.sessionDir) {
+      return reply.code(503).send({
+        error: { code: 'sessions_unavailable', message: 'session directory is not configured' },
+      });
+    }
+    const created = files.create();
     const row = options.store.upsertNativeSession({
-      nativeId,
-      ref: refForNativeId(nativeId),
+      nativeId: created.id,
+      ref: refForNativeId(created.id),
       title: parsed.data.title,
       projectScope: parsed.data.projectScope,
     });
@@ -117,6 +142,13 @@ export function registerNativeSessionRoutes(
     const row = options.store.getNativeSessionByRef((req.params as { ref: string }).ref);
     if (!row)
       return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
+    // Unknown resume fails: the session file must exist
+    // with this header id; never silently start a new one.
+    if (files && !files.list().some((summary) => summary.id === row.native_id)) {
+      return reply
+        .code(404)
+        .send({ error: { code: 'session_file_missing', message: 'session file not found' } });
+    }
     if (row.busy === 1) {
       return reply
         .code(409)
@@ -130,10 +162,29 @@ export function registerNativeSessionRoutes(
     const row = options.store.getNativeSessionByRef((req.params as { ref: string }).ref);
     if (!row)
       return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
-    const nativeId = randomUUID();
+    if (!files || !options.sessionDir) {
+      return reply.code(503).send({
+        error: { code: 'sessions_unavailable', message: 'session directory is not configured' },
+      });
+    }
+    const source = files.list().find((summary) => summary.id === row.native_id);
+    if (!source) {
+      return reply.code(404).send({
+        error: { code: 'session_file_missing', message: 'source session file not found' },
+      });
+    }
+    // Real fork: copy the session file under a new header id
+    // so the child is a distinct, resumable Pi session.
+    const forkId = randomUUID();
+    const forkFile = join(options.sessionDir, `${forkId}.jsonl`);
+    const rewritten = readFileSync(source.file, 'utf8').replace(
+      /("type"\s*:\s*"session"[^}]*"id"\s*:\s*")[^"]+(")/,
+      `$1${forkId}$2`,
+    );
+    writeFileSync(forkFile, rewritten);
     const forked = options.store.upsertNativeSession({
-      nativeId,
-      ref: refForNativeId(nativeId),
+      nativeId: forkId,
+      ref: refForNativeId(forkId),
       title: row.title ? `${row.title} (fork)` : null,
       projectScope: row.project_scope,
       parentNativeId: row.native_id,

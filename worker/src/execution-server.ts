@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createServer, type Server, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import {
@@ -148,7 +149,8 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         request.op !== 'abort' &&
         request.op !== 'shutdown' &&
         request.op !== 'grant' &&
-        request.op !== 'clear_queue'
+        request.op !== 'clear_queue' &&
+        request.op !== 'discover'
       ) {
         sendJson(res, 501, { error: `operation '${request.op}' is not handled by the worker` });
         return;
@@ -195,6 +197,21 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         return;
       }
       journal.recordBeforeEffect(request.id, request.op, digest);
+      if (request.op === 'discover') {
+        // Worker-side session discovery (04.9e7c): scan the
+        // real session directory and report Pi header ids.
+        const sessions = discoverSessions(config.piSessionDir);
+        journal.markDone(request.id, digest);
+        sendJson(res, 200, {
+          protocolVersion: PROTOCOL_VERSION,
+          kind: 'response',
+          id: request.id,
+          epoch: request.epoch,
+          op: 'discover',
+          sessions,
+        });
+        return;
+      }
       if (request.op === 'grant') {
         if (!config.grants) {
           sendJson(res, 501, { error: 'grants are not wired in this worker' });
@@ -387,6 +404,32 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
   return createServer((req, res) => {
     void handler(req, res);
   });
+}
+
+/** Scan a Pi session directory: header id + message count
+ *  per .jsonl file, sorted by id (04.9e7c). */
+export function discoverSessions(
+  sessionDir: string,
+): { id: string; title: string; status: 'idle'; messageCount: number }[] {
+  if (!existsSync(sessionDir)) return [];
+  const sessions: { id: string; title: string; status: 'idle'; messageCount: number }[] = [];
+  for (const name of readdirSync(sessionDir)
+    .filter((n) => n.endsWith('.jsonl'))
+    .sort()) {
+    let id = name.replace(/\.jsonl$/, '');
+    let messageCount = 0;
+    for (const line of readFileSync(join(sessionDir, name), 'utf8').split('\n').filter(Boolean)) {
+      try {
+        const parsed = JSON.parse(line) as { type?: string; id?: string };
+        if (parsed.type === 'session' && typeof parsed.id === 'string') id = parsed.id;
+        if (parsed.type === 'message') messageCount += 1;
+      } catch {
+        // Preserve history as-is.
+      }
+    }
+    sessions.push({ id, title: id, status: 'idle', messageCount });
+  }
+  return sessions;
 }
 
 export function sha256Hex(value: string): string {

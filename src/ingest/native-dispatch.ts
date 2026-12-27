@@ -28,6 +28,9 @@ export function classifyTurn(input: { activeRun: boolean; auxiliary?: boolean })
 export interface NativeDispatchOptions {
   readonly runnerConnected: () => boolean;
   readonly canDispatch: () => boolean;
+  /** When set, a mapping whose session file is gone is
+   *  rejected instead of starting a fresh session (04.9e7c). */
+  readonly sessionExists?: (nativeId: string) => boolean;
 }
 
 export class NativeDispatch {
@@ -53,6 +56,9 @@ export class NativeDispatch {
     }
     const session = this.store.getNativeSessionByRef(input.nativeSessionRef);
     if (!session) throw new DispatchError(404, 'native session not found');
+    if (this.options.sessionExists && !this.options.sessionExists(session.native_id)) {
+      throw new DispatchError(404, 'native session file not found');
+    }
     if (input.idempotencyKey) {
       const existing = this.store.getIdempotentTask(input.idempotencyKey);
       if (existing)

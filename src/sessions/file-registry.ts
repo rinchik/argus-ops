@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TaskError } from '../core/errors.js';
 
@@ -31,6 +31,7 @@ export class FileSessionManager {
   }
 
   create(): SessionSummary {
+    mkdirSync(this.sessionDir, { recursive: true });
     const id = randomUUID();
     const file = join(this.sessionDir, `${id}.jsonl`);
     writeFileSync(

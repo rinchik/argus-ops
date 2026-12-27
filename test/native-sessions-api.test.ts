@@ -119,3 +119,55 @@ describe('native sessions API (05.1)', () => {
     }
   });
 });
+
+describe('native session reconciliation (04.9e7c)', () => {
+  it('maps existing session files with stable refs and rejects missing-file resume', async () => {
+    const app = await harness();
+    try {
+      const sessionDir = join(dir, 'sessions');
+      const { mkdirSync } = await import('node:fs');
+      mkdirSync(sessionDir, { recursive: true });
+      writeFileSync(
+        join(sessionDir, 'seed.jsonl'),
+        [
+          JSON.stringify({
+            type: 'session',
+            version: 3,
+            id: 'seed-header-1',
+            timestamp: '2026-12-26T00:00:00Z',
+          }),
+          JSON.stringify({ type: 'message', role: 'user', content: 'seeded' }),
+          '',
+        ].join('\n'),
+      );
+      const list = await app.inject({ method: 'GET', url: '/v1/native-sessions' });
+      const items = (list.json() as { items: { ref: string; messageCount: number | null }[] })
+        .items;
+      expect(items).toHaveLength(1);
+      expect(items[0]?.messageCount).toBe(1);
+      expect(items[0]?.ref).toMatch(/^ns_/);
+      // Stable: a second list returns the same ref, no duplicate.
+      const again = await app.inject({ method: 'GET', url: '/v1/native-sessions' });
+      expect((again.json() as { items: unknown[] }).items).toHaveLength(1);
+      expect((again.json() as { items: { ref: string }[] }).items[0]?.ref).toBe(items[0]?.ref);
+
+      // Resume works while the file exists.
+      const resumed = await app.inject({
+        method: 'POST',
+        url: `/v1/native-sessions/${items[0]?.ref}/resume`,
+      });
+      expect(resumed.statusCode).toBe(200);
+
+      // Delete the file: resume must fail, never invent a session.
+      const { rmSync: remove } = await import('node:fs');
+      remove(join(sessionDir, 'seed.jsonl'));
+      const missing = await app.inject({
+        method: 'POST',
+        url: `/v1/native-sessions/${items[0]?.ref}/resume`,
+      });
+      expect(missing.statusCode).toBe(404);
+    } finally {
+      await app.close();
+    }
+  });
+});

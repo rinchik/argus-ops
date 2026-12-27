@@ -177,6 +177,7 @@ const NativeSchema = z.object({
     .default('false')
     .transform((value) => value === 'true'),
   fenceDir: z.string().trim().min(1).default('/var/lib/argus/fence'),
+  sessionDir: z.string().trim().min(1).default(join(PI_AGENT_DIR, 'sessions')),
 });
 
 const ProgressSchema = z.object({
@@ -232,6 +233,7 @@ export interface ProgressConfig {
 export interface NativeConfig {
   readonly enabled: boolean;
   readonly fenceDir: string;
+  readonly sessionDir: string;
 }
 export interface LoggingConfig {
   readonly level: z.infer<typeof LoggingSchema>['level'];
@@ -360,7 +362,11 @@ export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = 
       idleTtlMs: parsed.data.auth.idleTtlMs,
       absoluteTtlMs: parsed.data.auth.absoluteTtlMs,
     },
-    native: { enabled: parsed.data.native.enabled, fenceDir: parsed.data.native.fenceDir },
+    native: {
+      enabled: parsed.data.native.enabled,
+      fenceDir: parsed.data.native.fenceDir,
+      sessionDir: parsed.data.native.sessionDir,
+    },
     bridge: {
       enabled: parsed.data.bridge.enabled,
       port: parsed.data.bridge.port,

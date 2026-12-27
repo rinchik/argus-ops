@@ -13,7 +13,7 @@ export interface ExecutionClient {
     kind: 'request';
     id: string;
     epoch: number;
-    op: 'submit' | 'abort' | 'grant' | 'clear_queue' | 'shutdown';
+    op: 'submit' | 'abort' | 'grant' | 'clear_queue' | 'shutdown' | 'discover';
     sessionId?: string;
     prompt?: string;
     modelId?: string;
