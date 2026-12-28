@@ -200,6 +200,19 @@ function touchesCredentialPath(call: ToolCall, allowedRoots?: readonly string[])
 
 export const SAFE_READ_TOOLS = new Set(['read', 'grep', 'find', 'ls', 'ssh-diagnostic']);
 
+/** Existing pi-memory extension hooks (09.3). These write
+ *  only to the shared profile memory directory — normal
+ *  shared-profile use, not an arbitrary effect — so they
+ *  are auto-allowed after the credential-path check. */
+export const MEMORY_TOOLS = new Set([
+  'memory_write',
+  'memory_read',
+  'memory_search',
+  'memory_forget',
+  'memory_restore',
+  'scratchpad',
+]);
+
 export function toolCallDigest(call: Pick<ToolCall, 'name' | 'args'>): string {
   return createHash('sha256')
     .update(JSON.stringify({ name: call.name, args: canonicalize(call.args) }), 'utf8')
@@ -229,6 +242,9 @@ export class ToolGate {
       return { verdict: 'deny', reason: 'credential-path' };
     }
     if (SAFE_READ_TOOLS.has(call.name)) {
+      return { verdict: 'allow', reason: 'safe-read' };
+    }
+    if (MEMORY_TOOLS.has(call.name)) {
       return { verdict: 'allow', reason: 'safe-read' };
     }
     // Unknown tools and state-changing tools alike: only a

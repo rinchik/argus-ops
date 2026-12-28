@@ -79,6 +79,33 @@ describe('execution-point gate (04.6)', () => {
   });
 });
 
+describe('memory hooks (09.3)', () => {
+  it('auto-allows reviewed pi-memory tools without a grant', () => {
+    const gate = new ToolGate(fakeGrants([]));
+    for (const name of [
+      'memory_write',
+      'memory_read',
+      'memory_search',
+      'memory_forget',
+      'memory_restore',
+      'scratchpad',
+    ]) {
+      expect(gate.evaluate({ toolCallId: '1', name, args: { target: 'long_term', content: 'x' } }).verdict).toBe('allow');
+    }
+  });
+
+  it('still denies credential paths inside memory-hook arguments', () => {
+    const gate = new ToolGate(fakeGrants([]));
+    expect(
+      gate.evaluate({
+        toolCallId: '1',
+        name: 'memory_write',
+        args: { target: 'long_term', content: 'key at /run/certs/worker/worker.key' },
+      }),
+    ).toEqual({ verdict: 'deny', reason: 'credential-path' });
+  });
+});
+
 describe('scoped read roots (09.1a4)', () => {
   const ROOTS = ['/Volumes/Projects/workspace', '/pi-profile/sessions', '/pi-profile/memory'];
   const scoped = () => new ToolGate(fakeGrants([]), { allowedRoots: ROOTS });

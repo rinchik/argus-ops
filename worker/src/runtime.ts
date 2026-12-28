@@ -247,9 +247,16 @@ export function createWorkerRuntime(
       ],
     }),
     sshProbe,
-    extensionEnv: process.env['ARGUS_MEMORY_FILE']
-      ? { ARGUS_MEMORY_FILE: process.env['ARGUS_MEMORY_FILE'] }
-      : undefined,
+    extensionEnv: {
+      // pi-memory resolves its store from PI_MEMORY_DIR;
+      // point it at the shared profile memory mount so
+      // browser and CLI memory writes are the same files
+      // (09.3), instead of the worker-local home fallback.
+      PI_MEMORY_DIR: join(config.piAgentDir, 'memory'),
+      ...(process.env['ARGUS_MEMORY_FILE']
+        ? { ARGUS_MEMORY_FILE: process.env['ARGUS_MEMORY_FILE'] }
+        : {}),
+    },
     // Tool effects re-verify live ownership at decision time
     // (04.9e2), not only at spawn/command admission.
     ownershipCheck: () => leaseCheck(),
