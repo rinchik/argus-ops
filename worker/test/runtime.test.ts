@@ -192,6 +192,32 @@ describe('prepareRuntimeAgentDir (04.9e7a)', () => {
     expect(readFileSync(join(runtime, 'models.json'), 'utf8')).toContain('providers');
   });
 
+  it('adapts only allowlisted loopback endpoints in the runtime models copy (09.1a4)', async () => {
+    const { prepareRuntimeAgentDir } = await import('../src/runtime.js');
+    const profile = mkdtempSync(join(tmpdir(), 'argus-profile-'));
+    const runtime = join(profile, 'runtime-agent');
+    const source = JSON.stringify({
+      providers: {
+        'fake-local': { baseUrl: 'http://127.0.0.1:11434/v1', models: [] },
+        other: { baseUrl: 'http://127.0.0.1:9999/v1', models: [] },
+      },
+    });
+    writeFileSync(join(profile, 'models.json'), source);
+    prepareRuntimeAgentDir(profile, runtime, {
+      allowedEndpoints: ['http://host.docker.internal:11434/v1'],
+    });
+    const adapted = JSON.parse(readFileSync(join(runtime, 'models.json'), 'utf8')) as {
+      providers: Record<string, { baseUrl: string }>;
+    };
+    expect(adapted.providers['fake-local']?.baseUrl).toBe(
+      'http://host.docker.internal:11434/v1',
+    );
+    // Unapproved loopback port is left verbatim (fail closed).
+    expect(adapted.providers['other']?.baseUrl).toBe('http://127.0.0.1:9999/v1');
+    // The shared profile file is never modified.
+    expect(readFileSync(join(profile, 'models.json'), 'utf8')).toBe(source);
+  });
+
   it('refresh removes stale resources and config absent from the profile (09.1a1)', async () => {
     const { prepareRuntimeAgentDir } = await import('../src/runtime.js');
     const profile = mkdtempSync(join(tmpdir(), 'argus-profile-'));

@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Server } from 'node:http';
 import type { WorkerConfig } from './config.js';
@@ -7,7 +7,7 @@ import { PiRpcProcess } from './pi-rpc.js';
 import { RunnerSupervisor } from './supervisor.js';
 import { ToolGate, type GrantCheck } from './pi-extension/gate.js';
 import { GrantStore } from './grant-store.js';
-import { loadProviderPolicy } from './policy.js';
+import { loadProviderPolicy, mapHostLoopbackEndpoint } from './policy.js';
 import { validateWorkerAccess, type JournalSnapshot } from './profile-ownership.js';
 import { fenceLeaseCheck } from './ownership.js';
 import { validateSessionCwd } from './cwd-policy.js';
@@ -31,14 +31,33 @@ import { randomUUID } from 'node:crypto';
  * deleted upstream never lingers in the runtime dir
  * (09.1a1). Safe to re-run before each ownership acquire.
  */
-export function prepareRuntimeAgentDir(profileDir: string, runtimeDir: string): string {
+export interface RuntimeAgentDirOptions {
+  /** When set, loopback provider baseUrls in the runtime copy
+   *  are rewritten to the gateway host only if the rewritten
+   *  URL is in this allowlist (09.1a4). The shared profile
+   *  file is never modified. */
+  readonly allowedEndpoints?: readonly string[];
+  readonly gatewayHost?: string;
+}
+
+export function prepareRuntimeAgentDir(
+  profileDir: string,
+  runtimeDir: string,
+  options: RuntimeAgentDirOptions = {},
+): string {
   if (profileDir === runtimeDir) return profileDir;
   mkdirSync(runtimeDir, { recursive: true });
   for (const name of ['settings.json', 'models.json']) {
     const source = join(profileDir, name);
     const target = join(runtimeDir, name);
-    if (existsSync(source)) cpSync(source, target, { force: true });
-    else rmSync(target, { force: true });
+    if (!existsSync(source)) {
+      rmSync(target, { force: true });
+      continue;
+    }
+    if (name === 'models.json' && options.allowedEndpoints?.length) {
+      if (adaptModelsJson(source, target, options)) continue;
+    }
+    cpSync(source, target, { force: true });
   }
   for (const sub of ['skills', 'extensions', 'prompts']) {
     const source = join(profileDir, sub);
@@ -47,6 +66,44 @@ export function prepareRuntimeAgentDir(profileDir: string, runtimeDir: string): 
     if (existsSync(source)) cpSync(source, target, { recursive: true, force: true });
   }
   return runtimeDir;
+}
+
+/** Rewrite host-loopback provider baseUrls in the runtime
+ *  copy of models.json to the gateway host, only when the
+ *  rewritten URL is allowlisted. Returns true when the
+ *  adapted file was written. Unparseable files are left to
+ *  the caller to copy verbatim; Pi's endpoint check then
+ *  fails closed. */
+function adaptModelsJson(
+  source: string,
+  target: string,
+  options: RuntimeAgentDirOptions,
+): boolean {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(source, 'utf8')) as unknown;
+  } catch {
+    return false;
+  }
+  const providers = (parsed as { providers?: unknown }).providers;
+  if (!providers || typeof providers !== 'object' || Array.isArray(providers)) return false;
+  const allowed = new Set(
+    (options.allowedEndpoints ?? []).map((endpoint) => endpoint.replace(/\/+$/, '')),
+  );
+  let changed = false;
+  for (const provider of Object.values(providers as Record<string, unknown>)) {
+    if (!provider || typeof provider !== 'object' || Array.isArray(provider)) continue;
+    const entry = provider as { baseUrl?: unknown };
+    if (typeof entry.baseUrl !== 'string') continue;
+    const mapped = mapHostLoopbackEndpoint(entry.baseUrl, options.gatewayHost ?? 'host.docker.internal');
+    if (mapped !== entry.baseUrl && allowed.has(mapped.replace(/\/+$/, ''))) {
+      entry.baseUrl = mapped;
+      changed = true;
+    }
+  }
+  if (!changed) return false;
+  writeFileSync(target, JSON.stringify(parsed, null, 2) + '\n');
+  return true;
 }
 
 export interface WorkerRuntimeOptions {
@@ -116,7 +173,15 @@ export function createWorkerRuntime(
   // Copy the read-only configuration into a worker-local
   // runtime dir and spawn Pi against that, keeping the
   // profile itself untouched.
-  const agentDir = prepareRuntimeAgentDir(config.piAgentDir, join(homeDir, 'pi-agent'));
+  const agentDirOptions: RuntimeAgentDirOptions = {
+    allowedEndpoints: policy.allowedEndpoints,
+    gatewayHost: process.env['WORKER_GATEWAY_HOST'] || 'host.docker.internal',
+  };
+  const agentDir = prepareRuntimeAgentDir(
+    config.piAgentDir,
+    join(homeDir, 'pi-agent'),
+    agentDirOptions,
+  );
   const grantStore = new GrantStore();
   const grantCheck: GrantCheck = options.grantCheck ?? grantStore;
   const leaseCheck: (expectedEpoch?: number) => boolean = options.fenceDir
@@ -190,7 +255,8 @@ export function createWorkerRuntime(
     pi,
     /** Re-copy authoritative profile resources into the runtime
      *  agent dir (removing stale ones) before Pi (re)starts. */
-    refreshAgentDir: () => prepareRuntimeAgentDir(config.piAgentDir, join(homeDir, 'pi-agent')),
+    refreshAgentDir: () =>
+      prepareRuntimeAgentDir(config.piAgentDir, join(homeDir, 'pi-agent'), agentDirOptions),
     /** Verify the fence/journal lease before spawning Pi. */
     verifyOwnership: () => {
       if (!leaseCheck()) {
