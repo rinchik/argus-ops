@@ -2,7 +2,6 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JsonlFramer, encodeRecord, type RunEvent } from '@argus/runner-protocol';
 import type { PiProcess, SubmitOutcome, WorkerTurn } from './pi-process.js';

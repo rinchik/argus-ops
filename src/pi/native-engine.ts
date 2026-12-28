@@ -362,9 +362,11 @@ export class NativeEngine implements PiEngine {
   }
   async mediaRead(taskId: string, id: string): Promise<{ mimeType: string; data: Buffer }> {
     const response = await this.dispatchAndAwait('media_read', { taskId, mediaId: id });
+    const mimeType = response['mimeType'];
+    const dataBase64 = response['dataBase64'];
     return {
-      mimeType: String(response['mimeType'] ?? 'application/octet-stream'),
-      data: Buffer.from(String(response['dataBase64'] ?? ''), 'base64'),
+      mimeType: typeof mimeType === 'string' ? mimeType : 'application/octet-stream',
+      data: Buffer.from(typeof dataBase64 === 'string' ? dataBase64 : '', 'base64'),
     };
   }
 
