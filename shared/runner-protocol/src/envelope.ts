@@ -45,7 +45,11 @@ export const DiscoverRequestSchema = z.object({
 export const SubmitRequestSchema = z.object({
   ...baseRequest,
   op: z.literal('submit'),
-  sessionId: idSchema,
+  // Omitted means start a fresh session. A supplied id must
+  // resolve to an existing session file in the worker
+  // (09.1a4); the worker rejects missing ids instead of
+  // silently starting a new session.
+  sessionId: idSchema.optional(),
   prompt: z.string().min(1).max(LIMITS.maxPromptChars),
   modelId: idSchema.optional(),
   thinkingLevel: z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh']).optional(),
