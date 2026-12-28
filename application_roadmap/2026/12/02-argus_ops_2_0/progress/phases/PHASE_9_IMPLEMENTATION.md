@@ -2,12 +2,13 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_09_TASKS.md) · [Progress index](README.md)
 
-**Status:** 09.1a1–a3 implementation recorded; independent native deployment gate failed. 09.1a4 required before owner attachment.
+**Status:** 09.1a1–a4 complete (synthetic); 09.1b remains owner-controlled real attachment.
 
 - Prerequisite: reopened Phase 4 integrated runtime gate and refreshed Phase 8 results.
-- First remaining card: 09.1a4 (actual native deployment qualification with synthetic fixtures).
-- Validation: 508 standard tests passed, 8 skipped; both synthetic real-Pi integrations, SSH smoke, backup rehearsal and native config rendering passed independently. Native worker startup failed and the separate pilot hit Docker disk exhaustion.
-- Deviations or blockers: deployment credential isolation, native profile path and session cwd, SSH chat path, history preservation and backup/restore barriers remain open. Owner attachment remains gated on 09.1a4.
+- First remaining card: 09.1b (owner-controlled real attachment; requires owner notice + authorization).
+- Validation: full gate exit 0 (backend 340, web 50, worker 97, relay 16, egress 11; 8 skipped), both opt-in synthetic real-Pi integrations pass, `scripts/native-smoke.sh` PASS (actual native overlay), pilot and SSH smoke PASS, two-domain backup/restore and rollback rehearsals PASS.
+- Deviations or blockers: real profile/memory/SSH compatibility and VPN access unproven by design; 09.1b–09.5 remain live-only. Docker address-pool exhaustion during pilot qualification was caused by orphaned native-smoke containers (cleanup missing `--env-file`); fixed in the smoke script. No Docker data was pruned by the agent.
+- Independently testable MVP wiring completed in this card: browser file (read-only; mutations approval-gated/denied), manual terminal and staged media through the worker; exact-approved SSH commands from Pi chat; validated session cwd; two-domain backup/restore.
 
 ## Task completion records
 
@@ -143,6 +144,29 @@ Residual / next: 09.1b owner-controlled real attachment
 real profile mounts, VPN ingress) — do not start until the
 owner gives notice and explicit authorization. No real
 profile, credential, or infrastructure was touched.
+
+### 09.1a4 — Native deployment qualification (2026-12-27/28)
+
+State: done (synthetic only; real-profile attachment remains 09.1b).
+
+Files changed (by commit):
+
+- `a1b5b27` compose.native.yaml, docker/native.env.example, .dockerignore, scripts/check-native-config.sh, scripts/preflight.sh — per-service cert subdir mounts, worker fingerprint + memory/cwd wiring, egress CONNECT allowlist, project-name preservation, build-context exclusion, real-fingerprint check assertions.
+- `6d3a280` worker/src/pi-extension/gate.ts, worker/test/gate.test.ts — deny /ssh/keys, /run/certs, /pi-fence, /pi-journal, fence and token names.
+- `56d1c7f` worker/src/cwd-policy.ts, session-discovery.ts, config.ts, runtime.ts, pi-rpc.ts, session-registry.ts, worker/test/cwd-policy.test.ts — validated project cwd, bounded header reads, header-id/symlink-validated session resolution.
+- `cf78a43` worker/src/pi-rpc.ts, pi-extension/argus-ssh.ts — probe=command from Pi chat with live ownership recheck; worker enforces byte-identical approvedCommands.
+- `b287dcf` scripts/backup.sh, restore.sh, backup-rehearsal.sh — two-domain backup/restore with ARGUS_SERVICES_STOPPED barrier and stale-file replacement.
+- `ab2badf` shared/runner-protocol envelope, worker execution-server/runtime, src/pi/native-engine.ts, native file/terminal/media routes, src/app.ts — browser file/terminal/media through the worker.
+- `69602a7`, `34912f6` scripts/native-smoke.sh (actual native overlay qualification), pilot workspace isolation, executable rollback rehearsal.
+- Relay startup retry (`relay/src/runtime.ts`): registration retries until the bridge is up (EAI_AGAIN/ECONNREFUSED no longer exits the relay).
+
+Acceptance: actual `compose.yaml` + `compose.native.yaml` starts with synthetic inputs; v2 login + CSRF + cross-origin denial; worker reaches listening state (fingerprint/TLS/manifest/fence); worker-authoritative model list and session discovery without native-id leakage; SSH exact-approved commands denied unless byte-identical; history volume preserved by project name; two-domain backup/restore and rollback prove exact synthetic recovery.
+
+Tests: `./scripts/verify.sh` exit 0 — backend 340, web 50, worker 97, relay 16, egress 11 (8 skipped). Opt-in native-pipeline and approval-handoff integrations 2/2. `scripts/native-smoke.sh` PASS (twice), `scripts/pilot-smoke.sh` PASS, `scripts/ssh-smoke.sh` PASS, `scripts/check-native-config.sh` PASS, `scripts/backup-rehearsal.sh` and `scripts/rollback-rehearsal.sh` PASS.
+
+Security: identity separation and key modes asserted at render/preflight; credential paths denied at the tool gate; session cwd fail-closed when an allowlist is configured; file mutations approval-gated/denied; no real profile, credential or infrastructure touched. Docker capacity: pilot initially failed on exhausted Docker address pools from orphaned smoke containers (not disk); orphan cleanup fixed the smoke script's missing `--env-file` in `down`; no unrelated Docker data pruned.
+
+Residual / next: 09.1b owner-controlled real attachment (backup with CLI/worker stopped, owner-selected SSH identity, real profile mounts, VPN ingress) — do not start until the owner gives notice and explicit authorization. Remaining live-only: 09.2–09.5. File write/move/delete approval channel is the one deferred mutation path.
 
 ### Independent deployment verification at `c3841f4`
 

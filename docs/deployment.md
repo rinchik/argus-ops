@@ -22,12 +22,26 @@ overlay replaces the control plane's `env_file` and volumes so
 Boundaries enforced by the overlay and checked by
 `scripts/check-native-config.sh`:
 
-- Control plane: named data volumes + fence/certs binds only. No
-  Pi profile, session, memory, workspace, or SSH mount.
+- Control plane: named data volumes + fence bind + its own
+  `bridge` identity subdir only. No Pi profile, session, memory,
+  workspace, or SSH mount.
+- Relay: only its `relay-bridge`/`relay-exec` client identities
+  and the `bridge-ca`/`worker-ca` public CAs. Worker: only its
+  own `worker` identity, plus the relay execution-client
+  fingerprint allowlist (`ARGUS_WORKER_EXECUTION_CLIENT_FINGERPRINTS`,
+  computed from the relay-exec cert). No service mounts the whole
+  certs directory.
+- The overlay keeps the base `argus-ops` project name, so the
+  existing `argus-ops_argus-data` / `argus-ops_argus-pi-config`
+  volumes (history, statistics, media) are preserved.
 - Worker: profile read-only except the `sessions` and `memory`
   subtrees; fence read-only; journal writable; SSH credential
   directory read-only; project root read-only; egress only via
-  `pi-egress` to the configured local Ollama endpoint.
+  `pi-egress` to the configured local Ollama endpoint plus
+  approved SSH target `host:port` entries in
+  `ARGUS_EGRESS_CONNECT_HOSTS`. Pi spawns in
+  `ARGUS_PI_CONTAINER_CWD` (validated inside
+  `ARGUS_PI_ALLOWED_CWDS`), never the sessions directory.
 - Only `argus` publishes a host port, loopback by default. A
   non-loopback bind requires `ARGUS_API_ALLOWED_HOSTS` and v2
   login (`ARGUS_AUTH_MODE=v2`); browser access uses the
@@ -42,13 +56,30 @@ attachment in 09.1b):
 cp docker/native.env.example docker/native.env   # fill real values, never commit
 scripts/check-native-config.sh                    # dummy-path topology check
 scripts/preflight.sh --native --env-file docker/native.env
+scripts/native-smoke.sh                            # actual native overlay, synthetic inputs
+
 docker compose --env-file docker/native.env -f compose.yaml \
   -f compose.native.yaml --profile bridge up -d --build
 ```
 
+`scripts/native-smoke.sh` qualifies the real deployment entry
+point in an isolated project: generated TLS identities with
+real fingerprints, v2 login (allowed-origin + CSRF, cross-origin
+403), ownership acquire, worker startup, worker-authoritative
+model list and session discovery. The relay retries bridge
+registration until Argus is up, so startup order is not fatal.
+
+Browser file browsing, manual terminals and staged media run
+through the worker (allowed project roots only; file mutations
+are approval-gated and denied until an approval channel exists;
+terminals are operator-only, never model-callable).
+
 The Pi pin is 1.12.0 (latest stable security-patched release).
-Back up first with `scripts/backup.sh` (stopped owner) and prove
-the restore with `scripts/backup-rehearsal.sh` (staged, synthetic).
+Back up first with `scripts/backup.sh` (stopped owner; pass the
+profile dir as the third argument for the two-domain backup,
+which requires `ARGUS_SERVICES_STOPPED=1`) and prove the
+restore with `scripts/backup-rehearsal.sh` and
+`scripts/rollback-rehearsal.sh` (staged, synthetic).
 
 ## Requirements
 

@@ -218,7 +218,7 @@ version, with a reviewed exact pin and compatibility check before attaching thei
       tests, corrected native and SSH pilots, backup rehearsal and config preflight all pass with
       Pi 1.12.0 (or the then-current reviewed stable release). Return a single verification handoff
       before 09.1b; do not stop after each synthetic child.
-- [ ] **09.1a4 — Qualify the actual native deployment entry point and close launch blockers.**
+- [x] **09.1a4 — Qualify the actual native deployment entry point and close launch blockers.**
       Independent review at `c3841f4` verified the Pi 1.12.0 pin, full gate and native integrations.
       `check-native-config.sh` passed but running the actual native worker with disposable inputs
       exited with `worker runtime requires a non-empty client fingerprint allowlist`. The synthetic
