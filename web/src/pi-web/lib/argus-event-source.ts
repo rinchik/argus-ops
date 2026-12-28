@@ -1,0 +1,140 @@
+// Argus event source for the donor AgentEventConnection (UI.3b).
+// Resolves the session's active run, opens the native-stream SSE
+// endpoint, and translates bridge RunEvents into donor event shapes.
+import { activeRunForSession } from './argus-api.js';
+import type { AgentEventSourceLike } from './agent-event-connection.js';
+import type { AgentEventLike } from './agent-event-wire.js';
+
+export function createArgusEventSource(sessionRef: string): AgentEventSourceLike {
+  let source: EventSource | null = null;
+  let messageHandler: ((event: MessageEvent<string>) => void) | null = null;
+  let errorHandler: ((event: Event) => void) | null = null;
+  let closed = false;
+  let accumulated = '';
+  let started = false;
+
+  const emit = (event: AgentEventLike): void => {
+    messageHandler?.({ data: JSON.stringify(event) } as MessageEvent<string>);
+  };
+
+  const handleFrame = (frame: { type?: string; payload?: Record<string, unknown> }): void => {
+    const payload = frame.payload ?? {};
+    switch (frame.type) {
+      case 'run.started':
+        emit({ type: 'agent_start' });
+        started = true;
+        break;
+      case 'run.delta': {
+        if (!started) {
+          emit({ type: 'agent_start' });
+          emit({
+            type: 'message_start',
+            message: { role: 'assistant', content: [], model: '', provider: 'local' },
+          });
+          started = true;
+        }
+        const text = typeof payload['text'] === 'string' ? payload['text'] : '';
+        if (!text) break;
+        if (!accumulated) {
+          emit({
+            type: 'message_update',
+            assistantMessageEvent: { type: 'text_start', contentIndex: 0 },
+          });
+        }
+        accumulated += text;
+        emit({
+          type: 'message_update',
+          assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: text },
+        });
+        break;
+      }
+      case 'run.tool': {
+        const toolCallId = String(payload['toolCallId'] ?? '');
+        const toolName = String(payload['name'] ?? 'tool');
+        if (payload['status'] === 'started') {
+          emit({ type: 'tool_execution_start', toolCallId, toolName });
+        } else if (payload['status'] === 'completed' || payload['status'] === 'failed') {
+          emit({ type: 'tool_execution_end', toolCallId, toolName, isError: payload['status'] === 'failed' });
+        }
+        break;
+      }
+      case 'run.done':
+        if (started && accumulated) {
+          emit({
+            type: 'message_end',
+            message: {
+              role: 'assistant',
+              content: [{ type: 'text', text: accumulated }],
+              model: '',
+              provider: 'local',
+            },
+          });
+        }
+        emit({ type: 'agent_end' });
+        emit({ type: 'agent_settled' });
+        accumulated = '';
+        started = false;
+        break;
+      case 'run.error':
+        emit({
+          type: 'prompt_error',
+          errorMessage: typeof payload['message'] === 'string' ? payload['message'] : 'Run failed',
+        });
+        emit({ type: 'agent_end' });
+        emit({ type: 'agent_settled' });
+        accumulated = '';
+        started = false;
+        break;
+      default:
+        break;
+    }
+  };
+
+  const connect = async (): Promise<void> => {
+    for (let attempt = 0; attempt < 20 && !closed; attempt += 1) {
+      const runId = await activeRunForSession(sessionRef);
+      if (closed) return;
+      if (runId) {
+        source = new EventSource(
+          `/v1/native-sessions/${encodeURIComponent(sessionRef)}/stream?run=${encodeURIComponent(runId)}`,
+        );
+        source.onopen = () => emit({ type: 'connected' });
+        source.addEventListener('event', (event: MessageEvent<string>) => {
+          try {
+            handleFrame(JSON.parse(event.data) as { type?: string; payload?: Record<string, unknown> });
+          } catch {
+            // Malformed frames are dropped; history reconciles on settle.
+          }
+        });
+        source.addEventListener('error', () => errorHandler?.(new Event('error')));
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    if (!closed) errorHandler?.(new Event('error'));
+  };
+  void connect();
+
+  return {
+    get readyState(): number {
+      return source?.readyState ?? 0;
+    },
+    get onmessage() {
+      return messageHandler;
+    },
+    set onmessage(handler: ((event: MessageEvent<string>) => void) | null) {
+      messageHandler = handler;
+    },
+    get onerror() {
+      return errorHandler;
+    },
+    set onerror(handler: ((event: Event) => void) | null) {
+      errorHandler = handler;
+    },
+    close(): void {
+      closed = true;
+      source?.close();
+      source = null;
+    },
+  };
+}

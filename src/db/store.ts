@@ -1743,6 +1743,24 @@ export class Store {
       .all(runId) as BridgeCommandRow[];
   }
 
+  /** Latest submit run for a native session (UI.3b correlation).
+   *  Scans recent submit commands and matches the payload session id;
+   *  returns the run id or null when no turn was ever dispatched. */
+  latestSubmitRunForSession(nativeId: string): string | null {
+    const rows = this.db
+      .prepare("SELECT run_id, payload_json FROM bridge_commands WHERE op = 'submit' ORDER BY created_at DESC LIMIT 50")
+      .all() as { run_id: string; payload_json: string }[];
+    for (const row of rows) {
+      try {
+        const payload = JSON.parse(row.payload_json) as { sessionId?: unknown };
+        if (payload.sessionId === nativeId) return row.run_id;
+      } catch {
+        // Malformed payloads cannot bind a run; keep scanning.
+      }
+    }
+    return null;
+  }
+
   /** Latest acked response body for a run (SSH diagnostics, 09.0b). */
   getBridgeCommandResponse(runId: string): string | null {
     const row = this.db

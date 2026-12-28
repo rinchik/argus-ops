@@ -111,6 +111,14 @@ export function registerNativeSessionRoutes(
     return view(row);
   });
 
+  app.get('/v1/native-sessions/:ref/active-run', (req, reply) => {
+    const row = options.store.getNativeSessionByRef((req.params as { ref: string }).ref);
+    if (!row) {
+      return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
+    }
+    return { runId: options.store.latestSubmitRunForSession(row.native_id), busy: row.busy === 1 };
+  });
+
   app.get('/v1/native-sessions/:ref/history', async (req, reply) => {
     const row = options.store.getNativeSessionByRef((req.params as { ref: string }).ref);
     if (!row) {
