@@ -144,7 +144,7 @@ function pathTokens(value: string): string[] {
  *  judged by `/run`, so a recursive search over a parent of a
  *  denied root cannot smuggle the denied subtree through. */
 function globPrefix(token: string): string {
-  const index = token.search(/[*?\[]/);
+  const index = token.search(/[*?[]/);
   return index === -1 ? token : token.slice(0, index);
 }
 
@@ -160,12 +160,18 @@ function isOutOfScopeToken(token: string, allowedRoots: readonly string[]): bool
   if (token.startsWith('/')) {
     const prefix = globPrefix(token).replace(/\/$/, '') || '/';
     const canonical = canonicalizePath(prefix);
-    if (!ALLOWED_EXACT_PATHS.includes(canonical) && !allowedRoots.some((root) => underRoot(canonical, root))) {
+    if (
+      !ALLOWED_EXACT_PATHS.includes(canonical) &&
+      !allowedRoots.some((root) => underRoot(canonical, root))
+    ) {
       return true;
     }
     try {
       const real = canonicalizePath(realpathSync(token));
-      if (!ALLOWED_EXACT_PATHS.includes(real) && !allowedRoots.some((root) => underRoot(real, root))) {
+      if (
+        !ALLOWED_EXACT_PATHS.includes(real) &&
+        !allowedRoots.some((root) => underRoot(real, root))
+      ) {
         return true;
       }
     } catch {

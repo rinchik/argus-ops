@@ -412,10 +412,7 @@ function toExecutionInput(
   // Browser file/terminal/media parity (06.1-06.3): forward the
   // worker's typed fields verbatim; the worker re-validates
   // handles, roots and approval state before any effect.
-  if (
-    request['op'] === 'file_roots' ||
-    request['op'] === 'terminal_active'
-  ) {
+  if (request['op'] === 'file_roots' || request['op'] === 'terminal_active') {
     return {
       protocolVersion: 1,
       kind: 'request',

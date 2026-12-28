@@ -37,7 +37,7 @@ describe('ownership release lifecycle (04.9e2)', () => {
       store,
       metrics: new MetricsRegistry(),
       logger: createLogger({ level: 'fatal', service: 'test', sink: () => undefined }),
-      serviceStatus: () => ({ database: 'ok', pi: 'running', discord: 'disabled' }),
+      serviceStatus: () => ({ database: 'ok', pi: 'running' }),
       startedAtMs: Date.now(),
       profileOwnership: {
         fence,

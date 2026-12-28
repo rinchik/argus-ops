@@ -40,7 +40,6 @@ describe('native composition (04.9d)', () => {
       { dbPath: join(dir, 'argus.db'), workdir: dir, agentDir: dir },
     );
     expect(app.nativeEngine).not.toBeNull();
-    expect(app.discord).toBeNull();
     // Legacy history remains readable.
     expect(app.store.ping()).toBe(true);
     const status = await app.api.inject({ method: 'GET', url: '/v1/runner/status' });

@@ -80,7 +80,7 @@ async function makeHarness(token?: string) {
     metrics: new MetricsRegistry(),
     logger: createLogger({ level: 'fatal', service: 'test', sink: () => undefined }),
     token,
-    serviceStatus: () => ({ database: 'ok', pi: 'running', discord: 'disabled' }),
+    serviceStatus: () => ({ database: 'ok', pi: 'running' }),
     startedAtMs: Date.now(),
     ingest,
     taskOps: ops,

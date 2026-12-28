@@ -1,8 +1,8 @@
 /**
  * Core domain types shared across modules.
  *
- * The Discord adapter and any future channel adapter speak this vocabulary;
- * the agent engine never imports discord.js.
+ * Channel adapters speak this vocabulary;
+ * the agent engine never imports channel transports.
  */
 
 /** A stored attachment referenced by an inbound message (bytes live in

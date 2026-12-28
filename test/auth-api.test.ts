@@ -33,7 +33,7 @@ async function makeV2App(): Promise<FastifyInstance> {
     store,
     metrics: new MetricsRegistry(),
     logger: createLogger({ level: 'fatal', service: 'test', sink: () => undefined }),
-    serviceStatus: () => ({ database: 'ok', pi: 'running', discord: 'disabled' }),
+    serviceStatus: () => ({ database: 'ok', pi: 'running' }),
     startedAtMs: Date.now(),
     auth: { sessionSecret: SECRET, idleTtlMs: 1_800_000, absoluteTtlMs: 43_200_000 },
   });

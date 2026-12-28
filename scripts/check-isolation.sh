@@ -22,7 +22,6 @@ grep -q ' /app ' /proc/mounts || fail "/app is not a mounted staged source"
 
 [ "${ARGUS_INTEGRATION_TESTS:-}" = "0" ] || fail "ARGUS_INTEGRATION_TESTS must be 0"
 [ "${ARGUS_API_TOKEN:-}" = "test-fake-api-token-not-real" ] || fail "synthetic API token not loaded"
-[ "${ARGUS_DISCORD_TOKEN:-}" = "test-fake-discord-token-not-real" ] || fail "synthetic Discord token not loaded"
 [ "${NODE_ENV:-}" = "development" ] || fail "NODE_ENV must be development"
 
 echo "isolation check passed"

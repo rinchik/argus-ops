@@ -90,7 +90,10 @@ describe('memory hooks (09.3)', () => {
       'memory_restore',
       'scratchpad',
     ]) {
-      expect(gate.evaluate({ toolCallId: '1', name, args: { target: 'long_term', content: 'x' } }).verdict).toBe('allow');
+      expect(
+        gate.evaluate({ toolCallId: '1', name, args: { target: 'long_term', content: 'x' } })
+          .verdict,
+      ).toBe('allow');
     }
   });
 
@@ -154,10 +157,18 @@ describe('scoped read roots (09.1a4)', () => {
   it('allows in-root reads and the SSH targets declaration', () => {
     const gate = scoped();
     expect(
-      gate.evaluate({ toolCallId: '1', name: 'read', args: { path: '/Volumes/Projects/workspace/argus-ops/README.md' } }),
+      gate.evaluate({
+        toolCallId: '1',
+        name: 'read',
+        args: { path: '/Volumes/Projects/workspace/argus-ops/README.md' },
+      }),
     ).toEqual({ verdict: 'allow', reason: 'safe-read' });
     expect(
-      gate.evaluate({ toolCallId: '2', name: 'read', args: { path: '/pi-profile/sessions/x.jsonl' } }),
+      gate.evaluate({
+        toolCallId: '2',
+        name: 'read',
+        args: { path: '/pi-profile/sessions/x.jsonl' },
+      }),
     ).toEqual({ verdict: 'allow', reason: 'safe-read' });
     expect(
       gate.evaluate({ toolCallId: '3', name: 'read', args: { path: '/ssh/targets.json' } }),

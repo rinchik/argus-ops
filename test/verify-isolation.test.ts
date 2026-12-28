@@ -54,7 +54,7 @@ describe('00.0 isolated test/dev inputs', () => {
   it('ships only synthetic values in docker/test.env', () => {
     const env = parseEnv(read('docker/test.env'));
     expect(env['ARGUS_API_TOKEN']).toBe('test-fake-api-token-not-real');
-    expect(env['ARGUS_DISCORD_TOKEN']).toBe('test-fake-discord-token-not-real');
+    expect(env['ARGUS_DISCORD_TOKEN']).toBeUndefined();
     expect(env['ARGUS_INTEGRATION_TESTS']).toBe('0');
     expect(env['ARGUS_API_BIND']).toBe('127.0.0.1');
     expect(env['HOST_WORKSPACE']).toBeUndefined();

@@ -18,7 +18,7 @@ describe('Overview page', () => {
         ok: true,
         json: async () => ({
           uptime_seconds: 3661,
-          checks: { database: 'ok', pi: 'running', discord: 'disabled' },
+          checks: { database: 'ok', pi: 'running' },
           ollama: { available: false, baseUrl: null, models: [], error: 'connection refused' },
           pi: { running: true, provider: 'ollama', model: 'm1', tools: ['read'] },
           tasks_by_status: { completed: 2, failed: 1 },
@@ -62,7 +62,7 @@ describe('Overview recent messages attribution', () => {
         ok: true,
         json: async () => ({
           uptime_seconds: 60,
-          checks: { database: 'ok', pi: 'running', discord: 'disabled' },
+          checks: { database: 'ok', pi: 'running' },
           ollama: { available: false, baseUrl: null, models: [], error: 'no ollama' },
           pi: { running: true, provider: 'ollama', model: 'm1', tools: ['read'] },
           tasks_by_status: {},

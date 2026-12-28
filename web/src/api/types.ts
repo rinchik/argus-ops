@@ -105,7 +105,7 @@ export interface Page<T> {
 
 export interface Overview {
   uptime_seconds: number;
-  checks: { database: string; pi: string; discord: string };
+  checks: { database: string; pi: string };
   ollama: { available: boolean; baseUrl: string | null; models: string[]; error: string | null };
   pi: { running: boolean; provider: string | null; model: string | null; tools: string[] };
   tasks_by_status: Record<string, number>;

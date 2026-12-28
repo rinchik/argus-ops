@@ -258,9 +258,9 @@ describe('prepareRuntimeAgentDir (04.9e7a)', () => {
     // clobber the runtime copy (large, offline-fetchable).
     writeFileSync(join(runtime, 'git', 'github.com', 'owner', 'pkg', 'SKILL.md'), 'runtime');
     prepareRuntimeAgentDir(profile, runtime);
-    expect(readFileSync(join(runtime, 'git', 'github.com', 'owner', 'pkg', 'SKILL.md'), 'utf8')).toBe(
-      'runtime',
-    );
+    expect(
+      readFileSync(join(runtime, 'git', 'github.com', 'owner', 'pkg', 'SKILL.md'), 'utf8'),
+    ).toBe('runtime');
   });
 
   it('refresh removes stale resources and config absent from the profile (09.1a1)', async () => {

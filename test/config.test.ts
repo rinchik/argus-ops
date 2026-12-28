@@ -25,9 +25,7 @@ describe('loadConfig', () => {
     expect(config.pi.shutdownTimeoutMs).toBe(10_000);
     expect(config.logging.level).toBe('info');
     expect(config.logging.redactSecrets).toBe(true);
-    expect(config.discord.commandPrefix).toBe('!');
     expect(config.progress.enabled).toBe(false);
-    expect(config.discord.token).toBeUndefined();
   });
 
   it('ignores removed variables instead of honouring them', () => {
@@ -69,13 +67,9 @@ describe('loadConfig', () => {
 
   it('parses csv allowlists and trims entries', () => {
     const config = loadConfig({
-      ARGUS_DISCORD_TOKEN: 'token',
-      ARGUS_DISCORD_GUILD_IDS: ' g1 , g2 ',
-      ARGUS_DISCORD_CHANNEL_IDS: 'c1',
-      ARGUS_DISCORD_USER_IDS: 'u1,u2',
+      ARGUS_API_ALLOWED_HOSTS: ' g1 , g2 ',
     });
-    expect(config.discord.guildIds).toEqual(['g1', 'g2']);
-    expect(config.discord.userIds).toEqual(['u1', 'u2']);
+    expect(config.api.allowedHosts).toEqual(['g1', 'g2']);
   });
 
   it('parses ARGUS_API_ALLOWED_HOSTS as a trimmed csv (LAN/VPN Host values)', () => {
@@ -90,21 +84,7 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ARGUS_PI_THINKING: 'ultra' })).toThrow(/thinking/i);
   });
 
-  it('requires allowlists whenever a Discord token is present (fail-closed)', () => {
-    expect(() => loadConfig({ ARGUS_DISCORD_TOKEN: 'tok' })).toThrow(/ARGUS_DISCORD_GUILD_IDS/);
-    expect(() => loadConfig({ ARGUS_DISCORD_TOKEN: 'tok', ARGUS_DISCORD_GUILD_IDS: 'g' })).toThrow(
-      /ARGUS_DISCORD_CHANNEL_IDS/,
-    );
-    expect(() =>
-      loadConfig({
-        ARGUS_DISCORD_TOKEN: 'tok',
-        ARGUS_DISCORD_GUILD_IDS: 'g',
-        ARGUS_DISCORD_CHANNEL_IDS: 'c',
-      }),
-    ).toThrow(/ARGUS_DISCORD_USER_IDS/);
-  });
-
-  it('allows a fully-populated Discord configuration', () => {
+  it('ignores retired Discord variables entirely', () => {
     const config = loadConfig({
       ARGUS_DISCORD_TOKEN: 'tok',
       ARGUS_DISCORD_GUILD_IDS: 'g',
@@ -113,6 +93,7 @@ describe('loadConfig', () => {
       ARGUS_DISCORD_PROGRESS: 'true',
     });
     expect(config.progress.enabled).toBe(true);
+    expect('discord' in config).toBe(false);
   });
 
   it('honours ARGUS_PROGRESS and prefers it over the deprecated alias', () => {
@@ -122,7 +103,7 @@ describe('loadConfig', () => {
     ).toBe(false);
   });
 
-  it('allows discord to be disabled without allowlists', () => {
+  it('loads with defaults and no allowlists', () => {
     expect(() => loadConfig({})).not.toThrow();
   });
 

@@ -101,10 +101,6 @@ export function Overview() {
               <dd>{data.pi.running ? 'running' : 'stopped'}</dd>
             </div>
             <div className="field">
-              <dt>Discord</dt>
-              <dd>{data.checks.discord}</dd>
-            </div>
-            <div className="field">
               <dt>Ollama</dt>
               <dd>
                 {data.ollama.available

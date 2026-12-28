@@ -31,7 +31,7 @@ describe('native actions (06.5)', () => {
       store,
       metrics: new MetricsRegistry(),
       logger: createLogger({ level: 'fatal', service: 'test', sink: () => undefined }),
-      serviceStatus: () => ({ database: 'ok', pi: 'running', discord: 'disabled' }),
+      serviceStatus: () => ({ database: 'ok', pi: 'running' }),
       startedAtMs: Date.now(),
       allowedModels: ['local-model-1'],
       nativeActionApprove: () => true,

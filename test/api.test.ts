@@ -38,7 +38,7 @@ async function makeHarness(opts: { token?: string } = {}): Promise<Harness> {
   store = new Store(db, fts5);
   const metrics = new MetricsRegistry();
   const serviceStatus = {
-    current: { database: 'ok' as const, pi: 'running' as const, discord: 'disabled' as const },
+    current: { database: 'ok' as const, pi: 'running' as const },
   };
   const instance = await createApiServer({
     store,
@@ -64,7 +64,7 @@ describe('api: health and service status', () => {
 
   it('shows individual service states without blocking the overview', async () => {
     const h = await makeHarness();
-    h.serviceStatus.current = { database: 'ok', pi: 'stopped', discord: 'error' };
+    h.serviceStatus.current = { database: 'ok', pi: 'stopped' };
     const res = await h.app.inject({ method: 'GET', url: '/v1/overview' });
     expect(res.statusCode).toBe(200);
     expect((res.json() as { checks: ServiceStatus }).checks).toEqual(h.serviceStatus.current);

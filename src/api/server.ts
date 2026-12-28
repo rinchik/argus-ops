@@ -7,7 +7,6 @@ import type { Logger } from '../logging/logger.js';
 import type { MetricsRegistry } from '../metrics/registry.js';
 import type { Store, TaskRow } from '../db/store.js';
 import { isTaskStatus } from '../domain/task.js';
-import type { AdapterState } from '../core/types.js';
 import {
   collectResourceInventory,
   type CollectResourcesOptions,
@@ -67,7 +66,6 @@ import {
 export interface ServiceStatus {
   readonly database: 'ok' | 'error';
   readonly pi: 'running' | 'stopped';
-  readonly discord: AdapterState;
 }
 
 export interface ApiServerOptions {

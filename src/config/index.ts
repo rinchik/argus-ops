@@ -65,14 +65,6 @@ const csvList = z
       .filter((item) => item.length > 0),
   );
 
-const DiscordSchema = z.object({
-  token: z.string().optional(),
-  guildIds: csvList,
-  channelIds: csvList,
-  userIds: csvList,
-  commandPrefix: z.string().trim().min(1).max(4).default('!'),
-});
-
 const boolFromEnv = z
   .enum(['true', 'false'])
   .default('false')
@@ -187,7 +179,6 @@ const ProgressSchema = z.object({
     .transform((value) => value === 'true'),
 });
 
-export type DiscordConfig = z.infer<typeof DiscordSchema>;
 export interface PiConfig extends z.infer<typeof PiEnvSchema> {
   /** Constant container workdir (see {@link PI_WORKDIR}). */
   readonly workdir: string;
@@ -241,7 +232,6 @@ export interface LoggingConfig {
   readonly redactSecrets: true;
 }
 export interface AppConfig {
-  readonly discord: DiscordConfig;
   readonly pi: PiConfig;
   readonly tasks: TasksConfig;
   readonly session: SessionConfig;
@@ -268,7 +258,6 @@ export interface ConfigOverrides {
 export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = {}): AppConfig {
   const parsed = z
     .object({
-      discord: DiscordSchema,
       pi: PiEnvSchema,
       api: ApiEnvSchema,
       auth: AuthEnvSchema,
@@ -278,13 +267,6 @@ export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = 
       logging: LoggingSchema,
     })
     .safeParse({
-      discord: {
-        token: emptyToUndefined(env['ARGUS_DISCORD_TOKEN']),
-        guildIds: env['ARGUS_DISCORD_GUILD_IDS'],
-        channelIds: env['ARGUS_DISCORD_CHANNEL_IDS'],
-        userIds: env['ARGUS_DISCORD_USER_IDS'],
-        commandPrefix: env['ARGUS_DISCORD_COMMAND_PREFIX'],
-      },
       pi: {
         provider: emptyToUndefined(env['ARGUS_PI_PROVIDER']),
         model: emptyToUndefined(env['ARGUS_PI_MODEL']),
@@ -340,7 +322,6 @@ export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = 
 
   const agentDir = overrides.agentDir ?? PI_AGENT_DIR;
   const config: AppConfig = {
-    discord: parsed.data.discord,
     pi: {
       ...parsed.data.pi,
       workdir: overrides.workdir ?? PI_WORKDIR,
@@ -384,22 +365,6 @@ export function loadConfig(env: NodeJS.ProcessEnv, overrides: ConfigOverrides = 
 
 /** Rules that cannot be expressed in a single field schema. */
 function validateCrossField(config: AppConfig): void {
-  // Fail-closed: a Discord token with empty allowlists would either deny
-  // everything (useless) or, if a later change flipped the default, expose
-  // the bot. Require explicit allowlists whenever the adapter is enabled.
-  if (config.discord.token) {
-    for (const [name, list] of [
-      ['ARGUS_DISCORD_GUILD_IDS', config.discord.guildIds],
-      ['ARGUS_DISCORD_CHANNEL_IDS', config.discord.channelIds],
-      ['ARGUS_DISCORD_USER_IDS', config.discord.userIds],
-    ] as const) {
-      if (list.length === 0) {
-        throw new ConfigError(
-          `${name} must contain at least one id when ARGUS_DISCORD_TOKEN is set (deny-by-default authorization)`,
-        );
-      }
-    }
-  }
   // The bridge listener requires TLS key/cert material when enabled.
   if (config.bridge.enabled && (!config.bridge.certFile || !config.bridge.keyFile)) {
     throw new ConfigError(

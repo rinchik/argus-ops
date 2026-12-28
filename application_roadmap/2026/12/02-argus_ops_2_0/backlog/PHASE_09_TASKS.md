@@ -37,6 +37,7 @@ or add another review phase. Finish the actual local application in this session
 
       Run focused checks on the credential fix, the full gate and actual native smoke. Reuse prior
       unchanged evidence. Continue directly to attachment.
+
 - [ ] **09.1b — Attach the actual profile and start the application.** The owner has authorized the
       standard `~/.pi/agent` profile, configured local Ollama, read-only `/Volumes/Projects/workspace`,
       and consistent private backup. Give notice before pausing the owner CLI; only ask the owner to

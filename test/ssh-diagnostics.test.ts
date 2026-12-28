@@ -27,7 +27,7 @@ async function startApi() {
     metrics: new MetricsRegistry(),
     logger: createLogger({ level: 'fatal', service: 'test', sink: () => undefined }),
     token: 'secret',
-    serviceStatus: () => ({ database: 'ok', pi: 'running', discord: 'disabled' }),
+    serviceStatus: () => ({ database: 'ok', pi: 'running' }),
     startedAtMs: Date.now(),
     sshDiagnostics: { enabled: true, currentEpoch: () => store.getProfileOwnership().epoch },
   });
@@ -121,7 +121,7 @@ describe('SSH diagnostics approval pipeline (09.0b)', () => {
       metrics: new MetricsRegistry(),
       logger: createLogger({ level: 'fatal', service: 'test', sink: () => undefined }),
       token: 'secret',
-      serviceStatus: () => ({ database: 'ok', pi: 'running', discord: 'disabled' }),
+      serviceStatus: () => ({ database: 'ok', pi: 'running' }),
       startedAtMs: Date.now(),
     });
     try {

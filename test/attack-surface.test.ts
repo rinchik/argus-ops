@@ -32,7 +32,7 @@ async function makeV2App() {
     store,
     metrics: new MetricsRegistry(),
     logger: createLogger({ level: 'fatal', service: 'test', sink: () => undefined }),
-    serviceStatus: () => ({ database: 'ok', pi: 'running', discord: 'disabled' }),
+    serviceStatus: () => ({ database: 'ok', pi: 'running' }),
     startedAtMs: Date.now(),
     token: 'legacy-token-should-not-work-in-v2',
     auth: { sessionSecret: SECRET, idleTtlMs: 1_800_000, absoluteTtlMs: 43_200_000 },

@@ -62,7 +62,7 @@ export interface ExecutionClient {
     taskId?: string;
     dataBase64?: string;
     mediaId?: string;
-  }): Promise<{ status: number; body: string }>; 
+  }): Promise<{ status: number; body: string }>;
   fetchEvents(
     runId: string,
     afterCursor?: number,

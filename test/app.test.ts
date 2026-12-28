@@ -27,7 +27,6 @@ describe('application composition', () => {
   it('composes a working app without starting external processes', async () => {
     app = await createApp(baseEnv(), baseOverrides());
     expect(app.store.ping()).toBe(true);
-    expect(app.discord).toBeNull();
     expect(app.pi.isRunning()).toBe(false);
 
     const health = await app.api.inject({ method: 'GET', url: '/v1/health' });

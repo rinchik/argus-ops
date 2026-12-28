@@ -18,8 +18,7 @@ import { ProfileOwnership } from './sessions/profile-ownership.js';
 import { NativeDispatch } from './ingest/native-dispatch.js';
 import { TaskManager } from './tasks/manager.js';
 import { DEFAULT_CONTEXT_MAX_BYTES, DEFAULT_CONTEXT_MESSAGES } from './tasks/context.js';
-import { DiscordAdapter, type DiscordTaskOperations } from './discord/adapter.js';
-import { IngestService } from './ingest/service.js';
+import { IngestService, type TaskOperations } from './ingest/service.js';
 import { NotifierRegistry } from './core/notifier-registry.js';
 import { createApiServer, type ServiceStatus } from './api/server.js';
 import { createBridgeListener } from './bridge/listener.js';
@@ -44,7 +43,6 @@ export interface App {
   readonly store: Store;
   readonly pi: PiEngine;
   readonly manager: TaskManager;
-  readonly discord: DiscordAdapter | null;
   readonly nativeEngine: NativeEngine | null;
   readonly api: FastifyInstance;
   start(): Promise<void>;
@@ -150,9 +148,9 @@ export async function createApp(
     workdir: config.pi.workdir,
   });
 
-  // Shared by every channel (Discord today, web chat via the API) and
-  // the API write endpoints — one task-operations instance, one ingest.
-  const taskOps: DiscordTaskOperations = {
+  // Shared task operations and ingest — one pipeline, used by
+  // the API write endpoints and native dispatch.
+  const taskOps: TaskOperations = {
     submit: (input) => manager.submit(input),
     continueTask: (input, taskId) => manager.continueTask(input, taskId),
     cancel: (taskId, notifyKey) => manager.cancel(taskId, notifyKey),
@@ -179,31 +177,6 @@ export async function createApp(
       }),
   };
   const ingest = new IngestService(taskOps, logger.child({ component: 'ingest' }));
-
-  let discord: DiscordAdapter | null = null;
-  if (!config.native.enabled && config.discord.token) {
-    discord = new DiscordAdapter({
-      token: config.discord.token,
-      allowlists: {
-        guildIds: config.discord.guildIds,
-        channelIds: config.discord.channelIds,
-        userIds: config.discord.userIds,
-      },
-      commandPrefix: config.discord.commandPrefix,
-      progressEnabled: config.progress.enabled,
-      logger: logger.child({ component: 'discord' }),
-      metrics,
-      ops: taskOps,
-      ingest,
-      notifierRegistry,
-      mediaStore: new MediaStore(MEDIA_DIR),
-    });
-  } else {
-    logger.warn(
-      {},
-      'discord adapter disabled (no ARGUS_DISCORD_TOKEN); task outcomes will not be reported to a channel',
-    );
-  }
 
   const api = await createApiServer({
     store,
@@ -380,7 +353,6 @@ export async function createApp(
         : pi.isRunning()
           ? 'running'
           : 'stopped',
-      discord: discord?.state() ?? 'disabled',
     }),
   });
 
@@ -406,7 +378,6 @@ export async function createApp(
     store,
     pi,
     manager,
-    discord,
     nativeEngine,
     api,
     async start(): Promise<void> {
@@ -417,9 +388,6 @@ export async function createApp(
         await (pi as PiClient).start();
       }
       manager.start();
-      if (discord) {
-        await discord.start();
-      }
       await api.listen({ host: config.api.host, port: config.api.port });
       logger.info({ host: config.api.host, port: config.api.port }, 'api listening');
       if (bridge) {
@@ -441,10 +409,6 @@ export async function createApp(
       steps.push(['tasks', () => manager.stop()]);
       if (!nativeEngine) {
         steps.push(['pi', () => (pi as PiClient).stop()]);
-      }
-      if (discord) {
-        const channel = discord;
-        steps.push(['discord', () => channel.stop()]);
       }
       for (const [name, step] of steps) {
         try {

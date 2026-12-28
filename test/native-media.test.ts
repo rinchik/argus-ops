@@ -31,7 +31,7 @@ describe('native media routes (06.2)', () => {
       store,
       metrics: new MetricsRegistry(),
       logger: createLogger({ level: 'fatal', service: 'test', sink: () => undefined }),
-      serviceStatus: () => ({ database: 'ok', pi: 'running', discord: 'disabled' }),
+      serviceStatus: () => ({ database: 'ok', pi: 'running' }),
       startedAtMs: Date.now(),
       mediaProvider: () => ({
         stage: (taskId, data) => {
