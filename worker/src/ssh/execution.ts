@@ -42,6 +42,11 @@ export function createSshProbeHandler(options: SshProbeExecution) {
       probe = { kind: 'command', command: request.command };
     }
     const runner = options.runner ?? runSshProbe;
-    return { output: await runner(target, probe, { credentialRoot: options.credentialRoot, proxy: options.proxy }) };
+    return {
+      output: await runner(target, probe, {
+        credentialRoot: options.credentialRoot,
+        proxy: options.proxy,
+      }),
+    };
   };
 }

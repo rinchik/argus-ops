@@ -74,11 +74,7 @@ export function prepareRuntimeAgentDir(
  *  adapted file was written. Unparseable files are left to
  *  the caller to copy verbatim; Pi's endpoint check then
  *  fails closed. */
-function adaptModelsJson(
-  source: string,
-  target: string,
-  options: RuntimeAgentDirOptions,
-): boolean {
+function adaptModelsJson(source: string, target: string, options: RuntimeAgentDirOptions): boolean {
   let parsed: unknown;
   try {
     parsed = JSON.parse(readFileSync(source, 'utf8')) as unknown;
@@ -95,7 +91,10 @@ function adaptModelsJson(
     if (!provider || typeof provider !== 'object' || Array.isArray(provider)) continue;
     const entry = provider as { baseUrl?: unknown };
     if (typeof entry.baseUrl !== 'string') continue;
-    const mapped = mapHostLoopbackEndpoint(entry.baseUrl, options.gatewayHost ?? 'host.docker.internal');
+    const mapped = mapHostLoopbackEndpoint(
+      entry.baseUrl,
+      options.gatewayHost ?? 'host.docker.internal',
+    );
     if (mapped !== entry.baseUrl && allowed.has(mapped.replace(/\/+$/, ''))) {
       entry.baseUrl = mapped;
       changed = true;

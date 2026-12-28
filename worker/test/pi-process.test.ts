@@ -58,7 +58,12 @@ describe('PiRpcProcess (04.1)', () => {
     proc.onEvent((event) => events.push(event));
     await proc.ensureReady(5_000);
     await expect(
-      proc.submitTurn({ runId: 'run-missing', sessionId: 'no-such-session', prompt: 'hello', epoch: 1 }),
+      proc.submitTurn({
+        runId: 'run-missing',
+        sessionId: 'no-such-session',
+        prompt: 'hello',
+        epoch: 1,
+      }),
     ).rejects.toThrow('requested session not found');
     expect(events.some((e) => e.type === 'run.error' && e.code === 'turn_rejected')).toBe(true);
     expect(events.some((e) => e.type === 'run.started')).toBe(false);

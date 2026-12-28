@@ -84,18 +84,13 @@ function parseTarget(argv: readonly string[]): SshProxyTarget {
     proxyHost.startsWith('-') ||
     targetHost.startsWith('-')
   ) {
-    throw new Error(
-      'usage: ssh-proxy <proxyHost> <proxyPort> <targetHost> <targetPort>',
-    );
+    throw new Error('usage: ssh-proxy <proxyHost> <proxyPort> <targetHost> <targetPort>');
   }
   return { proxyHost, proxyPort, targetHost, targetPort };
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
-  connectThroughProxy(parseTarget(process.argv.slice(2)), process.stdin, process.stdout).catch(
-    () => process.exit(1),
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  connectThroughProxy(parseTarget(process.argv.slice(2)), process.stdin, process.stdout).catch(() =>
+    process.exit(1),
   );
 }

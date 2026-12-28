@@ -115,7 +115,11 @@ export function renderSshConfig(target: SshTarget, options: SshConfigOptions): s
   if (options.proxy) {
     if (!options.proxy.host || /\s/.test(options.proxy.host) || options.proxy.host.startsWith('-'))
       throw new Error('invalid SSH proxy host');
-    if (!Number.isInteger(options.proxy.port) || options.proxy.port < 1 || options.proxy.port > 65535)
+    if (
+      !Number.isInteger(options.proxy.port) ||
+      options.proxy.port < 1 ||
+      options.proxy.port > 65535
+    )
       throw new Error('invalid SSH proxy port');
   }
   return [

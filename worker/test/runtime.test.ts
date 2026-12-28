@@ -209,9 +209,7 @@ describe('prepareRuntimeAgentDir (04.9e7a)', () => {
     const adapted = JSON.parse(readFileSync(join(runtime, 'models.json'), 'utf8')) as {
       providers: Record<string, { baseUrl: string }>;
     };
-    expect(adapted.providers['fake-local']?.baseUrl).toBe(
-      'http://host.docker.internal:11434/v1',
-    );
+    expect(adapted.providers['fake-local']?.baseUrl).toBe('http://host.docker.internal:11434/v1');
     // Unapproved loopback port is left verbatim (fail closed).
     expect(adapted.providers['other']?.baseUrl).toBe('http://127.0.0.1:9999/v1');
     // The shared profile file is never modified.

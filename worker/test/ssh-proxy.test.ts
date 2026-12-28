@@ -16,9 +16,7 @@ afterEach(async () => {
 
 function listen(server: ReturnType<typeof createTcpServer>): Promise<number> {
   return new Promise((resolve) => {
-    server.listen(0, '127.0.0.1', () =>
-      resolve((server.address() as { port: number }).port),
-    );
+    server.listen(0, '127.0.0.1', () => resolve((server.address() as { port: number }).port));
   });
 }
 
@@ -35,11 +33,7 @@ describe('ssh-proxy CONNECT helper (09.1a4)', () => {
         header = chunk;
         const end = header.indexOf('\r\n\r\n');
         if (end === -1) return;
-        const authority = header
-          .subarray(0, end)
-          .toString('utf8')
-          .split('\r\n')[0]!
-          .split(' ')[1]!;
+        const authority = header.subarray(0, end).toString('utf8').split('\r\n')[0]!.split(' ')[1]!;
         const [host, portRaw] = authority.split(':');
         const target = netConnect(Number(portRaw), host!, () => {
           client.write('HTTP/1.1 200 Connection Established\r\n\r\n');

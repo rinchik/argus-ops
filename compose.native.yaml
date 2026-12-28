@@ -227,11 +227,11 @@ services:
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     # Gateway-only outbound network: the internal
-      # worker-egress network cannot route to the host
-      # gateway, so the gateway alone also joins this
-      # non-internal network to reach allowlisted
-      # host.docker.internal endpoints. The Pi worker never
-      # joins it; all worker egress stays proxy-mediated.
+    # worker-egress network cannot route to the host
+    # gateway, so the gateway alone also joins this
+    # non-internal network to reach allowlisted
+    # host.docker.internal endpoints. The Pi worker never
+    # joins it; all worker egress stays proxy-mediated.
     networks: [worker-egress, uplink]
     depends_on: []
 

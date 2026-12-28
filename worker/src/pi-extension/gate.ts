@@ -70,7 +70,12 @@ function decodeOnce(value: string): string {
  *  `/run/certs/../certs/...` aliases before the root check. */
 function canonicalizePath(value: string): string {
   const decoded = decodeOnce(value);
-  const expanded = decoded === '~' ? '/home/owner' : decoded.startsWith('~/') ? '/home/owner' + decoded.slice(1) : decoded;
+  const expanded =
+    decoded === '~'
+      ? '/home/owner'
+      : decoded.startsWith('~/')
+        ? '/home/owner' + decoded.slice(1)
+        : decoded;
   return posix.normalize(expanded);
 }
 
