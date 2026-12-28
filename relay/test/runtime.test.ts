@@ -112,6 +112,30 @@ function stubExecution(workerStatus = 200): ExecutionClient & { calls: unknown[]
 }
 
 describe('relay runtime (04.9c)', () => {
+  it('forwards file/terminal/media ops to the worker (06.1-06.3)', async () => {
+    const fileCommand: BridgeCommandRow = {
+      id: 'cmd-file',
+      run_id: 'run-cmd-file',
+      op: 'file_roots',
+      payload_json: JSON.stringify({
+        protocolVersion: 1,
+        kind: 'request',
+        id: 'cmd-file',
+        epoch: 1,
+        op: 'file_roots',
+      }),
+      epoch: 1,
+      status: 'pending',
+    };
+    const { bridge, completed } = stubBridge([fileCommand]);
+    const execution = stubExecution();
+    const runtime = new RelayRuntime({ workerId: 'worker-1', epoch: 1, bridge, execution });
+    await runtime.tick();
+    expect(execution.calls).toHaveLength(1);
+    expect(execution.calls[0]).toMatchObject({ op: 'file_roots', epoch: 1 });
+    expect(completed).toContain('cmd-file');
+  });
+
   it('dispatches a claimed command once and pumps events by cursor', async () => {
     const { bridge, appended } = stubBridge([submitCommand('cmd-1')]);
     const execution = stubExecution();

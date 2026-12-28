@@ -26,7 +26,19 @@ export interface ExecutionClient {
       | 'list_models'
       | 'list_resources'
       | 'list_memory'
-      | 'update_memory';
+      | 'update_memory'
+      | 'file_roots'
+      | 'file_list'
+      | 'file_read'
+      | 'file_write'
+      | 'file_move'
+      | 'file_remove'
+      | 'terminal_open'
+      | 'terminal_input'
+      | 'terminal_close'
+      | 'terminal_active'
+      | 'media_stage'
+      | 'media_read';
     sessionId?: string;
     prompt?: string;
     modelId?: string;
@@ -41,7 +53,16 @@ export interface ExecutionClient {
     memoryId?: string;
     text?: string;
     lines?: number;
-  }): Promise<{ status: number; body: string }>;
+    handle?: string;
+    toHandle?: string;
+    content?: string;
+    terminalId?: string;
+    cwd?: string;
+    data?: string;
+    taskId?: string;
+    dataBase64?: string;
+    mediaId?: string;
+  }): Promise<{ status: number; body: string }>; 
   fetchEvents(
     runId: string,
     afterCursor?: number,

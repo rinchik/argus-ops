@@ -409,6 +409,136 @@ function toExecutionInput(
       op: 'list_models',
     };
   }
+  // Browser file/terminal/media parity (06.1-06.3): forward the
+  // worker's typed fields verbatim; the worker re-validates
+  // handles, roots and approval state before any effect.
+  if (
+    request['op'] === 'file_roots' ||
+    request['op'] === 'terminal_active'
+  ) {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: request['op'],
+    };
+  }
+  if (
+    (request['op'] === 'file_list' ||
+      request['op'] === 'file_read' ||
+      request['op'] === 'file_remove') &&
+    typeof request['handle'] === 'string'
+  ) {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: request['op'],
+      handle: request['handle'],
+    };
+  }
+  if (
+    request['op'] === 'file_write' &&
+    typeof request['handle'] === 'string' &&
+    typeof request['content'] === 'string'
+  ) {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'file_write',
+      handle: request['handle'],
+      content: request['content'],
+    };
+  }
+  if (
+    request['op'] === 'file_move' &&
+    typeof request['handle'] === 'string' &&
+    typeof request['toHandle'] === 'string'
+  ) {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'file_move',
+      handle: request['handle'],
+      toHandle: request['toHandle'],
+    };
+  }
+  if (
+    request['op'] === 'terminal_open' &&
+    typeof request['terminalId'] === 'string' &&
+    typeof request['cwd'] === 'string'
+  ) {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'terminal_open',
+      terminalId: request['terminalId'],
+      cwd: request['cwd'],
+    };
+  }
+  if (
+    request['op'] === 'terminal_input' &&
+    typeof request['terminalId'] === 'string' &&
+    typeof request['data'] === 'string'
+  ) {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'terminal_input',
+      terminalId: request['terminalId'],
+      data: request['data'],
+    };
+  }
+  if (request['op'] === 'terminal_close' && typeof request['terminalId'] === 'string') {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'terminal_close',
+      terminalId: request['terminalId'],
+    };
+  }
+  if (
+    request['op'] === 'media_stage' &&
+    typeof request['taskId'] === 'string' &&
+    typeof request['dataBase64'] === 'string'
+  ) {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'media_stage',
+      taskId: request['taskId'],
+      dataBase64: request['dataBase64'],
+    };
+  }
+  if (
+    request['op'] === 'media_read' &&
+    typeof request['taskId'] === 'string' &&
+    typeof request['mediaId'] === 'string'
+  ) {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'media_read',
+      taskId: request['taskId'],
+      mediaId: request['mediaId'],
+    };
+  }
   // Legacy minimal payload { prompt } from the pre-04.9c engine.
   if (typeof request['prompt'] === 'string') {
     return {
