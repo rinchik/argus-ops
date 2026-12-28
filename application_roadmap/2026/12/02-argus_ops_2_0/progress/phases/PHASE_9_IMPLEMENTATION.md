@@ -2,12 +2,12 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_09_TASKS.md) · [Progress index](README.md)
 
-**Status:** 09.1a1–a3 complete (synthetic); awaiting owner-controlled 09.1b real attachment.
+**Status:** 09.1a1–a3 implementation recorded; independent native deployment gate failed. 09.1a4 required before owner attachment.
 
 - Prerequisite: reopened Phase 4 integrated runtime gate and refreshed Phase 8 results.
-- First remaining card: 09.1b (owner-controlled real attachment; requires owner notice + authorization).
-- Validation: full gate, pilot, SSH smoke, native config/preflight, backup rehearsal and all opt-in real-Pi integrations pass on Pi 1.12.0 (see 09.1a1–a3 completion record below).
-- Deviations or blockers: real profile/memory/SSH compatibility and VPN access unproven by design; 09.1b–09.5 remain live-only.
+- First remaining card: 09.1a4 (actual native deployment qualification with synthetic fixtures).
+- Validation: 508 standard tests passed, 8 skipped; both synthetic real-Pi integrations, SSH smoke, backup rehearsal and native config rendering passed independently. Native worker startup failed and the separate pilot hit Docker disk exhaustion.
+- Deviations or blockers: deployment credential isolation, native profile path and session cwd, SSH chat path, history preservation and backup/restore barriers remain open. Owner attachment remains gated on 09.1a4.
 
 ## Task completion records
 
@@ -143,3 +143,32 @@ Residual / next: 09.1b owner-controlled real attachment
 real profile mounts, VPN ingress) — do not start until the
 owner gives notice and explicit authorization. No real
 profile, credential, or infrastructure was touched.
+
+### Independent deployment verification at `c3841f4`
+
+Reviewer `gpt-6.2-sol` (high reasoning, Codex). The official [latest Pi release](https://github.com/earendil-works/pi/releases/latest)
+still resolves to 1.12.0. All three Dockerfile pins and the test container version now match.
+
+- Isolated `verify.sh` completed exit 0: backend 340, web 50, worker 91, relay 16,
+  egress 11; eight skipped. Both opt-in synthetic native-pipeline and approval-handoff
+  integrations passed. The legacy pi-live test uses real host Ollama and was not rerun.
+- Reviewed the remaining smoke commands using an independently archived checkout with the base
+  workspace bind replaced by a staged synthetic fixture. SSH smoke and backup rehearsal passed.
+  The native config check passed, but the actual native worker started from the same disposable
+  inputs exited with the required fingerprint-allowlist error. Rendered config mounted the entire
+  certificate directory into the control plane, worker and relay; the worker never received the
+  required fingerprint configuration. The new Compose project would create a separate data volume;
+  Docker volume inventory confirms the existing `argus-ops_argus-data` volume is present.
+- Native pilot startup reached healthy controller, then `Store.recordBridgeHeartbeat` failed
+  with SQLite `database or disk is full`. The isolated pilot exited 7 and cleaned up its containers.
+  Docker VM filesystem reported 149G used, 778M available, 100% utilization after cleanup. No Docker
+  images, build caches, unrelated volumes or owner data were pruned. Pilot qualification must be
+  repeated once the VM has adequate space; do not interpret this infrastructure failure as a
+  regression in the synthetic chat code.
+- Static review also confirmed the mismatched manifest/actual mount paths, no native configured
+  memory provider, Pi cwd fixed to sessions, resource refresh before first lease, `/ssh` missing
+  live lease/run checks and unable to accept an exact-approved command from the Pi extension,
+  credential paths accessible to auto-allowed file tools, and incomplete private backup/restore.
+  Card 09.1a4 records the specific fixes and observable end-to-end acceptance checks. A successful
+  synthetic run must use the actual native deployment configuration, not a parallel pilot-only
+  topology. No runtime code, real profile, SSH credentials or infrastructure were touched by Codex.

@@ -133,7 +133,7 @@ and use actual composed service tests (no mocked-only closure).
 ## 09.1–09.5 — Local shared-profile pilot
 
 The 09.0 fixture workflows have now been independently exercised. Start 09.1 with the synthetic
-launch preparation children below (09.1a1–a3), then perform 09.1b only after operator notice and
+launch preparation children below (09.1a1–a4), then perform 09.1b only after operator notice and
 controlled attachment authorization. The owner requests the latest stable security-patched Pi
 version, with a reviewed exact pin and compatibility check before attaching their existing profile.
 
@@ -218,8 +218,70 @@ version, with a reviewed exact pin and compatibility check before attaching thei
       tests, corrected native and SSH pilots, backup rehearsal and config preflight all pass with
       Pi 1.12.0 (or the then-current reviewed stable release). Return a single verification handoff
       before 09.1b; do not stop after each synthetic child.
+- [ ] **09.1a4 — Qualify the actual native deployment entry point and close launch blockers.**
+      Independent review at `c3841f4` verified the Pi 1.12.0 pin, full gate and native integrations.
+      `check-native-config.sh` passed but running the actual native worker with disposable inputs
+      exited with `worker runtime requires a non-empty client fingerprint allowlist`. The synthetic
+      pilot overlay is different from the deployment overlay. Keep a single completion handoff for
+      this card; use the real native Compose configuration in an isolated fixture and fix all the
+      following observable gaps before declaring the card complete.
+
+      1. **Deployment and identities:** wire the required worker relay-client fingerprint and
+         valid bridge enrollment into native configuration; mount only each service's own key and
+         necessary public certificates. All three services currently mount the entire certificate
+         directory. Validate actual rendered mounts and identity separation, manifest content and
+         match to canonical source/target paths, key/UID/GID modes and all required files. Reject
+         wildcard publish, unsafe overrides and untrusted environment inputs. Prevent
+         `docker/native.env` and other private config from entering any Docker build context.
+         Bootstrap v2 login and prove private HTTPS through the actual deployment path using a
+         synthetic certificate, including Host/Origin/CSRF and no direct public ingress. Use the
+         existing VPN with no host service or network reconfiguration.
+      2. **Profile continuity:** the manifest policy requires identical host/container paths, but
+         the overlay mounts the profile to `/pi-profile` and workspace to `/workspace`. Use exact
+         canonical paths or a reviewed explicit mapping consistent with the policy. Honor the
+         validated native session cwd for resume and project context (currently Pi uses the sessions
+         directory as cwd), reject missing/mismatched header IDs including symlink direct lookup,
+         bound header/history reads, and refresh reviewed resources after the first as well as
+         subsequent acquisitions. Runtime copies profile resources before initial ownership today.
+         Wire the declared memory provider and resource paths through native configuration; never
+         read mutable stores concurrently with CLI ownership or substitute empty independent state.
+         Prove nested host-style sessions, project paths and extension memory both directions using
+         disposable fixtures. Actual owner extension compatibility remains 09.1b/09.3.
+      3. **Local inference and SSH:** the native worker only has internal networks and the gateway
+         is attached to its internal network alone; prove restricted reachability to a synthetic
+         external local-model/SSH target through the native network topology. Use the existing
+         typed SSH execution path and a scoped credential boundary so Pi read/grep/find/bash cannot
+         access private keys or execution identities (current gate does not deny `/ssh/keys` or
+         `/run/certs`). Do not mount all of the owner's SSH directory or provision server accounts.
+         The Pi extension and `/ssh` currently accept only health/log-tail and `/ssh` does not
+         actually check the live lease or active run; exact approved commands are exposed via a
+         separate HTTP API only. Make configured diagnostics and exact-action approval/result work
+         from the browser conversation, revalidate live epoch/run at effect time, and prove stale,
+         unapproved and undeclared commands/targets denied. Verify no model/SSH output leaks
+         credentials. Use real 1.12.0 with a synthetic model and SSH server only for these tests.
+      4. **History and recovery:** native Compose currently creates a new project-scoped data
+         volume; the existing `argus-ops_argus-data` volume exists on this Mac. Preserve it or use a
+         verified migration including historical rows, statistics and media. Make the private
+         two-domain backup/restore procedure executable with stopped CLI/worker/control-plane
+         barrier, restrictive modes and verified manifests, and prove replacement removes stale
+         files while preserving DB/media/artifacts and synthetic shared profile state. Existing
+         backup covers only DB/media and restore merges media into the destination.
+      5. **Qualification:** pilot smoke still falls back to the actual host workspace because it
+         unsets `HOST_WORKSPACE` without supplying a synthetic replacement. Stage and validate
+         every bind/build source. Make the actual `compose.yaml` + `compose.native.yaml` services
+         start and exercise authenticated browser/API chat, selectable model, existing session,
+         extension memory, SSH from chat, approval and handoff with synthetic inputs. Add assertions
+         for the above failures in the actual topology and negative cases. Both opt-in synthetic
+         native integrations, full gate, native deployment smoke, SSH smoke and two-domain backup
+         rehearsal must pass. Keep all live profile/credential/infrastructure attachment for 09.1b.
+         The legacy `pi-live` integration test uses real host Ollama and is not a synthetic fixture;
+         do not require it for synthetic closure. Check Docker capacity before build: independent
+         pilot restart encountered SQLite `database or disk is full`. Do not prune unrelated Docker
+         images, caches or volumes without owner authorization. Report that specific blocker if
+         space prevents qualification, while completing independent source changes.
+
 - [ ] **09.1b — Owner-controlled real attachment.** Execute the live portions of 09.1 only after
-      09.1a1–a3 pass independent verification and the owner has notice before the private backup/
+      09.1a1–a4 pass independent verification and the owner has notice before the private backup/
       CLI pause. Use the already agreed standard Pi agent dir, existing local Ollama endpoint,
       read-only workspace and owner-selected existing SSH credential/target scope. Verify actual
       store/extension compatibility, ownership and mount modes before permitting writes or real
