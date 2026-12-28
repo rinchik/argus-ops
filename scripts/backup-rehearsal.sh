@@ -48,4 +48,20 @@ docker run --rm -v "$STAGE:/staged:ro" -w /tmp/backup-rehearsal node:24-bookworm
     if (fs.readFileSync(\"/tmp/data/media/synthetic.bin\", \"utf8\") !== \"synthetic-media-content\") throw new Error(\"media not restored\");
     console.log(\"backup/restore rehearsal: PASS\");
   "
+  # Two-domain (09.1a4.4): profile backup requires the stopped
+  # barrier; restore replaces stale files instead of merging.
+  mkdir -p /tmp/profile/sessions /tmp/profile/memory
+  printf "synthetic-memory\n" > /tmp/profile/memory/records.json
+  printf "synthetic-session\n" > /tmp/profile/sessions/seed.jsonl
+  if ARGUS_SERVICES_STOPPED=0 /tmp/scripts/backup.sh /tmp/data /tmp/backup2 /tmp/profile 2>/dev/null; then
+    echo "profile backup without stopped barrier was accepted" >&2; exit 1
+  fi
+  ARGUS_SERVICES_STOPPED=1 /tmp/scripts/backup.sh /tmp/data /tmp/backup2 /tmp/profile
+  printf "stale\n" > /tmp/profile/memory/stale.json
+  printf "mutated\n" > /tmp/profile/memory/records.json
+  ARGUS_SERVICES_STOPPED=1 /tmp/scripts/restore.sh /tmp/backup2 /tmp/profile-dest /tmp/profile
+  [ ! -e /tmp/profile/memory/stale.json ] || { echo "stale profile file survived restore" >&2; exit 1; }
+  [ "$(cat /tmp/profile/memory/records.json)" = "synthetic-memory" ] || { echo "profile content not restored" >&2; exit 1; }
+  [ -f /tmp/profile-dest/argus.db ] || { echo "data domain not restored in two-domain run" >&2; exit 1; }
+  echo "two-domain backup/restore rehearsal: PASS"
 '
