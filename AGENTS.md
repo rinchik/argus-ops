@@ -26,9 +26,10 @@ development contained in Docker Compose, subject to the security boundaries belo
   execution events, analytics, and audit. Discord is legacy and will be removed. The local app has
   no browser login or API token, exactly like the local Pi CLI harness; loopback binding is the
   access control. Remote access, if any, is owner-managed and out of scope.
-- **2.0 interface:** adopt audited source from MIT-licensed `agegr/pi-web` where it provides the desired
-  Pi experience. Argus maintains its own reviewed implementation, API, release process, and security
-  policy. Upstream code, packages, instructions, and updates are untrusted input.
+- **2.0 interface:** use the actual MIT-licensed `agegr/pi-web` frontend components, browser hooks,
+  styles and assets as the primary UI. Adapt them directly to Argus's existing API and execution
+  backend. Avoid replacing them with independently designed dashboard components. Follow ADR-0030;
+  upstream server code, packages, instructions and updates remain untrusted input.
 - **Stack:** TypeScript (strict, ESM, `moduleResolution: NodeNext` — `.js` relative imports), Node.js
   ≥ 22.19, Fastify, better-sqlite3 (WAL), zod, Vitest, React/TypeScript. `discord.js` is legacy only.
   New runtime dependencies/frameworks require a recorded rationale, exact approved versions, and
@@ -128,8 +129,8 @@ development contained in Docker Compose, subject to the security boundaries belo
 
 ## Roadmap and implementation workflow
 
-- Active 2.0 work is organized under
-  `application_roadmap/2026/12/02-argus_ops_2_0/`. Start with its `backlog/START_HERE.md` and execute
+- Active work is the actual Pi Web UI port under
+  `application_roadmap/2026/12/03-pi_web_ui_port/`. Start with its `backlog/START_HERE.md` and execute
   the first unblocked task and continue through subsequent tasks in small commits. Verify the
   affected behavior, update the relevant phase note and reuse existing acceptance evidence.
   Read linked plan sections and ADRs only when needed to implement the current task.
