@@ -3,9 +3,9 @@
 Operational surface with three web-chat write endpoints (Phase 7,
 [ADR-0020](decisions/ADR-0020-web-chat-vpn-primary-discord-optional.md)).
 Versioned under `/v1`, implemented in `src/api/server.ts` (Fastify).
-All other endpoints are read-only — task submission through Discord
-([ADR-0012](decisions/ADR-0012-readonly-rest-api.md), superseded for
-the three write endpoints only) or through `POST /v1/tasks` below.
+All other endpoints are read-only. Task submission is through `POST /v1/tasks`
+below (the Discord channel was retired after Phase 10; historical
+`source='discord'` rows remain readable).
 The React dashboard
 ([dashboard.md](dashboard.md), [ADR-0015](decisions/ADR-0015-web-dashboard-same-origin.md))
 is served same-origin from the same container (`GET /`, static assets,
@@ -168,7 +168,6 @@ Prometheus text exposition (v0.0.4). Metrics:
 | `argus_uptime_seconds`                            | gauge   | —        |
 | `argus_messages_total`                            | counter | `source` |
 | `argus_tasks_total`                               | counter | `status` |
-| `argus_discord_connected`                         | gauge   | —        |
 | `argus_queue_depth`                               | gauge   | —        |
 | `argus_running_tasks`                             | gauge   | —        |
 | `argus_pi_process_running`                        | gauge   | —        |

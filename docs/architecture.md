@@ -1,3 +1,9 @@
+> **Discord retired (Phase 10):** the `src/discord` adapter, Discord
+> configuration, and active UI surfaces were removed after the local
+> web console passed acceptance. Diagrams below are historical 1.x
+> evidence; current architecture is the native bridge/relay/worker
+> topology in ADR-0025/0026.
+
 # Architecture
 
 > **Version scope:** This document describes implemented 1.x architecture. The approved but

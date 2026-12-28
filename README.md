@@ -1,16 +1,15 @@
 # Argus Ops
 
-> **Argus Ops 2.0:** the native browser console and containerized Pi worker are implemented and
-> tested with synthetic profiles. The remaining work is actual shared-profile attachment and final
-> local acceptance, followed by Discord retirement. The owner manages remote access independently.
-> The [2.0 roadmap](application_roadmap/2026/12/02-argus_ops_2_0/plans/ARGUS_OPS_2_0_MASTER_PLAN.md)
+> **Argus Ops 2.0:** the native browser console and containerized Pi worker run against the
+> operator's real shared Pi profile with no browser login. Discord has been retired; historical
+> Discord records remain readable. The [2.0 roadmap](application_roadmap/2026/12/02-argus_ops_2_0/plans/ARGUS_OPS_2_0_MASTER_PLAN.md)
 > and [ADR-0025](docs/decisions/ADR-0025-compose-shared-pi-profile-and-cli-handoff.md)
-> describe the architecture. The legacy channel adapter is retained only until the local replacement works.
+> describe the architecture.
 
 Self-hosted AI agent orchestration platform for infrastructure monitoring,
 diagnostics, and autonomous maintenance.
 
-Argus Ops connects an authenticated browser console to a **local** AI agent runtime
+Argus Ops connects a local, no-login browser console to a **local** AI agent runtime
 ([Pi](https://pi.dev) coding agent in RPC mode, running against a local
 [Ollama](https://ollama.com) instance), persists everything durably in
 SQLite, and exposes a REST API for chat and operational inspection. All
@@ -22,10 +21,10 @@ diagnostics tooling. There is no host-side install step.
 
 ## What it does
 
-- **Legacy Discord channel adapter** — accepts task prompts from allowlisted
-  guilds/channels/users (deny by default), answers control commands
-  (`!status`, `!abort`, `!continue`, `!help`), and reports outcomes back to
-  the originating channel. Outbound-only connection; no inbound ports.
+- **Local web console** — session chat, files, terminal, memory, resources,
+  and audit over loopback only (`127.0.0.1:8090`); no login or API token.
+  Discord was retired after the local replacement passed acceptance; its
+  historical records remain in the database.
 - **Durable task queue** — every request becomes a task with a full lifecycle
   (`queued → running → completed | failed | cancelled | interrupted`),
   auditable status history, and crash recovery (running tasks become
@@ -63,8 +62,8 @@ docker compose --env-file docker/native.env -f compose.yaml \
   -f compose.native.yaml --profile bridge up -d --build
 ```
 
-Open the local application at `http://127.0.0.1:8090` (default) and sign in. Native mode disables the
-legacy Discord adapter. The existing profile and Argus data remain authoritative.
+Open the local application at `http://127.0.0.1:8090` (default) — no sign-in.
+The existing profile and Argus data remain authoritative.
 
 Full deployment, upgrade, backup, and recovery instructions:
 [docs/deployment.md](docs/deployment.md).
@@ -99,7 +98,7 @@ Conventions and agent instructions: [AGENTS.md](AGENTS.md).
 | ----------------------------------------------------- | --------------------------------------------------------------------- |
 | [docs/architecture.md](docs/architecture.md)          | Components, data flow, task lifecycle, session model (diagrams)       |
 | [docs/configuration.md](docs/configuration.md)        | Every environment variable, defaults, validation rules                |
-| [docs/discord-setup.md](docs/discord-setup.md)        | Creating the bot, intents, permissions, allowlists                    |
+| [docs/discord-setup.md](docs/discord-setup.md)        | Historical (retired) — Discord setup reference                        |
 | [docs/pi-integration.md](docs/pi-integration.md)      | RPC protocol, framing rules, events, models, tool policy              |
 | [docs/dashboard.md](docs/dashboard.md)                | Web dashboard: navigation, live updates, authentication, dev workflow |
 | [docs/pi-resources.md](docs/pi-resources.md)          | Skills, extensions, prompt templates, packages (container-scoped)     |
@@ -120,7 +119,6 @@ src/
   config/      zod schema + fail-closed loader
   core/        shared types, error taxonomy
   db/          SQLite connection, migrations, store
-  discord/     gateway adapter, authz, commands, formatting
   domain/      task state machine
   logging/     JSON logger + secret redaction
   metrics/     Prometheus registry

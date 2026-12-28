@@ -22,21 +22,18 @@ decision D6).
 
 | Fact                | Value                                                                                                                                                                                                                                                                                                                                                          |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Project             | `argus-ops` — Discord → task queue → Pi (RPC) → SQLite → REST/dashboard                                                                                                                                                                                                                                                                                        |
+| Project             | `argus-ops` — web console → task queue → Pi worker → SQLite → REST/dashboard                                                                                                                                                                                                                                                                                   |
 | Container           | `docker compose up -d --build` → `argus` service, non-root uid 10001, `cap_drop: ALL`, no Docker socket, no host network/PID, no host `~/.pi` or SSH mounts                                                                                                                                                                                                    |
 | Dashboard/API       | Published **host loopback only**: `127.0.0.1:8090` (in-container bind is `0.0.0.0:8090` — do not change)                                                                                                                                                                                                                                                       |
 | Persistent state    | Named volumes `argus-data` (`/var/lib/argus`: SQLite, logs, workspace) and `argus-pi-config` (isolated Pi agent dir)                                                                                                                                                                                                                                           |
 | Pi                  | Pinned `1.12.0` in the image, isolated agent dir, `--no-approve`, structured argv spawn                                                                                                                                                                                                                                                                        |
 | Ollama (inference)  | `http://host.docker.internal:11434/v1` via the agent dir's `models.json`; model configurable (`ARGUS_PI_PROVIDER`/`ARGUS_PI_MODEL`, default `ollama` / `muse-glimmer-1.5:30b-nvfp4`)                                                                                                                                                                           |
 | Agent tools (today) | `ARGUS_PI_TOOLS=read,grep,find,ls,bash` (ADR-0021); host docs mounted read-only at `/host-workspace`. **Shell is container-only and non-destructive by prompt policy; no `edit`/`write`, no host writes.** The runtime image _does_ contain `curl`/`git`/`rg` for operator use via `docker compose exec` — that is an operator action, not an agent capability |
-| Outbound today      | Ollama + Discord gateway only                                                                                                                                                                                                                                                                                                                                  |
+| Outbound today      | Ollama via the egress gateway only (Discord retired)                                                                                                                                                                                                                                                                                                           |
 
-> **Interface direction (planned, not implemented):** Discord is being
-> demoted from primary chat interface to optional, then removed. The
-> primary interface will be a web chat in the existing SPA, reached over
-> VPN (see `application_roadmap/2026/12/01-interaction_visibility_and_capability_parity/plans/INTERACTION_VISIBILITY_AND_CAPABILITY_PARITY_MASTER_PLAN.md`
-> Phases 6–8, ADR-0020 proposed). Until then Discord is still the only
-> way to submit work.
+> **Interface (implemented):** the local web console is the only chat
+> interface. Discord was retired in Phase 10 (adapter, token/config,
+> dependency, and active UI removed; historical records preserved).
 
 **Consequence:** from inside the container, a "is X up?" question can
 only be answered for services reachable over the LAN/container network

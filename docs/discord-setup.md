@@ -1,3 +1,7 @@
+> **RETIRED (Phase 10):** Discord support was removed after the local
+> web console passed acceptance. This document is historical only;
+> do not configure `ARGUS_DISCORD_*` (the variables are ignored).
+
 # Discord setup
 
 > **Legacy 1.x:** Discord is scheduled for full retirement in 2.0, under

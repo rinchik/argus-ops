@@ -22,7 +22,7 @@ flowchart LR
 
 | Page          | What it shows                                                                                                             |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Overview      | Uptime, Discord/Pi/Ollama status, active model, active/queued tasks, status counts, token totals, recent activity         |
+| Overview      | Uptime, Pi/Ollama status, active model, active/queued tasks, status counts, token totals, recent activity                 |
 | Tasks         | Searchable, filterable task list; task detail with prompt, final response, executions, status history, approvals          |
 | Conversations | Full-text searchable conversation browser (FTS5/LIKE), date filter, message threads with Markdown rendering               |
 | Executions    | Execution Explorer: prompt, IDs, model/provider, timestamps, duration, tokens, reconstructed timeline + raw JSON          |
