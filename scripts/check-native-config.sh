@@ -62,6 +62,7 @@ ARGUS_WORKER_EXECUTION_CLIENT_FINGERPRINTS=$(fp relay-exec)
 ARGUS_MEMORY_FILE=/pi-profile/memory/memory.json
 ARGUS_PI_CONTAINER_CWD=/workspace
 ARGUS_PI_ALLOWED_CWDS=/workspace,/pi-profile
+ARGUS_WORKSPACE_CONTAINER=/workspace
 ARGUS_EGRESS_CONNECT_HOSTS=host.docker.internal:11434,sshd-fixture.internal:2222
 ARGUS_WORKSPACE=$TMP/workspace
 ARGUS_SSH_TARGETS_FILE=$TMP/ssh/targets.json
@@ -82,6 +83,10 @@ docker compose --env-file "$TMP/native.env" -p argus-ops-native-check \
   || { echo 'check-native-config: compose config failed' >&2; exit 1; }
 
 fail() { echo "check-native-config FAIL: $1" >&2; exit 1; }
+# Rendered services are alphabetical; extract one service
+# block instead of ranging to a later service name.
+worker_block() { awk '/^  pi-worker:/{inw=1; next} inw && /^  [a-z]/{inw=0} inw' "$1"; }
+egress_block() { awk '/^  pi-egress:/{ine=1; next} ine && /^  [a-z]/{ine=0} ine' "$1"; }
 grep -Fq 'name: argus-ops-native' "$REPO/compose.native.yaml" \
   && fail 'native overlay renames the project (history volumes would split)'
 grep -Fq 'docker.sock' "$RENDERED" && fail 'docker socket mounted'
@@ -108,8 +113,12 @@ awk '/^  pi-worker:/,/^  pi-egress:/' "$RENDERED" | grep -Fq 'WORKER_EXECUTION_C
   || fail 'worker has no relay execution client fingerprint allowlist'
 awk '/^  pi-worker:/,/^  pi-egress:/' "$RENDERED" | grep -Fq 'ARGUS_MEMORY_FILE' \
   || fail 'worker has no memory provider wiring'
-awk '/^  pi-worker:/,/^  pi-egress:/' "$RENDERED" | grep -Fq 'WORKER_PI_CWD' \
+worker_block "$RENDERED" | grep -Fq 'WORKER_PI_CWD' \
   || fail 'worker has no validated Pi cwd'
+# Workspace mount target must match the validated Pi cwd
+# (canonical host-path policy, 09.1a4).
+worker_block "$RENDERED" | grep -Fq 'target: /workspace' \
+  || fail 'worker workspace mount target is not the Pi cwd'
 # Control plane must receive no profile/session/workspace/SSH mount.
 awk '/^  argus:/,/^  pi-egress:/' "$RENDERED" | grep -Fq "source: $TMP/profile" \
   && fail 'argus mounts the Pi profile'
@@ -127,8 +136,6 @@ awk '/^  pi-worker:/,/^  pi-egress:/' "$RENDERED" | grep -Fq 'WORKER_SSH_TARGETS
 # host endpoints solely through the gateway proxy. Rendered
 # services are alphabetical, so extract a single service
 # block instead of ranging to a later service name.
-worker_block() { awk '/^  pi-worker:/{inw=1; next} inw && /^  [a-z]/{inw=0} inw' "$1"; }
-egress_block() { awk '/^  pi-egress:/{ine=1; next} ine && /^  [a-z]/{ine=0} ine' "$1"; }
 egress_block "$RENDERED" | grep -A4 '^    networks:' | grep -Fq 'uplink:' \
   || fail 'egress gateway is not on the uplink network'
 worker_block "$RENDERED" | grep -Fq 'uplink:' \

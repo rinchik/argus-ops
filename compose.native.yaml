@@ -119,8 +119,8 @@ services:
       # cert; computed at provisioning from the cert, never guessed.
       WORKER_EXECUTION_CLIENT_FINGERPRINTS: ${ARGUS_WORKER_EXECUTION_CLIENT_FINGERPRINTS:?relay execution client fingerprint required}
       ARGUS_MEMORY_FILE: ${ARGUS_MEMORY_FILE:-}
-      WORKER_PI_CWD: ${ARGUS_PI_CONTAINER_CWD:-/workspace}
-      WORKER_PI_ALLOWED_CWDS: ${ARGUS_PI_ALLOWED_CWDS:-/workspace,/pi-profile}
+      WORKER_PI_CWD: ${ARGUS_PI_CONTAINER_CWD:-${ARGUS_WORKSPACE_CONTAINER:-/workspace}}
+      WORKER_PI_ALLOWED_CWDS: ${ARGUS_PI_ALLOWED_CWDS:-${ARGUS_WORKSPACE_CONTAINER:-/workspace},/pi-profile}
       WORKER_PROVIDER_ENDPOINTS: ${ARGUS_OLLAMA_ENDPOINT:?Ollama endpoint required}
       WORKER_PROVIDER_MODELS: ${ARGUS_PI_ALLOWED_MODELS:?allowlisted models required}
       WORKER_TRUST_PROJECT: 'true'
@@ -191,7 +191,10 @@ services:
           create_host_path: false
       - type: bind
         source: ${ARGUS_WORKSPACE:?read-only workspace root required}
-        target: /workspace
+        # Mount at the same canonical path as the host when
+        # set (manifest policy: source == target), so stored
+        # session-header cwds resolve unchanged.
+        target: ${ARGUS_WORKSPACE_CONTAINER:-/workspace}
         read_only: true
         bind:
           create_host_path: false
