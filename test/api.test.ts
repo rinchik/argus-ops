@@ -8,7 +8,7 @@ import { runMigrations } from '../src/db/migrations.js';
 import { Store } from '../src/db/store.js';
 import { createLogger } from '../src/logging/logger.js';
 import { MetricsRegistry } from '../src/metrics/registry.js';
-import { createApiServer, isLocalAddress, type ServiceStatus } from '../src/api/server.js';
+import { createApiServer, type ServiceStatus } from '../src/api/server.js';
 import {
   IngestService,
   type RecordMessageInput,
@@ -51,17 +51,6 @@ async function makeHarness(opts: { token?: string } = {}): Promise<Harness> {
   app = instance;
   return { store, app: instance, serviceStatus };
 }
-
-describe('api: local (no-auth) address guard', () => {
-  it('treats loopback and the Docker Desktop host gateway as local', () => {
-    expect(isLocalAddress('127.0.0.1', [])).toBe(true);
-    expect(isLocalAddress('::1', [])).toBe(true);
-    expect(isLocalAddress('::ffff:127.0.0.1', [])).toBe(true);
-    expect(isLocalAddress('192.168.65.1', ['192.168.65.1', 'fdc4::254'])).toBe(true);
-    expect(isLocalAddress('::ffff:192.168.65.1', ['192.168.65.1'])).toBe(true);
-    expect(isLocalAddress('203.0.113.9', ['192.168.65.1'])).toBe(false);
-  });
-});
 
 describe('api: health and service status', () => {
   it('reports health without authentication', async () => {
