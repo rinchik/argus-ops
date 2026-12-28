@@ -218,7 +218,7 @@ version, with a reviewed exact pin and compatibility check before attaching thei
       tests, corrected native and SSH pilots, backup rehearsal and config preflight all pass with
       Pi 1.12.0 (or the then-current reviewed stable release). Return a single verification handoff
       before 09.1b; do not stop after each synthetic child.
-- [x] **09.1a4 — Qualify the actual native deployment entry point and close launch blockers.**
+- [ ] **09.1a4 — Qualify the actual native deployment entry point and close launch blockers.**
       Independent review at `c3841f4` verified the Pi 1.12.0 pin, full gate and native integrations.
       `check-native-config.sh` passed but running the actual native worker with disposable inputs
       exited with `worker runtime requires a non-empty client fingerprint allowlist`. The synthetic
@@ -279,6 +279,43 @@ version, with a reviewed exact pin and compatibility check before attaching thei
          pilot restart encountered SQLite `database or disk is full`. Do not prune unrelated Docker
          images, caches or volumes without owner authorization. Report that specific blocker if
          space prevents qualification, while completing independent source changes.
+
+      **Independent checkpoint at `79295a6` — remaining launch acceptance only.** Startup, v2
+      authentication, split TLS identities, history volume naming and the standard suite have
+      progressed. The native smoke still explicitly skips model chat and SSH. Close this existing
+      card by proving the core operator workflow on the actual native topology:
+
+      - A disposable, randomly loopback-published fake model was reachable on the Mac, but a
+        container using the native gateway's internal-only network and host-gateway mapping got
+        `ENETUNREACH`. A second isolated test with an additional outbound network on the **gateway
+        only** passed scoped model requests, denied model-management requests and denied direct
+        worker-to-host requests. Apply that verified pattern; keep the Pi worker internal and
+        adapt only the approved local model endpoint in the worker runtime settings, leaving the
+        Mac CLI configuration intact. The SSH client still connects directly, and the gateway's
+        HTTP CONNECT parser does not carry SSH. Use the existing typed SSH-only execution boundary
+        or equivalent scoped outbound service for declared targets, with credentials inaccessible
+        to Pi's process. Prove both real Pi chat paths against disposable host-reachable endpoints.
+      - Actual worker gate probe: literal `/run/certs/worker/worker.key` denied, but
+        `/run/./certs/worker/worker.key`, `/ssh/./keys/synthetic` and `/proc/self/environ` allowed.
+        Fix the path and credential boundary before attaching secrets. Use canonical allowed
+        roots for read/grep/find/ls, deny proc/credential aliases and symlink traversal, isolate
+        private key material from model execution, and check active run plus epoch at SSH effect
+        time. Test exact approved command from chat and denial without its one-use grant.
+      - Default workspace target is still `/workspace`, whereas existing Mac session headers can
+        contain `/Volumes/Projects/workspace/...`; the actual cwd validator requires a readable
+        path and `switch_session` must preserve the intended project context. Mount selected roots
+        at the same canonical host paths consistently with the manifest policy (or implement a
+        reviewed reversible mapping). Verify the actual native smoke with a nested host-style
+        session, no new session on missing ID, correct cwd, and both stored and new turns. At
+        first acquire refresh authoritative settings/extensions after ownership. Retain the
+        existing user's session and memory stores; verify actual extension-specific storage at
+        09.1b/09.3. For backup, use a private destination, preserve any uncheckpointed SQLite WAL
+        state and prove exact recovery including an empty source; do not restore real data yet.
+      - Replace the startup-only native smoke acceptance with one authenticated end-to-end chat
+        (actual deployment overlay), representative SSH diagnostics and explicit approval/denial,
+        selected model and resumed native session, clean release. Include the negative network
+        and credential probes above. Run full synthetic gates, then return one handoff. No new
+        phase or optional UI feature is needed for this launch checkpoint.
 
 - [ ] **09.1b — Owner-controlled real attachment.** Execute the live portions of 09.1 only after
       09.1a1–a4 pass independent verification and the owner has notice before the private backup/

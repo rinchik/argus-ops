@@ -2,10 +2,10 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_09_TASKS.md) · [Progress index](README.md)
 
-**Status:** 09.1a1–a4 complete (synthetic); 09.1b remains owner-controlled real attachment.
+**Status:** native startup qualification verified; 09.1a4 remains open for actual deployment chat, SSH reachability and private credential isolation.
 
 - Prerequisite: reopened Phase 4 integrated runtime gate and refreshed Phase 8 results.
-- First remaining card: 09.1b (owner-controlled real attachment; requires owner notice + authorization).
+- First remaining card: 09.1a4 (focused final launch acceptance using the actual Compose overlay).
 - Validation: full gate exit 0 (backend 340, web 50, worker 97, relay 16, egress 11; 8 skipped), both opt-in synthetic real-Pi integrations pass, `scripts/native-smoke.sh` PASS (actual native overlay), pilot and SSH smoke PASS, two-domain backup/restore and rollback rehearsals PASS.
 - Deviations or blockers: real profile/memory/SSH compatibility and VPN access unproven by design; 09.1b–09.5 remain live-only. Docker address-pool exhaustion during pilot qualification was caused by orphaned native-smoke containers (cleanup missing `--env-file`); fixed in the smoke script. No Docker data was pruned by the agent.
 - Independently testable MVP wiring completed in this card: browser file (read-only; mutations approval-gated/denied), manual terminal and staged media through the worker; exact-approved SSH commands from Pi chat; validated session cwd; two-domain backup/restore.
@@ -196,3 +196,35 @@ still resolves to 1.12.0. All three Dockerfile pins and the test container versi
   Card 09.1a4 records the specific fixes and observable end-to-end acceptance checks. A successful
   synthetic run must use the actual native deployment configuration, not a parallel pilot-only
   topology. No runtime code, real profile, SSH credentials or infrastructure were touched by Codex.
+
+### Independent launch checkpoint at `79295a6`
+
+Reviewer `gpt-6.2-sol` (high reasoning, Codex). The container reports 1.12.0, still the
+[latest stable Pi release](https://github.com/earendil-works/pi/releases/latest). Full gate passed
+with 514 standard tests (8 skipped), and both opt-in synthetic native integrations passed. Actual
+native smoke passed startup, login, model-list and session-list assertions. Pilot smoke, SSH smoke,
+native config check, backup rehearsal and rollback rehearsal also passed independently.
+
+Two focused synthetic tests exposed a deployment gap and verified a candidate network correction:
+
+- A disposable fake model bound to a random Mac loopback port responded successfully on the host.
+  A container on the native gateway's internal-only network with the same host-gateway mapping
+  got `ENETUNREACH`. Native smoke currently skips all inference and SSH. An isolated variant with
+  a second non-internal network attached only to the real `pi-egress` image proved scoped model
+  requests succeed through the gateway, direct worker-to-host traffic fails, and model-management
+  requests are denied. No real Ollama or infrastructure was contacted. The SSH client still has
+  no routed path from its internal-only worker, and the HTTP CONNECT gateway parses model HTTP
+  requests rather than transporting SSH.
+- The built worker's tool gate denied literal `/run/certs/worker/worker.key` but returned `allow`
+  for `/run/./certs/worker/worker.key`, `/ssh/./keys/synthetic` and `/proc/self/environ`. Only
+  authorization decisions were inspected; no private key or other file was read. The model/SSH
+  credential boundary must be enforced before mounting actual credentials.
+- Actual native default mounts still differ from host cwd strings stored in native Pi sessions.
+  The focused acceptance continuation in 09.1a4 requires actual deployment chat and SSH with
+  synthetic host-reachable endpoints, canonical path compatibility, credential isolation, and
+  safe backup/restore. No additional product features are required for this checkpoint.
+
+Prior owner-authorized Docker cache/dangling-image cleanup left 115 GiB available in Docker's
+VM, preserving all 67 tagged image references and all 30 volumes. Real-profile attachment remains
+pending. No runtime changes, actual profile or credential access, or live infrastructure changes by
+Codex in this review.
