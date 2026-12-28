@@ -60,4 +60,4 @@ The existing `web/package.json` already supplies React, React DOM, React Router,
 | Markdown/math/diagram | `katex` 0.16.47, `remark-math` 6.0.0, `rehype-katex` 7.0.1, `remark-frontmatter` 5.0.0, `mermaid` 11.16.1 |
 | Files and tool output | `mammoth` 1.12.0, `ansi_up` 6.0.6, `react-syntax-highlighter` 16.1.1, `js-yaml` 5.2.3 if needed           |
 
-No Next.js server packages, `node-pty`, upstream SDK, `web-push`, external model auth or upstream installer. Preserve the existing worker-side local security boundary; UI source reuse is not permission to execute its privileged upstream backend.
+No Next.js server packages, donor terminal manager, upstream SDK, `web-push`, external model auth or upstream installer. A reviewed pinned PTY dependency may be used only in the existing worker to support interactive terminals. Preserve the existing worker-side local security boundary; UI source reuse is not permission to execute its privileged upstream backend.

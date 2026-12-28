@@ -37,5 +37,7 @@ Track numbering starts at `01` in each month. Historical tracks retain their ori
 - [Start here](2026/12/03-pi_web_ui_port/backlog/START_HERE.md)
 - [Master development plan](2026/12/03-pi_web_ui_port/plans/PI_WEB_UI_PORT_MASTER_PLAN.md)
 - [Upstream UI feature and API map](2026/12/03-pi_web_ui_port/plans/PI_WEB_FEATURE_MAP.md)
+- [Implementation guide](2026/12/03-pi_web_ui_port/plans/PI_WEB_IMPLEMENTATION_GUIDE.md)
+- [Donor source import manifest](2026/12/03-pi_web_ui_port/plans/PI_WEB_DONOR_IMPORTS.tsv)
 - [Implementation cards](2026/12/03-pi_web_ui_port/backlog/PI_WEB_UI_PORT_BACKLOG.md)
 - [Progress](2026/12/03-pi_web_ui_port/progress/phases/README.md)

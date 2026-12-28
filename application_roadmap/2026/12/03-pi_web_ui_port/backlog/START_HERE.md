@@ -1,17 +1,14 @@
-# Start here — implement the real Pi Web interface
+# Start here — implement the actual Pi Web interface
 
-Read [AGENTS.md](../../../../../AGENTS.md) and the [implementation cards](PI_WEB_UI_PORT_BACKLOG.md).
-Use the pinned source already available at `/private/tmp/piweb-quarantine/src` (commit
-`0876cf4eecdc345da3a58f4418d5af96e45b33e7`). The [master plan](../plans/PI_WEB_UI_PORT_MASTER_PLAN.md)
-and [feature/API map](../plans/PI_WEB_FEATURE_MAP.md) identify the exact donor files and expected behavior.
+Read [AGENTS.md](../../../../../AGENTS.md), then the first unchecked slice in the [implementation cards](PI_WEB_UI_PORT_BACKLOG.md).
+The [implementation guide](../plans/PI_WEB_IMPLEMENTATION_GUIDE.md) provides exact extraction commands, actual Argus API gaps and Pi 1.12 command mappings.
+Use the [donor import manifest](../plans/PI_WEB_DONOR_IMPORTS.tsv) to find browser dependencies and the [feature/API map](../plans/PI_WEB_FEATURE_MAP.md) for component behavior. Read only sections for the current slice.
 
-Start with UI.1 and continue through UI.6. Use upstream React components and styles directly wherever
-safe; adapt transport/framework imports to the existing Vite/Fastify app. Do not invent another layout
-or create mock UI for the normal app. Preserve the current running backend, actual shared Pi profile,
-local model and historical statistics. No login, readiness status, mandatory diagnostic preflight, VPN
-work or separate reviewer checkpoint. Fix real errors, use focused tests, and run the full verification
-once for the completed runtime. Keep small commits and a concise checkpoint in the progress note.
+Upstream source is already available at /private/tmp/piweb-quarantine/src, commit
+0876cf4eecdc345da3a58f4418d5af96e45b33e7. Use the original React components, layout and CSS. The [master plan](../plans/PI_WEB_UI_PORT_MASTER_PLAN.md) describes the outcome and existing constraints.
 
-Completion means the actual application URL presents the working Pi Web-style interface and all
-applicable upstream features. Continue without stopping between cards. Deploy the finished changes
-through the existing Compose project and provide one consolidated handoff. Do not push.
+Start at UI.1a. Implement, run focused affected checks, commit and check off the slice. Continue to the next one without a handoff. If context becomes limited, resume from the first unchecked slice and its compact [progress note](../progress/phases/README.md). Do not re-read the whole upstream repository or repeat completed work. Preserve actual chat, profile, local model, history and statistics during implementation. All work is containerized.
+
+No browser login, readiness status, mandatory diagnostic preflight, VPN work or separate reviewer checkpoint. Fix integration gaps as they occur. Run full verification once on the finished runtime.
+
+Completion means the actual application URL presents the working upstream-derived UI and all applicable upstream features. Deploy through the existing Compose project, leave it running, return one consolidated handoff. Do not push.

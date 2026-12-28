@@ -2,7 +2,7 @@
 
 **Outcome:** opening Argus shows and behaves like the existing upstream Pi Web workspace, branded Argus Ops, connected to the already working local Argus/Pi backend and the owner's actual shared Pi profile. Chat is the home screen. Every existing Argus statistic and historical record remains accessible.
 
-[Start here](../backlog/START_HERE.md) · [Implementation cards](../backlog/PI_WEB_UI_PORT_BACKLOG.md) · [UI feature and API map](PI_WEB_FEATURE_MAP.md) · [Progress](../progress/phases/README.md)
+[Start here](../backlog/START_HERE.md) · [Implementation cards](../backlog/PI_WEB_UI_PORT_BACKLOG.md) · [UI feature and API map](PI_WEB_FEATURE_MAP.md) · [Implementation guide](PI_WEB_IMPLEMENTATION_GUIDE.md) · [Donor source manifest](PI_WEB_DONOR_IMPORTS.tsv) · [Progress](../progress/phases/README.md)
 
 ## Source of truth
 
@@ -27,7 +27,7 @@ Read the pinned files directly with `git -C /private/tmp/piweb-quarantine/src sh
 
 ## Implementation architecture
 
-Use the existing React 19 / TypeScript / Vite application in `web/`. Create `web/src/pi-web/` for the adapted upstream components, hooks, browser utilities, stylesheet and a single typed adapter over `web/src/api/client.ts`. Use React Router in place of Next routing and ordinary local image elements for `next/image`. Adapt Tailwind 4 styling as necessary to preserve the actual upstream utility classes and CSS variables; Vite supports CSS modules. Reuse existing markdown/highlight/sanitize utilities where visually equivalent, and add only browser dependencies needed for a real upstream control. Candidate versions are mapped in the [feature map](PI_WEB_FEATURE_MAP.md). No Next server, upstream `/api` implementation, `node-pty`, upstream Pi SDK, launcher or duplicate dependency tree.
+Use the existing React 19 / TypeScript / Vite application in `web/`. Create `web/src/pi-web/` for the adapted upstream components, hooks, browser utilities, stylesheet and a single typed adapter over `web/src/api/client.ts`. Use React Router in place of Next routing and ordinary local image elements for `next/image`. Adapt Tailwind 4 styling as necessary to preserve the actual upstream utility classes and CSS variables; Vite supports CSS modules. Reuse existing markdown/highlight/sanitize utilities where visually equivalent, and add only browser dependencies needed for a real upstream control. Candidate versions are mapped in the [feature map](PI_WEB_FEATURE_MAP.md). No Next server, upstream `/api` implementation, upstream terminal manager, upstream Pi SDK, launcher or duplicate dependency tree. Use a reviewed worker-only PTY dependency if needed for real interactive terminal behavior; build in Docker.
 
 Keep Fastify → relay → worker → pinned Pi and all existing Compose deployment/configuration. The UI adapter converts upstream presentation types and operations to Argus `/v1` responses, opaque session/file handles and typed worker commands. Do not mirror a second API namespace or add a new permission/readiness service. Where the existing route is incomplete, extend it and the typed worker operation narrowly. For session history use the authoritative native JSONL in the worker; keep actual native session identity and approved working directory. Data from the browser must not select arbitrary host paths or access secrets. UI needs display-safe path labels, not raw path-based execution.
 
@@ -42,7 +42,7 @@ Keep Fastify → relay → worker → pinned Pi and all existing Compose deploym
 | UI.5 | Port configuration/settings, models, resources, agents, memory, localization and polish.        |
 | UI.6 | Integrate Argus operations, remove dead mock/legacy UI, verify and update running application.  |
 
-Implement in order with small commits; work across cards continuously. Use affected tests while developing and one full isolated verification of the completed runtime changes. No per-card handoff or unnecessary repeated review. Existing running application remains usable while development uses the isolated Compose wrapper. Deploy through the existing native Compose project after the UI works; do not recreate the owner's volumes or profile.
+Implement the numbered slices within each card in order with small commits; work across cards continuously. Use affected tests while developing and one full isolated verification of the completed runtime changes. No per-card handoff or unnecessary repeated review. Existing running application remains usable while development uses the isolated Compose wrapper. Deploy through the existing native Compose project after the UI works; do not recreate the owner's volumes or profile.
 
 ## Completion
 
