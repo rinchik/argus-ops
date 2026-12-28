@@ -32,6 +32,12 @@
 services:
   argus:
     image: argus-ops-native:latest
+    # Host port publishing requires a non-internal network
+    # (Docker Desktop never forwards ports on internal
+    # networks). `frontend` carries only the published
+    # loopback port; relay traffic stays on internal
+    # `bridge`. No other service joins `frontend`.
+    networks: [bridge, frontend]
     # Replace (not merge) the base env_file/volumes: native mode
     # must not inherit .env or the HOST_WORKSPACE bind.
     env_file: !override
@@ -251,3 +257,7 @@ networks:
   # internal: it is the gateway's route to the host gateway
   # for allowlisted endpoints. Only pi-egress joins it.
   uplink: {}
+  # Non-internal, argus-only: Docker Desktop only forwards
+  # published host ports from non-internal networks. The
+  # relay/worker/egress services never join it.
+  frontend: {}
