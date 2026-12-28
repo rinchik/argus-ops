@@ -51,6 +51,20 @@ describe('SSH target declaration (09.0a)', () => {
     expect(config).not.toContain('%h');
   });
 
+  it('renders a ProxyCommand tunnel to the egress gateway when proxied (09.1a4)', () => {
+    const { target } = fixture();
+    const config = renderSshConfig(target, {
+      credentialRoot: root,
+      configDir: root,
+      proxy: { host: 'pi-egress', port: 3128 },
+    });
+    expect(config).toContain(
+      'ProxyCommand node /app/worker/dist/ssh-proxy.js pi-egress 3128 %h %p',
+    );
+    expect(config).not.toContain('ProxyCommand none');
+    expect(config).toContain('ProxyJump none');
+  });
+
   it('rejects credential refs escaping the root, symlinks, and loose modes', () => {
     fixture();
     expect(() => resolveCredentialPath(root, '../outside')).toThrow('escapes');

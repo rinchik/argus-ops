@@ -30,7 +30,15 @@ async function main(): Promise<void> {
   } else {
     throw new Error(`unsupported probe ${probeKind}`);
   }
-  const output = await runSshProbe(target, probe, { credentialRoot: root });
+  const proxyRaw = flag('--proxy');
+  let proxy: { host: string; port: number } | undefined;
+  if (proxyRaw) {
+    const separator = proxyRaw.lastIndexOf(':');
+    const port = Number(proxyRaw.slice(separator + 1));
+    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('invalid --proxy');
+    proxy = { host: proxyRaw.slice(0, separator), port };
+  }
+  const output = await runSshProbe(target, probe, { credentialRoot: root, proxy });
   process.stdout.write(output);
 }
 

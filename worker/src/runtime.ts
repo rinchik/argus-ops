@@ -129,6 +129,7 @@ export function createWorkerRuntime(
       ? createSshProbeHandler({
           targetsFile: config.sshTargetsFile,
           credentialRoot: config.sshCredentialRoot,
+          proxy: config.sshProxy,
         })
       : undefined;
   const pi = new PiRpcProcess({

@@ -10,6 +10,8 @@ import { runSshProbe, type SshProbe } from './probe.js';
 export interface SshProbeExecution {
   readonly targetsFile: string;
   readonly credentialRoot: string;
+  /** Egress gateway host:port for ProxyCommand tunnels. */
+  readonly proxy?: { readonly host: string; readonly port: number };
   /** Test seam; defaults to the real OpenSSH runner. */
   readonly runner?: typeof runSshProbe;
 }
@@ -40,6 +42,6 @@ export function createSshProbeHandler(options: SshProbeExecution) {
       probe = { kind: 'command', command: request.command };
     }
     const runner = options.runner ?? runSshProbe;
-    return { output: await runner(target, probe, { credentialRoot: options.credentialRoot }) };
+    return { output: await runner(target, probe, { credentialRoot: options.credentialRoot, proxy: options.proxy }) };
   };
 }

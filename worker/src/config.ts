@@ -28,6 +28,9 @@ export interface WorkerConfig {
   /** Validated project cwd for Pi (never the sessions dir). */
   readonly piCwd?: string;
   readonly piAllowedCwds?: readonly string[];
+  /** Egress gateway `host:port` for SSH ProxyCommand tunnels.
+   *  Unset means direct SSH connections (internal fixtures). */
+  readonly sshProxy?: { readonly host: string; readonly port: number };
 }
 
 const ConfigSchema = z.object({
@@ -91,5 +94,22 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
     .split(',')
     .map((value) => value.trim())
     .filter(Boolean);
-  return { ...parsed.data, allowedClientFingerprints: fingerprints, piAllowedCwds };
+  let sshProxy: WorkerConfig['sshProxy'];
+  if (env['WORKER_SSH_PROXY']) {
+    const separator = env['WORKER_SSH_PROXY'].lastIndexOf(':');
+    const host = env['WORKER_SSH_PROXY'].slice(0, separator);
+    const port = Number(env['WORKER_SSH_PROXY'].slice(separator + 1));
+    if (
+      !host ||
+      /\s/.test(host) ||
+      host.startsWith('-') ||
+      !Number.isInteger(port) ||
+      port < 1 ||
+      port > 65535
+    ) {
+      throw new Error('invalid WORKER_SSH_PROXY (expected host:port)');
+    }
+    sshProxy = { host, port };
+  }
+  return { ...parsed.data, allowedClientFingerprints: fingerprints, piAllowedCwds, sshProxy };
 }

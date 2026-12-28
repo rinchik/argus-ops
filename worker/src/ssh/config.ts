@@ -103,12 +103,21 @@ export function resolveCredentialPath(credentialRoot: string, ref: string): stri
 export interface SshConfigOptions {
   readonly credentialRoot: string;
   readonly configDir: string;
+  /** Egress gateway for the raw-CONNECT SSH tunnel (09.1a4).
+   *  When set, ssh connects via ProxyCommand; otherwise direct. */
+  readonly proxy?: { readonly host: string; readonly port: number };
 }
 
 /** Render a minimal, hardened client config for one target. */
 export function renderSshConfig(target: SshTarget, options: SshConfigOptions): string {
   const identity = resolveCredentialPath(options.credentialRoot, target.identityRef);
   const knownHosts = resolveCredentialPath(options.credentialRoot, target.knownHostsRef);
+  if (options.proxy) {
+    if (!options.proxy.host || /\s/.test(options.proxy.host) || options.proxy.host.startsWith('-'))
+      throw new Error('invalid SSH proxy host');
+    if (!Number.isInteger(options.proxy.port) || options.proxy.port < 1 || options.proxy.port > 65535)
+      throw new Error('invalid SSH proxy port');
+  }
   return [
     `Host ${target.alias}`,
     `    HostName ${target.address}`,
@@ -121,7 +130,12 @@ export function renderSshConfig(target: SshTarget, options: SshConfigOptions): s
     `    UserKnownHostsFile ${knownHosts}`,
     '    GlobalKnownHostsFile /dev/null',
     '    CheckHostIP no',
-    '    ProxyCommand none',
+    ...(options.proxy
+      ? [
+          // %h/%p expand to HostName/Port for the declared target.
+          `    ProxyCommand node /app/worker/dist/ssh-proxy.js ${options.proxy.host} ${options.proxy.port} %h %p`,
+        ]
+      : ['    ProxyCommand none']),
     '    ProxyJump none',
     '    ForwardAgent no',
     '    ForwardX11 no',

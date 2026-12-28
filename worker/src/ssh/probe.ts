@@ -49,13 +49,20 @@ export function probeCommand(probe: SshProbe, target?: SshTarget): string {
 export async function runSshProbe(
   target: SshTarget,
   probe: SshProbe,
-  options: { readonly credentialRoot: string },
+  options: {
+    readonly credentialRoot: string;
+    readonly proxy?: { readonly host: string; readonly port: number };
+  },
 ): Promise<string> {
   const dir = mkdtempSync(join(tmpdir(), 'argus-ssh-'));
   const configFile = join(dir, 'config');
   writeFileSync(
     configFile,
-    renderSshConfig(target, { credentialRoot: options.credentialRoot, configDir: dir }),
+    renderSshConfig(target, {
+      credentialRoot: options.credentialRoot,
+      configDir: dir,
+      proxy: options.proxy,
+    }),
     {
       mode: 0o400,
     },
