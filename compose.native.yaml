@@ -128,6 +128,12 @@ services:
       WORKER_JOURNAL_DIR: /pi-journal
       WORKER_SSH_TARGETS_FILE: /ssh/targets.json
       WORKER_SSH_CREDENTIAL_ROOT: /ssh
+      # Declared SSH targets are reached through the egress
+      # gateway's raw-CONNECT tunnel (09.1a4); the worker has
+      # no direct route to host-reachable targets. Unset means
+      # direct connections (internal-network fixtures only).
+      WORKER_SSH_PROXY: ${ARGUS_SSH_PROXY:-pi-egress:3128}
+      WORKER_GATEWAY_HOST: ${ARGUS_GATEWAY_HOST:-host.docker.internal}
       HTTP_PROXY: http://pi-egress:3128
       HTTPS_PROXY: http://pi-egress:3128
       NO_PROXY: 127.0.0.1,localhost,pi-worker,pi-relay,argus
@@ -204,8 +210,18 @@ services:
       # model endpoint plus approved SSH target addresses.
       EGRESS_ALLOWED_CONNECT_HOSTS: ${ARGUS_EGRESS_CONNECT_HOSTS:-${ARGUS_OLLAMA_HOST:-host.docker.internal}:${ARGUS_OLLAMA_PORT:-11434}}
       EGRESS_ALLOWED_PORTS: ${ARGUS_OLLAMA_PORT:-11434}
+      # Declared SSH host:port pairs only, for the gateway's
+      # raw TCP CONNECT tunnel; never HTTP-inspected targets.
+      EGRESS_ALLOWED_SSH_HOSTS: ${ARGUS_EGRESS_SSH_HOSTS:-}
     extra_hosts:
       - 'host.docker.internal:host-gateway'
+    # Gateway-only outbound network: the internal
+      # worker-egress network cannot route to the host
+      # gateway, so the gateway alone also joins this
+      # non-internal network to reach allowlisted
+      # host.docker.internal endpoints. The Pi worker never
+      # joins it; all worker egress stays proxy-mediated.
+    networks: [worker-egress, uplink]
     depends_on: []
 
 volumes:
@@ -219,3 +235,7 @@ networks:
     internal: true
   worker-egress:
     internal: true
+  # Gateway-only outbound path (09.1a4). Deliberately NOT
+  # internal: it is the gateway's route to the host gateway
+  # for allowlisted endpoints. Only pi-egress joins it.
+  uplink: {}

@@ -4,7 +4,8 @@ import { defaultEgressPolicy } from './policy.js';
 /**
  * Egress gateway entry point (task 04.4). Disabled by default;
  * binds only the container port on the internal worker-egress
- * network. No host port is ever published.
+ * network (plus the gateway-only uplink used to reach
+ * allowlisted host endpoints). No host port is ever published.
  */
 function main(): void {
   if (process.env['EGRESS_ENABLED'] !== 'true') {
@@ -27,12 +28,17 @@ function main(): void {
     .split(',')
     .map((value) => value.trim())
     .filter(Boolean);
+  const allowedSshHosts = (process.env['EGRESS_ALLOWED_SSH_HOSTS'] ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
   const port = Number(process.env['EGRESS_PORT'] ?? '3128');
   const gateway = createGateway({
     policy: defaultEgressPolicy(),
     allowedModels,
     allowedPaths,
     allowedConnectHosts,
+    allowedSshHosts,
     allowedPorts,
   });
   gateway.listen(port, '0.0.0.0', () => {

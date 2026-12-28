@@ -1,4 +1,5 @@
 import { lookup } from 'node:dns/promises';
+import { connect as netConnect } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { request as httpRequest, createServer, type Server } from 'node:http';
 import type { EgressPolicy } from './policy.js';
@@ -23,6 +24,13 @@ export interface GatewayConfig {
   readonly allowedPaths: readonly string[];
   /** Exact `host:port` authorities permitted for CONNECT. */
   readonly allowedConnectHosts?: readonly string[];
+  /** Exact `host:port` authorities permitted for a raw TCP
+   *  CONNECT tunnel (declared SSH targets only, 09.1a4).
+   *  An authority in both lists is treated as HTTP-inspected,
+   *  never raw. The worker reaches these only through the
+   *  typed SSH execution path; the gateway never parses the
+   *  SSH protocol. */
+  readonly allowedSshHosts?: readonly string[];
   /** Exact ports permitted on the absolute-URI path. */
   readonly allowedPorts?: readonly number[];
 }
@@ -263,6 +271,46 @@ export function createGateway(config: GatewayConfig): Server {
     void (async () => {
       const authority = (req.url ?? '').toLowerCase();
       const allowed = (config.allowedConnectHosts ?? []).map((entry) => entry.toLowerCase());
+      const sshAllowed = (config.allowedSshHosts ?? []).map((entry) => entry.toLowerCase());
+      if (sshAllowed.includes(authority) && !allowed.includes(authority)) {
+        // Declared SSH target: raw TCP splice only. SSH itself
+        // authenticates the host key (StrictHostKeyChecking in
+        // the worker); this path must never be used for HTTP.
+        const separator = authority.lastIndexOf(':');
+        const host = authority.slice(0, separator);
+        const port = Number(authority.slice(separator + 1));
+        if (!host || !Number.isInteger(port) || port < 1 || port > 65535) {
+          socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+          socket.end();
+          return;
+        }
+        let address: string;
+        try {
+          ({ address } = await lookup(host));
+        } catch {
+          socket.write('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n');
+          socket.end();
+          return;
+        }
+        if (!isPrivateIp(address)) {
+          socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+          socket.end();
+          return;
+        }
+        const upstream = netConnect({ host: address, port });
+        upstream.setTimeout(10_000, () => upstream.destroy());
+        upstream.once('error', () => socket.destroy());
+        socket.once('error', () => upstream.destroy());
+        socket.once('close', () => upstream.destroy());
+        upstream.once('connect', () => {
+          upstream.setTimeout(0);
+          socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+          if (head?.length) upstream.write(head);
+          socket.pipe(upstream);
+          upstream.pipe(socket);
+        });
+        return;
+      }
       if (!allowed.includes(authority)) {
         socket.write(
           'HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{"error":"CONNECT authority is not in the allowlist"}',

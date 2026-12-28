@@ -122,6 +122,23 @@ awk '/^  pi-worker:/,/^  pi-egress:/' "$RENDERED" | grep -A3 "$TMP/profile" | gr
   || fail 'worker profile mount is not read-only'
 awk '/^  pi-worker:/,/^  pi-egress:/' "$RENDERED" | grep -Fq 'WORKER_SSH_TARGETS_FILE' \
   || fail 'worker has no SSH targets'
+# 09.1a4: only the egress gateway joins the non-internal
+# uplink; the worker stays on internal networks and reaches
+# host endpoints solely through the gateway proxy. Rendered
+# services are alphabetical, so extract a single service
+# block instead of ranging to a later service name.
+worker_block() { awk '/^  pi-worker:/{inw=1; next} inw && /^  [a-z]/{inw=0} inw' "$1"; }
+egress_block() { awk '/^  pi-egress:/{ine=1; next} ine && /^  [a-z]/{ine=0} ine' "$1"; }
+egress_block "$RENDERED" | grep -A4 '^    networks:' | grep -Fq 'uplink:' \
+  || fail 'egress gateway is not on the uplink network'
+worker_block "$RENDERED" | grep -Fq 'uplink:' \
+  && fail 'worker is on the gateway-only uplink network'
+awk '/^  uplink:/{inu=1; next} inu && /^  [a-z]/{inu=0} inu' "$RENDERED" | grep -Fq 'internal: true' \
+  && fail 'uplink must be non-internal for host-gateway reachability'
+worker_block "$RENDERED" | grep -Fq 'WORKER_SSH_PROXY' \
+  || fail 'worker has no SSH proxy (gateway tunnel) wiring'
+egress_block "$RENDERED" | grep -Fq 'EGRESS_ALLOWED_SSH_HOSTS' \
+  || fail 'egress gateway has no SSH tunnel allowlist'
 # Worker must not sit on the control-plane bridge network.
 awk '/^  pi-worker:/,/^volumes:/' "$RENDERED" | grep -A6 '^    networks:' | grep -Fq 'bridge:' \
   && fail 'worker is on the control-plane network'

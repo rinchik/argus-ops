@@ -1,15 +1,22 @@
 import { createServer, request as httpRequest, type Server } from 'node:http';
-import { connect as netConnect } from 'node:net';
+import { createServer as createTcpServer, connect as netConnect } from 'node:net';
+import type { Socket } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createGateway } from '../src/gateway.js';
 import { createEgressPolicy } from '../src/policy.js';
 
 let upstream: Server;
 let gateway: Server;
+let sshUpstream: ReturnType<typeof createTcpServer> | undefined;
 
 afterEach(async () => {
   await new Promise<void>((resolve) => gateway?.close(() => resolve()));
   await new Promise<void>((resolve) => upstream?.close(() => resolve()));
+  if (sshUpstream) {
+    const server = sshUpstream;
+    sshUpstream = undefined;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });
 
 async function listen(server: Server): Promise<number> {
@@ -172,6 +179,70 @@ describe('egress gateway (04.4)', () => {
       `http://127.0.0.1:${upstreamPort}/api/redirect-external`,
     );
     expect(res.status).toBe(403);
+  });
+});
+
+describe('egress gateway SSH tunnel (09.1a4)', () => {
+  async function startSshGateway(): Promise<{ gatewayPort: number; sshPort: number }> {
+    sshUpstream = createTcpServer((socket: Socket) => {
+      socket.write('SSH-2.0-synthetic\r\n');
+      socket.on('data', (chunk: Buffer) => socket.write(chunk));
+    });
+    const sshPort = await new Promise<number>((resolve) => {
+      sshUpstream!.listen(0, '127.0.0.1', () =>
+        resolve((sshUpstream!.address() as { port: number }).port),
+      );
+    });
+    gateway = createGateway({
+      policy: createEgressPolicy(['127.0.0.1']),
+      allowedModels: ['local-model-1'],
+      allowedPaths: ['/api/chat'],
+      allowedConnectHosts: ['127.0.0.1:11434'],
+      allowedSshHosts: [`127.0.0.1:${sshPort}`],
+    });
+    const gatewayPort = await listen(gateway);
+    return { gatewayPort, sshPort };
+  }
+
+  it('raw-splices declared SSH host:port and echoes bytes verbatim', async () => {
+    const { gatewayPort, sshPort } = await startSshGateway();
+    const data = await new Promise<string>((resolve, reject) => {
+      const socket = netConnect(gatewayPort, '127.0.0.1', () => {
+        socket.write(`CONNECT 127.0.0.1:${sshPort} HTTP/1.1\r\nHost: 127.0.0.1:${sshPort}\r\n\r\n`);
+      });
+      let buffer = '';
+      let established = false;
+      socket.on('data', (chunk: Buffer) => {
+        buffer += chunk.toString('utf8');
+        if (!established && buffer.includes('200 Connection Established')) {
+          established = true;
+          socket.write('SSH-2.0-client\r\n');
+        }
+        if (buffer.includes('SSH-2.0-synthetic') && buffer.includes('SSH-2.0-client')) {
+          socket.destroy();
+          resolve(buffer);
+        }
+      });
+      socket.on('error', reject);
+    });
+    expect(data).toContain('SSH-2.0-synthetic');
+    expect(data).toContain('SSH-2.0-client');
+  });
+
+  it('denies SSH CONNECT to undeclared host:port', async () => {
+    const { gatewayPort } = await startSshGateway();
+    const status = await new Promise<string>((resolve, reject) => {
+      const socket = netConnect(gatewayPort, '127.0.0.1', () => {
+        socket.write('CONNECT 127.0.0.1:2222 HTTP/1.1\r\nHost: 127.0.0.1:2222\r\n\r\n');
+      });
+      let data = '';
+      socket.on('data', (chunk: Buffer) => {
+        data += chunk.toString('utf8');
+        if (data.includes('\r\n\r\n')) resolve(data.split('\r\n')[0] ?? '');
+      });
+      socket.on('error', reject);
+    });
+    expect(status).toContain('403');
   });
 });
 
