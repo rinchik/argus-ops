@@ -127,7 +127,9 @@ services:
       WORKER_PI_PROVIDER: ${ARGUS_PI_PROVIDER:-ollama}
       WORKER_JOURNAL_DIR: /pi-journal
       WORKER_SSH_TARGETS_FILE: /ssh/targets.json
-      WORKER_SSH_CREDENTIAL_ROOT: /ssh
+      # Credential root is the /ssh/keys mount itself (the
+      # SSH directory), so declaration refs are keys/<file>.
+      WORKER_SSH_CREDENTIAL_ROOT: /ssh/keys
       # Declared SSH targets are reached through the egress
       # gateway's raw-CONNECT tunnel (09.1a4); the worker has
       # no direct route to host-reachable targets. Unset means
@@ -137,6 +139,12 @@ services:
       HTTP_PROXY: http://pi-egress:3128
       HTTPS_PROXY: http://pi-egress:3128
       NO_PROXY: 127.0.0.1,localhost,pi-worker,pi-relay,argus
+    # Name resolution only: Pi resolves the approved host
+    # endpoint name, but internal networks still block any
+    # direct route to the host gateway; model traffic is
+    # proxy-mediated through pi-egress.
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
     volumes:
       - type: bind
         source: ${ARGUS_NATIVE_FENCE_DIR:?native fence directory required}

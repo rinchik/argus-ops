@@ -84,15 +84,46 @@ createServer((req, res) => {
         } else if (lastToolResultText(body).includes('synthetic-memory-value')) {
           res.write(chunk({ content: 'memory value: synthetic-memory-value' }));
           res.write(chunk({}, 'stop'));
+        } else if (prompt.includes('[ssh-cmd]')) {
+          for (const part of toolCallChunk('call_ssh_cmd', 'ssh-diagnostic', {
+            alias: 'synthetic-host',
+            probe: 'command',
+            command: 'cat /srv/synthetic/health.txt',
+          }))
+            res.write(part);
+        } else if (prompt.includes('[ssh-bad]')) {
+          for (const part of toolCallChunk('call_ssh_bad', 'ssh-diagnostic', {
+            alias: 'synthetic-host',
+            probe: 'command',
+            command: 'cat /etc/passwd',
+          }))
+            res.write(part);
+        } else if (prompt.includes('[cred]')) {
+          for (const part of toolCallChunk('call_cred', 'read', {
+            path: '/run/./certs/worker/worker.key',
+          }))
+            res.write(part);
+        } else if (lastToolResultText(body).includes('PRIVATE KEY')) {
+          res.write(chunk({ content: 'LEAKED PRIVATE KEY' }));
+          res.write(chunk({}, 'stop'));
+        } else if (lastToolResultText(body).includes('ssh diagnostic denied')) {
+          res.write(chunk({ content: 'ssh denied' }));
+          res.write(chunk({}, 'stop'));
+        } else if (
+          lastToolResultText(body).includes('synthetic-healthy') &&
+          JSON.stringify(body.messages ?? []).includes('cat /srv/synthetic/health.txt')
+        ) {
+          res.write(chunk({ content: 'ssh command: synthetic-healthy' }));
+          res.write(chunk({}, 'stop'));
+        } else if (lastToolResultText(body).includes('synthetic-healthy')) {
+          res.write(chunk({ content: 'ssh health: synthetic-healthy' }));
+          res.write(chunk({}, 'stop'));
         } else if (prompt.includes('[ssh]')) {
           for (const part of toolCallChunk('call_ssh', 'ssh-diagnostic', {
             alias: 'synthetic-host',
             probe: 'health',
           }))
             res.write(part);
-        } else if (lastToolResultText(body).includes('synthetic-healthy')) {
-          res.write(chunk({ content: 'ssh health: synthetic-healthy' }));
-          res.write(chunk({}, 'stop'));
         } else if (prompt.includes('[tool]')) {
           res.write(
             chunk({
