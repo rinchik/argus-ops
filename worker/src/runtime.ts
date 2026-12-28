@@ -101,8 +101,8 @@ export function createWorkerRuntime(
   let spawnCwd = config.piSessionDir;
   if (config.piCwd) {
     const validated =
-      config.piAllowedCwds.length > 0
-        ? validateSessionCwd(config.piCwd, config.piAllowedCwds)
+      (config.piAllowedCwds?.length ?? 0) > 0
+        ? validateSessionCwd(config.piCwd, config.piAllowedCwds!)
         : null;
     if (!validated) throw new Error('WORKER_PI_CWD is not inside WORKER_PI_ALLOWED_CWDS');
     spawnCwd = validated;

@@ -27,7 +27,7 @@ export interface WorkerConfig {
   readonly trustProject?: boolean;
   /** Validated project cwd for Pi (never the sessions dir). */
   readonly piCwd?: string;
-  readonly piAllowedCwds: readonly string[];
+  readonly piAllowedCwds?: readonly string[];
 }
 
 const ConfigSchema = z.object({

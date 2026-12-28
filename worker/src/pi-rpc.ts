@@ -35,8 +35,9 @@ export interface PiRpcOptions {
   /** Structured SSH read-only probe executor (09.0c2). */
   readonly sshProbe?: (request: {
     alias: string;
-    probe: 'health' | 'log-tail';
+    probe: 'health' | 'log-tail' | 'command';
     lines?: number;
+    command?: string;
   }) => Promise<{ output: string }>;
   /** Explicit project-trust decision. Default false (--no-approve). */
   readonly trustProject?: boolean;
@@ -147,10 +148,22 @@ export class PiRpcProcess implements PiProcess {
               res.end(JSON.stringify({ allow: false, reason: 'invalid request' }));
               return;
             }
-            const call = parsed as { alias?: unknown; probe?: unknown; lines?: unknown };
+            const call = parsed as {
+              alias?: unknown;
+              probe?: unknown;
+              lines?: unknown;
+              command?: unknown;
+            };
+            const probeOk =
+              call.probe === 'health' ||
+              call.probe === 'log-tail' ||
+              (call.probe === 'command' &&
+                typeof call.command === 'string' &&
+                call.command.length >= 1 &&
+                call.command.length <= 500);
             if (
               typeof call.alias !== 'string' ||
-              (call.probe !== 'health' && call.probe !== 'log-tail') ||
+              !probeOk ||
               (call.lines !== undefined &&
                 (typeof call.lines !== 'number' || call.lines < 1 || call.lines > 200))
             ) {
@@ -158,11 +171,20 @@ export class PiRpcProcess implements PiProcess {
               res.end(JSON.stringify({ allow: false, reason: 'probe is not allowlisted' }));
               return;
             }
+            // Revalidate live ownership at the effect point
+            // (09.1a4.3): a released lease must never execute
+            // an SSH probe from a stale chat turn.
+            if (this.options.ownershipCheck && !this.options.ownershipCheck()) {
+              res.writeHead(200, { 'content-type': 'application/json' });
+              res.end(JSON.stringify({ allow: false, reason: 'ownership lease not held' }));
+              return;
+            }
             try {
               const result = await this.options.sshProbe({
                 alias: call.alias,
-                probe: call.probe,
+                probe: call.probe as 'health' | 'log-tail' | 'command',
                 lines: typeof call.lines === 'number' ? call.lines : undefined,
+                command: typeof call.command === 'string' ? call.command : undefined,
               });
               res.writeHead(200, { 'content-type': 'application/json' });
               res.end(JSON.stringify({ allow: true, output: result.output }));

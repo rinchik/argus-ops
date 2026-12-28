@@ -21,8 +21,9 @@ interface GateResponse {
 
 interface SshParams {
   readonly alias: string;
-  readonly probe: 'health' | 'log-tail';
+  readonly probe: 'health' | 'log-tail' | 'command';
   readonly lines?: number;
+  readonly command?: string;
 }
 
 export default function argusSshExtension(pi: {
@@ -41,13 +42,17 @@ export default function argusSshExtension(pi: {
     name: 'ssh-diagnostic',
     label: 'SSH diagnostic',
     description:
-      'Run an allowlisted read-only SSH diagnostic probe (health or log-tail) against a declared target.',
+      'Run an allowlisted read-only SSH diagnostic probe (health or log-tail) against a declared target, or an exact-approved remote command (probe=command; the command must appear byte-identically in the target declaration or it is denied).',
     parameters: {
       type: 'object',
       properties: {
         alias: { type: 'string', description: 'Declared target alias' },
-        probe: { type: 'string', enum: ['health', 'log-tail'] },
+        probe: { type: 'string', enum: ['health', 'log-tail', 'command'] },
         lines: { type: 'number', description: 'Lines for log-tail (1-200)' },
+        command: {
+          type: 'string',
+          description: 'Exact approved remote command (probe=command only)',
+        },
       },
       required: ['alias', 'probe'],
     },
