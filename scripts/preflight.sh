@@ -62,7 +62,8 @@ if [ "$NATIVE" = "1" ]; then
     ARGUS_OLLAMA_ENDPOINT ARGUS_PI_HOST_PROFILE_DIR ARGUS_PI_HOST_SESSIONS_DIR \
     ARGUS_PI_HOST_MEMORY_DIR ARGUS_NATIVE_FENCE_DIR ARGUS_NATIVE_JOURNAL_DIR \
     ARGUS_NATIVE_MANIFEST ARGUS_NATIVE_CERTS_DIR ARGUS_WORKSPACE \
-    ARGUS_SSH_TARGETS_FILE ARGUS_SSH_CREDENTIAL_DIR; do
+    ARGUS_SSH_TARGETS_FILE ARGUS_SSH_CREDENTIAL_DIR \
+    ARGUS_WORKER_EXECUTION_CLIENT_FINGERPRINTS ARGUS_EGRESS_CONNECT_HOSTS; do
     grep -q "^$key=.\+" "$ENV_FILE" || fail "native key $key missing or empty in $ENV_FILE"
   done
   grep -q '^ARGUS_AUTH_MODE=v2' "$ENV_FILE" || fail 'native deployment requires ARGUS_AUTH_MODE=v2'
@@ -110,6 +111,14 @@ if [ "$NATIVE" = "1" ]; then
     [ -f "$file" ] || fail "native required file missing: $file"
     [ -L "$file" ] && fail "native required file must not be a symlink: $file"
   done
+  # Private TLS keys must be owner-only (0400/0600).
+  if command -v find >/dev/null; then
+    find "$CERTS" -type f -name '*.key' 2>/dev/null \
+      | while read -r keyfile; do
+          mode=$(stat -f '%Lp' "$keyfile" 2>/dev/null || stat -c '%a' "$keyfile" 2>/dev/null || echo '?')
+          case "$mode" in 400 | 600) ;; *) echo "preflight FAIL: TLS key mode $mode (expected 0400/0600): $keyfile" >&2; exit 1 ;; esac
+        done || fail 'TLS key mode check failed'
+  fi
   # SSH credential files inside the credential dir must be
   # mode 0400 (the worker enforces this again at runtime).
   if command -v find >/dev/null; then

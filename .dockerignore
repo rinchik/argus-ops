@@ -25,6 +25,14 @@ quarantine
 .env
 .env.*
 !.env.example
+# Private native deployment config and generated TLS
+# material must never enter a Docker build context.
+docker/native.env
+docker/certs/
+docker/pilot-certs/
+docker/pilot-fence/
+docker/pilot-journal/
+docker/pilot-profile/
 *.log
 .DS_Store
 docs

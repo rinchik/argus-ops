@@ -25,7 +25,13 @@ for d in bridge relay-bridge relay-exec worker; do
 done
 cp "$TMP/certs/bridge/bridge.crt" "$TMP/certs/bridge-ca/bridge.crt"
 cp "$TMP/certs/worker/worker.crt" "$TMP/certs/worker-ca/worker.crt"
-printf '[{"fingerprint":"00","role":"bridge-client"}]' > "$TMP/certs/bridge/identities.json"
+fp() {
+  openssl x509 -in "$TMP/certs/$1/$1.crt" -noout -fingerprint -sha256 \
+    | cut -d= -f2 | tr -d ':' | tr '[:upper:]' '[:lower:]'
+}
+cat > "$TMP/certs/bridge/identities.json" <<EOF
+[{"fingerprint":"$(fp relay-bridge)","role":"bridge-client","label":"synthetic-relay","workerId":"worker-1","epoch":1}]
+EOF
 printf 'synthetic-key' > "$TMP/ssh/keys/synthetic"
 chmod 400 "$TMP/ssh/keys/synthetic"
 printf '{"targets":[]}' > "$TMP/ssh/targets.json"
@@ -52,6 +58,11 @@ ARGUS_NATIVE_FENCE_DIR=$TMP/fence
 ARGUS_NATIVE_JOURNAL_DIR=$TMP/journal
 ARGUS_NATIVE_MANIFEST=$TMP/manifest.json
 ARGUS_NATIVE_CERTS_DIR=$TMP/certs
+ARGUS_WORKER_EXECUTION_CLIENT_FINGERPRINTS=$(fp relay-exec)
+ARGUS_MEMORY_FILE=/pi-profile/memory/memory.json
+ARGUS_PI_CONTAINER_CWD=/workspace
+ARGUS_PI_ALLOWED_CWDS=/workspace,/pi-profile
+ARGUS_EGRESS_CONNECT_HOSTS=host.docker.internal:11434,sshd-fixture.internal:2222
 ARGUS_WORKSPACE=$TMP/workspace
 ARGUS_SSH_TARGETS_FILE=$TMP/ssh/targets.json
 ARGUS_SSH_CREDENTIAL_DIR=$TMP/ssh
@@ -71,12 +82,34 @@ docker compose --env-file "$TMP/native.env" -p argus-ops-native-check \
   || { echo 'check-native-config: compose config failed' >&2; exit 1; }
 
 fail() { echo "check-native-config FAIL: $1" >&2; exit 1; }
+grep -Fq 'name: argus-ops-native' "$REPO/compose.native.yaml" \
+  && fail 'native overlay renames the project (history volumes would split)'
 grep -Fq 'docker.sock' "$RENDERED" && fail 'docker socket mounted'
 grep -Fq '0.0.0.0' "$RENDERED" && fail 'publishes on 0.0.0.0'
 [ "$(grep -c 'published:' "$RENDERED")" -eq 1 ] || fail 'expected exactly one published port'
 grep -Fq 'host_ip: 127.0.0.1' "$RENDERED" || fail 'API is not loopback-only'
 grep -Fq 'ARGUS_NATIVE_MODE: "true"' "$RENDERED" || fail 'native mode not set'
 grep -Fq 'ARGUS_AUTH_MODE: v2' "$RENDERED" || fail 'v2 auth not set'
+# Identity separation: each service mounts only its own
+# cert subdir, never the whole certs directory.
+awk '/^  argus:/,/^  pi-relay:/' "$RENDERED" | grep -Fq "source: $TMP/certs$" \
+  && fail 'argus mounts the whole certs directory'
+awk '/^  argus:/,/^  pi-relay:/' "$RENDERED" | grep -Fq "source: $TMP/certs/bridge" \
+  || fail 'argus does not mount only its bridge identity'
+awk '/^  pi-relay:/,/^  pi-worker:/' "$RENDERED" | grep -Fq "source: $TMP/certs$" \
+  && fail 'relay mounts the whole certs directory'
+awk '/^  pi-relay:/,/^  pi-worker:/' "$RENDERED" | grep -Eq "^[[:space:]]*target: /run/certs/worker$" \
+  && fail 'relay mounts the worker identity'
+awk '/^  pi-worker:/,/^  pi-egress:/' "$RENDERED" | grep -Fq "source: $TMP/certs$" \
+  && fail 'worker mounts the whole certs directory'
+awk '/^  pi-worker:/,/^  pi-egress:/' "$RENDERED" | grep -Eq "^[[:space:]]*target: /run/certs/relay-exec$" \
+  && fail 'worker mounts the relay execution identity'
+awk '/^  pi-worker:/,/^  pi-egress:/' "$RENDERED" | grep -Fq 'WORKER_EXECUTION_CLIENT_FINGERPRINTS' \
+  || fail 'worker has no relay execution client fingerprint allowlist'
+awk '/^  pi-worker:/,/^  pi-egress:/' "$RENDERED" | grep -Fq 'ARGUS_MEMORY_FILE' \
+  || fail 'worker has no memory provider wiring'
+awk '/^  pi-worker:/,/^  pi-egress:/' "$RENDERED" | grep -Fq 'WORKER_PI_CWD' \
+  || fail 'worker has no validated Pi cwd'
 # Control plane must receive no profile/session/workspace/SSH mount.
 awk '/^  argus:/,/^  pi-egress:/' "$RENDERED" | grep -Fq "source: $TMP/profile" \
   && fail 'argus mounts the Pi profile'

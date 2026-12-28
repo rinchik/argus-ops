@@ -23,7 +23,10 @@
 #     reaches Argus over the operator's existing private VPN
 #     ingress terminating HTTPS in front of loopback:8090;
 #     Host/Origin/CSRF and v2 sessions are enforced by Argus.
-name: argus-ops-native
+# No `name:` override: the native overlay merges into the
+# base `argus-ops` project so argus-data/argus-pi-config keep
+# the existing `argus-ops_*` volumes (history preservation).
+# Synthetic qualification uses an explicit `-p` project.
 
 services:
   argus:
@@ -50,8 +53,8 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: ${ARGUS_NATIVE_CERTS_DIR:?native certs directory required}
-        target: /run/certs
+        source: ${ARGUS_NATIVE_CERTS_DIR:?native certs directory required}/bridge
+        target: /run/certs/bridge
         read_only: true
         bind:
           create_host_path: false
@@ -74,9 +77,30 @@ services:
       RELAY_WORKER_URL: https://pi-worker:8092
       RELAY_POLL_INTERVAL_MS: '100'
     volumes:
+      # Each service mounts only its own client identity and
+      # the public CAs it must verify against — never the
+      # whole certs directory (09.1a4 identity separation).
       - type: bind
-        source: ${ARGUS_NATIVE_CERTS_DIR:?native certs directory required}
-        target: /run/certs
+        source: ${ARGUS_NATIVE_CERTS_DIR:?native certs directory required}/relay-bridge
+        target: /run/certs/relay-bridge
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ARGUS_NATIVE_CERTS_DIR:?native certs directory required}/relay-exec
+        target: /run/certs/relay-exec
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ARGUS_NATIVE_CERTS_DIR:?native certs directory required}/bridge-ca
+        target: /run/certs/bridge-ca
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ARGUS_NATIVE_CERTS_DIR:?native certs directory required}/worker-ca
+        target: /run/certs/worker-ca
         read_only: true
         bind:
           create_host_path: false
@@ -91,6 +115,12 @@ services:
       WORKER_PROFILE_MANIFEST: /run/manifest/manifest.json
       WORKER_EXECUTION_CERT_FILE: /run/certs/worker/worker.crt
       WORKER_EXECUTION_KEY_FILE: /run/certs/worker/worker.key
+      # SHA-256 fingerprint (hex) of the relay execution client
+      # cert; computed at provisioning from the cert, never guessed.
+      WORKER_EXECUTION_CLIENT_FINGERPRINTS: ${ARGUS_WORKER_EXECUTION_CLIENT_FINGERPRINTS:?relay execution client fingerprint required}
+      ARGUS_MEMORY_FILE: ${ARGUS_MEMORY_FILE:-}
+      WORKER_PI_CWD: ${ARGUS_PI_CONTAINER_CWD:-/workspace}
+      WORKER_PI_ALLOWED_CWDS: ${ARGUS_PI_ALLOWED_CWDS:-/workspace,/pi-profile}
       WORKER_PROVIDER_ENDPOINTS: ${ARGUS_OLLAMA_ENDPOINT:?Ollama endpoint required}
       WORKER_PROVIDER_MODELS: ${ARGUS_PI_ALLOWED_MODELS:?allowlisted models required}
       WORKER_TRUST_PROJECT: 'true'
@@ -130,8 +160,8 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: ${ARGUS_NATIVE_CERTS_DIR:?native certs directory required}
-        target: /run/certs
+        source: ${ARGUS_NATIVE_CERTS_DIR:?native certs directory required}/worker
+        target: /run/certs/worker
         read_only: true
         bind:
           create_host_path: false
@@ -170,7 +200,9 @@ services:
       EGRESS_ALLOWED_HOSTS: ${ARGUS_OLLAMA_HOST:-host.docker.internal}
       EGRESS_ALLOWED_MODELS: ${ARGUS_PI_ALLOWED_MODELS:?allowlisted models required}
       EGRESS_ALLOWED_PATHS: /v1/chat/completions
-      EGRESS_ALLOWED_CONNECT_HOSTS: ${ARGUS_OLLAMA_HOST:-host.docker.internal}:${ARGUS_OLLAMA_PORT:-11434}
+      # Full host:port CSV for CONNECT mediation: the local
+      # model endpoint plus approved SSH target addresses.
+      EGRESS_ALLOWED_CONNECT_HOSTS: ${ARGUS_EGRESS_CONNECT_HOSTS:-${ARGUS_OLLAMA_HOST:-host.docker.internal}:${ARGUS_OLLAMA_PORT:-11434}}
       EGRESS_ALLOWED_PORTS: ${ARGUS_OLLAMA_PORT:-11434}
     extra_hosts:
       - 'host.docker.internal:host-gateway'
