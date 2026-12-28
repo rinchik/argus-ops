@@ -156,7 +156,19 @@ export class NativeEngine implements PiEngine {
       | 'list_models'
       | 'list_resources'
       | 'list_memory'
-      | 'update_memory',
+      | 'update_memory'
+      | 'file_roots'
+      | 'file_list'
+      | 'file_read'
+      | 'file_write'
+      | 'file_move'
+      | 'file_remove'
+      | 'terminal_open'
+      | 'terminal_input'
+      | 'terminal_close'
+      | 'terminal_active'
+      | 'media_stage'
+      | 'media_read',
     fields: Record<string, unknown>,
     timeoutMs = 15_000,
     requireOwnership = true,
@@ -278,6 +290,59 @@ export class NativeEngine implements PiEngine {
       throw new TaskError('command_rejected', 'worker did not report a session id');
     }
     return response['sessionId'];
+  }
+
+  // Browser file/terminal/media parity (06.1-06.3). All
+  // require browser ownership; the worker enforces roots,
+  // lease and (for file mutations) approval.
+  async fileRoots(): Promise<{ name: string; handle: string; kind: string; sizeBytes: number | null }[]> {
+    const response = await this.dispatchAndAwait('file_roots', {});
+    return (response['roots'] ?? []) as { name: string; handle: string; kind: string; sizeBytes: number | null }[];
+  }
+  async fileList(handle: string): Promise<{ name: string; handle: string; kind: string; sizeBytes: number | null }[]> {
+    const response = await this.dispatchAndAwait('file_list', { handle });
+    return (response['entries'] ?? []) as { name: string; handle: string; kind: string; sizeBytes: number | null }[];
+  }
+  async fileRead(handle: string): Promise<{ handle: string; content: string; sizeBytes: number }> {
+    const response = await this.dispatchAndAwait('file_read', { handle });
+    return response as unknown as { handle: string; content: string; sizeBytes: number };
+  }
+  async fileWrite(handle: string, content: string): Promise<void> {
+    await this.dispatchAndAwait('file_write', { handle, content });
+  }
+  async fileMove(handle: string, toHandle: string): Promise<void> {
+    await this.dispatchAndAwait('file_move', { handle, toHandle });
+  }
+  async fileRemove(handle: string): Promise<void> {
+    await this.dispatchAndAwait('file_remove', { handle });
+  }
+  async terminalOpen(id: string, cwd: string): Promise<void> {
+    await this.dispatchAndAwait('terminal_open', { terminalId: id, cwd });
+  }
+  async terminalInput(id: string, data: string): Promise<void> {
+    await this.dispatchAndAwait('terminal_input', { terminalId: id, data });
+  }
+  async terminalClose(id: string): Promise<boolean> {
+    const response = await this.dispatchAndAwait('terminal_close', { terminalId: id });
+    return response['closed'] === true;
+  }
+  async terminalActive(): Promise<string[]> {
+    const response = await this.dispatchAndAwait('terminal_active', {});
+    return Array.isArray(response['active']) ? (response['active'] as string[]) : [];
+  }
+  async mediaStage(taskId: string, data: Buffer): Promise<{ id: string; taskId: string; mimeType: string; sizeBytes: number; sha256: string }> {
+    const response = await this.dispatchAndAwait('media_stage', {
+      taskId,
+      dataBase64: data.toString('base64'),
+    });
+    return response as unknown as { id: string; taskId: string; mimeType: string; sizeBytes: number; sha256: string };
+  }
+  async mediaRead(taskId: string, id: string): Promise<{ mimeType: string; data: Buffer }> {
+    const response = await this.dispatchAndAwait('media_read', { taskId, mediaId: id });
+    return {
+      mimeType: String(response['mimeType'] ?? 'application/octet-stream'),
+      data: Buffer.from(String(response['dataBase64'] ?? ''), 'base64'),
+    };
   }
 
   async waitForSettled(timeoutMs: number): Promise<{ aborted: boolean }> {

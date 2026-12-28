@@ -8,10 +8,10 @@ import type { FastifyInstance } from 'fastify';
  */
 export interface NativeTerminalOptions {
   readonly provider: () => {
-    open(id: string, cwd: string): void;
-    input(id: string, data: string): void;
-    close(id: string): boolean;
-    active(): readonly string[];
+    open(id: string, cwd: string): void | Promise<void>;
+    input(id: string, data: string): void | Promise<void>;
+    close(id: string): boolean | Promise<boolean>;
+    active(): readonly string[] | Promise<readonly string[]>;
   };
 }
 
@@ -26,7 +26,7 @@ export function registerNativeTerminalRoutes(
       return reply.code(400).send({ error: { code: 'invalid_body', message: 'cwd is required' } });
     }
     try {
-      options.provider().open(id, parsed.data.cwd);
+      await options.provider().open(id, parsed.data.cwd);
       return reply.code(201).send({ ok: true });
     } catch (error) {
       return reply
@@ -42,7 +42,7 @@ export function registerNativeTerminalRoutes(
       return reply.code(400).send({ error: { code: 'invalid_body', message: 'data is required' } });
     }
     try {
-      options.provider().input(id, parsed.data.data);
+      await options.provider().input(id, parsed.data.data);
       return reply.send({ ok: true });
     } catch (error) {
       return reply
@@ -53,11 +53,11 @@ export function registerNativeTerminalRoutes(
 
   app.post('/v1/native-terminals/:id/close', async (req, reply) => {
     const { id } = req.params as { id: string };
-    return reply.send({ closed: options.provider().close(id) });
+    return reply.send({ closed: await options.provider().close(id) });
   });
 
   app.get('/v1/native-terminals', async (_req, reply) => {
-    return reply.send({ active: options.provider().active() });
+    return reply.send({ active: await options.provider().active() });
   });
 }
 

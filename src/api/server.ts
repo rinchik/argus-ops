@@ -129,34 +129,35 @@ export interface ApiServerOptions {
   };
   /** Native terminal provider (task 06.3). */
   readonly terminalProvider?: () => {
-    open(id: string, cwd: string): void;
-    input(id: string, data: string): void;
-    close(id: string): boolean;
-    active(): readonly string[];
+    open(id: string, cwd: string): void | Promise<void>;
+    input(id: string, data: string): void | Promise<void>;
+    close(id: string): boolean | Promise<boolean>;
+    active(): readonly string[] | Promise<readonly string[]>;
   };
   /** Native media provider (task 06.2). */
   readonly mediaProvider?: () => {
     stage(
       taskId: string,
       data: Buffer,
-    ): { id: string; taskId: string; mimeType: string; sizeBytes: number; sha256: string };
-    read(taskId: string, id: string): { mimeType: string; data: Buffer };
+    ):
+      | { id: string; taskId: string; mimeType: string; sizeBytes: number; sha256: string }
+      | Promise<{ id: string; taskId: string; mimeType: string; sizeBytes: number; sha256: string }>;
+    read(taskId: string, id: string): { mimeType: string; data: Buffer } | Promise<{ mimeType: string; data: Buffer }>;
   };
   /** Native file provider (task 06.1). */
   readonly fileProvider?: () => {
-    rootHandles(): readonly {
-      name: string;
-      handle: string;
-      kind: string;
-      sizeBytes: number | null;
-    }[];
+    rootHandles():
+      | readonly { name: string; handle: string; kind: string; sizeBytes: number | null }[]
+      | Promise<readonly { name: string; handle: string; kind: string; sizeBytes: number | null }[]>;
     list(
       handle: string,
-    ): readonly { name: string; handle: string; kind: string; sizeBytes: number | null }[];
-    read(handle: string): { handle: string; content: string; sizeBytes: number };
-    write(handle: string, content: string): void;
-    move(fromHandle: string, toHandle: string): void;
-    remove(handle: string): void;
+    ):
+      | readonly { name: string; handle: string; kind: string; sizeBytes: number | null }[]
+      | Promise<readonly { name: string; handle: string; kind: string; sizeBytes: number | null }[]>;
+    read(handle: string): { handle: string; content: string; sizeBytes: number } | Promise<{ handle: string; content: string; sizeBytes: number }>;
+    write(handle: string, content: string): void | Promise<void>;
+    move(fromHandle: string, toHandle: string): void | Promise<void>;
+    remove(handle: string): void | Promise<void>;
   };
   /** Native dialog provider (task 05.7). */
   readonly dialogProvider?: () => {

@@ -17,6 +17,9 @@ import { forkSessionFile } from './session-fork.js';
 import { discoverSessionRows } from './session-discovery.js';
 import { discoverResources } from './resource-service.js';
 import { MemoryService } from './memory-service.js';
+import type { FileService } from './file-service.js';
+import type { TerminalManager } from './terminal.js';
+import type { MediaStaging } from './media-staging.js';
 
 export interface ExecutionServerConfig extends WorkerConfig {
   readonly certFile?: string;
@@ -41,6 +44,13 @@ export interface ExecutionServerConfig extends WorkerConfig {
   }) => Promise<{ output: string }>;
   /** Shared memory file for list/update_memory (09.1a3). */
   readonly memoryFile?: string;
+  /** Browser file browsing over allowed roots (06.1); mutations
+   *  are approval-gated inside the service. */
+  readonly fileService?: FileService;
+  /** Operator-only manual terminals (06.3). */
+  readonly terminalManager?: TerminalManager;
+  /** Staged media store (06.2). */
+  readonly mediaStaging?: MediaStaging;
   /** One-use tool grants installed by grant commands (04.9e4). */
   readonly grants?: {
     add(input: {
@@ -169,7 +179,19 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         request.op !== 'list_models' &&
         request.op !== 'list_resources' &&
         request.op !== 'list_memory' &&
-        request.op !== 'update_memory'
+        request.op !== 'update_memory' &&
+        request.op !== 'file_roots' &&
+        request.op !== 'file_list' &&
+        request.op !== 'file_read' &&
+        request.op !== 'file_write' &&
+        request.op !== 'file_move' &&
+        request.op !== 'file_remove' &&
+        request.op !== 'terminal_open' &&
+        request.op !== 'terminal_input' &&
+        request.op !== 'terminal_close' &&
+        request.op !== 'terminal_active' &&
+        request.op !== 'media_stage' &&
+        request.op !== 'media_read'
       ) {
         sendJson(res, 501, { error: `operation '${request.op}' is not handled by the worker` });
         return;
@@ -241,6 +263,116 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
           op: 'update_memory',
           record,
         });
+        return;
+      }
+      // Browser file/terminal/media parity (06.1-06.3, wired
+      // through the native engine in 09.1a4). All require the
+      // ownership lease checked above; file mutations stay
+      // approval-gated inside FileService, terminals are
+      // operator-only and never model-callable.
+      if (
+        request.op === 'file_roots' ||
+        request.op === 'file_list' ||
+        request.op === 'file_read' ||
+        request.op === 'file_write' ||
+        request.op === 'file_move' ||
+        request.op === 'file_remove'
+      ) {
+        if (!config.fileService) {
+          sendJson(res, 501, { error: 'file service is not configured' });
+          return;
+        }
+        try {
+          let body: Record<string, unknown>;
+          if (request.op === 'file_roots') body = { roots: config.fileService.rootHandles() };
+          else if (request.op === 'file_list') body = { entries: config.fileService.list(request.handle) };
+          else if (request.op === 'file_read') body = { ...config.fileService.read(request.handle) };
+          else if (request.op === 'file_write') {
+            config.fileService.write(request.handle, request.content);
+            body = { ok: true };
+          } else if (request.op === 'file_move') {
+            config.fileService.move(request.handle, request.toHandle);
+            body = { ok: true };
+          } else {
+            config.fileService.remove(request.handle);
+            body = { ok: true };
+          }
+          journal.markDone(request.id, sha256Hex(raw));
+          sendJson(res, 200, {
+            protocolVersion: PROTOCOL_VERSION,
+            kind: 'response',
+            id: request.id,
+            epoch: request.epoch,
+            op: request.op,
+            ...body,
+          });
+        } catch {
+          sendJson(res, 403, { error: 'file operation denied' });
+        }
+        return;
+      }
+      if (
+        request.op === 'terminal_open' ||
+        request.op === 'terminal_input' ||
+        request.op === 'terminal_close' ||
+        request.op === 'terminal_active'
+      ) {
+        if (!config.terminalManager) {
+          sendJson(res, 501, { error: 'terminal service is not configured' });
+          return;
+        }
+        try {
+          let body: Record<string, unknown>;
+          if (request.op === 'terminal_open') {
+            config.terminalManager.open(request.terminalId, request.cwd);
+            body = { ok: true };
+          } else if (request.op === 'terminal_input') {
+            config.terminalManager.input(request.terminalId, request.data);
+            body = { ok: true };
+          } else if (request.op === 'terminal_close') {
+            body = { closed: config.terminalManager.close(request.terminalId) };
+          } else {
+            body = { active: config.terminalManager.active() };
+          }
+          journal.markDone(request.id, sha256Hex(raw));
+          sendJson(res, 200, {
+            protocolVersion: PROTOCOL_VERSION,
+            kind: 'response',
+            id: request.id,
+            epoch: request.epoch,
+            op: request.op,
+            ...body,
+          });
+        } catch {
+          sendJson(res, 403, { error: 'terminal operation denied' });
+        }
+        return;
+      }
+      if (request.op === 'media_stage' || request.op === 'media_read') {
+        if (!config.mediaStaging) {
+          sendJson(res, 501, { error: 'media staging is not configured' });
+          return;
+        }
+        try {
+          let body: Record<string, unknown>;
+          if (request.op === 'media_stage') {
+            body = { ...config.mediaStaging.stage(request.taskId, Buffer.from(request.dataBase64, 'base64')) };
+          } else {
+            const staged = config.mediaStaging.read(request.taskId, request.mediaId);
+            body = { mimeType: staged.mimeType, dataBase64: staged.data.toString('base64') };
+          }
+          journal.markDone(request.id, sha256Hex(raw));
+          sendJson(res, 200, {
+            protocolVersion: PROTOCOL_VERSION,
+            kind: 'response',
+            id: request.id,
+            epoch: request.epoch,
+            op: request.op,
+            ...body,
+          });
+        } catch {
+          sendJson(res, 400, { error: 'media operation rejected' });
+        }
         return;
       }
       if (request.op === 'submit' && config.modelAllowlist) {

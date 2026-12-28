@@ -11,8 +11,8 @@ export interface NativeMediaOptions {
     stage(
       taskId: string,
       data: Buffer,
-    ): { id: string; taskId: string; mimeType: string; sizeBytes: number; sha256: string };
-    read(taskId: string, id: string): { mimeType: string; data: Buffer };
+    ): { id: string; taskId: string; mimeType: string; sizeBytes: number; sha256: string } | Promise<{ id: string; taskId: string; mimeType: string; sizeBytes: number; sha256: string }>;
+    read(taskId: string, id: string): { mimeType: string; data: Buffer } | Promise<{ mimeType: string; data: Buffer }>;
   };
 }
 
@@ -28,7 +28,7 @@ export function registerNativeMediaRoutes(app: FastifyInstance, options: NativeM
       data = Buffer.concat(chunks);
     }
     try {
-      const staged = options.provider().stage(taskId, data);
+      const staged = await options.provider().stage(taskId, data);
       return reply.code(201).send(staged);
     } catch (error) {
       return reply.code(400).send({ error: { code: 'media_rejected', message: messageOf(error) } });
@@ -38,7 +38,7 @@ export function registerNativeMediaRoutes(app: FastifyInstance, options: NativeM
   app.get('/v1/native-media/:taskId/:id', async (req, reply) => {
     const { taskId, id } = req.params as { taskId: string; id: string };
     try {
-      const { mimeType, data } = options.provider().read(taskId, id);
+      const { mimeType, data } = await options.provider().read(taskId, id);
       void reply.header('Content-Type', mimeType);
       void reply.header('X-Content-Type-Options', 'nosniff');
       void reply.header('Content-Disposition', `attachment; filename="${id}"`);

@@ -128,6 +128,68 @@ export const UpdateMemoryRequestSchema = z.object({
   text: z.string().min(1).max(4000),
 });
 
+export const FileRootsRequestSchema = z.object({ ...baseRequest, op: z.literal('file_roots') });
+export const FileListRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('file_list'),
+  handle: z.string().min(1).max(512),
+});
+export const FileReadRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('file_read'),
+  handle: z.string().min(1).max(512),
+});
+export const FileWriteRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('file_write'),
+  handle: z.string().min(1).max(512),
+  content: z.string().max(1_000_000),
+});
+export const FileMoveRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('file_move'),
+  handle: z.string().min(1).max(512),
+  toHandle: z.string().min(1).max(512),
+});
+export const FileRemoveRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('file_remove'),
+  handle: z.string().min(1).max(512),
+});
+export const TerminalOpenRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('terminal_open'),
+  terminalId: idSchema,
+  cwd: z.string().min(1).max(500),
+});
+export const TerminalInputRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('terminal_input'),
+  terminalId: idSchema,
+  data: z.string().max(10_000),
+});
+export const TerminalCloseRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('terminal_close'),
+  terminalId: idSchema,
+});
+export const TerminalActiveRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('terminal_active'),
+});
+export const MediaStageRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('media_stage'),
+  taskId: idSchema,
+  dataBase64: z.string().min(1).max(4_000_000),
+});
+export const MediaReadRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('media_read'),
+  taskId: idSchema,
+  mediaId: idSchema,
+});
+
 export const RunnerRequestSchema = z.discriminatedUnion('op', [
   RegisterRequestSchema,
   DiscoverRequestSchema,
@@ -144,6 +206,18 @@ export const RunnerRequestSchema = z.discriminatedUnion('op', [
   ListResourcesRequestSchema,
   ListMemoryRequestSchema,
   UpdateMemoryRequestSchema,
+  FileRootsRequestSchema,
+  FileListRequestSchema,
+  FileReadRequestSchema,
+  FileWriteRequestSchema,
+  FileMoveRequestSchema,
+  FileRemoveRequestSchema,
+  TerminalOpenRequestSchema,
+  TerminalInputRequestSchema,
+  TerminalCloseRequestSchema,
+  TerminalActiveRequestSchema,
+  MediaStageRequestSchema,
+  MediaReadRequestSchema,
 ]);
 
 export type RunnerRequest = z.infer<typeof RunnerRequestSchema>;
@@ -283,6 +357,52 @@ export const UpdateMemoryResponseSchema = z.object({
   record: MemoryRecordSchema,
 });
 
+const FileEntrySchema = z.object({
+  name: z.string().min(1).max(256),
+  handle: z.string().min(1).max(512),
+  kind: z.enum(['file', 'directory']),
+  sizeBytes: z.number().int().nonnegative().nullable(),
+});
+export const FileRootsResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('file_roots'),
+  roots: z.array(FileEntrySchema).max(20),
+});
+export const FileListResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('file_list'),
+  entries: z.array(FileEntrySchema).max(200),
+});
+export const FileReadResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('file_read'),
+  handle: z.string().min(1).max(512),
+  content: z.string().max(1_000_000),
+  sizeBytes: z.number().int().nonnegative(),
+});
+export const FileWriteResponseSchema = z.object({ ...baseResponse, op: z.literal('file_write'), ok: z.boolean() });
+export const FileMoveResponseSchema = z.object({ ...baseResponse, op: z.literal('file_move'), ok: z.boolean() });
+export const FileRemoveResponseSchema = z.object({ ...baseResponse, op: z.literal('file_remove'), ok: z.boolean() });
+export const TerminalOpenResponseSchema = z.object({ ...baseResponse, op: z.literal('terminal_open'), ok: z.boolean() });
+export const TerminalInputResponseSchema = z.object({ ...baseResponse, op: z.literal('terminal_input'), ok: z.boolean() });
+export const TerminalCloseResponseSchema = z.object({ ...baseResponse, op: z.literal('terminal_close'), closed: z.boolean() });
+export const TerminalActiveResponseSchema = z.object({ ...baseResponse, op: z.literal('terminal_active'), active: z.array(idSchema).max(20) });
+export const MediaStageResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('media_stage'),
+  id: z.string().min(1).max(200),
+  taskId: idSchema,
+  mimeType: z.string().min(1).max(100),
+  sizeBytes: z.number().int().nonnegative(),
+  sha256: z.string().min(1).max(64),
+});
+export const MediaReadResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('media_read'),
+  mimeType: z.string().min(1).max(100),
+  dataBase64: z.string().min(1).max(4_000_000),
+});
+
 export const RunnerResponseSchema = z.discriminatedUnion('op', [
   RegisterResponseSchema,
   DiscoverResponseSchema,
@@ -299,6 +419,18 @@ export const RunnerResponseSchema = z.discriminatedUnion('op', [
   ListResourcesResponseSchema,
   ListMemoryResponseSchema,
   UpdateMemoryResponseSchema,
+  FileRootsResponseSchema,
+  FileListResponseSchema,
+  FileReadResponseSchema,
+  FileWriteResponseSchema,
+  FileMoveResponseSchema,
+  FileRemoveResponseSchema,
+  TerminalOpenResponseSchema,
+  TerminalInputResponseSchema,
+  TerminalCloseResponseSchema,
+  TerminalActiveResponseSchema,
+  MediaStageResponseSchema,
+  MediaReadResponseSchema,
 ]);
 
 export type RunnerResponse = z.infer<typeof RunnerResponseSchema>;

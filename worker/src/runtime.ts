@@ -13,6 +13,10 @@ import { fenceLeaseCheck } from './ownership.js';
 import { validateSessionCwd } from './cwd-policy.js';
 import { assertMountManifest, loadMountManifest } from './mount-policy.js';
 import { createSshProbeHandler } from './ssh/execution.js';
+import { FileService } from './file-service.js';
+import { TerminalManager } from './terminal.js';
+import { MediaStaging } from './media-staging.js';
+import { randomUUID } from 'node:crypto';
 
 /**
  * Materialize a writable Pi agent dir from a (possibly
@@ -155,6 +159,19 @@ export function createWorkerRuntime(
     keyFile: config.executionKeyFile,
     journalDir: config.journalDir,
     memoryFile: process.env['ARGUS_MEMORY_FILE'] || undefined,
+    // Browser file/terminal/media parity over the allowed
+    // project roots (06.1-06.3). File mutations are denied
+    // until an approval channel exists (approve: () => false).
+    fileService: new FileService({
+      roots: config.piAllowedCwds?.length ? [...config.piAllowedCwds] : [spawnCwd],
+      secret: randomUUID(),
+      approve: () => false,
+    }),
+    terminalManager: new TerminalManager({
+      roots: config.piAllowedCwds?.length ? [...config.piAllowedCwds] : [spawnCwd],
+      authenticatedRecently: true,
+    }),
+    mediaStaging: new MediaStaging(join(config.journalDir, 'media')),
     leaseCheck,
     modelAllowlist: policy.allowedModels,
     onShutdown: async () => {

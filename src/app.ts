@@ -244,6 +244,25 @@ export async function createApp(
               (await nativeEngine.listMemory()).find((r) => r.id === id) ?? null,
             update: (id: string, text: string) => nativeEngine.updateMemory(id, text),
           }),
+          fileProvider: () => ({
+            rootHandles: () => nativeEngine.fileRoots(),
+            list: (handle: string) => nativeEngine.fileList(handle),
+            read: (handle: string) => nativeEngine.fileRead(handle),
+            write: (handle: string, content: string) => nativeEngine.fileWrite(handle, content),
+            move: (fromHandle: string, toHandle: string) =>
+              nativeEngine.fileMove(fromHandle, toHandle),
+            remove: (handle: string) => nativeEngine.fileRemove(handle),
+          }),
+          terminalProvider: () => ({
+            open: (id: string, cwd: string) => nativeEngine.terminalOpen(id, cwd),
+            input: (id: string, data: string) => nativeEngine.terminalInput(id, data),
+            close: (id: string) => nativeEngine.terminalClose(id),
+            active: () => nativeEngine.terminalActive(),
+          }),
+          mediaProvider: () => ({
+            stage: (taskId: string, data: Buffer) => nativeEngine.mediaStage(taskId, data),
+            read: (taskId: string, id: string) => nativeEngine.mediaRead(taskId, id),
+          }),
         }
       : {}),
     nativeDispatch: nativeEngine
