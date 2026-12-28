@@ -71,10 +71,13 @@ export class RelayRuntime {
   async start(): Promise<void> {
     // Adopt the live fence epoch before the first
     // registration so a stale configured epoch never
-    // rejects startup after restart (09.0c3).
-    await this.syncEpoch();
-    if (!(await this.register())) {
-      throw new Error('relay registration rejected');
+    // rejects startup after restart (09.0c3). Retry while
+    // the bridge is still starting: exiting on the first
+    // ECONNREFUSED made native startup order-dependent.
+    for (;;) {
+      await this.syncEpoch();
+      if (await this.register()) break;
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
     }
     // Restart recovery: resume pumping in-flight runs from
     // cursor 0. Duplicate appends are idempotent (409), so

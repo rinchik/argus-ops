@@ -26,8 +26,11 @@ PROJECT="argus-ops-native-smoke-$$"
 STAGE=$(mktemp -d "${TMPDIR:-/tmp}/argus-native-smoke.XXXXXXXX") || exit 1
 STAGE=$(cd "$STAGE" && pwd -P)
 cleanup() {
-  (cd "$STAGE" && docker compose -p "$PROJECT" -f compose.yaml -f compose.native.yaml \
-    --profile bridge down -v >/dev/null 2>&1) || true
+  [ "${NATIVE_SMOKE_KEEP:-0}" = "1" ] && { echo "keeping stage: $STAGE" >&2; return; }
+  # down needs the same --env-file: compose interpolation reads
+  # native.env, and without it cleanup silently leaves orphans.
+  (cd "$STAGE" && docker compose --env-file docker/native.env -p "$PROJECT" \
+    -f compose.yaml -f compose.native.yaml --profile bridge down -v >/dev/null 2>&1) || true
   chmod -R u+rwX "$STAGE" >/dev/null 2>&1 || true
   # Container-created files (uid 10001) may not be host-owned;
   # a root helper container makes the stage removable.
@@ -197,9 +200,18 @@ for _ in $(seq 1 45); do
 done
 docker logs "${PROJECT}-pi-worker-1" 2>&1 | grep -q 'listening on 0.0.0.0:8092' \
   || { echo 'FAIL: native worker never reached listening state' >&2; docker logs "${PROJECT}-pi-worker-1" 2>&1 | tail -20 >&2; exit 1; }
+for _ in $(seq 1 15); do
+  api http://127.0.0.1:8090/v1/native-resources/models | grep -q 'fake-local/fake-1' && break
+  sleep 1
+done
 api http://127.0.0.1:8090/v1/native-resources/models | grep -q 'fake-local/fake-1' \
   || { echo 'FAIL: native model list is empty' >&2; exit 1; }
-SESSIONS_JSON=$(api http://127.0.0.1:8090/v1/native-sessions)
+SESSIONS_JSON=''
+for _ in $(seq 1 15); do
+  SESSIONS_JSON=$(api http://127.0.0.1:8090/v1/native-sessions)
+  printf '%s' "$SESSIONS_JSON" | grep -q '"ref"' && break
+  sleep 1
+done
 printf '%s' "$SESSIONS_JSON" | grep -q '"ref"' \
   || { echo 'FAIL: native session discovery returned no sessions' >&2; exit 1; }
 printf '%s' "$SESSIONS_JSON" | grep -q 'native-seed-1' \
