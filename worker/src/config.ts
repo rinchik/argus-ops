@@ -25,6 +25,9 @@ export interface WorkerConfig {
   readonly sshTargetsFile?: string;
   readonly sshCredentialRoot?: string;
   readonly trustProject?: boolean;
+  /** Validated project cwd for Pi (never the sessions dir). */
+  readonly piCwd?: string;
+  readonly piAllowedCwds: readonly string[];
 }
 
 const ConfigSchema = z.object({
@@ -52,6 +55,7 @@ const ConfigSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  piCwd: z.string().min(1).optional(),
 });
 
 export function loadWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
@@ -72,6 +76,7 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
     sshTargetsFile: env['WORKER_SSH_TARGETS_FILE'],
     sshCredentialRoot: env['WORKER_SSH_CREDENTIAL_ROOT'],
     trustProject: env['WORKER_TRUST_PROJECT'],
+    piCwd: env['WORKER_PI_CWD'],
   });
   if (!parsed.success) {
     throw new Error(
@@ -82,5 +87,9 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv): WorkerConfig {
     .split(',')
     .map((value) => value.trim().toLowerCase())
     .filter(Boolean);
-  return { ...parsed.data, allowedClientFingerprints: fingerprints };
+  const piAllowedCwds = (env['WORKER_PI_ALLOWED_CWDS'] ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
+  return { ...parsed.data, allowedClientFingerprints: fingerprints, piAllowedCwds };
 }

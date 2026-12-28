@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
@@ -35,17 +35,45 @@ export function* walkSessionFiles(dir: string, depth = 0, seen = { count: 0 }): 
   }
 }
 
-/** Read only the first line of a session file; null when absent/malformed. */
+export const MAX_SESSION_HEADER_BYTES = 64 * 1024;
+
+/** Read only the first line of a session file (bounded to 64 KiB);
+ *  null when absent/malformed. Symlinked files are never read. */
 export function readSessionHeader(
   file: string,
 ): { type?: unknown; id?: unknown; cwd?: unknown } | null {
   try {
-    const first = readFileSync(file, 'utf8').split('\n', 1)[0];
-    if (!first) return null;
-    return JSON.parse(first) as { type?: unknown; id?: unknown; cwd?: unknown };
+    if (lstatSync(file).isSymbolicLink()) return null;
+    const fd = openSync(file, 'r');
+    try {
+      const buffer = Buffer.alloc(MAX_SESSION_HEADER_BYTES);
+      const bytes = readSync(fd, buffer, 0, buffer.length, 0);
+      const first = buffer.toString('utf8', 0, bytes).split('\n', 1)[0];
+      if (!first) return null;
+      return JSON.parse(first) as { type?: unknown; id?: unknown; cwd?: unknown };
+    } finally {
+      closeSync(fd);
+    }
   } catch {
     return null;
   }
+}
+
+/** Resolve a session id to a file, validating the header id on
+ *  direct hits and rejecting symlinks (09.1a4.2). A filename
+ *  match whose header id differs is a mismatch, not a hit. */
+export function resolveSessionFile(sessionDir: string, sessionId: string): string | null {
+  const direct = join(sessionDir, `${sessionId}.jsonl`);
+  try {
+    if (!lstatSync(direct).isSymbolicLink() && existsSync(direct)) {
+      const header = readSessionHeader(direct);
+      if (header?.type === 'session' && header.id === sessionId) return direct;
+      return null;
+    }
+  } catch {
+    // Missing direct file: fall through to the recursive scan.
+  }
+  return findSessionFileByHeader(sessionDir, sessionId);
 }
 
 /** Find a session file by its header id anywhere under `sessionDir`. */

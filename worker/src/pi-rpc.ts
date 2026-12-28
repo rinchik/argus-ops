@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { JsonlFramer, encodeRecord, type RunEvent } from '@argus/runner-protocol';
 import type { PiProcess, SubmitOutcome, WorkerTurn } from './pi-process.js';
 import type { ToolGate } from './pi-extension/gate.js';
-import { findSessionFileByHeader } from './session-discovery.js';
+import { readSessionHeader, resolveSessionFile } from './session-discovery.js';
+import { validateSessionCwd } from './cwd-policy.js';
 
 /**
  * Real Pi RPC adapter (task 04.1). Spawns the pinned Linux Pi
@@ -23,6 +24,8 @@ export interface PiRpcOptions {
   readonly agentDir: string;
   readonly sessionDir: string;
   readonly cwd: string;
+  /** Project roots a stored session header cwd may resolve inside. */
+  readonly allowedCwds?: readonly string[];
   readonly homeDir: string;
   /** When set, the blocking tool_call extension is loaded and every
    *  tool call is decided by this gate before it executes (04.9b1). */
@@ -386,9 +389,7 @@ export class PiRpcProcess implements PiProcess {
   /** Resolve a requested session id to its file, or null when none exists yet.
    *  Recursive header lookup (09.1a1): Pi 1.12 nests session files. */
   private sessionFileFor(sessionId: string): string | null {
-    const direct = join(this.options.sessionDir, `${sessionId}.jsonl`);
-    if (existsSync(direct)) return direct;
-    return findSessionFileByHeader(this.options.sessionDir, sessionId);
+    return resolveSessionFile(this.options.sessionDir, sessionId);
   }
 
   async submitTurn(turn: WorkerTurn): Promise<SubmitOutcome> {
@@ -401,6 +402,19 @@ export class PiRpcProcess implements PiProcess {
       if (turn.sessionId) {
         const file = this.sessionFileFor(turn.sessionId);
         if (file) {
+          // Honor the stored cwd only when it validates inside
+          // an allowed project root; an untrusted or outside
+          // header cwd denies resume instead of silently
+          // continuing in the sessions directory (09.1a4.2).
+          const header = readSessionHeader(file);
+          if (header?.cwd !== undefined) {
+            if (typeof header.cwd !== 'string' || !this.options.allowedCwds?.length) {
+              throw new Error('session header cwd is not validated');
+            }
+            if (!validateSessionCwd(header.cwd, this.options.allowedCwds)) {
+              throw new Error('session header cwd is outside allowed project roots');
+            }
+          }
           const data = await this.request<{ cancelled?: boolean }>({
             type: 'switch_session',
             sessionPath: file,

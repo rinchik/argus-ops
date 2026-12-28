@@ -10,6 +10,7 @@ import { GrantStore } from './grant-store.js';
 import { loadProviderPolicy } from './policy.js';
 import { validateWorkerAccess, type JournalSnapshot } from './profile-ownership.js';
 import { fenceLeaseCheck } from './ownership.js';
+import { validateSessionCwd } from './cwd-policy.js';
 import { assertMountManifest, loadMountManifest } from './mount-policy.js';
 import { createSshProbeHandler } from './ssh/execution.js';
 
@@ -94,6 +95,18 @@ export function createWorkerRuntime(
   const homeDir = options.homeDir ?? '/var/lib/argus/home';
   mkdirSync(config.piSessionDir, { recursive: true });
   mkdirSync(homeDir, { recursive: true });
+  // Pi spawns in a validated project cwd, never the sessions
+  // directory (09.1a4.2); an unvalidated WORKER_PI_CWD fails
+  // startup instead of silently changing project context.
+  let spawnCwd = config.piSessionDir;
+  if (config.piCwd) {
+    const validated =
+      config.piAllowedCwds.length > 0
+        ? validateSessionCwd(config.piCwd, config.piAllowedCwds)
+        : null;
+    if (!validated) throw new Error('WORKER_PI_CWD is not inside WORKER_PI_ALLOWED_CWDS');
+    spawnCwd = validated;
+  }
   // The shared profile may be mounted read-only; Pi needs a
   // writable agent dir for auth.json/settings locks (04.9e7a).
   // Copy the read-only configuration into a worker-local
@@ -119,7 +132,8 @@ export function createWorkerRuntime(
     argsPrefix: options.piArgsPrefix,
     agentDir,
     sessionDir: config.piSessionDir,
-    cwd: config.piSessionDir,
+    cwd: spawnCwd,
+    allowedCwds: config.piAllowedCwds,
     homeDir,
     trustProject: config.trustProject,
     defaultProvider: process.env['WORKER_PI_PROVIDER'] || undefined,
