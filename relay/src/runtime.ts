@@ -75,8 +75,12 @@ export class RelayRuntime {
     // the bridge is still starting: exiting on the first
     // ECONNREFUSED made native startup order-dependent.
     for (;;) {
-      await this.syncEpoch();
-      if (await this.register()) break;
+      try {
+        await this.syncEpoch();
+        if (await this.register()) break;
+      } catch {
+        // Bridge not resolvable/up yet; retry on the next pass.
+      }
       await new Promise((resolve) => setTimeout(resolve, 2_000));
     }
     // Restart recovery: resume pumping in-flight runs from
