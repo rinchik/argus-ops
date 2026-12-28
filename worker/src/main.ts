@@ -86,6 +86,10 @@ function main(): void {
         await new Promise((resolve) => setTimeout(resolve, 2_000));
       }
     }
+    // Refresh authoritative settings/extensions now that
+    // ownership is held, so first acquire never serves a
+    // copy made before the CLI released the profile (09.1a4).
+    runtime.refreshAgentDir();
     await runtime.supervisor.start();
     await new Promise<void>((resolve, reject) => {
       runtime.server.once('error', reject);
