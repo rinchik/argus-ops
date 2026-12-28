@@ -79,6 +79,65 @@ describe('execution-point gate (04.6)', () => {
   });
 });
 
+describe('scoped read roots (09.1a4)', () => {
+  const ROOTS = ['/Volumes/Projects/workspace', '/pi-profile/sessions', '/pi-profile/memory'];
+  const scoped = () => new ToolGate(fakeGrants([]), { allowedRoots: ROOTS });
+
+  it('denies parent-directory recursive searches over credential parents', () => {
+    const gate = scoped();
+    for (const args of [
+      { command: 'grep -r secret /run' },
+      { command: 'find / -name "*.key"' },
+      { command: 'ls -R /ssh' },
+      { command: 'grep -r . /' },
+      { command: 'cat /etc/passwd' },
+      { command: 'grep -r x /run/*' },
+      { path: '/run' },
+      { path: '/ssh' },
+      { path: '/' },
+      { path: '/app/worker/dist/main.js' },
+    ]) {
+      expect(gate.evaluate({ toolCallId: 'x', name: args.path ? 'read' : 'bash', args })).toEqual({
+        verdict: 'deny',
+        reason: 'credential-path',
+      });
+    }
+  });
+
+  it('denies profile auth.json and models stores by basename, relative escapes, and home indirection', () => {
+    const gate = scoped();
+    for (const args of [
+      { path: '/pi-profile/auth.json' },
+      { path: '/pi-profile/models-store.json' },
+      { path: '/pi-profile/models.json' },
+      { path: 'auth.json' },
+      { path: '../auth.json' },
+      { path: '../../run/certs/worker/worker.key' },
+      { path: '~/auth.json' },
+      { command: 'cat $HOME/.pi/agent/auth.json' },
+      { command: 'grep -r apiKey /pi-profile' },
+    ]) {
+      expect(gate.evaluate({ toolCallId: 'x', name: args.path ? 'read' : 'bash', args })).toEqual({
+        verdict: 'deny',
+        reason: 'credential-path',
+      });
+    }
+  });
+
+  it('allows in-root reads and the SSH targets declaration', () => {
+    const gate = scoped();
+    expect(
+      gate.evaluate({ toolCallId: '1', name: 'read', args: { path: '/Volumes/Projects/workspace/argus-ops/README.md' } }),
+    ).toEqual({ verdict: 'allow', reason: 'safe-read' });
+    expect(
+      gate.evaluate({ toolCallId: '2', name: 'read', args: { path: '/pi-profile/sessions/x.jsonl' } }),
+    ).toEqual({ verdict: 'allow', reason: 'safe-read' });
+    expect(
+      gate.evaluate({ toolCallId: '3', name: 'read', args: { path: '/ssh/targets.json' } }),
+    ).toEqual({ verdict: 'allow', reason: 'safe-read' });
+  });
+});
+
 describe('credential-path deny (04.9e7a)', () => {
   it('denies read of SSH private keys even for safe-read tools', () => {
     const gate = new ToolGate(fakeGrants([]));

@@ -56,6 +56,16 @@ const ALLOWED_EXACT_PATHS: readonly string[] = ['/ssh/targets.json'];
 const PRIVATE_KEY_HEADER = /BEGIN (?:OPENSSH|RSA|EC|DSA|PGP) PRIVATE KEY/i;
 const SECRET_ENV_NAMES = /ARGUS_TOOL_GATE_TOKEN|ARGUS_WEB_SESSION_SECRET|ARGUS_API_TOKEN/;
 
+/** Basenames that carry credentials or provider keys wherever they
+ *  appear (09.1a4): the shared profile's auth.json and the
+ *  model-registry stores. Pi reads these itself; a model tool
+ *  never needs them. */
+const SENSITIVE_BASENAMES = new Set(['auth.json', 'models-store.json', 'models.json']);
+
+/** Env-var references that could leak worker/control-plane
+ *  configuration (secrets, gate tokens, internal URLs). */
+const SENSITIVE_ENV_REF = /^\$\{?(?:ARGUS|WORKER|RELAY|EGRESS|BRIDGE)_/;
+
 function decodeOnce(value: string): string {
   if (!value.includes('%')) return value;
   try {
@@ -85,6 +95,8 @@ function underRoot(path: string, root: string): boolean {
 
 function isDeniedCanonical(path: string): boolean {
   if (ALLOWED_EXACT_PATHS.includes(path)) return false;
+  const basename = path.split('/').filter(Boolean).at(-1);
+  if (basename && SENSITIVE_BASENAMES.has(basename)) return true;
   if (DENIED_ROOTS.some((root) => underRoot(path, root))) return true;
   if (path === '/run/docker.sock' || path === '/var/run/docker.sock') return true;
   const segments = path.split('/').filter(Boolean);
@@ -128,7 +140,47 @@ function pathTokens(value: string): string[] {
     .filter(Boolean);
 }
 
-function touchesCredentialPath(call: ToolCall): boolean {
+/** Static (pre-glob) prefix of a path token: `/run/*` is
+ *  judged by `/run`, so a recursive search over a parent of a
+ *  denied root cannot smuggle the denied subtree through. */
+function globPrefix(token: string): string {
+  const index = token.search(/[*?\[]/);
+  return index === -1 ? token : token.slice(0, index);
+}
+
+/** When allowed roots are configured, a path token must stay
+ *  inside them: absolute tokens by canonical and realpath
+ *  form, relative tokens without `..` escapes, and no
+ *  home/env indirection. This closes parent-directory
+ *  recursive searches (`grep -r . /run`, `find / ...`) that
+ *  only ever tested the named token itself. */
+function isOutOfScopeToken(token: string, allowedRoots: readonly string[]): boolean {
+  if (SENSITIVE_ENV_REF.test(token)) return true;
+  if (token.startsWith('$HOME') || token.startsWith('${HOME}')) return true;
+  if (token.startsWith('/')) {
+    const prefix = globPrefix(token).replace(/\/$/, '') || '/';
+    const canonical = canonicalizePath(prefix);
+    if (!ALLOWED_EXACT_PATHS.includes(canonical) && !allowedRoots.some((root) => underRoot(canonical, root))) {
+      return true;
+    }
+    try {
+      const real = canonicalizePath(realpathSync(token));
+      if (!ALLOWED_EXACT_PATHS.includes(real) && !allowedRoots.some((root) => underRoot(real, root))) {
+        return true;
+      }
+    } catch {
+      // Non-existent paths are judged lexically only.
+    }
+    return false;
+  }
+  // Relative path: any `..` segment can escape the cwd, and
+  // the gate has no cwd context to resolve it safely.
+  if (token.split(/[\\/]/).includes('..')) return true;
+  if (token.startsWith('~')) return true;
+  return false;
+}
+
+function touchesCredentialPath(call: ToolCall, allowedRoots?: readonly string[]): boolean {
   const strings: string[] = [];
   collectStrings(call.args ?? {}, strings);
   for (const value of strings) {
@@ -139,6 +191,9 @@ function touchesCredentialPath(call: ToolCall): boolean {
     // The value itself may be a path (read/grep/find args).
     if (isDeniedPath(value)) return true;
     if (pathTokens(value).some((token) => isDeniedPath(token))) return true;
+    if (allowedRoots && pathTokens(value).some((token) => isOutOfScopeToken(token, allowedRoots))) {
+      return true;
+    }
   }
   return false;
 }
@@ -164,10 +219,13 @@ function canonicalize(value: unknown): unknown {
 }
 
 export class ToolGate {
-  constructor(private readonly grants: GrantCheck) {}
+  constructor(
+    private readonly grants: GrantCheck,
+    private readonly options: { readonly allowedRoots?: readonly string[] } = {},
+  ) {}
 
   evaluate(call: ToolCall, runId?: string, epoch?: number): GateDecision {
-    if (touchesCredentialPath(call)) {
+    if (touchesCredentialPath(call, this.options.allowedRoots)) {
       return { verdict: 'deny', reason: 'credential-path' };
     }
     if (SAFE_READ_TOOLS.has(call.name)) {

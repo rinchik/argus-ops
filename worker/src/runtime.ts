@@ -54,7 +54,7 @@ export function prepareRuntimeAgentDir(
       rmSync(target, { force: true });
       continue;
     }
-    if (name === 'models.json' && options.allowedEndpoints?.length) {
+    if (name === 'models.json') {
       if (adaptModelsJson(source, target, options)) continue;
     }
     cpSync(source, target, { force: true });
@@ -70,10 +70,12 @@ export function prepareRuntimeAgentDir(
 
 /** Rewrite host-loopback provider baseUrls in the runtime
  *  copy of models.json to the gateway host, only when the
- *  rewritten URL is allowlisted. Returns true when the
- *  adapted file was written. Unparseable files are left to
- *  the caller to copy verbatim; Pi's endpoint check then
- *  fails closed. */
+ *  rewritten URL is allowlisted, and mask provider apiKeys
+ *  for every provider whose endpoint is not an allowed
+ *  local endpoint (09.1a4). The shared profile file is
+ *  never modified. Returns true when a sanitized file was
+ *  written. Unparseable files are left to the caller to
+ *  copy verbatim; Pi's endpoint check then fails closed. */
 function adaptModelsJson(source: string, target: string, options: RuntimeAgentDirOptions): boolean {
   let parsed: unknown;
   try {
@@ -89,14 +91,23 @@ function adaptModelsJson(source: string, target: string, options: RuntimeAgentDi
   let changed = false;
   for (const provider of Object.values(providers as Record<string, unknown>)) {
     if (!provider || typeof provider !== 'object' || Array.isArray(provider)) continue;
-    const entry = provider as { baseUrl?: unknown };
-    if (typeof entry.baseUrl !== 'string') continue;
-    const mapped = mapHostLoopbackEndpoint(
-      entry.baseUrl,
-      options.gatewayHost ?? 'host.docker.internal',
-    );
-    if (mapped !== entry.baseUrl && allowed.has(mapped.replace(/\/+$/, ''))) {
-      entry.baseUrl = mapped;
+    const entry = provider as { baseUrl?: unknown; apiKey?: unknown };
+    if (typeof entry.baseUrl === 'string') {
+      const mapped = mapHostLoopbackEndpoint(
+        entry.baseUrl,
+        options.gatewayHost ?? 'host.docker.internal',
+      );
+      if (mapped !== entry.baseUrl && allowed.has(mapped.replace(/\/+$/, ''))) {
+        entry.baseUrl = mapped;
+        changed = true;
+      }
+    }
+    // Keep an apiKey only for a provider whose (possibly
+    // mapped) endpoint is explicitly allowed; mask the rest
+    // so the worker-local copy never carries cloud keys.
+    const endpoint = typeof entry.baseUrl === 'string' ? entry.baseUrl.replace(/\/+$/, '') : '';
+    if ('apiKey' in entry && !allowed.has(endpoint)) {
+      delete entry.apiKey;
       changed = true;
     }
   }
@@ -208,7 +219,24 @@ export function createWorkerRuntime(
     defaultProvider: process.env['WORKER_PI_PROVIDER'] || undefined,
     modelAllowlist: policy.allowedModels,
     endpointAllowlist: policy.allowedEndpoints,
-    toolGate: new ToolGate(grantCheck),
+    toolGate: new ToolGate(grantCheck, {
+      // Model tools may only touch the project roots, the
+      // shared session store and memory; credential mounts,
+      // certs and the filesystem root stay out of scope
+      // (09.1a4). auth.json/models*.json are denied by
+      // basename even inside an allowed root.
+      allowedRoots: [
+        ...new Set([
+          // Project roots only: the profile root itself is
+          // excluded so recursive searches cannot reach
+          // auth.json/models*.json beside sessions/memory.
+          ...(config.piAllowedCwds ?? []).filter((root) => root !== config.piAgentDir),
+          config.piSessionDir,
+          join(config.piAgentDir, 'memory'),
+          spawnCwd,
+        ]),
+      ],
+    }),
     sshProbe,
     extensionEnv: process.env['ARGUS_MEMORY_FILE']
       ? { ARGUS_MEMORY_FILE: process.env['ARGUS_MEMORY_FILE'] }

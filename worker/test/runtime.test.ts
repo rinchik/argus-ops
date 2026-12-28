@@ -217,6 +217,32 @@ describe('prepareRuntimeAgentDir (04.9e7a)', () => {
     expect(readFileSync(join(profile, 'models.json'), 'utf8')).toBe(source);
   });
 
+  it('masks apiKeys for providers whose endpoint is not an allowed local endpoint (09.1a4)', async () => {
+    const { prepareRuntimeAgentDir } = await import('../src/runtime.js');
+    const profile = mkdtempSync(join(tmpdir(), 'argus-profile-'));
+    const runtime = join(profile, 'runtime-agent');
+    const source = JSON.stringify({
+      providers: {
+        ollama: { baseUrl: 'http://127.0.0.1:11434/v1', apiKey: 'local', models: [] },
+        cloud: { baseUrl: 'https://api.example.invalid/v1', apiKey: 'sk-secret', models: [] },
+      },
+    });
+    writeFileSync(join(profile, 'models.json'), source);
+    prepareRuntimeAgentDir(profile, runtime, {
+      allowedEndpoints: ['http://host.docker.internal:11434/v1'],
+    });
+    const adapted = JSON.parse(readFileSync(join(runtime, 'models.json'), 'utf8')) as {
+      providers: Record<string, Record<string, unknown>>;
+    };
+    expect(adapted.providers['ollama']).toMatchObject({
+      baseUrl: 'http://host.docker.internal:11434/v1',
+      apiKey: 'local',
+    });
+    expect(adapted.providers['cloud']?.['apiKey']).toBeUndefined();
+    expect(adapted.providers['cloud']?.['baseUrl']).toBe('https://api.example.invalid/v1');
+    expect(readFileSync(join(profile, 'models.json'), 'utf8')).toBe(source);
+  });
+
   it('refresh removes stale resources and config absent from the profile (09.1a1)', async () => {
     const { prepareRuntimeAgentDir } = await import('../src/runtime.js');
     const profile = mkdtempSync(join(tmpdir(), 'argus-profile-'));
