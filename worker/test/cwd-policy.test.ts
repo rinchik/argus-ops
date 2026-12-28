@@ -30,10 +30,7 @@ describe('resolveSessionFile (09.1a4.2)', () => {
   it('rejects header-id mismatches and symlinked direct hits', () => {
     const dir = mkdtempSync(join(tmpdir(), 'argus-sessions-'));
     const real = join(dir, 'real.jsonl');
-    writeFileSync(
-      real,
-      JSON.stringify({ type: 'session', id: 'real-1' }) + '\n',
-    );
+    writeFileSync(real, JSON.stringify({ type: 'session', id: 'real-1' }) + '\n');
     // Filename claims one id, header says another.
     writeFileSync(
       join(dir, 'claimed.jsonl'),

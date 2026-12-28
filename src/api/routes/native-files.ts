@@ -11,13 +11,21 @@ export interface NativeFilesOptions {
   readonly provider: () => {
     rootHandles():
       | readonly { name: string; handle: string; kind: string; sizeBytes: number | null }[]
-      | Promise<readonly { name: string; handle: string; kind: string; sizeBytes: number | null }[]>;
+      | Promise<
+          readonly { name: string; handle: string; kind: string; sizeBytes: number | null }[]
+        >;
     list(
       handle: string,
     ):
       | readonly { name: string; handle: string; kind: string; sizeBytes: number | null }[]
-      | Promise<readonly { name: string; handle: string; kind: string; sizeBytes: number | null }[]>;
-    read(handle: string): { handle: string; content: string; sizeBytes: number } | Promise<{ handle: string; content: string; sizeBytes: number }>;
+      | Promise<
+          readonly { name: string; handle: string; kind: string; sizeBytes: number | null }[]
+        >;
+    read(
+      handle: string,
+    ):
+      | { handle: string; content: string; sizeBytes: number }
+      | Promise<{ handle: string; content: string; sizeBytes: number }>;
     write(handle: string, content: string): void | Promise<void>;
     move(fromHandle: string, toHandle: string): void | Promise<void>;
     remove(handle: string): void | Promise<void>;

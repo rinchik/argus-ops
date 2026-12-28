@@ -11,8 +11,19 @@ export interface NativeMediaOptions {
     stage(
       taskId: string,
       data: Buffer,
-    ): { id: string; taskId: string; mimeType: string; sizeBytes: number; sha256: string } | Promise<{ id: string; taskId: string; mimeType: string; sizeBytes: number; sha256: string }>;
-    read(taskId: string, id: string): { mimeType: string; data: Buffer } | Promise<{ mimeType: string; data: Buffer }>;
+    ):
+      | { id: string; taskId: string; mimeType: string; sizeBytes: number; sha256: string }
+      | Promise<{
+          id: string;
+          taskId: string;
+          mimeType: string;
+          sizeBytes: number;
+          sha256: string;
+        }>;
+    read(
+      taskId: string,
+      id: string,
+    ): { mimeType: string; data: Buffer } | Promise<{ mimeType: string; data: Buffer }>;
   };
 }
 

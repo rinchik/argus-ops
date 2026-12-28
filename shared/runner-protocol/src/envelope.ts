@@ -380,13 +380,41 @@ export const FileReadResponseSchema = z.object({
   content: z.string().max(1_000_000),
   sizeBytes: z.number().int().nonnegative(),
 });
-export const FileWriteResponseSchema = z.object({ ...baseResponse, op: z.literal('file_write'), ok: z.boolean() });
-export const FileMoveResponseSchema = z.object({ ...baseResponse, op: z.literal('file_move'), ok: z.boolean() });
-export const FileRemoveResponseSchema = z.object({ ...baseResponse, op: z.literal('file_remove'), ok: z.boolean() });
-export const TerminalOpenResponseSchema = z.object({ ...baseResponse, op: z.literal('terminal_open'), ok: z.boolean() });
-export const TerminalInputResponseSchema = z.object({ ...baseResponse, op: z.literal('terminal_input'), ok: z.boolean() });
-export const TerminalCloseResponseSchema = z.object({ ...baseResponse, op: z.literal('terminal_close'), closed: z.boolean() });
-export const TerminalActiveResponseSchema = z.object({ ...baseResponse, op: z.literal('terminal_active'), active: z.array(idSchema).max(20) });
+export const FileWriteResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('file_write'),
+  ok: z.boolean(),
+});
+export const FileMoveResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('file_move'),
+  ok: z.boolean(),
+});
+export const FileRemoveResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('file_remove'),
+  ok: z.boolean(),
+});
+export const TerminalOpenResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('terminal_open'),
+  ok: z.boolean(),
+});
+export const TerminalInputResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('terminal_input'),
+  ok: z.boolean(),
+});
+export const TerminalCloseResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('terminal_close'),
+  closed: z.boolean(),
+});
+export const TerminalActiveResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('terminal_active'),
+  active: z.array(idSchema).max(20),
+});
 export const MediaStageResponseSchema = z.object({
   ...baseResponse,
   op: z.literal('media_stage'),

@@ -295,13 +295,27 @@ export class NativeEngine implements PiEngine {
   // Browser file/terminal/media parity (06.1-06.3). All
   // require browser ownership; the worker enforces roots,
   // lease and (for file mutations) approval.
-  async fileRoots(): Promise<{ name: string; handle: string; kind: string; sizeBytes: number | null }[]> {
+  async fileRoots(): Promise<
+    { name: string; handle: string; kind: string; sizeBytes: number | null }[]
+  > {
     const response = await this.dispatchAndAwait('file_roots', {});
-    return (response['roots'] ?? []) as { name: string; handle: string; kind: string; sizeBytes: number | null }[];
+    return (response['roots'] ?? []) as {
+      name: string;
+      handle: string;
+      kind: string;
+      sizeBytes: number | null;
+    }[];
   }
-  async fileList(handle: string): Promise<{ name: string; handle: string; kind: string; sizeBytes: number | null }[]> {
+  async fileList(
+    handle: string,
+  ): Promise<{ name: string; handle: string; kind: string; sizeBytes: number | null }[]> {
     const response = await this.dispatchAndAwait('file_list', { handle });
-    return (response['entries'] ?? []) as { name: string; handle: string; kind: string; sizeBytes: number | null }[];
+    return (response['entries'] ?? []) as {
+      name: string;
+      handle: string;
+      kind: string;
+      sizeBytes: number | null;
+    }[];
   }
   async fileRead(handle: string): Promise<{ handle: string; content: string; sizeBytes: number }> {
     const response = await this.dispatchAndAwait('file_read', { handle });
@@ -330,12 +344,21 @@ export class NativeEngine implements PiEngine {
     const response = await this.dispatchAndAwait('terminal_active', {});
     return Array.isArray(response['active']) ? (response['active'] as string[]) : [];
   }
-  async mediaStage(taskId: string, data: Buffer): Promise<{ id: string; taskId: string; mimeType: string; sizeBytes: number; sha256: string }> {
+  async mediaStage(
+    taskId: string,
+    data: Buffer,
+  ): Promise<{ id: string; taskId: string; mimeType: string; sizeBytes: number; sha256: string }> {
     const response = await this.dispatchAndAwait('media_stage', {
       taskId,
       dataBase64: data.toString('base64'),
     });
-    return response as unknown as { id: string; taskId: string; mimeType: string; sizeBytes: number; sha256: string };
+    return response as unknown as {
+      id: string;
+      taskId: string;
+      mimeType: string;
+      sizeBytes: number;
+      sha256: string;
+    };
   }
   async mediaRead(taskId: string, id: string): Promise<{ mimeType: string; data: Buffer }> {
     const response = await this.dispatchAndAwait('media_read', { taskId, mediaId: id });

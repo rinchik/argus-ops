@@ -141,20 +141,37 @@ export interface ApiServerOptions {
       data: Buffer,
     ):
       | { id: string; taskId: string; mimeType: string; sizeBytes: number; sha256: string }
-      | Promise<{ id: string; taskId: string; mimeType: string; sizeBytes: number; sha256: string }>;
-    read(taskId: string, id: string): { mimeType: string; data: Buffer } | Promise<{ mimeType: string; data: Buffer }>;
+      | Promise<{
+          id: string;
+          taskId: string;
+          mimeType: string;
+          sizeBytes: number;
+          sha256: string;
+        }>;
+    read(
+      taskId: string,
+      id: string,
+    ): { mimeType: string; data: Buffer } | Promise<{ mimeType: string; data: Buffer }>;
   };
   /** Native file provider (task 06.1). */
   readonly fileProvider?: () => {
     rootHandles():
       | readonly { name: string; handle: string; kind: string; sizeBytes: number | null }[]
-      | Promise<readonly { name: string; handle: string; kind: string; sizeBytes: number | null }[]>;
+      | Promise<
+          readonly { name: string; handle: string; kind: string; sizeBytes: number | null }[]
+        >;
     list(
       handle: string,
     ):
       | readonly { name: string; handle: string; kind: string; sizeBytes: number | null }[]
-      | Promise<readonly { name: string; handle: string; kind: string; sizeBytes: number | null }[]>;
-    read(handle: string): { handle: string; content: string; sizeBytes: number } | Promise<{ handle: string; content: string; sizeBytes: number }>;
+      | Promise<
+          readonly { name: string; handle: string; kind: string; sizeBytes: number | null }[]
+        >;
+    read(
+      handle: string,
+    ):
+      | { handle: string; content: string; sizeBytes: number }
+      | Promise<{ handle: string; content: string; sizeBytes: number }>;
     write(handle: string, content: string): void | Promise<void>;
     move(fromHandle: string, toHandle: string): void | Promise<void>;
     remove(handle: string): void | Promise<void>;

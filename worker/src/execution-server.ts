@@ -285,8 +285,10 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         try {
           let body: Record<string, unknown>;
           if (request.op === 'file_roots') body = { roots: config.fileService.rootHandles() };
-          else if (request.op === 'file_list') body = { entries: config.fileService.list(request.handle) };
-          else if (request.op === 'file_read') body = { ...config.fileService.read(request.handle) };
+          else if (request.op === 'file_list')
+            body = { entries: config.fileService.list(request.handle) };
+          else if (request.op === 'file_read')
+            body = { ...config.fileService.read(request.handle) };
           else if (request.op === 'file_write') {
             config.fileService.write(request.handle, request.content);
             body = { ok: true };
@@ -356,7 +358,12 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         try {
           let body: Record<string, unknown>;
           if (request.op === 'media_stage') {
-            body = { ...config.mediaStaging.stage(request.taskId, Buffer.from(request.dataBase64, 'base64')) };
+            body = {
+              ...config.mediaStaging.stage(
+                request.taskId,
+                Buffer.from(request.dataBase64, 'base64'),
+              ),
+            };
           } else {
             const staged = config.mediaStaging.read(request.taskId, request.mediaId);
             body = { mimeType: staged.mimeType, dataBase64: staged.data.toString('base64') };

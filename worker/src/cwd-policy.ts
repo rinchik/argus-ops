@@ -8,10 +8,7 @@ import { sep } from 'node:path';
  * project root. Anything else fails closed — callers must not
  * fall back to the sessions directory.
  */
-export function validateSessionCwd(
-  cwd: string,
-  allowedRoots: readonly string[],
-): string | null {
+export function validateSessionCwd(cwd: string, allowedRoots: readonly string[]): string | null {
   if (allowedRoots.length === 0) return null;
   let resolved: string;
   try {

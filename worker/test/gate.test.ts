@@ -102,9 +102,10 @@ describe('credential-path deny (04.9e7a)', () => {
       { path: '/var/lib/argus/fence/lease' },
       { command: 'env | grep ARGUS_TOOL_GATE_TOKEN' },
     ]) {
-      expect(
-        gate.evaluate({ toolCallId: 'x', name: args.path ? 'read' : 'bash', args }),
-      ).toEqual({ verdict: 'deny', reason: 'credential-path' });
+      expect(gate.evaluate({ toolCallId: 'x', name: args.path ? 'read' : 'bash', args })).toEqual({
+        verdict: 'deny',
+        reason: 'credential-path',
+      });
     }
     // The targets declaration is safe metadata (no secrets).
     expect(
