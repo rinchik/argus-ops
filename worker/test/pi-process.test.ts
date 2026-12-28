@@ -44,6 +44,26 @@ describe('PiRpcProcess (04.1)', () => {
     }
   });
 
+  it('rejects a requested session id with no file instead of starting a new session (09.1a4)', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-pi-rpc-missing-session-'));
+    proc = new PiRpcProcess({
+      piExecutable: process.execPath,
+      argsPrefix: [FAKE_PI],
+      agentDir: join(dir, 'agent'),
+      sessionDir: join(dir, 'sessions'),
+      cwd: dir,
+      homeDir: join(dir, 'home'),
+    });
+    const events: RunEvent[] = [];
+    proc.onEvent((event) => events.push(event));
+    await proc.ensureReady(5_000);
+    await expect(
+      proc.submitTurn({ runId: 'run-missing', sessionId: 'no-such-session', prompt: 'hello', epoch: 1 }),
+    ).rejects.toThrow('requested session not found');
+    expect(events.some((e) => e.type === 'run.error' && e.code === 'turn_rejected')).toBe(true);
+    expect(events.some((e) => e.type === 'run.started')).toBe(false);
+  });
+
   it('abort settles the run', async () => {
     dir = mkdtempSync(join(tmpdir(), 'argus-pi-rpc-'));
     proc = new PiRpcProcess({

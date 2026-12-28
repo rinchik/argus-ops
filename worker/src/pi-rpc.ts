@@ -442,8 +442,9 @@ export class PiRpcProcess implements PiProcess {
           });
           if (data.cancelled) throw new Error('session switch cancelled');
         } else {
-          const data = await this.request<{ cancelled?: boolean }>({ type: 'new_session' });
-          if (data.cancelled) throw new Error('new session cancelled');
+          // A requested session id that resolves to no file is
+          // a rejection, never a silent new session (09.1a4).
+          throw new Error('requested session not found');
         }
       } else {
         const data = await this.request<{ cancelled?: boolean }>({ type: 'new_session' });

@@ -124,7 +124,10 @@ export class NativeEngine implements PiEngine {
           id: commandId,
           epoch,
           op: 'submit',
-          sessionId: options?.sessionId ?? 'native-session',
+          // No sessionId: the worker starts a fresh session.
+          // A supplied id must resolve to an existing session
+          // file in the worker; the worker rejects missing ids.
+          ...(options?.sessionId ? { sessionId: options.sessionId } : {}),
           ...(options?.modelId ? { modelId: options.modelId } : {}),
           ...(options?.thinkingLevel ? { thinkingLevel: options.thinkingLevel } : {}),
           prompt: message,
