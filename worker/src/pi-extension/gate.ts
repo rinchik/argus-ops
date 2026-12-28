@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { realpathSync } from 'node:fs';
+import { posix } from 'node:path';
 
 /**
  * Native Pi execution-point gate (task 04.6). Every tool call —
@@ -30,34 +32,110 @@ export type GateDecision =
       readonly reason: 'unknown-tool' | 'grant-required' | 'grant-invalid' | 'credential-path';
     };
 
-/** Credential/private-key locations a model tool call must
- *  never touch, even for auto-allowed read tools (04.9e7a). */
-const CREDENTIAL_PATTERNS: readonly RegExp[] = [
-  /(?:^|["'\s])(?:~\/|\/)?\.ssh\//i,
-  /(?:^|["'\s])(?:~\/|\/)?\.aws\/(?:credentials|config)\b/i,
-  /(?:^|["'\s])(?:~\/|\/)?\.kube\//i,
-  /(?:^|["'\s])(?:~\/|\/)?\.gnupg\//i,
-  /\bid_(?:rsa|ed25519|ecdsa|dsa)(?:\.pub)?\b/i,
-  /BEGIN (?:OPENSSH|RSA|EC|DSA|PGP) PRIVATE KEY/i,
-  /(?:^|["'\s])\/run\/secrets(?:\/|\b)/i,
-  /(?:^|["'\s])\/var\/run\/docker\.sock\b/i,
-  // Native worker mounts: SSH credential subtree (the targets
-  // declaration is safe metadata), TLS identities, ownership
-  // fence and journal must never be model-readable, even via
-  // auto-allowed read tools (09.1a4.3).
-  /(?:^|["'\s])\/ssh\/keys(?:\/|\b)/i,
-  /(?:^|["'\s])\/run\/certs(?:\/|\b)/i,
-  /(?:^|["'\s])\/pi-fence(?:\/|\b)/i,
-  /(?:^|["'\s])\/pi-journal(?:\/|\b)/i,
-  /(?:^|["'\s])\/var\/lib\/argus\/fence(?:\/|\b)/i,
-  /ARGUS_TOOL_GATE_TOKEN/i,
-  /ARGUS_WEB_SESSION_SECRET/i,
-  /ARGUS_API_TOKEN/i,
+/** Absolute roots a model tool call must never touch, even for
+ *  auto-allowed read tools (04.9e7a, 09.1a4). Includes the
+ *  native worker mounts: SSH credential subtree (the targets
+ *  declaration is safe metadata and is excepted below), TLS
+ *  identities, ownership fence and journal, plus /proc and
+ *  /sys, which expose process environments and key material. */
+const DENIED_ROOTS: readonly string[] = [
+  '/run/certs',
+  '/ssh/keys',
+  '/pi-fence',
+  '/pi-journal',
+  '/var/lib/argus/fence',
+  '/proc',
+  '/sys',
+  '/run/secrets',
 ];
 
+/** The one readable file under a denied parent: SSH target
+ *  metadata carries no secrets. */
+const ALLOWED_EXACT_PATHS: readonly string[] = ['/ssh/targets.json'];
+
+const PRIVATE_KEY_HEADER = /BEGIN (?:OPENSSH|RSA|EC|DSA|PGP) PRIVATE KEY/i;
+const SECRET_ENV_NAMES = /ARGUS_TOOL_GATE_TOKEN|ARGUS_WEB_SESSION_SECRET|ARGUS_API_TOKEN/;
+
+function decodeOnce(value: string): string {
+  if (!value.includes('%')) return value;
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+/** Lexically canonicalize a path: collapse `//`, resolve `.`
+ *  and `..` segments. This defeats `/run/./certs/...` and
+ *  `/run/certs/../certs/...` aliases before the root check. */
+function canonicalizePath(value: string): string {
+  const decoded = decodeOnce(value);
+  const expanded = decoded === '~' ? '/home/owner' : decoded.startsWith('~/') ? '/home/owner' + decoded.slice(1) : decoded;
+  return posix.normalize(expanded);
+}
+
+function underRoot(path: string, root: string): boolean {
+  return path === root || path.startsWith(root + '/');
+}
+
+function isDeniedCanonical(path: string): boolean {
+  if (ALLOWED_EXACT_PATHS.includes(path)) return false;
+  if (DENIED_ROOTS.some((root) => underRoot(path, root))) return true;
+  if (path === '/run/docker.sock' || path === '/var/run/docker.sock') return true;
+  const segments = path.split('/').filter(Boolean);
+  for (let i = 0; i < segments.length; i += 1) {
+    const segment = segments[i]!;
+    if (segment === '.ssh' || segment === '.gnupg' || segment === '.kube') return true;
+    if (segment === '.aws' && (segments[i + 1] === 'credentials' || segments[i + 1] === 'config'))
+      return true;
+    if (/^id_(?:rsa|ed25519|ecdsa|dsa)(?:\.pub)?$/.test(segment)) return true;
+  }
+  return false;
+}
+
+function isDeniedPath(token: string): boolean {
+  if (isDeniedCanonical(canonicalizePath(token))) return true;
+  // Symlink traversal: a seemingly safe path that resolves into
+  // a denied root is denied by its real target.
+  try {
+    if (isDeniedCanonical(canonicalizePath(realpathSync(token)))) return true;
+  } catch {
+    // Non-existent paths are judged lexically only.
+  }
+  return false;
+}
+
+function collectStrings(value: unknown, out: string[]): void {
+  if (typeof value === 'string') {
+    out.push(value);
+  } else if (Array.isArray(value)) {
+    for (const entry of value) collectStrings(entry, out);
+  } else if (value && typeof value === 'object') {
+    for (const entry of Object.values(value as Record<string, unknown>)) collectStrings(entry, out);
+  }
+}
+
+/** Split a shell-like string into candidate path tokens. */
+function pathTokens(value: string): string[] {
+  return value
+    .split(/[\s'"`;&|<>(){}]+/)
+    .map((token) => token.replace(/^[,(]+|[),;]+$/g, ''))
+    .filter(Boolean);
+}
+
 function touchesCredentialPath(call: ToolCall): boolean {
-  const serialized = JSON.stringify(call.args ?? {});
-  return CREDENTIAL_PATTERNS.some((pattern) => pattern.test(serialized));
+  const strings: string[] = [];
+  collectStrings(call.args ?? {}, strings);
+  for (const value of strings) {
+    if (PRIVATE_KEY_HEADER.test(value) || SECRET_ENV_NAMES.test(value)) return true;
+    // Environment dumps leak the gate token; never allow them
+    // from a model tool, granted or not.
+    if (pathTokens(value).some((token) => token === 'env' || token === 'printenv')) return true;
+    // The value itself may be a path (read/grep/find args).
+    if (isDeniedPath(value)) return true;
+    if (pathTokens(value).some((token) => isDeniedPath(token))) return true;
+  }
+  return false;
 }
 
 export const SAFE_READ_TOOLS = new Set(['read', 'grep', 'find', 'ls', 'ssh-diagnostic']);

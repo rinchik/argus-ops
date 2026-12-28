@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ToolGate, toolCallDigest, type ToolCall } from '../src/pi-extension/gate.js';
 
@@ -111,6 +114,54 @@ describe('credential-path deny (04.9e7a)', () => {
     expect(
       gate.evaluate({ toolCallId: 'y', name: 'read', args: { path: '/ssh/targets.json' } }),
     ).toEqual({ verdict: 'allow', reason: 'safe-read' });
+  });
+
+  it('denies dot-segment, double-slash and dotdot aliases of credential roots (09.1a4)', () => {
+    const gate = new ToolGate(fakeGrants([]));
+    for (const args of [
+      { path: '/run/./certs/worker/worker.key' },
+      { path: '/ssh/./keys/synthetic' },
+      { path: '/run/certs//worker/worker.key' },
+      { path: '/run/certs/../certs/worker/worker.key' },
+      { path: '/ssh/keys/../keys/synthetic' },
+      { path: '/proc/self/environ' },
+      { path: '/proc/1/cmdline' },
+      { command: 'cat /run/./certs/worker/worker.key' },
+      { command: 'cat /ssh/./keys/synthetic' },
+      { command: 'cat /proc/self/environ' },
+      { command: 'env' },
+      { command: 'printenv' },
+    ]) {
+      expect(gate.evaluate({ toolCallId: 'x', name: args.path ? 'read' : 'bash', args })).toEqual({
+        verdict: 'deny',
+        reason: 'credential-path',
+      });
+    }
+    // Canonical forms of the allowed declaration stay allowed.
+    expect(
+      gate.evaluate({ toolCallId: 'y', name: 'read', args: { path: '//ssh//targets.json' } }),
+    ).toEqual({ verdict: 'allow', reason: 'safe-read' });
+    expect(
+      gate.evaluate({ toolCallId: 'z', name: 'read', args: { path: '/workspace//file.txt' } }),
+    ).toEqual({ verdict: 'allow', reason: 'safe-read' });
+  });
+
+  it('denies a symlink that resolves into a denied root (09.1a4)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'argus-gate-symlink-'));
+    try {
+      mkdirSync(join(dir, 'safe'), { recursive: true });
+      symlinkSync('/proc', join(dir, 'safe', 'escape'));
+      const gate = new ToolGate(fakeGrants([]));
+      expect(
+        gate.evaluate({
+          toolCallId: 's',
+          name: 'read',
+          args: { path: join(dir, 'safe', 'escape', 'self', 'environ') },
+        }),
+      ).toEqual({ verdict: 'deny', reason: 'credential-path' });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('still allows ordinary safe reads', () => {
