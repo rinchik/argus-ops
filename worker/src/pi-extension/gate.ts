@@ -41,6 +41,18 @@ const CREDENTIAL_PATTERNS: readonly RegExp[] = [
   /BEGIN (?:OPENSSH|RSA|EC|DSA|PGP) PRIVATE KEY/i,
   /(?:^|["'\s])\/run\/secrets(?:\/|\b)/i,
   /(?:^|["'\s])\/var\/run\/docker\.sock\b/i,
+  // Native worker mounts: SSH credential subtree (the targets
+  // declaration is safe metadata), TLS identities, ownership
+  // fence and journal must never be model-readable, even via
+  // auto-allowed read tools (09.1a4.3).
+  /(?:^|["'\s])\/ssh\/keys(?:\/|\b)/i,
+  /(?:^|["'\s])\/run\/certs(?:\/|\b)/i,
+  /(?:^|["'\s])\/pi-fence(?:\/|\b)/i,
+  /(?:^|["'\s])\/pi-journal(?:\/|\b)/i,
+  /(?:^|["'\s])\/var\/lib\/argus\/fence(?:\/|\b)/i,
+  /ARGUS_TOOL_GATE_TOKEN/i,
+  /ARGUS_WEB_SESSION_SECRET/i,
+  /ARGUS_API_TOKEN/i,
 ];
 
 function touchesCredentialPath(call: ToolCall): boolean {

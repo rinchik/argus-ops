@@ -91,6 +91,27 @@ describe('credential-path deny (04.9e7a)', () => {
     ).toEqual({ verdict: 'deny', reason: 'credential-path' });
   });
 
+  it('denies native credential, cert, fence and journal paths (09.1a4)', () => {
+    const gate = new ToolGate(fakeGrants([]));
+    for (const args of [
+      { path: '/ssh/keys/synthetic' },
+      { path: '/run/certs/worker/worker.key' },
+      { command: 'cat /run/certs/relay-exec/relay-exec.key' },
+      { path: '/pi-fence/lease' },
+      { path: '/pi-journal/journal.jsonl' },
+      { path: '/var/lib/argus/fence/lease' },
+      { command: 'env | grep ARGUS_TOOL_GATE_TOKEN' },
+    ]) {
+      expect(
+        gate.evaluate({ toolCallId: 'x', name: args.path ? 'read' : 'bash', args }),
+      ).toEqual({ verdict: 'deny', reason: 'credential-path' });
+    }
+    // The targets declaration is safe metadata (no secrets).
+    expect(
+      gate.evaluate({ toolCallId: 'y', name: 'read', args: { path: '/ssh/targets.json' } }),
+    ).toEqual({ verdict: 'allow', reason: 'safe-read' });
+  });
+
   it('still allows ordinary safe reads', () => {
     const gate = new ToolGate(fakeGrants([]));
     expect(
