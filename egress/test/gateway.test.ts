@@ -78,6 +78,22 @@ async function startFixture(): Promise<{
   return { gatewayUrl: `http://127.0.0.1:${gatewayPort}`, gatewayPort, upstreamPort };
 }
 
+describe('egress gateway robustness', () => {
+  it('survives a client that aborts a CONNECT and still serves the next request', async () => {
+    const { gatewayPort } = await startFixture();
+    // Raw CONNECT then immediate destroy (client reset).
+    const socket = netConnect(gatewayPort, '127.0.0.1');
+    socket.on('error', () => undefined);
+    socket.write('CONNECT 127.0.0.1:1 HTTP/1.1\r\nHost: 127.0.0.1:1\r\n\r\n');
+    socket.destroy();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const { status } = await proxyRequest(gatewayPort, 'http://127.0.0.1:1/v1/chat/completions');
+    // 502 (unreachable upstream) proves the gateway is alive;
+    // any response — not a dead process — is the assertion.
+    expect([403, 502]).toContain(status);
+  });
+});
+
 describe('egress gateway (04.4)', () => {
   it('forwards allowlisted chat requests with allowlisted models', async () => {
     const { gatewayPort, upstreamPort } = await startFixture();

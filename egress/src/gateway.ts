@@ -66,6 +66,11 @@ interface TunneledRequest {
 function createTunnelReader(socket: Duplex, initial: Buffer) {
   let buffer = initial;
   let ended = false;
+  // A client aborting mid-tunnel must end the reader, not
+  // crash the gateway with an unhandled socket error.
+  socket.on('error', () => {
+    ended = true;
+  });
   socket.on('data', (chunk: Buffer) => {
     buffer = Buffer.concat([buffer, chunk]);
   });
@@ -267,7 +272,16 @@ export function createGateway(config: GatewayConfig): Server {
       upstream.end(body);
     })();
   });
+  server.on('clientError', (_error, socket) => {
+    socket.destroy();
+  });
   server.on('connect', (req, socket, head) => {
+    // Swallow transport resets from clients that abort a
+    // CONNECT before/while we dial upstream; without a
+    // listener Node throws and the whole gateway dies.
+    socket.on('error', () => {
+      socket.destroy();
+    });
     void (async () => {
       const authority = (req.url ?? '').toLowerCase();
       const allowed = (config.allowedConnectHosts ?? []).map((entry) => entry.toLowerCase());
@@ -299,9 +313,9 @@ export function createGateway(config: GatewayConfig): Server {
         }
         const upstream = netConnect({ host: address, port });
         upstream.setTimeout(10_000, () => upstream.destroy());
-        upstream.once('error', () => socket.destroy());
-        socket.once('error', () => upstream.destroy());
-        socket.once('close', () => upstream.destroy());
+        upstream.on('error', () => socket.destroy());
+        upstream.on('close', () => socket.destroy());
+        socket.on('close', () => upstream.destroy());
         upstream.once('connect', () => {
           upstream.setTimeout(0);
           socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');

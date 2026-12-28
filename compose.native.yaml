@@ -70,6 +70,7 @@ services:
 
   pi-relay:
     image: argus-relay-native:isolated
+    restart: unless-stopped
     environment:
       RELAY_ENABLED: 'true'
       RELAY_EPOCH: '0'
@@ -114,6 +115,7 @@ services:
 
   pi-worker:
     image: argus-worker-native:isolated
+    restart: unless-stopped
     environment:
       WORKER_ENABLED: 'true'
       WORKER_FENCE_DIR: /pi-fence
@@ -219,6 +221,10 @@ services:
 
   pi-egress:
     image: argus-egress-native:isolated
+    # The base service is restart: 'no' (disabled by
+    # default); the native deployment must self-heal a
+    # transient gateway crash instead of losing egress.
+    restart: unless-stopped
     environment:
       EGRESS_ENABLED: 'true'
       EGRESS_ALLOWED_HOSTS: ${ARGUS_OLLAMA_HOST:-host.docker.internal}
