@@ -30,7 +30,7 @@ describe('native git routes (06.4)', () => {
       store,
       metrics: new MetricsRegistry(),
       logger: createLogger({ level: 'fatal', service: 'test', sink: () => undefined }),
-      readiness: () => ({ database: 'ok', pi: 'running', discord: 'disabled' }),
+      serviceStatus: () => ({ database: 'ok', pi: 'running', discord: 'disabled' }),
       startedAtMs: Date.now(),
       gitProvider: () => ({
         status: async () => '## main',

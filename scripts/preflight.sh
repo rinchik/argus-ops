@@ -1,7 +1,7 @@
 #!/bin/sh
-# Deployment preflight (Phase 9.1/10.1 prep). Read-only:
-# verifies the host prerequisites, pinned Pi version, env
-# completeness, and that no production secret is staged.
+# Optional deployment diagnostics. Read-only: reports host
+# prerequisites and configuration issues. Normal Compose
+# startup does not depend on running this script.
 # Never prints secret values. Synthetic-safe to run anytime.
 #
 # Usage: scripts/preflight.sh [--env-file .env] [--native]
@@ -29,14 +29,9 @@ docker compose version >/dev/null 2>&1 || fail "docker compose plugin not found"
 docker info >/dev/null 2>&1 || fail "docker daemon not reachable"
 ok "docker compose available"
 
-# Pinned container Pi (never the host CLI) must build.
-docker build -q -t argus-worker-preflight:local --target worker -f Dockerfile . >/dev/null 2>&1 \
-  || fail "worker image build failed"
-PI_VERSION=$(docker run --rm --entrypoint pi argus-worker-preflight:local --version 2>/dev/null || true)
-case "$PI_VERSION" in
-  1.12.0*) ok "pinned container Pi is $PI_VERSION" ;;
-  *) fail "pinned container Pi version mismatch: ${PI_VERSION:-unknown} (expected 1.12.0)" ;;
-esac
+# Do not build an image or start a temporary container just
+# to diagnose configuration. The actual worker build and
+# the isolated native smoke exercise the installed Pi pin.
 
 if [ "$NATIVE" != "1" ] && [ -f "$ENV_FILE" ]; then
   for key in ARGUS_API_TOKEN ARGUS_NATIVE_MODE ARGUS_FENCE_DIR ARGUS_PI_AGENT_DIR; do

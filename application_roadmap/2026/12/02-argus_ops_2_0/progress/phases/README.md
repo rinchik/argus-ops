@@ -15,7 +15,7 @@ cards determine the next task. Check the active phase note for a blocker or save
 | [6 — Full Pi Web parity](PHASE_6_IMPLEMENTATION.md)                  | Module work recorded                | 06.1                      |
 | [7 — Argus operations and data](PHASE_7_IMPLEMENTATION.md)           | Recorded complete                   | 07.1                      |
 | [8 — Security qualification](PHASE_8_IMPLEMENTATION.md)              | Requires integrated requalification | 08.1                      |
-| [9 — Actual shared profile and VPN pilot](PHASE_9_IMPLEMENTATION.md) | Native chat/SSH gate open           | 09.1a4                    |
+| [9 — Actual shared profile and local app](PHASE_9_IMPLEMENTATION.md) | Credential fix, then local launch   | 09.1a4                    |
 | [10 — Discord retirement and release](PHASE_10_IMPLEMENTATION.md)    | Pending                             | 10.1                      |
 
 The final column identifies the first card of each phase. Update the phase state and evidence

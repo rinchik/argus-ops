@@ -184,7 +184,7 @@ baseline — task submission happens through the Discord adapter.
 ## Startup and shutdown
 
 Startup (`src/app.ts`): load+validate config → open database + migrate →
-create sessions/queue/manager → start Pi client (readiness probe via
+create sessions/queue/manager → start Pi client (RPC handshake via
 `get_state`) → start API → optionally start Discord adapter → dispatch queued
 tasks (after restart recovery).
 

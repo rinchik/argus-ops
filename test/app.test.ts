@@ -32,11 +32,6 @@ describe('application composition', () => {
 
     const health = await app.api.inject({ method: 'GET', url: '/v1/health' });
     expect(health.statusCode).toBe(200);
-
-    // Not ready until the pi process is started.
-    const ready = await app.api.inject({ method: 'GET', url: '/v1/ready' });
-    expect(ready.statusCode).toBe(503);
-    expect((ready.json() as { checks: { pi: string } }).checks.pi).toBe('stopped');
   });
 
   it('fails fast on invalid configuration', async () => {

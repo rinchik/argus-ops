@@ -31,7 +31,7 @@ describe('native dialogs routes (05.7)', () => {
       store,
       metrics: new MetricsRegistry(),
       logger: createLogger({ level: 'fatal', service: 'test', sink: () => undefined }),
-      readiness: () => ({ database: 'ok', pi: 'running', discord: 'disabled' }),
+      serviceStatus: () => ({ database: 'ok', pi: 'running', discord: 'disabled' }),
       startedAtMs: Date.now(),
       dialogProvider: () => ({
         pendingList: () => pending,

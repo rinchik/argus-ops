@@ -280,7 +280,7 @@ export class Store {
     this.db.close();
   }
 
-  /** Cheap liveness probe used by the readiness endpoint. */
+  /** Cheap database health probe for the overview. */
   ping(): boolean {
     try {
       this.db.prepare('SELECT 1 AS ok').get();

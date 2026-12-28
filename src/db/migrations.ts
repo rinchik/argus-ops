@@ -352,9 +352,7 @@ export const MIGRATIONS: readonly Migration[] = [
     version: 10,
     name: 'bridge-heartbeats',
     up(db) {
-      // Relay/worker liveness for genuine runner readiness (04.9e2).
-      // A heartbeat is evidence, not configuration: readiness is
-      // false when no registration has been seen recently.
+      // Track whether the relay has recently contacted the controller (04.9e2).
       db.exec(`
         CREATE TABLE bridge_heartbeats (
           worker_id TEXT PRIMARY KEY,

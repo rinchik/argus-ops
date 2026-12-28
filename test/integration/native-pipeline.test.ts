@@ -250,7 +250,7 @@ describe.skipIf(!ENABLED || !piAvailable)('integrated native pipeline (04.9e)', 
       });
     };
 
-    const submit = (id: string, prompt: string, sessionId = 'synthetic-session') => {
+    const submit = (id: string, prompt: string, sessionId?: string) => {
       enqueueCommand(store!, {
         id,
         runId: `run-${id}`,
@@ -261,7 +261,7 @@ describe.skipIf(!ENABLED || !piAvailable)('integrated native pipeline (04.9e)', 
           id,
           epoch: 0,
           op: 'submit',
-          sessionId,
+          ...(sessionId ? { sessionId } : {}),
           prompt,
           modelId: 'fake-local/fake-1',
         }),

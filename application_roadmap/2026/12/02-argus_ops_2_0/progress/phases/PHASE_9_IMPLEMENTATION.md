@@ -2,10 +2,10 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_09_TASKS.md) · [Progress index](README.md)
 
-**Status:** actual native deployment chat and SSH qualification passed. 09.1a4 remains open for focused credential isolation and opt-in integration fixture correction before live attachment.
+**Status:** native chat and SSH workflow passed. Credential isolation remains the single identified implementation defect before attaching live secrets. Proceed directly to the approved real-profile installation after the fix.
 
 - Prerequisite: reopened Phase 4 integrated runtime gate and refreshed Phase 8 results.
-- First remaining card: 09.1a4 (credential isolation and fresh-session integration fixtures only).
+- First remaining card: 09.1a4 (credential isolation only), then actual local installation and acceptance.
 - Validation: full gate exit 0 (backend 340, web 50, worker 97, relay 16, egress 11; 8 skipped), both opt-in synthetic real-Pi integrations pass, `scripts/native-smoke.sh` PASS (actual native overlay), pilot and SSH smoke PASS, two-domain backup/restore and rollback rehearsals PASS.
 - Deviations or blockers: real profile/memory/SSH compatibility and VPN access unproven by design; 09.1b–09.5 remain live-only. Docker address-pool exhaustion during pilot qualification was caused by orphaned native-smoke containers (cleanup missing `--env-file`); fixed in the smoke script. No Docker data was pruned by the agent.
 - Independently testable MVP wiring completed in this card: browser file (read-only; mutations approval-gated/denied), manual terminal and staged media through the worker; exact-approved SSH commands from Pi chat; validated session cwd; two-domain backup/restore.
@@ -301,3 +301,27 @@ adapted using its real extension/storage format; the example synthetic JSON file
 Existing credential-bearing configuration and resource symlinks require scoped private review at
 09.1b, preserving the authoritative data. No profile content, real SSH identity, inference endpoint
 or infrastructure was accessed or changed. No real mounts or deployment were started.
+
+### Owner-directed barrier cleanup
+
+The owner's global preference is now also included in repository instructions. The active Phase 9
+card file is condensed to the remaining launch work. Previous detailed implementation and verification
+records remain in the history of this track. No mandatory reviewer handoff, VPN configuration/test,
+per-card stop, fixed retry cap or diagnostic preflight is required for local app use. Existing
+authorization covers the selected profile, local model, workspace and private backup.
+
+Removed the `/v1/ready` aggregate endpoint and unused frontend client. Individual service status
+remains in the existing overview/stream for statistics and troubleshooting. Native chat exposes
+profile acquisition without waiting on connectivity or optional model/session discovery; it refreshes
+resources after acquisition, supports the existing Pi default model and avoids duplicate full-profile
+discovery on every send. CLI handoff uses the durable clean-release journal and atomic fence without
+a redundant prompt or stopping an already-drained worker service. A normal CLI-held fence no longer
+poisons the controller as uncertain when a browser acquisition is attempted. Obsolete fresh-session
+test fixture IDs are corrected.
+
+Validated the changed runtime using the existing isolated Compose workflow: backend 338 passed
+(8 skipped), web 50, worker 104, relay 16, egress 13; both opt-in native integrations passed. The
+remaining affected backend tests (15) and disposable CLI handoff passed after the final small
+backend/hand-off edits. Reuse these results for unchanged code. No actual profile or infrastructure
+was changed. Glimmer should complete the specific credential boundary defect and the already
+authorized real local application setup; do not restart synthetic development phases.

@@ -58,8 +58,9 @@ describe('useNativeStream (05.3)', () => {
 });
 
 describe('Chat native mode (04.9e5b)', () => {
-  it('binds submissions to the selected native session', async () => {
+  it('allows acquiring a released profile before loading sessions and models, then binds submissions', async () => {
     const calls: { url: string; body: unknown }[] = [];
+    let profileState = 'released';
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -71,7 +72,7 @@ describe('Chat native mode (04.9e5b)', () => {
             status,
             headers: { 'content-type': 'application/json' },
           });
-        if (url.includes('/v1/runner/status')) return json({ connected: true, synthetic: false });
+        if (url.includes('/v1/runner/status')) return json({ connected: false, synthetic: false });
         if (url.includes('/v1/native-sessions'))
           return json({
             items: [
@@ -90,8 +91,16 @@ describe('Chat native mode (04.9e5b)', () => {
           return json({
             models: [{ id: 'fake-local/fake-1', provider: 'local', available: true }],
           });
+        if (url.includes('/v1/pi-profile/acquire')) {
+          profileState = 'browser';
+          return json({ epoch: 2 });
+        }
         if (url.includes('/v1/pi-profile'))
-          return json({ state: 'released', epoch: 1, owner: null });
+          return json({
+            state: profileState,
+            epoch: profileState === 'browser' ? 2 : 1,
+            owner: null,
+          });
         if (url.includes('/v1/approvals')) return json({ items: [] });
         if (url.includes('/v1/conversations')) return json({ items: [] });
         if (url.endsWith('/v1/tasks') && init?.method === 'POST')
@@ -103,14 +112,18 @@ describe('Chat native mode (04.9e5b)', () => {
     const { MemoryRouter } = await import('react-router-dom');
     const { Chat } = await import('./Chat.js');
     render(React.createElement(MemoryRouter, null, React.createElement(Chat)));
-    await screen.findByLabelText('Native session');
+    const acquire = await screen.findByRole('button', { name: 'Acquire profile' });
+    expect(calls.some((call) => call.url.includes('/v1/native-sessions'))).toBe(false);
+    expect(calls.some((call) => call.url.includes('/v1/native-resources/models'))).toBe(false);
+    const { fireEvent } = await import('@testing-library/react');
+    fireEvent.click(acquire);
+    await screen.findByRole('option', { name: /Synthetic/ });
     const input = screen.getByLabelText('Message') as HTMLInputElement;
     await act(async () => {
       input.focus();
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     // Use fireEvent via testing-library if available through act input value set.
-    const { fireEvent } = await import('@testing-library/react');
     fireEvent.change(input, { target: { value: 'hello native' } });
     fireEvent.submit(input.closest('form')!);
     await vi.waitFor(() => {

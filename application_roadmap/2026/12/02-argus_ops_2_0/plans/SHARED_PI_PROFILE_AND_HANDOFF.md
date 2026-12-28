@@ -156,16 +156,16 @@ nonce, missing/mismatched journal, uncertain shutdown or unsupported API becomes
 break a lock based on timeout, PID or mtime alone. This coordinates only cooperating clients and does
 not protect against arbitrary owner CLI starts or compromised native/worker code.
 
-Use a repo-only helper `scripts/pi-handoff.sh` with existing shell, Docker Compose and Pi installed
-by owner. It verifies the expected Compose project and profile identity, requests/checks clean release
-via approved local admin workflow or requires explicit clean release confirmation, stops worker if
-needed, atomically acquires CLI fence, runs known absolute host Pi with explicit profile/session-dir
-arguments or exact owner-provided CLI command (structured argv, no `eval`), and preserves exit status.
+Use the optional repo-only helper `scripts/pi-handoff.sh` with the existing shell and Pi CLI.
+After the browser acknowledges Pi shutdown, the helper uses the durable released journal and
+atomically acquires the CLI fence. It runs the configured host Pi with the explicit profile
+arguments (structured argv, no `eval`) and preserves exit status. No extra confirmation or
+worker-container restart is required after a verified clean release.
 Use trap/signal forwarding/wait to handle SIGINT/SIGTERM; never mark released from trap until CLI and
 all shared-state consumers have cleanly closed. If their state cannot be established, leave uncertain.
 It must not start browser worker in parallel on exit; owner reacquires explicitly. No installed shell
 alias or host tooling, no API token in script or command line. Manual workflow remains supported by
-clean browser release, Compose stop, owner confirmation CLI closed on return and explicit reacquire;
+clean browser release, closing CLI on return and explicit reacquire;
 unwrapped CLI cannot be automatically enforced. Validate atomicity and races on the actual Docker
 Desktop file-sharing mode; synchronized file-share caches are not presumed to provide lock or DB
 semantics. If cross-VM primitive cannot be proven, use stopped-worker manual handoff only with explicit
@@ -177,7 +177,7 @@ confirmation or block live integration. See [Docker synchronized shares](https:/
    Each acquire verifies the cooperating fence plus matching journal.
    New deployment/restart defaults to `released` or requires explicit reconciliation of any retained
    ownership. Never auto-acquire after crash or restart just because a lock/PID disappeared.
-2. **CLI → browser:** owner exits existing Pi CLI and confirms all profile-dependent CLI/extension
+2. **CLI → browser:** owner exits existing Pi CLI and closes all profile-dependent CLI/extension
    processes are closed. Worker validates compatible mounts, storage-specific clean state and config
    fingerprints. Owner acquires browser ownership via authenticated action. Worker loads actual CLI
    sessions/memory; if previous owner incomplete, refuse and present recovery steps. No raw profile
@@ -186,16 +186,16 @@ confirmation or block live integration. See [Docker synchronized shares](https:/
    tasks and terminal/file/memory actions. Finish existing turn or request explicit cancel. Close
    Pi/extension/terminal child processes and all memory connections, flush native state, use extension-
    supported clean checkpoint if needed, verify close and persisted records. Only then mark ownership
-   released/CLI, invalidate worker lease, and present the existing CLI command. A `docker compose stop
-pi-worker` is a safe extra lifecycle barrier for owner-initiated handoff after clean release;
-   container must not be auto-started by controller while CLI owns profile.
+   released/CLI, invalidate worker lease, and present the existing CLI command. The idle worker
+   service can stay running; it must not start Pi while CLI owns the profile. Use a Compose stop
+   only to recover from an actual failed drain, with clean process closure verified.
 4. Owner launches installed Pi normally (or via optional repo-owned shell helper), reopens/resumes the
    same Pi session and sees browser-persisted conversation/memory changes. CLI may write new turns and
    memories using its ordinary mechanisms. No host development dependency or forced alias/config change.
-   Helper may orchestrate only existing `docker compose` and `pi` commands, explicit confirmations and
+   Helper may orchestrate only the existing `pi` command and
    safe release status. If using unwrapped CLI, operator must follow handoff. A container cannot
    reliably detect all host CLI processes or protect against arbitrary uncoordinated CLI starts.
-5. **Return to browser:** owner exits CLI and confirms handoff; start worker through Compose if stopped,
+5. **Return to browser:** owner exits CLI; start worker through Compose if stopped,
    acquire browser lease, reload real shared settings/history/memory. Read native changes on demand so
    no stale cache. Session-specific busy/fork semantics still apply within worker. A fork never grants
    permission to simultaneously open a non-concurrent shared memory store.

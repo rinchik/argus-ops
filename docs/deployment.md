@@ -1,10 +1,8 @@
 # Deployment
 
-> **Version scope:** The instructions below are for the implemented 1.x Compose release.
-> [ADR-0025](decisions/ADR-0025-compose-shared-pi-profile-and-cli-handoff.md) approves a planned
-> 2.0 Pi worker alongside the Compose control plane, with scoped host profile bind mounts.
-> All Argus builds and runtime remain in Compose. The VPN-only deployment and handoff procedure
-> will be added with the implementing phases.
+> **Version scope:** Use the native 2.0 deployment below for the shared Pi profile. The older
+> 1.x instructions further down are historical until Discord retirement is complete. All Argus
+> builds and runtime remain in Compose. The owner handles external VPN access independently.
 
 Docker + Docker Compose are the only host prerequisites
 ([ADR-0001](decisions/ADR-0001-compose-only-deployment.md)). The baseline
@@ -49,37 +47,35 @@ Boundaries enforced by the overlay and checked by
   front of loopback:8090. Host/Origin and CSRF validation are
   enforced by Argus.
 
-Prepare, in order (all read-only until the owner approves
-attachment in 09.1b):
+For the first real installation, complete the approved profile/volume backup and ensure the CLI
+has released mutable state. Set the real profile, local model and scoped credential paths in the
+ignored native environment and start the app directly:
 
 ```sh
 cp docker/native.env.example docker/native.env   # fill real values, never commit
-scripts/check-native-config.sh                    # dummy-path topology check
-scripts/preflight.sh --native --env-file docker/native.env
-scripts/native-smoke.sh                            # actual native overlay, synthetic inputs
-
 docker compose --env-file docker/native.env -f compose.yaml \
   -f compose.native.yaml --profile bridge up -d --build
 ```
 
-`scripts/native-smoke.sh` qualifies the real deployment entry
-point in an isolated project: generated TLS identities with
-real fingerprints, v2 login (allowed-origin + CSRF, cross-origin
-403), ownership acquire, worker startup, worker-authoritative
-model list and session discovery. The relay retries bridge
-registration until Argus is up, so startup order is not fatal.
+Open the configured local application address (default `http://127.0.0.1:8090`) and authenticate.
+The operator's own remote-access setup is outside these startup instructions. Use the same Compose
+project and native env for subsequent launches. The app and Compose already validate required
+configuration, ownership, identity and authorization. Troubleshoot actual startup errors using
+`docker compose logs`; `scripts/preflight.sh --native --env-file docker/native.env` and
+`scripts/check-native-config.sh` are optional diagnostics. `scripts/native-smoke.sh` is an isolated
+development integration test for changed native code. These scripts are not required on each launch,
+chat turn, CLI handoff or resource use.
 
 Browser file browsing, manual terminals and staged media run
 through the worker (allowed project roots only; file mutations
 are approval-gated and denied until an approval channel exists;
 terminals are operator-only, never model-callable).
 
-The Pi pin is 1.12.0 (latest stable security-patched release).
-Back up first with `scripts/backup.sh` (stopped owner; pass the
-profile dir as the third argument for the two-domain backup,
-which requires `ARGUS_SERVICES_STOPPED=1`) and prove the
-restore with `scripts/backup-rehearsal.sh` and
-`scripts/rollback-rehearsal.sh` (staged, synthetic).
+The reviewed Pi pin is 1.12.0. For initial real attachment use `scripts/backup.sh` while the owner
+processes are stopped; pass the profile dir as the third argument for the two-domain backup, which
+requires `ARGUS_SERVICES_STOPPED=1`. Reuse the verified restore/rollback rehearsal for unchanged
+backup tooling. The real Pi profile stays authoritative; do not restore or replace it during normal
+startup.
 
 ## Requirements
 
@@ -101,7 +97,7 @@ cp .env.example .env
 # ARGUS_PI_MODEL / ARGUS_PI_PROVIDER if your primary model differs.
 docker compose up -d --build
 docker compose ps          # wait until argus is "healthy"
-curl http://127.0.0.1:8090/v1/ready
+curl http://127.0.0.1:8090/v1/health
 ```
 
 Open the dashboard at **http://127.0.0.1:8090** — no login (loopback
@@ -132,8 +128,8 @@ docker compose up -d          # recreates the container with the new publish
 
 docker compose ps             # PORTS should show 192.168.0.102:8090->8090/tcp
 curl http://192.168.0.102:8090/v1/health                                   # 200, no token
-curl http://192.168.0.102:8090/v1/ready                                     # 401 without token
-curl -H "Authorization: Bearer $ARGUS_API_TOKEN" http://192.168.0.102:8090/v1/ready  # 200
+curl http://192.168.0.102:8090/v1/overview                                  # 401 without token
+curl -H "Authorization: Bearer $ARGUS_API_TOKEN" http://192.168.0.102:8090/v1/overview  # 200
 ```
 
 - The token is **mandatory** off-loopback: the server returns `401` for
@@ -192,8 +188,8 @@ docker compose pull                  # n/a: local builds; see Upgrade
 ```
 
 Health: the container healthcheck polls `/v1/health`; `docker compose ps`
-shows `healthy` once the API answers. `/v1/ready` additionally verifies the
-database, the Pi process, and (if enabled) Discord.
+shows `healthy` once the API answers. The authenticated overview displays individual
+service states for diagnostics. It is not required to use the application.
 
 ## Upgrade
 
@@ -313,8 +309,7 @@ docker compose exec argus curl -s http://host.docker.internal:11434/api/tags
 ```
 
 - If Ollama is down, the service still starts; prompts fail with clear task
-  errors and `/v1/ready` keeps reporting `pi: running` (the process is alive
-  even when inference is not).
+  errors. The overview displays Pi process state and actual Ollama availability separately.
 
 ## Security boundaries
 
@@ -358,12 +353,8 @@ The production contract is private by default:
 - The server emits `Content-Security-Policy: default-src 'self'`,
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and
   no CORS headers (same-origin only).
-- TLS/VPN: **product choice still pending operator configuration.**
-  No public tunnel is used. The planned 2.0 ingress is a VPN-only
-  path (existing owner VPN) in front of the single-interface
-  publish; do not publish the port publicly or add a tunnel until
-  that decision is recorded. The 1.x LAN-IP publish above is the
-  interim, token-gated fallback.
+- TLS for remote access and the existing VPN are managed independently by the owner.
+  Argus defaults to a single loopback publish and does not expose public or internal service ports.
 - Secret hygiene: `.env` is never committed or copied into the
   image (`.gitignore`/`.dockerignore` exclude it; `!.env.example`
   only). Test/dev runs use only the synthetic `docker/test.env`

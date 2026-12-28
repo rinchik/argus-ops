@@ -121,7 +121,7 @@ export class PiClient extends EventEmitter<PiClientEvents> {
         this.emit('ready', { pid: child.pid ?? -1, restartAttempt: this.restartAttempts });
       })
       .catch((err: Error) => {
-        this.logger.warn({ err: err.message }, 'pi rpc readiness probe failed');
+        this.logger.warn({ err: err.message }, 'pi rpc startup handshake failed');
       })
       .then(() => undefined);
   }

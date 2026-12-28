@@ -49,24 +49,16 @@ export function Chat() {
 
   useEffect(() => {
     let cancelled = false;
-    // Native mode: the worker/bridge is connected; turns bind
-    // to a mapped Pi session instead of the legacy pipeline.
+    // The native endpoint identifies the configured mode even
+    // before the worker has acquired the profile.
     api
       .runnerStatus()
       .then(async (status) => {
-        if (cancelled || !status.connected || status.synthetic) return;
-        const [page, modelPage, profile] = await Promise.all([
-          api.nativeSessions(),
-          api.nativeModels().catch(() => ({ models: [] as typeof models })),
-          api.piProfile().catch(() => null),
-        ]);
-        if (cancelled) return;
-        setNativeSessions(page.items);
-        setSelectedRef(page.items[0]?.ref ?? '');
-        setModels(modelPage.models);
-        setSelectedModel(modelPage.models[0]?.id ?? '');
-        if (profile) setOwnership(profile);
+        if (cancelled || status.synthetic) return;
         setNativeMode(true);
+        const profile = await api.piProfile().catch(() => null);
+        if (cancelled) return;
+        if (profile) setOwnership(profile);
         void api
           .approvals()
           .then((a) => setPendingApprovals(a.items.filter((x) => x.status === 'pending').length))
@@ -94,6 +86,36 @@ export function Chat() {
       cancelled = true;
     };
   }, [refresh]);
+
+  useEffect(() => {
+    if (!nativeMode || ownership?.state !== 'browser') return;
+    let cancelled = false;
+    void api
+      .nativeSessions()
+      .then((page) => {
+        if (cancelled) return;
+        setNativeSessions(page.items);
+        setSelectedRef((current) =>
+          page.items.some((session) => session.ref === current)
+            ? current
+            : (page.items[0]?.ref ?? ''),
+        );
+      })
+      .catch(() => undefined);
+    void api
+      .nativeModels()
+      .then((page) => {
+        if (cancelled) return;
+        setModels(page.models);
+        setSelectedModel((current) =>
+          page.models.some((model) => model.id === current) ? current : '',
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [nativeMode, ownership?.state, ownership?.epoch]);
 
   useEffect(() => {
     if (!conversationId) return;
@@ -298,17 +320,13 @@ export function Chat() {
             aria-label="Model"
             value={selectedModel}
             onChange={(e) => setSelectedModel(e.target.value)}
-            disabled={models.length === 0}
           >
-            {models.length === 0 ? (
-              <option value="">No allowlisted models</option>
-            ) : (
-              models.map((model) => (
-                <option key={model.id} value={model.id}>
-                  {model.id}
-                </option>
-              ))
-            )}
+            <option value="">Pi default</option>
+            {models.map((model) => (
+              <option key={model.id} value={model.id}>
+                {model.id}
+              </option>
+            ))}
           </select>
         </label>
       ) : null}

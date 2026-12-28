@@ -86,21 +86,6 @@ Liveness. Always unauthenticated.
 { "status": "ok", "uptime_seconds": 42 }
 ```
 
-### `GET /v1/ready`
-
-Readiness. `200` when ready, `503` otherwise.
-
-```json
-{
-  "ready": true,
-  "checks": { "database": "ok", "pi": "running", "discord": "connected" }
-}
-```
-
-`checks.discord` is one of `disabled` (no token configured — does not block
-readiness), `starting`, `connected`, `error`, `stopped`. Readiness requires
-database `ok`, Pi `running`, and Discord `disabled` or `connected`.
-
 ### `GET /v1/tasks`
 
 List tasks. Query: `status` (one of the six lifecycle states), `q`
@@ -260,8 +245,8 @@ task counts by status, and active task ids. Same authentication as other
 # liveness (no auth needed)
 curl http://127.0.0.1:8090/v1/health
 
-# readiness + recent failed tasks
-curl http://127.0.0.1:8090/v1/ready
+# service information and recent failed tasks
+curl http://127.0.0.1:8090/v1/overview
 curl "http://127.0.0.1:8090/v1/tasks?status=failed&limit=10"
 
 # with a token

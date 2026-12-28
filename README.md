@@ -1,19 +1,19 @@
 # Argus Ops
 
-> **Argus Ops 2.0 direction (planned):** the project is moving to a VPN-only browser console
-> with a fully containerized Pi worker, shared CLI session/memory/configuration, audited Pi Web source
-> adoption, and Discord retirement.
+> **Argus Ops 2.0:** the native browser console and containerized Pi worker are implemented and
+> tested with synthetic profiles. The remaining work is actual shared-profile attachment and final
+> local acceptance, followed by Discord retirement. The owner manages remote access independently.
 > The [2.0 roadmap](application_roadmap/2026/12/02-argus_ops_2_0/plans/ARGUS_OPS_2_0_MASTER_PLAN.md)
 > and [ADR-0025](docs/decisions/ADR-0025-compose-shared-pi-profile-and-cli-handoff.md)
-> describe the target. The capabilities and commands below describe the currently implemented 1.x.
+> describe the architecture. The legacy channel adapter is retained only until the local replacement works.
 
 Self-hosted AI agent orchestration platform for infrastructure monitoring,
 diagnostics, and autonomous maintenance.
 
-Argus Ops connects a Discord channel to a **local** AI agent runtime
+Argus Ops connects an authenticated browser console to a **local** AI agent runtime
 ([Pi](https://pi.dev) coding agent in RPC mode, running against a local
 [Ollama](https://ollama.com) instance), persists everything durably in
-SQLite, and exposes a minimal read-only REST API for inspection. All
+SQLite, and exposes a REST API for chat and operational inspection. All
 inference stays on your network — no commercial AI APIs, no cloud inference.
 
 **Deployment is Docker-first**: Docker + Docker Compose are the only host
@@ -22,7 +22,7 @@ diagnostics tooling. There is no host-side install step.
 
 ## What it does
 
-- **Discord channel adapter** — accepts task prompts from allowlisted
+- **Legacy Discord channel adapter** — accepts task prompts from allowlisted
   guilds/channels/users (deny by default), answers control commands
   (`!status`, `!abort`, `!continue`, `!help`), and reports outcomes back to
   the originating channel. Outbound-only connection; no inbound ports.
@@ -30,9 +30,8 @@ diagnostics tooling. There is no host-side install step.
   (`queued → running → completed | failed | cancelled | interrupted`),
   auditable status history, and crash recovery (running tasks become
   `interrupted`, never auto-replayed).
-- **Pi agent engine** — one long-lived `pi --mode rpc --no-session` process;
-  a fresh model session per independent task; explicit, TTL-bounded
-  continuation for follow-ups; strict LF-delimited JSONL framing; streamed
+- **Pi agent engine** — shared native Pi sessions and browser/CLI ownership handoff;
+  strict LF-delimited JSONL framing; streamed
   tool/reasoning events persisted incrementally.
 - **SQLite store (WAL)** — conversations, messages (with FTS5 search),
   tasks, executions, execution events, approvals, status history. Migrations,
@@ -40,9 +39,9 @@ diagnostics tooling. There is no host-side install step.
 - **Web dashboard** — React/TypeScript SPA served same-origin by the
   container: overview, tasks, searchable conversation history, execution
   explorer with reconstructed timelines, audit, analytics, and a Pi
-  resource inventory. Read-only, no login, single host interface
+  resource inventory, authenticated browser chat, single host interface
   (loopback by default; LAN IP via `ARGUS_API_BIND`).
-- **REST API (`/v1`)** — health, readiness, overview, tasks, executions,
+- **REST API (`/v1`)** — health, overview, tasks, executions,
   execution event history, conversations, message history (searchable),
   audit, analytics, Pi resources, SSE stream, Prometheus metrics.
   Single host interface by default (loopback); optional bearer token,
@@ -54,18 +53,18 @@ diagnostics tooling. There is no host-side install step.
 
 ## Quick start
 
-Prerequisites: Docker with the Compose plugin, and a reachable Ollama on the
-host (default `http://host.docker.internal:11434` from inside the container).
+Prerequisites: Docker Compose, the existing Pi profile and the configured local Ollama endpoint.
+For first attachment, back up the profile and existing history, close Pi CLI, and populate the
+ignored native configuration with the actual local paths and credentials as described in
+[deployment](docs/deployment.md).
 
 ```sh
-cp .env.example .env        # then edit: Discord token + allowlists, model
-docker compose up -d --build
-docker compose ps           # wait for "healthy"
-curl http://127.0.0.1:8090/v1/ready
+docker compose --env-file docker/native.env -f compose.yaml \
+  -f compose.native.yaml --profile bridge up -d --build
 ```
 
-Without `ARGUS_DISCORD_TOKEN` the service still starts and serves the API;
-the Discord adapter stays disabled (logged as a warning).
+Open the local application at `http://127.0.0.1:8090` (default) and sign in. Native mode disables the
+legacy Discord adapter. The existing profile and Argus data remain authoritative.
 
 Full deployment, upgrade, backup, and recovery instructions:
 [docs/deployment.md](docs/deployment.md).

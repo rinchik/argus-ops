@@ -70,6 +70,16 @@ describe('profile ownership (04.8)', () => {
     expect(ownership.canDispatch()).toBe(false);
   });
 
+  it('allows a normal browser acquire after an independently held CLI fence is released', () => {
+    const { ownership, fence } = setup();
+    expect(fence.acquire('cli', 'host-cli-nonce')).toBe(true);
+    expect(() => ownership.acquire('browser', 'browser-nonce')).toThrow(/in use by the CLI/);
+    expect(ownership.state().state).toBe('released');
+    expect(ownership.canDispatch()).toBe(false);
+    expect(fence.release('cli', 'host-cli-nonce')).toBe(true);
+    expect(ownership.acquire('browser', 'browser-nonce')).toEqual({ epoch: 1 });
+  });
+
   it('fence failure marks ownership uncertain and blocks dispatch', () => {
     const { ownership, fence } = setup();
     fence.failNextAcquire = true;

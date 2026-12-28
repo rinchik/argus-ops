@@ -278,7 +278,6 @@ describe.skipIf(!ENABLED || !piAvailable)('approval and handoff (04.9e7b)', () =
           id,
           epoch,
           op: 'submit',
-          sessionId: 'synthetic-session',
           prompt,
           modelId: 'fake-local/fake-1',
         }),

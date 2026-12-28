@@ -21,7 +21,7 @@ import { DEFAULT_CONTEXT_MAX_BYTES, DEFAULT_CONTEXT_MESSAGES } from './tasks/con
 import { DiscordAdapter, type DiscordTaskOperations } from './discord/adapter.js';
 import { IngestService } from './ingest/service.js';
 import { NotifierRegistry } from './core/notifier-registry.js';
-import { createApiServer, type ReadinessChecks } from './api/server.js';
+import { createApiServer, type ServiceStatus } from './api/server.js';
 import { createBridgeListener } from './bridge/listener.js';
 import { enrollBridgeIdentitiesFromFile } from './bridge/enrollment.js';
 import { collectResourceInventory } from './pi/resources.js';
@@ -267,8 +267,6 @@ export async function createApp(
       : {}),
     nativeDispatch: nativeEngine
       ? new NativeDispatch(store, taskOps, {
-          sessionExists: async (nativeId) =>
-            (await nativeEngine.discoverSessions()).some((s) => s.id === nativeId),
           runnerConnected: () => {
             const hb = store.lastBridgeHeartbeat();
             return (
@@ -373,7 +371,7 @@ export async function createApp(
         live,
       });
     },
-    readiness: (): ReadinessChecks => ({
+    serviceStatus: (): ServiceStatus => ({
       database: store.ping() ? 'ok' : 'error',
       pi: nativeEngine
         ? config.bridge.enabled

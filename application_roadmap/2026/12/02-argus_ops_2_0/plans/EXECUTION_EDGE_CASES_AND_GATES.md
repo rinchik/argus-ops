@@ -106,8 +106,9 @@ gate, not a production profile migration or a claim that all resources already w
 
 Use [ADR-0026](../../../../../docs/decisions/ADR-0026-isolate-pi-bridge-identity-and-shared-state-fence.md).
 Implementation target: `argus`, `pi-relay`, `pi-worker`, and `pi-egress` Compose services. The ingress
-may be the owner's existing trusted VPN HTTPS proxy or a reviewed Compose proxy. No new host service.
-Only authorized app HTTPS entry point is published; the worker, relay and gateway have no host port.
+uses the existing owner-managed private HTTPS ingress for remote access. Local acceptance uses the
+app's authenticated loopback listener; do not configure or test the owner's VPN. No new host service.
+Only the authorized app entry point is published; the worker, relay and gateway have no host port.
 Use separate networks `control` (web ingress only), `bridge` (Argus plus relay, internal), `execution`
 (relay plus worker, internal), `worker-egress` (worker plus restricted gateway, internal); only the
 reviewed gateway joins a network that can reach approved service destinations. Relay owns bridge and

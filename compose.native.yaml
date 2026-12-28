@@ -6,9 +6,10 @@
 # All values come from docker/native.env (see
 # docker/native.env.example; copy it and fill in real values
 # OUTSIDE version control). This overlay never contains
-# secrets. It is intended for use only after
-# `scripts/preflight.sh --native --env-file docker/native.env`
-# and `scripts/check-native-config.sh` pass.
+# secrets. For startup failures, `scripts/preflight.sh --native
+# --env-file docker/native.env` and `scripts/check-native-config.sh`
+# are optional diagnostic commands. Compose and the services validate
+# their required configuration on startup.
 #
 # Boundaries:
 #   - argus (control plane): no Pi profile, session, memory,

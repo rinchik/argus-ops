@@ -33,8 +33,8 @@ and real-profile handoff tests; no host tooling installation. Do not expose prod
 
 ## B. Deployment and enrollment
 
-- Frontend/control plane binds only host loopback (existing container listener `8090`) behind the
-  owner's verified private VPN HTTPS entry point. No public tunnel, public DNS requirement or all-
+- Frontend/control plane binds host loopback by default (existing container listener `8090`). The owner
+  manages any existing private VPN HTTPS ingress; its configuration and testing are outside local launch. No public tunnel, public DNS requirement or all-
   interface publish. Do not trust forwarded headers outside the approved proxy boundary. Development
   stays on loopback with synthetic data. Health is minimal, non-sensitive. Phase 2 uses the full
   [auth contract](EXECUTION_EDGE_CASES_AND_GATES.md#x4-browser-auth-read-guards-and-safe-manual-actions-021025-061066).

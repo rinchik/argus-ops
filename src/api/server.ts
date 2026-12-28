@@ -64,7 +64,7 @@ import {
  * (fail closed, D8).
  */
 
-export interface ReadinessChecks {
+export interface ServiceStatus {
   readonly database: 'ok' | 'error';
   readonly pi: 'running' | 'stopped';
   readonly discord: AdapterState;
@@ -75,7 +75,7 @@ export interface ApiServerOptions {
   readonly metrics: MetricsRegistry;
   readonly logger: Logger;
   readonly token?: string;
-  readonly readiness: () => ReadinessChecks;
+  readonly serviceStatus: () => ServiceStatus;
   readonly startedAtMs: number;
   /** Extra hostnames accepted in the Host header (default: loopback only). */
   readonly allowedHosts?: readonly string[];
@@ -632,19 +632,6 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
       }),
   });
 
-  app.get('/v1/ready', (_req, reply) => {
-    const checks = options.readiness();
-    const ready =
-      checks.database === 'ok' &&
-      checks.pi === 'running' &&
-      (checks.discord === 'disabled' || checks.discord === 'connected');
-    const body = { ready, checks };
-    if (!ready) {
-      reply.code(503);
-    }
-    return body;
-  });
-
   // --- v2 browser auth (task 02.2) ------------------------------------------------
   // Only registered in v2 mode; legacy deployments never expose login.
   if (options.auth) {
@@ -1188,7 +1175,7 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
 
   app.get('/v1/overview', async () => {
     const stats = options.store.getOverview();
-    const checks = options.readiness();
+    const checks = options.serviceStatus();
     const ollama = options.ollama
       ? await options.ollama().catch(() => ({
           available: false,
@@ -1387,7 +1374,7 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
       try {
         const stats = options.store.getOverview();
         raw.write(
-          `event: snapshot\ndata: ${JSON.stringify({ at: new Date().toISOString(), checks: options.readiness(), tasks_by_status: stats.tasksByStatus, active_task_ids: options.store.listActiveTasks().map((t) => t.id) })}\n\n`,
+          `event: snapshot\ndata: ${JSON.stringify({ at: new Date().toISOString(), checks: options.serviceStatus(), tasks_by_status: stats.tasksByStatus, active_task_ids: options.store.listActiveTasks().map((t) => t.id) })}\n\n`,
         );
       } catch {
         closed = true;

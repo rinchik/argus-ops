@@ -69,7 +69,7 @@ export interface ChannelAdapter {
   start(): Promise<void>;
   /** Stop the adapter gracefully. */
   stop(): Promise<void>;
-  /** Current connection state, for readiness probes and metrics. */
+  /** Current connection state for operational status and metrics. */
   state(): AdapterState;
 }
 

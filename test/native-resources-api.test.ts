@@ -29,7 +29,7 @@ async function makeApp() {
     store,
     metrics: new MetricsRegistry(),
     logger: createLogger({ level: 'fatal', service: 'test', sink: () => undefined }),
-    readiness: () => ({ database: 'ok', pi: 'running', discord: 'disabled' }),
+    serviceStatus: () => ({ database: 'ok', pi: 'running', discord: 'disabled' }),
     startedAtMs: Date.now(),
     allowedModels: ['local-model-1'],
     allowedEndpoints: ['http://127.0.0.1:11434'],

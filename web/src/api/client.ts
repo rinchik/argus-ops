@@ -154,7 +154,6 @@ export async function apiFetch<T>(
 
 export const api = {
   health: () => apiFetch<{ status: string; uptime_seconds: number }>('/v1/health'),
-  ready: () => apiFetch<{ ready: boolean; checks: Record<string, string> }>('/v1/ready'),
   overview: () => apiFetch<Overview>('/v1/overview'),
   tasks: (query: Record<string, QueryValue> = {}) => apiFetch<Page<Task>>('/v1/tasks', query),
   task: (id: string) =>

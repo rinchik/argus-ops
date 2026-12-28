@@ -28,9 +28,6 @@ export function classifyTurn(input: { activeRun: boolean; auxiliary?: boolean })
 export interface NativeDispatchOptions {
   readonly runnerConnected: () => boolean;
   readonly canDispatch: () => boolean;
-  /** When set, a mapping whose session is gone in worker
-   *  discovery is rejected instead of starting fresh (09.0c1). */
-  readonly sessionExists?: (nativeId: string) => Promise<boolean> | boolean;
 }
 
 export class NativeDispatch {
@@ -56,9 +53,8 @@ export class NativeDispatch {
     }
     const session = this.store.getNativeSessionByRef(input.nativeSessionRef);
     if (!session) throw new DispatchError(404, 'native session not found');
-    if (this.options.sessionExists && !(await this.options.sessionExists(session.native_id))) {
-      throw new DispatchError(404, 'native session file not found');
-    }
+    // The worker validates the actual file when opening the session.
+    // Avoid a separate full-profile discovery call for every turn.
     if (input.idempotencyKey) {
       const existing = this.store.getIdempotentTask(input.idempotencyKey);
       if (existing)

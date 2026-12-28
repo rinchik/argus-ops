@@ -39,7 +39,7 @@ async function harness(opts: { token?: string; webRoot?: boolean; allowedHosts?:
     token: opts.token,
     allowedHosts: opts.allowedHosts,
     webRoot,
-    readiness: () => ({ database: 'ok', pi: 'running', discord: 'disabled' }),
+    serviceStatus: () => ({ database: 'ok', pi: 'running', discord: 'disabled' }),
     startedAtMs: Date.now() - 10_000,
     piInfo: { provider: 'ollama', model: 'm1', tools: ['read', 'ls'] },
     ollama: async () => ({
@@ -281,7 +281,7 @@ describe('dashboard aggregate (07.3)', () => {
       store,
       metrics: new MetricsRegistry(),
       logger: createLogger({ level: 'fatal', service: 'test', sink: () => undefined }),
-      readiness: () => ({ database: 'ok', pi: 'running', discord: 'disabled' }),
+      serviceStatus: () => ({ database: 'ok', pi: 'running', discord: 'disabled' }),
       startedAtMs: Date.now(),
       runnerStatus: () => ({ connected: true, synthetic: true }),
     });

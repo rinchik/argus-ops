@@ -4,6 +4,20 @@ This file governs AI coding agents and humans working on Argus Ops. The project 
 a shared profile with their existing Mac Pi CLI for Argus Ops 2.0, with all Argus execution and
 development contained in Docker Compose, subject to the security boundaries below. Current 1.x behavior remains in effect until the corresponding 2.0 phase ships.
 
+## User preference — avoid unnecessary barriers
+
+- Take the simplest direct path to the requested outcome. Do not invent prerequisites, approvals,
+  authentication checks, readiness gates, validation layers or safety rules the owner did not
+  request and the actual system does not require.
+- Reuse checks enforced by the service. Optional diagnostics are for troubleshooting actual failures
+  or when requested. Ordinary operations must not depend on a separate preflight or readiness check.
+- Remove redundant barriers at their source. Continue across tasks and phases without routine
+  handoffs. Prior approval remains valid; ask only for genuinely missing authorization or a required
+  owner action. Preserve the explicit security and data-integrity constraints below.
+- Priority: a running application using the owner's actual Pi profile. The owner manages VPN and
+  remote access independently. Do not configure, investigate, request details about or require a
+  separate VPN test for local application acceptance.
+
 ## Project identity
 
 - **Product:** Argus Ops — a single-operator, self-hosted AI infrastructure operations console.
@@ -33,11 +47,12 @@ development contained in Docker Compose, subject to the security boundaries belo
    the Argus execution path must reject them, including fallbacks, title/summary models, embeddings,
    extension model calls, and auto-discovery channels. Models remain configurable. Never modify host
    Ollama settings or upload prompts, memory, source, or execution data to an external AI service.
-2. **Private access, fail closed.** The production UI and API are reachable only through the owner's
-   VPN, with independent application authentication, HTTPS, Host/Origin validation, CSRF protection,
-   scoped sessions, and authorization on every privileged HTTP/stream request. Default to loopback;
-   never publish a host port on `0.0.0.0`, enable a public tunnel, or expose raw Pi RPC, the runner,
-   Ollama, SQLite, or a shell port. Verify the deployed boundary from VPN and non-VPN clients.
+2. **Private access, fail closed.** Default to loopback for the local application. Preserve independent
+   application authentication, HTTPS for remote access, Host/Origin validation, CSRF protection,
+   scoped sessions and authorization on every privileged HTTP/stream request. Never publish a host
+   port on `0.0.0.0`, enable a public tunnel or expose raw Pi RPC, the runner, Ollama, SQLite or a shell
+   port. The owner manages VPN and remote ingress. Verify Argus's own local authentication and
+   publishing boundaries; remote-device/VPN testing is outside local launch acceptance.
 3. **One shared Pi profile, bidirectional continuity.** Use the real operator-selected host Pi agent
    directory, configuration/resources, session files and existing memory records through explicit
    bind mounts to the dedicated Pi worker only. Never copy them into a new independent profile, reset
@@ -65,7 +80,9 @@ development contained in Docker Compose, subject to the security boundaries belo
    a supported existing local service or explicitly scoped existing SSH/API capability, with no new
    Argus host executable/development dependency. Audit every actual resource and adapt incompatible
    dependencies in the container. Authorization is deny-by-default and outside model instructions.
-   Ordinary approved read-only diagnostics may be automatic. State-changing/destructive operations,
+   Ordinary configured read-only diagnostics and existing reviewed read-only resource operations run
+   automatically within their approved scope. Normal Pi session persistence and approved existing
+   memory hooks are part of using the shared profile. State-changing/destructive operations,
    unexpected targets, privilege changes, opaque agent shell commands and resource configuration
    changes require explicit approval of the exact action. No blanket approvals, automatic interrupted
    task replay, unattended updates or privileged worker. Reviewed extensions still have the worker's
@@ -110,23 +127,24 @@ development contained in Docker Compose, subject to the security boundaries belo
 
 - Active 2.0 work is organized under
   `application_roadmap/2026/12/02-argus_ops_2_0/`. Start with its `backlog/START_HERE.md` and execute
-  the first unblocked task, one task per small commit. A task is complete only when its acceptance
-  criteria, tests, documentation and phase note are complete. Do not infer architectural decisions
-  from missing details. Read the linked plan section and ADR, and record a precise blocker if needed.
+  the first unblocked task and continue through subsequent tasks in small commits. Verify the
+  affected behavior, update the relevant phase note and reuse existing acceptance evidence.
+  Read linked plan sections and ADRs only when needed to implement the current task.
 - Use `application_roadmap/YYYY/MM/<next-index>-<track_name>/` for every new initiative, numbered
   from `01` each month. Each track has `plans/`, `backlog/`, and `progress/phases/` (plus optional
   `progress/artifacts/` for redacted evidence). Update `application_roadmap/README.md`. Never repurpose
   historical track folders for new work.
 - For each task, read only the task card, referenced source files, and relevant plan/ADR sections.
   Verify actual code and exact installed-compatible Pi behavior before relying on assumptions. Read the
-  specific execution contract referenced by the card; the early 00.2a compatibility spike is a gate
-  before donor UI adoption. Complete the
-  focused tests followed by the full gate. Record changed files, commit, validation, deviations, risks,
+  specific execution contract when relevant to the changed behavior. Run focused tests on each
+  change and the full gate on the completed runtime increment; reuse unchanged results rather than
+  running the same checks for each note, card or handoff. Record changed files, commit, validation, deviations, risks,
   remaining items, and next task in `progress/phases/PHASE_X_IMPLEMENTATION.md`. Keep the handoff small
   enough for a local model with limited context to resume independently.
-- The plan is a specification. A planning-only request updates plans and docs, while runtime behavior
-  changes only through implementation tasks. A failed security or parity gate blocks the dependent
-  task and stays visible. Do not relax a gate or assume an absent feature works.
+- A planning-only request updates plans and docs. The roadmap is an implementation guide, not a
+  separate permission system. A failed check blocks the affected behavior only when it reveals a
+  genuine defect or an explicit security/data-integrity requirement. Resolve the failure and continue
+  independent work. Launch the owner-approved local app as soon as the required functionality works.
 
 ## Workflow commands (Compose)
 
@@ -147,8 +165,9 @@ run against the owner's actual Pi profile or Docker socket.
 ./scripts/dev.sh                            # isolated watch mode (loopback only)
 ```
 
-Run the relevant gate before every commit and `verify` before declaring a chunk complete. All gates
-must pass. Run worker smoke tests through Compose with synthetic profile fixtures until controlled owner-profile
+Run the relevant checks before each code commit and `verify` for the completed runtime changes.
+Repeat a test only for changed behavior, a previously failed check, or a distinct actual boundary.
+Run worker smoke tests through Compose with synthetic profile fixtures until controlled owner-profile
 validation. Never pass real Pi profile data into CI or dev containers. Document cross-platform
 file-sharing, memory, and CLI handoff checks; use only the already-installed CLI for host smoke tests.
 

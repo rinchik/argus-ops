@@ -61,12 +61,12 @@ Framing rules implemented in `src/pi/framing.ts`:
 
 Commands used by the client:
 
-| Command       | Purpose                                                      |
-| ------------- | ------------------------------------------------------------ |
-| `get_state`   | readiness probe at start; session id + model before dispatch |
-| `new_session` | reset to a fresh model context per independent task          |
-| `prompt`      | submit the task text (`{type:"prompt",message}`)             |
-| `abort`       | cancel the active run (user cancel, shutdown, timeout)       |
+| Command       | Purpose                                                    |
+| ------------- | ---------------------------------------------------------- |
+| `get_state`   | RPC handshake at start; session id + model before dispatch |
+| `new_session` | reset to a fresh model context per independent task        |
+| `prompt`      | submit the task text (`{type:"prompt",message}`)           |
+| `abort`       | cancel the active run (user cancel, shutdown, timeout)     |
 
 A `prompt` response carries `data.disposition` ∈ `started | queued |
 handled`. `handled` (an extension consumed it without running the agent) is

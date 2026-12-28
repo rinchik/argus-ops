@@ -69,6 +69,12 @@ export class ProfileOwnership {
       );
     }
     if (!this.fence.acquire(owner, nonce)) {
+      // A cooperating host CLI can hold the fence while the
+      // controller's journal is released. Being in use is a
+      // normal handoff condition, not a failed ownership state.
+      if (owner === 'browser' && this.fence.current()?.owner === 'cli') {
+        throw new TaskError('profile_in_use', 'profile is currently in use by the CLI');
+      }
       this.markUncertain('fence acquisition failed');
       throw new TaskError('fence_unavailable', 'cooperative fence rejected acquisition');
     }

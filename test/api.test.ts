@@ -8,7 +8,7 @@ import { runMigrations } from '../src/db/migrations.js';
 import { Store } from '../src/db/store.js';
 import { createLogger } from '../src/logging/logger.js';
 import { MetricsRegistry } from '../src/metrics/registry.js';
-import { createApiServer, type ReadinessChecks } from '../src/api/server.js';
+import { createApiServer, type ServiceStatus } from '../src/api/server.js';
 import {
   IngestService,
   type RecordMessageInput,
@@ -28,7 +28,7 @@ afterEach(async () => {
 interface Harness {
   store: Store;
   app: FastifyInstance;
-  readiness: { current: ReadinessChecks };
+  serviceStatus: { current: ServiceStatus };
 }
 
 async function makeHarness(opts: { token?: string } = {}): Promise<Harness> {
@@ -37,7 +37,7 @@ async function makeHarness(opts: { token?: string } = {}): Promise<Harness> {
   runMigrations(db, fts5);
   store = new Store(db, fts5);
   const metrics = new MetricsRegistry();
-  const readiness = {
+  const serviceStatus = {
     current: { database: 'ok' as const, pi: 'running' as const, discord: 'disabled' as const },
   };
   const instance = await createApiServer({
@@ -45,14 +45,14 @@ async function makeHarness(opts: { token?: string } = {}): Promise<Harness> {
     metrics,
     logger: createLogger({ level: 'fatal', service: 'test', sink: () => undefined }),
     token: opts.token,
-    readiness: () => readiness.current,
+    serviceStatus: () => serviceStatus.current,
     startedAtMs: Date.now() - 5_000,
   });
   app = instance;
-  return { store, app: instance, readiness };
+  return { store, app: instance, serviceStatus };
 }
 
-describe('api: health and readiness', () => {
+describe('api: health and service status', () => {
   it('reports health without authentication', async () => {
     const h = await makeHarness({ token: 'secret' });
     const res = await h.app.inject({ method: 'GET', url: '/v1/health' });
@@ -62,26 +62,12 @@ describe('api: health and readiness', () => {
     expect(body.uptime_seconds).toBeGreaterThanOrEqual(4);
   });
 
-  it('reports ready when all checks pass', async () => {
+  it('shows individual service states without blocking the overview', async () => {
     const h = await makeHarness();
-    const res = await h.app.inject({ method: 'GET', url: '/v1/ready' });
+    h.serviceStatus.current = { database: 'ok', pi: 'stopped', discord: 'error' };
+    const res = await h.app.inject({ method: 'GET', url: '/v1/overview' });
     expect(res.statusCode).toBe(200);
-    expect((res.json() as { ready: boolean }).ready).toBe(true);
-  });
-
-  it('reports not-ready with 503 when the pi process is stopped', async () => {
-    const h = await makeHarness();
-    h.readiness.current = { database: 'ok', pi: 'stopped', discord: 'disabled' };
-    const res = await h.app.inject({ method: 'GET', url: '/v1/ready' });
-    expect(res.statusCode).toBe(503);
-    expect((res.json() as { ready: boolean }).ready).toBe(false);
-  });
-
-  it('reports not-ready when discord is enabled but disconnected', async () => {
-    const h = await makeHarness();
-    h.readiness.current = { database: 'ok', pi: 'running', discord: 'error' };
-    const res = await h.app.inject({ method: 'GET', url: '/v1/ready' });
-    expect(res.statusCode).toBe(503);
+    expect((res.json() as { checks: ServiceStatus }).checks).toEqual(h.serviceStatus.current);
   });
 });
 
@@ -342,7 +328,7 @@ describe('api: web-chat write endpoints', () => {
       store: h.store,
       metrics: new MetricsRegistry(),
       logger: createLogger({ level: 'fatal', service: 'test', sink: () => undefined }),
-      readiness: () => h.readiness.current,
+      serviceStatus: () => h.serviceStatus.current,
       startedAtMs: Date.now(),
       ingest: new IngestService(
         taskOps,
