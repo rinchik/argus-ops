@@ -218,7 +218,7 @@ version, with a reviewed exact pin and compatibility check before attaching thei
       tests, corrected native and SSH pilots, backup rehearsal and config preflight all pass with
       Pi 1.12.0 (or the then-current reviewed stable release). Return a single verification handoff
       before 09.1b; do not stop after each synthetic child.
-- [x] **09.1a4 — Qualify the actual native deployment entry point and close launch blockers.**
+- [ ] **09.1a4 — Qualify the actual native deployment entry point and close launch blockers.**
       Closed at `2c9e523` (synthetic only). Gateway-only `uplink` network + exact-host SSH CONNECT
       splices, worker SSH ProxyCommand tunnel, worker-local endpoint adaptation, canonicalized
       credential-denying tool gate, missing-session rejection, `ARGUS_WORKSPACE_CONTAINER` cwd
@@ -323,6 +323,30 @@ version, with a reviewed exact pin and compatibility check before attaching thei
         selected model and resumed native session, clean release. Include the negative network
         and credential probes above. Run full synthetic gates, then return one handoff. No new
         phase or optional UI feature is needed for this launch checkpoint.
+
+      **Independent checkpoint at `a9ec648` — functional native smoke passed.** Actual Compose
+      chat and SSH, loopback endpoint adaptation, session continuation, and direct credential aliases
+      now pass. Two remaining acceptance failures require focused fixes before attaching live secrets:
+
+      - The two opt-in integration fixtures still send a fabricated `synthetic-session` ID for
+        new turns; the missing-session rejection now correctly rejects them. Update those test
+        fixtures to omit the ID for a fresh turn and retain the real-header continuation test.
+      - The credential gate permits recursive `grep` of `/run` and `/ssh`, both parents of private
+        key mounts, and permits a direct read of `/pi-profile/auth.json`. In the native synthetic
+        worker, UID 10002 can read both private keys and recursive grep of those allowed parents
+        finds them (only booleans checked, no key contents printed). Pi is spawned under that UID;
+        strings and path aliases alone do not isolate secrets. Enforce a canonical, bounded
+        allowlist at the safe read/grep/find/ls execution paths with no secret-containing parent
+        traversal or symlinks into denied roots. Mask profile credentials that are unnecessary for
+        local inference; keep actual SSH keys in the existing typed SSH execution boundary isolated
+        from model file access, and test credential denial from real Pi chat using synthetic marker
+        secrets (including parent traversal). State exact approvals and reviewed extension trust
+        explicitly; model-authored commands require the existing one-use policy. Complete the
+        existing native smoke and both opt-in integration tests after this change.
+
+      No other independent MVP feature work is needed. At 09.1b inspect the actual extension and
+      memory storage layout privately and make it compatible with the authoritative shared store;
+      the synthetic JSON memory fixture must not replace a real Markdown or other extension store.
 
 - [ ] **09.1b — Owner-controlled real attachment.** Execute the live portions of 09.1 only after
       09.1a1–a4 pass independent verification and the owner has notice before the private backup/

@@ -2,10 +2,10 @@
 
 [Master plan](../../plans/ARGUS_OPS_2_0_MASTER_PLAN.md) · [Task cards](../../backlog/PHASE_09_TASKS.md) · [Progress index](README.md)
 
-**Status:** native startup qualification verified; 09.1a4 remains open for actual deployment chat, SSH reachability and private credential isolation.
+**Status:** actual native deployment chat and SSH qualification passed. 09.1a4 remains open for focused credential isolation and opt-in integration fixture correction before live attachment.
 
 - Prerequisite: reopened Phase 4 integrated runtime gate and refreshed Phase 8 results.
-- First remaining card: 09.1a4 (focused final launch acceptance using the actual Compose overlay).
+- First remaining card: 09.1a4 (credential isolation and fresh-session integration fixtures only).
 - Validation: full gate exit 0 (backend 340, web 50, worker 97, relay 16, egress 11; 8 skipped), both opt-in synthetic real-Pi integrations pass, `scripts/native-smoke.sh` PASS (actual native overlay), pilot and SSH smoke PASS, two-domain backup/restore and rollback rehearsals PASS.
 - Deviations or blockers: real profile/memory/SSH compatibility and VPN access unproven by design; 09.1b–09.5 remain live-only. Docker address-pool exhaustion during pilot qualification was caused by orphaned native-smoke containers (cleanup missing `--env-file`); fixed in the smoke script. No Docker data was pruned by the agent.
 - Independently testable MVP wiring completed in this card: browser file (read-only; mutations approval-gated/denied), manual terminal and staged media through the worker; exact-approved SSH commands from Pi chat; validated session cwd; two-domain backup/restore.
@@ -270,3 +270,34 @@ Residual risks / next: real-profile attachment (09.1b) remains owner-controlled 
 unstarted: real Pi profile/extension storage compatibility, live Ollama endpoint, owner SSH
 scope, and VPN/TLS deployment are still unverified. File write/move/delete remain
 approval-gated/denied in the worker gate.
+
+### Independent native verification at `a9ec648`
+
+Reviewer `gpt-6.2-sol` (high reasoning, Codex). Pi reports 1.12.0 and remains the
+[latest stable upstream release](https://github.com/earendil-works/pi/releases/latest).
+The standard gate passed with 523 tests (8 skipped). Both `native-smoke.sh` and
+`check-native-config.sh` passed independently. The full native smoke now proves actual
+deployment chat, host-reachable synthetic local inference and SSH, nested session continuation,
+rejecting missing sessions, v2 login and negative network checks. This closes the previous routing
+and functional deployment blocker.
+
+Two opt-in native integration tests failed at their first submit because they still send a
+nonexistent placeholder session ID. The new behavior rejects that ID as intended. The test
+fixtures need to send no session ID for a fresh turn and retain the real-header continuation.
+In a disposable checkout the reviewer changed only the two test helpers: made the native-pipeline
+session ID optional and omitted the placeholder from approval-handoff. Both opt-in integrations
+then passed (2/2) through the isolated Compose wrapper. No runtime work is required for that fix.
+
+The earlier credential alias probes now deny. The built worker gate still returns `allow` for
+recursive `grep` of `/run` or `/ssh`, and for `read` of `/pi-profile/auth.json`. The disposable
+native worker execution UID could read its synthetic TLS and SSH key files; recursive grep of
+those allowed parents found each key. Only boolean results were inspected. No contents of any key
+or profile file were printed. The relevant acceptance still fails for credential isolation; the
+existing card records the two precise remaining implementation items, without adding a phase.
+
+Metadata-only owner-profile preflight confirmed the selected standard directory, session and
+resource directories, configuration files, and workspace exist. The actual memory store must be
+adapted using its real extension/storage format; the example synthetic JSON filename is absent.
+Existing credential-bearing configuration and resource symlinks require scoped private review at
+09.1b, preserving the authoritative data. No profile content, real SSH identity, inference endpoint
+or infrastructure was accessed or changed. No real mounts or deployment were started.
