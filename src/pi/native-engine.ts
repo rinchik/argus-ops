@@ -171,7 +171,8 @@ export class NativeEngine implements PiEngine {
       | 'terminal_close'
       | 'terminal_active'
       | 'media_stage'
-      | 'media_read',
+      | 'media_read'
+      | 'session_history',
     fields: Record<string, unknown>,
     timeoutMs = 15_000,
     requireOwnership = true,
@@ -215,7 +216,14 @@ export class NativeEngine implements PiEngine {
 
   /** Worker-discovered Pi sessions (09.0c1). */
   async discoverSessions(): Promise<
-    { id: string; title: string; status: 'idle' | 'running' | 'error'; messageCount: number }[]
+    {
+      id: string;
+      title: string;
+      status: 'idle' | 'running' | 'error';
+      messageCount: number;
+      cwd?: string;
+      updatedAt?: string;
+    }[]
   > {
     const response = await this.dispatchAndAwait('discover', {});
     const sessions = response['sessions'];
@@ -228,6 +236,8 @@ export class NativeEngine implements PiEngine {
         title: string;
         status: 'idle' | 'running' | 'error';
         messageCount: number;
+        cwd?: string;
+        updatedAt?: string;
       } =>
         typeof s === 'object' &&
         s !== null &&
@@ -275,6 +285,27 @@ export class NativeEngine implements PiEngine {
       true,
     );
     return response['record'] as { id: string; text: string; revision: number; updatedAt: string };
+  }
+
+  /** Bounded native JSONL history for one session (UI.2a). */
+  async sessionHistory(
+    sessionId: string,
+    options: { limit?: number; before?: string } = {},
+  ): Promise<Record<string, unknown> | null> {
+    try {
+      return await this.dispatchAndAwait(
+        'session_history',
+        {
+          sessionId,
+          ...(options.limit !== undefined ? { limit: options.limit } : {}),
+          ...(options.before !== undefined ? { before: options.before } : {}),
+        },
+        15_000,
+        false,
+      );
+    } catch {
+      return null;
+    }
   }
 
   /** Fork a session in the worker; returns the fork's new id. */

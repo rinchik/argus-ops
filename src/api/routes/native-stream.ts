@@ -35,6 +35,23 @@ export function registerNativeStreamRoutes(
     }
     let cursor = Number(query.after ?? '0');
     if (!Number.isInteger(cursor) || cursor < 0) cursor = 0;
+    // Bind the run to this ref: a bridge command for the run
+    // must name this session; a foreign run is rejected.
+    const bound = options.store
+      .listBridgeCommandsForRun(runId)
+      .some((command) => {
+        try {
+          const payload = JSON.parse(command.payload_json) as { sessionId?: unknown };
+          return payload.sessionId === session.native_id;
+        } catch {
+          return false;
+        }
+      });
+    if (!bound) {
+      return reply
+        .code(403)
+        .send({ error: { code: 'run_session_mismatch', message: 'run does not belong to session' } });
+    }
 
     reply.hijack();
     const raw = reply.raw;

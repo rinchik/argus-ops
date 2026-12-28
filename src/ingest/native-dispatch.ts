@@ -60,11 +60,15 @@ export class NativeDispatch {
       if (existing)
         return { taskId: existing, idempotent: true, nativeSessionId: session.native_id };
     }
+    // One durable Argus conversation per native ref, so turns in
+    // different native sessions never merge into web-default.
     const conversation =
-      input.conversationId && this.ops.getConversation(input.conversationId)
-        ? { id: input.conversationId }
-        : (this.ops.findConversation('web', 'web-default') ??
-          this.ops.createConversation({ source: 'web', channelId: 'web-default', guildId: null }));
+      this.ops.findConversation('web', `native:${input.nativeSessionRef}`) ??
+      this.ops.createConversation({
+        source: 'web',
+        channelId: `native:${input.nativeSessionRef}`,
+        guildId: null,
+      });
     const result = await this.ops.submit({
       conversationId: conversation.id,
       source: 'web',

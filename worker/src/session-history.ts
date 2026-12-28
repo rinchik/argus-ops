@@ -1,0 +1,112 @@
+import { readFileSync } from 'node:fs';
+import { resolveSessionFile } from './session-discovery.js';
+
+/**
+ * Bounded native JSONL history projection (UI.2a). Reads one
+ * worker-resolved session file and projects stable entry/parent
+ * links plus message content; never returns raw profile bytes
+ * beyond bounded, sanitized-by-shape message blocks. Malformed
+ * lines are skipped, preserving the rest of the history.
+ */
+export const MAX_HISTORY_ENTRIES = 200;
+export const MAX_HISTORY_CONTENT_CHARS = 20_000;
+
+export interface HistoryEntry {
+  readonly id: string;
+  readonly parentId: string | null;
+  readonly type: string;
+  readonly timestamp?: string;
+  role?: 'user' | 'assistant' | 'system' | 'tool';
+  content?: Record<string, unknown>[];
+  readonly name?: string;
+}
+
+export interface SessionHistory {
+  readonly sessionId: string;
+  readonly cwd?: string;
+  readonly leafId: string | null;
+  readonly entries: HistoryEntry[];
+  readonly hasMore: boolean;
+}
+
+function projectContent(value: unknown): Record<string, unknown>[] | undefined {
+  if (typeof value === 'string') {
+    return value
+      ? [{ type: 'text', text: value.slice(0, MAX_HISTORY_CONTENT_CHARS) }]
+      : undefined;
+  }
+  if (!Array.isArray(value)) return undefined;
+  const blocks: Record<string, unknown>[] = [];
+  let used = 0;
+  for (const block of value) {
+    if (typeof block !== 'object' || block === null) continue;
+    const copy: Record<string, unknown> = { ...(block as Record<string, unknown>) };
+    if (typeof copy['text'] === 'string' && used < MAX_HISTORY_CONTENT_CHARS) {
+      copy['text'] = copy['text'].slice(0, MAX_HISTORY_CONTENT_CHARS - used);
+      used += copy['text'].length;
+    }
+    blocks.push(copy);
+    if (blocks.length >= 50) break;
+  }
+  return blocks.length > 0 ? blocks : undefined;
+}
+
+export function readSessionHistory(
+  sessionDir: string,
+  sessionId: string,
+  options: { limit?: number; before?: string } = {},
+): SessionHistory | null {
+  const file = resolveSessionFile(sessionDir, sessionId);
+  if (!file) return null;
+  const limit = Math.min(Math.max(options.limit ?? 100, 1), MAX_HISTORY_ENTRIES);
+  const all: HistoryEntry[] = [];
+  let cwd: string | undefined;
+  try {
+    for (const line of readFileSync(file, 'utf8').split('\n').filter(Boolean)) {
+      let parsed: Record<string, unknown>;
+      try {
+        parsed = JSON.parse(line) as Record<string, unknown>;
+      } catch {
+        continue;
+      }
+      if (parsed['type'] === 'session' && typeof parsed['cwd'] === 'string') {
+        cwd = parsed['cwd'];
+      }
+      // The session header is metadata, not a history entry.
+      if (parsed['type'] === 'session') continue;
+      if (typeof parsed['id'] !== 'string') continue;
+      const entry: HistoryEntry = {
+        id: parsed['id'] as string,
+        parentId: typeof parsed['parentId'] === 'string' ? parsed['parentId'] : null,
+        type: typeof parsed['type'] === 'string' ? parsed['type'] : 'entry',
+        ...(typeof parsed['timestamp'] === 'string' ? { timestamp: parsed['timestamp'] } : {}),
+        ...(typeof parsed['name'] === 'string' ? { name: parsed['name'] } : {}),
+      };
+      if (entry.type === 'message' && typeof parsed['message'] === 'object' && parsed['message']) {
+        const message = parsed['message'] as Record<string, unknown>;
+        if (['user', 'assistant', 'system', 'tool'].includes(String(message['role']))) {
+          entry.role = message['role'] as HistoryEntry['role'];
+          const content = projectContent(message['content']);
+          if (content) entry.content = content;
+        }
+      }
+      all.push(entry);
+    }
+  } catch {
+    return null;
+  }
+  const leafId = all.at(-1)?.id ?? null;
+  let window = all;
+  if (options.before) {
+    const index = all.findIndex((entry) => entry.id === options.before);
+    if (index >= 0) window = all.slice(0, index);
+  }
+  const hasMore = window.length > limit;
+  return {
+    sessionId,
+    ...(cwd !== undefined ? { cwd } : {}),
+    leafId,
+    entries: window.slice(-limit),
+    hasMore,
+  };
+}

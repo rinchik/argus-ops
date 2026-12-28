@@ -101,6 +101,8 @@ export interface DiscoveredSessionRow {
   readonly messageCount: number;
   /** Stored cwd from the session header, when Pi recorded one. */
   readonly cwd?: string;
+  /** Last entry timestamp, when recorded. */
+  readonly updatedAt?: string;
 }
 
 /** Scan every nested .jsonl under `sessionDir`, sorted by header id. */
@@ -114,6 +116,9 @@ export function discoverSessionRows(sessionDir: string): DiscoveredSessionRow[] 
         .pop()
         ?.replace(/\.jsonl$/, '') ?? 'unknown';
     let cwd: string | undefined;
+    let name: string | undefined;
+    let firstUserText: string | undefined;
+    let updatedAt: string | undefined;
     let messageCount = 0;
     for (const line of readFileSync(file, 'utf8').split('\n').filter(Boolean)) {
       try {
@@ -121,21 +126,52 @@ export function discoverSessionRows(sessionDir: string): DiscoveredSessionRow[] 
           type?: string;
           id?: string;
           cwd?: string;
+          name?: unknown;
+          timestamp?: unknown;
+          role?: unknown;
+          content?: unknown;
+          message?: { role?: unknown; content?: unknown };
         };
+        if (typeof parsed.timestamp === 'string') updatedAt = parsed.timestamp;
         if (parsed.type === 'session') {
           if (typeof parsed.id === 'string') id = parsed.id;
           if (typeof parsed.cwd === 'string') cwd = parsed.cwd;
         }
-        if (parsed.type === 'message') messageCount += 1;
+        if (parsed.type === 'session_name' && typeof parsed.name === 'string' && parsed.name) {
+          name = parsed.name;
+        }
+        if (parsed.type === 'message') {
+          messageCount += 1;
+          if (!firstUserText && (parsed.message?.role === 'user' || parsed.role === 'user')) {
+            const content = parsed.message?.content ?? parsed.content;
+            if (typeof content === 'string' && content.trim()) firstUserText = content.trim();
+            else if (Array.isArray(content)) {
+              for (const block of content) {
+                if (
+                  typeof block === 'object' &&
+                  block !== null &&
+                  (block as { text?: unknown }).text
+                ) {
+                  firstUserText = String((block as { text: unknown }).text).trim();
+                  break;
+                }
+              }
+            }
+          }
+        }
       } catch {
         // Preserve history as-is; malformed lines are not matches.
       }
     }
-    rows.push(
-      cwd === undefined
-        ? { id, title: id, status: 'idle', messageCount }
-        : { id, title: id, status: 'idle', messageCount, cwd },
-    );
+    const title = name ?? (firstUserText ? firstUserText.slice(0, 80) : id);
+    rows.push({
+      id,
+      title,
+      status: 'idle',
+      messageCount,
+      ...(cwd !== undefined ? { cwd } : {}),
+      ...(updatedAt !== undefined ? { updatedAt } : {}),
+    });
   }
   return rows.sort((a, b) => a.id.localeCompare(b.id));
 }

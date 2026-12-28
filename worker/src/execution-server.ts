@@ -15,6 +15,7 @@ import { WorkerArtifactStager } from './artifact-transfer.js';
 import type { PiProcess } from './pi-process.js';
 import { forkSessionFile } from './session-fork.js';
 import { discoverSessionRows } from './session-discovery.js';
+import { readSessionHistory } from './session-history.js';
 import { discoverResources } from './resource-service.js';
 import { MemoryService } from './memory-service.js';
 import type { FileService } from './file-service.js';
@@ -191,7 +192,8 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         request.op !== 'terminal_close' &&
         request.op !== 'terminal_active' &&
         request.op !== 'media_stage' &&
-        request.op !== 'media_read'
+        request.op !== 'media_read' &&
+        request.op !== 'session_history'
       ) {
         sendJson(res, 501, { error: `operation '${request.op}' is not handled by the worker` });
         return;
@@ -203,6 +205,7 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         request.op !== 'list_models' &&
         request.op !== 'list_resources' &&
         request.op !== 'list_memory' &&
+        request.op !== 'session_history' &&
         !leaseHeld(request.epoch)
       ) {
         sendJson(res, 403, { error: 'ownership lease not held' });
@@ -229,6 +232,30 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
           epoch: request.epoch,
           op: 'list_resources',
           resources: discoverResources({ global: config.piAgentDir }),
+        });
+        return;
+      }
+      if (request.op === 'session_history') {
+        if (!config.piSessionDir) {
+          sendJson(res, 501, { error: 'session_history is not wired in this worker' });
+          return;
+        }
+        const history = readSessionHistory(config.piSessionDir, request.sessionId, {
+          ...(request.limit !== undefined ? { limit: request.limit } : {}),
+          ...(request.before !== undefined ? { before: request.before } : {}),
+        });
+        if (!history) {
+          sendJson(res, 404, { error: 'session not found' });
+          return;
+        }
+        journal.markDone(request.id, sha256Hex(raw));
+        sendJson(res, 200, {
+          protocolVersion: PROTOCOL_VERSION,
+          kind: 'response',
+          id: request.id,
+          epoch: request.epoch,
+          op: 'session_history',
+          ...history,
         });
         return;
       }

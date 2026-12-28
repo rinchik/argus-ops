@@ -72,15 +72,19 @@ export function registerNativeSessionRoutes(
     const match =
       (discovered ?? []).find((summary) => summary.id === row.native_id) ??
       files?.list().find((summary) => summary.id === row.native_id);
+    const discoveredRow = (discovered ?? []).find((summary) => summary.id === row.native_id) as
+      | { cwd?: string; updatedAt?: string; title?: string }
+      | undefined;
     return {
       ref: row.ref,
-      title: row.title,
+      title: row.title ?? discoveredRow?.title ?? null,
       projectScope: row.project_scope,
+      cwd: discoveredRow?.cwd ?? null,
       parentRef: row.parent_native_id ? refForNativeId(row.parent_native_id) : null,
       busy: row.busy === 1,
       messageCount: match?.messageCount ?? null,
       createdAt: row.created_at,
-      updatedAt: row.updated_at,
+      updatedAt: discoveredRow?.updatedAt ?? row.updated_at,
     };
   };
 
@@ -116,6 +120,32 @@ export function registerNativeSessionRoutes(
     const match =
       (discovered ?? []).find((summary) => summary.id === row.native_id) ??
       files?.list().find((summary) => summary.id === row.native_id);
+    if (options.engine) {
+      const query = new URL(req.url, 'http://localhost').searchParams;
+      const limit = Number.parseInt(query.get('limit') ?? '100', 10);
+      const before = query.get('before') ?? undefined;
+      const history = await options.engine.sessionHistory(row.native_id, {
+        ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}),
+        ...(before ? { before } : {}),
+      });
+      if (history) {
+        return {
+          ref: row.ref,
+          sessionId: history['sessionId'] ?? row.native_id,
+          cwd: history['cwd'] ?? null,
+          leafId: history['leafId'] ?? null,
+          entries: history['entries'] ?? [],
+          hasMore: history['hasMore'] ?? false,
+          messageCount: match?.messageCount ?? null,
+          usage: 'unknown',
+          source: 'native',
+          updatedAt: row.updated_at,
+        };
+      }
+      return reply.code(404).send({
+        error: { code: 'session_file_missing', message: 'session not found in worker' },
+      });
+    }
     // Usage is reported only when actually measured; otherwise
     // it is labeled unknown and never merged into Argus totals.
     return {

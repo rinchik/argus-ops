@@ -194,6 +194,14 @@ export const MediaReadRequestSchema = z.object({
   mediaId: idSchema,
 });
 
+export const SessionHistoryRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('session_history'),
+  sessionId: z.string().min(1).max(256),
+  limit: z.number().int().min(1).max(200).optional(),
+  before: z.string().min(1).max(256).optional(),
+});
+
 export const RunnerRequestSchema = z.discriminatedUnion('op', [
   RegisterRequestSchema,
   DiscoverRequestSchema,
@@ -222,6 +230,7 @@ export const RunnerRequestSchema = z.discriminatedUnion('op', [
   TerminalActiveRequestSchema,
   MediaStageRequestSchema,
   MediaReadRequestSchema,
+  SessionHistoryRequestSchema,
 ]);
 
 export type RunnerRequest = z.infer<typeof RunnerRequestSchema>;
@@ -235,6 +244,30 @@ const baseResponse = {
   epoch: epochSchema,
 };
 
+const HistoryEntrySchema = z.object({
+  id: z.string().min(1).max(256),
+  parentId: z.string().max(256).nullable(),
+  type: z.string().min(1).max(64),
+  timestamp: z.string().max(64).optional(),
+  role: z.enum(['user', 'assistant', 'system', 'tool']).optional(),
+  content: z
+    .array(z.object({ type: z.string().max(64) }).passthrough())
+    .max(50)
+    .optional(),
+  name: z.string().max(256).optional(),
+});
+
+export const SessionHistoryResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('session_history'),
+  sessionId: idSchema,
+  cwd: z.string().max(1024).optional(),
+  leafId: z.string().max(256).nullable(),
+  entries: z.array(HistoryEntrySchema).max(200),
+  hasMore: z.boolean(),
+});
+
+
 export const RegisterResponseSchema = z.object({
   ...baseResponse,
   op: z.literal('register'),
@@ -244,9 +277,11 @@ export const RegisterResponseSchema = z.object({
 
 export const DiscoveredSessionSchema = z.object({
   id: idSchema,
-  title: z.string().max(LIMITS.maxIdChars),
+  title: z.string().max(256),
   status: z.enum(['idle', 'running', 'error']),
   messageCount: z.number().int().nonnegative(),
+  cwd: z.string().max(1024).optional(),
+  updatedAt: z.string().max(64).optional(),
   digest: digestSchema.optional(),
 });
 
@@ -463,6 +498,7 @@ export const RunnerResponseSchema = z.discriminatedUnion('op', [
   TerminalActiveResponseSchema,
   MediaStageResponseSchema,
   MediaReadResponseSchema,
+  SessionHistoryResponseSchema,
 ]);
 
 export type RunnerResponse = z.infer<typeof RunnerResponseSchema>;

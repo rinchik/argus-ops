@@ -332,7 +332,13 @@ describe('worker session discovery (04.9e7c)', () => {
       ].join('\n'),
     );
     expect(discoverSessions(dir)).toEqual([
-      { id: 'header-1', title: 'header-1', status: 'idle', messageCount: 2 },
+      {
+        id: 'header-1',
+        title: 'hi',
+        status: 'idle',
+        messageCount: 2,
+        updatedAt: '2026-12-27T00:00:00Z',
+      },
     ]);
     expect(discoverSessions(join(dir, 'missing'))).toEqual([]);
   });

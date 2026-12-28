@@ -7,6 +7,7 @@ import { openDatabase } from '../src/db/connection.js';
 import { runMigrations } from '../src/db/migrations.js';
 import { Store } from '../src/db/store.js';
 import { appendEvent } from '../src/bridge/events.js';
+import { enqueueCommand } from '../src/bridge/commands.js';
 import { refForNativeId } from '../src/sessions/native-refs.js';
 import { MetricsRegistry } from '../src/metrics/registry.js';
 import { createLogger } from '../src/logging/logger.js';
@@ -57,6 +58,14 @@ describe('native session stream (05.3)', () => {
 
   it('replays events by cursor and emits a gap frame on a jump', async () => {
     const a = await makeApp();
+    enqueueCommand(store, {
+      id: 'cmd-r1',
+      runId: 'r1',
+      op: 'submit',
+      payloadJson: JSON.stringify({ sessionId: 'native-1' }),
+      epoch: 1,
+      ttlMs: 60_000,
+    });
     appendEvent(store, {
       runId: 'r1',
       cursor: 1,
