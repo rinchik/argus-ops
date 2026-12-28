@@ -31,7 +31,7 @@ services:
       ARGUS_BRIDGE_KEY_FILE: /run/bridge/bridge.key
       ARGUS_FENCE_DIR: /var/lib/argus/fence
       ARGUS_BRIDGE_IDENTITIES_FILE: /run/bridge/identities.json
-    volumes:
+    volumes: !override
       - pilot-data:/var/lib/argus
       - ./docker/pilot-fence:/var/lib/argus/fence
       - ./docker/certs/bridge:/run/bridge:ro

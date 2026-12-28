@@ -195,12 +195,18 @@ EOF
 
 # --- Preflight: assert the rendered topology before startup ---
 export ARGUS_API_BIND=127.0.0.1
+# Never let the base compose default fall back to the real
+# workspace: point HOST_WORKSPACE at the staged fixture and
+# assert the render below contains no host path.
+export HOST_WORKSPACE="$STAGE/docker/test-workspace"
 RENDERED=$(mktemp "${TMPDIR:-/tmp}/argus-pilot-config.XXXXXXXX")
 docker compose -p "$PROJECT" -f compose.yaml -f compose.pilot.yaml \
   --profile bridge config >"$RENDERED" 2>/dev/null \
   || { echo 'compose config failed' >&2; exit 1; }
 fail() { echo "preflight: $1" >&2; exit 1; }
 grep -Fq "$REPO" "$RENDERED" && fail 'rendered config references the live source tree'
+grep -Fq '/host-workspace' "$RENDERED" && fail 'rendered config mounts the host workspace'
+grep -Fq '/Volumes/Projects' "$RENDERED" && fail 'rendered config references the real host workspace'
 grep -Fq "$STAGE" "$RENDERED" || fail 'rendered config does not use the staging directory'
 grep -Fq 'docker.sock' "$RENDERED" && fail 'docker socket mounted'
 grep -Fq '0.0.0.0' "$RENDERED" && fail 'publishes on 0.0.0.0'
