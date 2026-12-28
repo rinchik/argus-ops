@@ -80,9 +80,9 @@ export function registerPiProfileRoutes(
             op: 'shutdown',
           }),
           epoch: current.epoch,
-          ttlMs: 10_000,
+          ttlMs: 180_000,
         });
-        const deadline = Date.now() + (options.shutdownTimeoutMs ?? 10_000);
+        const deadline = Date.now() + (options.shutdownTimeoutMs ?? 180_000);
         let status: string | undefined;
         while (Date.now() < deadline) {
           status = options.store.getBridgeCommand(commandId)?.status;
