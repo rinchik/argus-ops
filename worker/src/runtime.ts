@@ -59,11 +59,20 @@ export function prepareRuntimeAgentDir(
     }
     cpSync(source, target, { force: true });
   }
-  for (const sub of ['skills', 'extensions', 'prompts']) {
+  for (const sub of ['skills', 'extensions', 'prompts', 'npm']) {
     const source = join(profileDir, sub);
     const target = join(runtimeDir, sub);
     rmSync(target, { recursive: true, force: true });
     if (existsSync(source)) cpSync(source, target, { recursive: true, force: true });
+  }
+  // Git package checkouts (skills from git: packages) are
+  // large and the container has no egress to fetch them, so
+  // copy once when the runtime dir lacks them; the host CLI
+  // remains authoritative for package updates (09.1b).
+  const gitSource = join(profileDir, 'git');
+  const gitTarget = join(runtimeDir, 'git');
+  if (existsSync(gitSource) && !existsSync(gitTarget)) {
+    cpSync(gitSource, gitTarget, { recursive: true, force: true });
   }
   return runtimeDir;
 }

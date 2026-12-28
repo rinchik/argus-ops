@@ -243,6 +243,26 @@ describe('prepareRuntimeAgentDir (04.9e7a)', () => {
     expect(readFileSync(join(profile, 'models.json'), 'utf8')).toBe(source);
   });
 
+  it('copies the npm package tree and git checkouts into the runtime dir (09.1b)', async () => {
+    const { prepareRuntimeAgentDir } = await import('../src/runtime.js');
+    const profile = mkdtempSync(join(tmpdir(), 'argus-profile-'));
+    const runtime = join(profile, 'runtime-agent');
+    mkdirSync(join(profile, 'npm', 'node_modules', 'pi-memory'), { recursive: true });
+    writeFileSync(join(profile, 'npm', 'node_modules', 'pi-memory', 'index.js'), 'memory');
+    mkdirSync(join(profile, 'git', 'github.com', 'owner', 'pkg'), { recursive: true });
+    writeFileSync(join(profile, 'git', 'github.com', 'owner', 'pkg', 'SKILL.md'), 'skill');
+    prepareRuntimeAgentDir(profile, runtime);
+    expect(existsSync(join(runtime, 'npm', 'node_modules', 'pi-memory', 'index.js'))).toBe(true);
+    expect(existsSync(join(runtime, 'git', 'github.com', 'owner', 'pkg', 'SKILL.md'))).toBe(true);
+    // Git checkouts are copy-once: a later refresh must not
+    // clobber the runtime copy (large, offline-fetchable).
+    writeFileSync(join(runtime, 'git', 'github.com', 'owner', 'pkg', 'SKILL.md'), 'runtime');
+    prepareRuntimeAgentDir(profile, runtime);
+    expect(readFileSync(join(runtime, 'git', 'github.com', 'owner', 'pkg', 'SKILL.md'), 'utf8')).toBe(
+      'runtime',
+    );
+  });
+
   it('refresh removes stale resources and config absent from the profile (09.1a1)', async () => {
     const { prepareRuntimeAgentDir } = await import('../src/runtime.js');
     const profile = mkdtempSync(join(tmpdir(), 'argus-profile-'));
