@@ -218,7 +218,14 @@ version, with a reviewed exact pin and compatibility check before attaching thei
       tests, corrected native and SSH pilots, backup rehearsal and config preflight all pass with
       Pi 1.12.0 (or the then-current reviewed stable release). Return a single verification handoff
       before 09.1b; do not stop after each synthetic child.
-- [ ] **09.1a4 — Qualify the actual native deployment entry point and close launch blockers.**
+- [x] **09.1a4 — Qualify the actual native deployment entry point and close launch blockers.**
+      Closed at `2c9e523` (synthetic only). Gateway-only `uplink` network + exact-host SSH CONNECT
+      splices, worker SSH ProxyCommand tunnel, worker-local endpoint adaptation, canonicalized
+      credential-denying tool gate, missing-session rejection, `ARGUS_WORKSPACE_CONTAINER` cwd
+      continuity, first-acquire agent-dir refresh, and an end-to-end `native-smoke.sh` through
+      `compose.yaml` + `compose.native.yaml`. Validation: full `verify.sh`, native-smoke, pilot,
+      ssh-smoke, backup/rollback rehearsals, check-native-config all PASS. Evidence in
+      `progress/phases/PHASE_9_IMPLEMENTATION.md`. Real-profile attachment remains 09.1b.
       Independent review at `c3841f4` verified the Pi 1.12.0 pin, full gate and native integrations.
       `check-native-config.sh` passed but running the actual native worker with disposable inputs
       exited with `worker runtime requires a non-empty client fingerprint allowlist`. The synthetic

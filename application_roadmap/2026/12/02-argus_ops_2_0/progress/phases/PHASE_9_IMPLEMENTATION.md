@@ -228,3 +228,45 @@ Prior owner-authorized Docker cache/dangling-image cleanup left 115 GiB availabl
 VM, preserving all 67 tagged image references and all 30 volumes. Real-profile attachment remains
 pending. No runtime changes, actual profile or credential access, or live infrastructure changes by
 Codex in this review.
+
+### 09.1a4 completion — native deployment qualification (synthetic only)
+
+Implemented and closed at `2c9e523` (continuing from `f6c899c`). All proof used disposable
+synthetic fixtures (fake model, synthetic sshd, synthetic profile); no real profile, Ollama,
+credentials or infrastructure were touched.
+
+- Gateway-only `uplink` network (non-internal) joined only by `pi-egress`; worker stays on
+  internal `execution`/`worker-egress`. HTTP-inspected authorities take precedence; raw TCP
+  CONNECT splices are allowed only for exact `EGRESS_ALLOWED_SSH_HOSTS` host:port pairs.
+  Worker-side SSH `ProxyCommand` tunnel (`worker/src/ssh-proxy.ts`) keeps credentials in the
+  worker probe runner, never in Pi.
+- Worker runtime rewrites host-loopback provider `baseUrl`s to the gateway host only for
+  allowlisted `WORKER_PROVIDER_ENDPOINTS`, in the worker-local agent-dir copy only.
+- Tool gate canonicalizes paths (dot segments, double slashes, `..`, percent-encoding, `~`,
+  symlink resolution) and denies credential roots (`/run/certs`, `/ssh/keys`, `/pi-fence`,
+  `/pi-journal`, `/proc`, `/sys`), secrets, the Docker socket, private-key paths, and
+  `env`/`printenv`/secret environment names; `/ssh/targets.json` is the sole readable SSH
+  metadata exception.
+- Missing requested session IDs reject with `requested session not found` instead of silently
+  starting a new session; fresh turns omit `sessionId` and the runner protocol schema now
+  accepts omission. Workspace mount target, `WORKER_PI_CWD` and allowed cwds derive from
+  `ARGUS_WORKSPACE_CONTAINER` (default `/workspace`) for canonical host-path continuity.
+  Runtime agent dir refreshes after first ownership/fence verification.
+- `scripts/native-smoke.sh` now proves the full flow through actual `compose.yaml` +
+  `compose.native.yaml` (`--profile bridge`): v2 login/origin enforcement, ownership,
+  worker-authoritative model/session discovery, resuming a nested
+  `/Volumes/Projects/workspace` session (stored and new turns), SSH health and
+  exact-approved commands from chat, denial of unapproved commands and credential aliases,
+  approval/denied `/v1/ssh/diagnostics`, missing-session `404`, and direct/management/
+  undeclared-tunnel network denials.
+
+Validation (all synthetic): `./scripts/verify.sh` PASS; `scripts/native-smoke.sh` PASS;
+`scripts/pilot-smoke.sh` PASS; `scripts/ssh-smoke.sh` PASS; `scripts/backup-rehearsal.sh`
+PASS; `scripts/rollback-rehearsal.sh` PASS; `scripts/check-native-config.sh` PASS.
+`scripts/preflight.sh` correctly fails without owner `.env` configuration — that is the
+expected 09.1b entry gate, not a defect.
+
+Residual risks / next: real-profile attachment (09.1b) remains owner-controlled and
+unstarted: real Pi profile/extension storage compatibility, live Ollama endpoint, owner SSH
+scope, and VPN/TLS deployment are still unverified. File write/move/delete remain
+approval-gated/denied in the worker gate.
