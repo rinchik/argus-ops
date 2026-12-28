@@ -310,6 +310,19 @@ interface ErrorBody {
   error: { code: string; message: string };
 }
 
+/** Local (no-auth) request addresses: loopback, plus the
+ *  Docker Desktop host-gateway address. Host-published ports
+ *  are forwarded by the Docker Desktop VM, so requests from
+ *  the host's loopback arrive with the gateway IP as the
+ *  socket peer — the only published path is still the
+ *  host's loopback bind. */
+export function isLocalAddress(addr: string, gatewayAddresses: readonly string[]): boolean {
+  if (addr === '') return true; // test inject without a socket address
+  if (addr === '127.0.0.1' || addr === '::1' || addr.startsWith('::ffff:127.')) return true;
+  const bare = addr.startsWith('::ffff:') ? addr.slice('::ffff:'.length) : addr;
+  return gatewayAddresses.includes(bare);
+}
+
 export async function createApiServer(options: ApiServerOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
 
@@ -320,12 +333,19 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     done(null, body),
   );
 
-  const isLoopbackRequest = (req: FastifyRequest): boolean => {
-    const addr = req.socket.remoteAddress ?? '';
-    return (
-      addr === '127.0.0.1' || addr === '::1' || addr.startsWith('::ffff:127.') || addr === '' // test inject without a socket address: treat as local
-    );
-  };
+  // Resolve the host-gateway address once: Docker Desktop
+  // forwards loopback-published ports from this peer, so it
+  // is a local caller for the no-auth (legacy) guard.
+  let gatewayAddresses: string[] = [];
+  try {
+    const { lookup } = await import('node:dns/promises');
+    const resolved = await lookup('host.docker.internal', { all: true, verbatim: true });
+    gatewayAddresses = resolved.map((entry) => entry.address);
+  } catch {
+    // No host gateway (plain loopback / tests): loopback only.
+  }
+  const isLoopbackRequest = (req: FastifyRequest): boolean =>
+    isLocalAddress(req.socket.remoteAddress ?? '', gatewayAddresses);
 
   const requireAuth = async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
     // Fail closed off-loopback: without a configured token there is no

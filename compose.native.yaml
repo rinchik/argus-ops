@@ -18,12 +18,12 @@
 #   - pi-worker: profile read-only except the sessions and
 #     memory subtrees; fence read-only; journal writable;
 #     SSH credential dir read-only; project roots read-only.
-#   - Only argus publishes a host port, on the configured
-#     bind (loopback by default; a VPN interface IP only
-#     with ARGUS_API_ALLOWED_HOSTS + v2 login). The browser
-#     reaches Argus over the operator's existing private VPN
-#     ingress terminating HTTPS in front of loopback:8090;
-#     Host/Origin/CSRF and v2 sessions are enforced by Argus.
+#   - Only argus publishes a host port, on loopback by
+#     default. Local-only access, same as the Pi CLI
+#     harness: no browser login, session cookie or API
+#     token (ARGUS_AUTH_MODE=legacy). Host validation is
+#     enforced by Argus; the owner manages any VPN/remote
+#     ingress independently, outside this deployment.
 # No `name:` override: the native overlay merges into the
 # base `argus-ops` project so argus-data/argus-pi-config keep
 # the existing `argus-ops_*` volumes (history preservation).
@@ -50,7 +50,7 @@ services:
       ARGUS_BRIDGE_KEY_FILE: /run/certs/bridge/bridge.key
       ARGUS_BRIDGE_IDENTITIES_FILE: /run/certs/bridge/identities.json
       ARGUS_FENCE_DIR: /var/lib/argus/fence
-      ARGUS_AUTH_MODE: v2
+      ARGUS_AUTH_MODE: legacy
     volumes: !override
       - argus-data:/var/lib/argus
       - argus-pi-config:/var/lib/argus/pi-config
