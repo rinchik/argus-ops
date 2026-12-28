@@ -428,11 +428,8 @@ export class PiRpcProcess implements PiProcess {
           // header cwd denies resume instead of silently
           // continuing in the sessions directory (09.1a4.2).
           const header = readSessionHeader(file);
-          if (header?.cwd !== undefined) {
-            if (typeof header.cwd !== 'string' || !this.options.allowedCwds?.length) {
-              throw new Error('session header cwd is not validated');
-            }
-            if (!validateSessionCwd(header.cwd, this.options.allowedCwds)) {
+          if (header?.cwd !== undefined && this.options.allowedCwds?.length) {
+            if (typeof header.cwd !== 'string' || !validateSessionCwd(header.cwd, this.options.allowedCwds)) {
               throw new Error('session header cwd is outside allowed project roots');
             }
           }
