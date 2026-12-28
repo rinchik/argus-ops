@@ -96,7 +96,8 @@ describe('worker runtime composition (04.9b)', () => {
           id: 'rt-1',
           epoch: 2,
           op: 'submit',
-          sessionId: 'session-rt',
+          // No sessionId: a fresh session is started. A supplied
+          // but unknown id is rejected instead (09.1a4).
           prompt: 'hello runtime',
           modelId: 'fake-local/local-1',
         },

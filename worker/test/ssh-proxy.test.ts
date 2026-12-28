@@ -28,7 +28,7 @@ describe('ssh-proxy CONNECT helper (09.1a4)', () => {
     });
     const upstreamPort = await listen(upstream);
     proxy = createTcpServer((client: Socket) => {
-      let header = Buffer.alloc(0);
+      let header: Buffer<ArrayBufferLike> = Buffer.alloc(0);
       client.once('data', (chunk: Buffer) => {
         header = chunk;
         const end = header.indexOf('\r\n\r\n');
