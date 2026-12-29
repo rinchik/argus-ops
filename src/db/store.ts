@@ -255,6 +255,7 @@ export interface BridgeCommandRow {
   completed_at: string | null;
   response_digest: string | null;
   response_body: string | null;
+  error: string | null;
 }
 
 export interface BridgeEventRow {
@@ -1864,13 +1865,15 @@ export class Store {
     return result.changes > 0;
   }
 
-  /** Terminally reject a claimed/pending command without dispatch (stale epoch, uncertain). */
-  rejectBridgeCommand(id: string, workerId: string): boolean {
+  /** Terminally reject a claimed/pending command without dispatch (stale epoch, uncertain).
+   *  An optional sanitized reason is stored so callers can report
+   *  the actual failure instead of a bare expired status. */
+  rejectBridgeCommand(id: string, workerId: string, reason?: string): boolean {
     const result = this.db
       .prepare(
-        "UPDATE bridge_commands SET status = 'expired' WHERE id = ? AND (status = 'pending' OR (status = 'claimed' AND claimed_by = ?))",
+        "UPDATE bridge_commands SET status = 'expired', error = ? WHERE id = ? AND (status = 'pending' OR (status = 'claimed' AND claimed_by = ?))",
       )
-      .run(id, workerId);
+      .run(reason ? reason.slice(0, 500) : null, id, workerId);
     return result.changes > 0;
   }
 

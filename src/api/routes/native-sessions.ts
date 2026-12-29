@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Store } from '../../db/store.js';
+import { TaskError } from '../../core/errors.js';
 import { FileSessionManager } from '../../sessions/file-registry.js';
 import { refForNativeId } from '../../sessions/native-refs.js';
 import type { NativeEngine } from '../../pi/native-engine.js';
@@ -132,11 +133,32 @@ export function registerNativeSessionRoutes(
       const limit = Number.parseInt(query.get('limit') ?? '100', 10);
       const before = query.get('before') ?? undefined;
       const leafId = query.get('leafId') ?? undefined;
-      const history = await options.engine.sessionHistory(row.native_id, {
-        ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}),
-        ...(before ? { before } : {}),
-        ...(leafId ? { leafId } : {}),
-      });
+      const history = await options.engine
+        .sessionHistory(row.native_id, {
+          ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}),
+          ...(before ? { before } : {}),
+          ...(leafId ? { leafId } : {}),
+        })
+        .catch((error) => {
+          // sessionHistory returns null only for a genuinely
+          // missing file; timeouts/rejections must not be
+          // reported as a misleading 404 (CHAT_CORE_REPAIR C.1).
+          if (error instanceof TaskError && error.code === 'command_timeout') {
+            return reply.code(504).send({
+              error: {
+                code: 'history_timeout',
+                message: 'worker history request timed out; retry or start a new chat',
+              },
+            });
+          }
+          return reply.code(502).send({
+            error: {
+              code: 'history_failed',
+              message: error instanceof Error ? error.message : 'history request failed',
+            },
+          });
+        });
+      if (reply.sent) return;
       if (history) {
         return {
           ref: row.ref,
@@ -152,7 +174,11 @@ export function registerNativeSessionRoutes(
         };
       }
       return reply.code(404).send({
-        error: { code: 'session_file_missing', message: 'session not found in worker' },
+        error: {
+          code: 'session_file_missing',
+          message:
+            'session file not found in the Pi profile; this session cannot be resumed — start a new chat',
+        },
       });
     }
     // Usage is reported only when actually measured; otherwise

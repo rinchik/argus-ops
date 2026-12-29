@@ -189,8 +189,22 @@ export class RelayRuntime {
     }
     if (response.status !== 200) {
       // Worker rejected before (or uncertain about) the effect:
-      // terminal reject, never replay.
-      await this.options.bridge.reject(command.id, this.options.workerId, this.currentEpoch);
+      // terminal reject, never replay. Preserve the worker's
+      // sanitized error so the owning task reports the actual
+      // failure (missing file vs timeout vs rejected) promptly.
+      let reason: string | undefined;
+      try {
+        const parsed = JSON.parse(response.body) as { error?: unknown };
+        if (typeof parsed.error === 'string' && parsed.error) reason = parsed.error;
+      } catch {
+        // Unparseable rejection: bare expired status.
+      }
+      await this.options.bridge.reject(
+        command.id,
+        this.options.workerId,
+        this.currentEpoch,
+        reason,
+      );
       return;
     }
     const digest = createHash('sha256').update(response.body, 'utf8').digest('hex');

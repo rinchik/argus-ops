@@ -59,6 +59,10 @@ export class NativeEngine implements PiEngine {
   private readonly runnerConnected: () => boolean;
   private readonly commandTtlMs: number;
   private activeRunId: string | null = null;
+  /** Bridge command id for the active submit run, so a worker
+   *  rejection fails the wait immediately instead of stalling
+   *  until the 15-minute task timeout (CHAT_CORE_REPAIR C.2). */
+  private activeCommandId: string | null = null;
   private generation = 0;
   private readonly listeners = new Map<string, Set<(value: unknown) => void>>();
   private epoch = 1;
@@ -162,6 +166,7 @@ export class NativeEngine implements PiEngine {
         throw new TaskError('command_conflict', 'duplicate command id with a different body');
       }
       this.activeRunId = runId;
+      this.activeCommandId = commandId;
       this.generation += 1;
       return Promise.resolve({ disposition: 'queued' });
     } catch (error) {
@@ -238,7 +243,16 @@ export class NativeEngine implements PiEngine {
         return JSON.parse(row.response_body) as Record<string, unknown>;
       }
       if (row && row.status !== 'pending' && row.status !== 'claimed' && row.status !== 'started') {
-        throw new TaskError('command_rejected', `worker command ${op} was rejected`);
+        // Expired: the relay rejected the command. Surface the
+        // worker's stored reason; a missing session file is a
+        // distinct outcome from a timeout or generic rejection.
+        if (row.error?.includes('session not found')) {
+          throw new TaskError('session_not_found', `worker command ${op} rejected: session not found`);
+        }
+        throw new TaskError(
+          'command_rejected',
+          row.error ? `worker command ${op} was rejected: ${row.error}` : `worker command ${op} was rejected`,
+        );
       }
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
@@ -388,7 +402,10 @@ export class NativeEngine implements PiEngine {
     return typeof response['result'] === 'string' ? response['result'] : '';
   }
 
-  /** Bounded native JSONL history for one session (UI.2a). */
+  /** Bounded native JSONL history for one session (UI.2a).
+   *  Returns null only for a genuinely missing session file;
+   *  timeouts and other worker rejections throw so callers can
+   *  report the actual failure instead of a misleading 404. */
   async sessionHistory(
     sessionId: string,
     options: { limit?: number; before?: string; leafId?: string } = {},
@@ -405,8 +422,9 @@ export class NativeEngine implements PiEngine {
         15_000,
         false,
       );
-    } catch {
-      return null;
+    } catch (error) {
+      if (error instanceof TaskError && error.code === 'session_not_found') return null;
+      throw error;
     }
   }
 
@@ -543,6 +561,7 @@ export class NativeEngine implements PiEngine {
 
   async waitForSettled(timeoutMs: number): Promise<{ aborted: boolean }> {
     const runId = this.activeRunId;
+    const commandId = this.activeCommandId;
     const turnGeneration = this.generation;
     if (!runId) return { aborted: false };
     const deadline = Date.now() + timeoutMs;
@@ -553,12 +572,28 @@ export class NativeEngine implements PiEngine {
       if (this.activeRunId !== runId || this.generation !== turnGeneration) {
         throw new TaskError('stale_turn', 'settlement belongs to a superseded turn');
       }
+      // Fail fast on a terminal bridge rejection (worker 4xx/5xx
+      // or TTL expiry): the run can never settle, and waiting
+      // until the task timeout strands the single queue.
+      if (commandId) {
+        const command = this.store.getBridgeCommand(commandId);
+        if (command && command.status === 'expired') {
+          this.accumulatedText = '';
+          if (this.activeRunId === runId) this.activeRunId = null;
+          if (this.activeCommandId === commandId) this.activeCommandId = null;
+          throw new TaskError(
+            'run_rejected',
+            command.error ? `worker rejected the turn: ${command.error}` : 'worker rejected the turn',
+          );
+        }
+      }
       const { events, nextCursor } = pollEvents(this.store, runId, cursor, 200);
       cursor = nextCursor;
       for (const event of events) {
         if (event.type === 'run.error') {
           this.accumulatedText = '';
           if (this.activeRunId === runId) this.activeRunId = null;
+          if (this.activeCommandId === commandId) this.activeCommandId = null;
           throw new TaskError('run_error', 'run failed on the worker');
         }
         if (event.type === 'run.delta') {
@@ -579,10 +614,12 @@ export class NativeEngine implements PiEngine {
           this.accumulatedText = '';
           this.emit('event', mapBridgeEvent(event.type, event.payload_json));
           if (this.activeRunId === runId) this.activeRunId = null;
+          if (this.activeCommandId === commandId) this.activeCommandId = null;
           return { aborted: false };
         }
         if (event.type === 'run.aborted') {
           if (this.activeRunId === runId) this.activeRunId = null;
+          if (this.activeCommandId === commandId) this.activeCommandId = null;
           return { aborted: true };
         }
         // Live-only stream events (thinking, tool-call construction,

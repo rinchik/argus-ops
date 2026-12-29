@@ -38,6 +38,7 @@ export interface BridgeClient {
     commandId: string,
     workerId: string,
     epoch: number,
+    reason?: string,
   ): Promise<{ status: number; body: string }>;
   appendEvent(input: {
     runId: string;
@@ -135,14 +136,14 @@ export function createBridgeClient(config: RelayConfig): BridgeClient {
         body: { commandId, workerId, epoch, responseDigest, responseBody },
       });
     },
-    async reject(commandId, workerId, epoch) {
+    async reject(commandId, workerId, epoch, reason) {
       return tlsRequest({
         url: `${config.bridgeUrl}/bridge/commands/reject`,
         method: 'POST',
         certFile: config.bridgeClientCertFile,
         keyFile: config.bridgeClientKeyFile,
         caFile: config.bridgeCaFile,
-        body: { commandId, workerId, epoch },
+        body: { commandId, workerId, epoch, ...(reason ? { reason } : {}) },
       });
     },
     async appendEvent(input) {

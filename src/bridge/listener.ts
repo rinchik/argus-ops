@@ -7,6 +7,7 @@ import type { Store } from '../db/store.js';
 import { parseRequest } from '../../shared/runner-protocol/dist/index.js';
 import { ackCommand, claimCommand, completeCommand, payloadDigest } from './commands.js';
 import { appendEvent } from './events.js';
+import { redactText } from '../logging/redact.js';
 
 export interface BridgeConfig {
   readonly enabled: boolean;
@@ -219,7 +220,11 @@ export function createBridgeListener(store: Store, config: BridgeConfig, logger:
           if (path === '/bridge/commands/reject') {
             const ok =
               typeof body['commandId'] === 'string' &&
-              store.rejectBridgeCommand(body['commandId'], workerId);
+              store.rejectBridgeCommand(
+                body['commandId'],
+                workerId,
+                typeof body['reason'] === 'string' ? redactText(body['reason']) : undefined,
+              );
             sendJson(
               res,
               ok ? 200 : 409,

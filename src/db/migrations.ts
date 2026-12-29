@@ -394,6 +394,17 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 14,
+    name: 'bridge-command-rejection-reason',
+    up(db) {
+      // Sanitized worker rejection reason (CHAT_CORE_REPAIR C.1/C.2):
+      // lets callers distinguish a missing session file from a
+      // worker timeout or rejected operation instead of a bare
+      // 'expired' status. Existing rows keep NULL.
+      db.exec(`ALTER TABLE bridge_commands ADD COLUMN error TEXT;`);
+    },
+  },
 ];
 
 export interface MigrationResult {

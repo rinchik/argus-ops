@@ -59,6 +59,25 @@ describe('NativeEngine synthetic bridge (03.6)', () => {
     expect(seen).toContain('agent_settled');
   });
 
+  it('fails fast when the bridge command is rejected instead of stalling', async () => {
+    const s = freshStore();
+    const engine = new NativeEngine({ store: s, synthetic: true, runnerConnected: () => true });
+    await engine.prompt('doomed turn');
+    const rows = (
+      s as unknown as {
+        db: { prepare: (sql: string) => { all: () => { id: string }[] } };
+      }
+    )
+      .db.prepare("SELECT id FROM bridge_commands WHERE op = 'submit' ORDER BY created_at DESC LIMIT 1")
+      .all();
+    expect(rows.length).toBe(1);
+    // Reject as the relay would on a worker 502, reason preserved.
+    const started = Date.now();
+    s.rejectBridgeCommand(rows[0]!.id, 'fake-worker', 'requested session not found');
+    await expect(engine.waitForSettled(5_000)).rejects.toThrow(/requested session not found/);
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
   it('abort settles as aborted', async () => {
     const s = freshStore();
     const fake = new FakeRelayWorker(s);
