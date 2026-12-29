@@ -20,6 +20,7 @@ function respond(cmd, data, success = true) {
   );
 }
 
+let thinkingLevel = 'off';
 rl.on('line', (line) => {
   let cmd;
   try {
@@ -31,6 +32,7 @@ rl.on('line', (line) => {
     case 'get_state':
       respond(cmd, {
         sessionId: 'synthetic-session-1',
+        thinkingLevel,
         sessionFile: '/fake/session.jsonl',
         model: { provider: 'synthetic-local', id: 'local-1', baseUrl: 'http://127.0.0.1:11434/v1' },
       });
@@ -42,6 +44,7 @@ rl.on('line', (line) => {
       respond(cmd, { cancelled: false });
       break;
     case 'set_model':
+      thinkingLevel = 'off';
       respond(cmd, { provider: cmd.provider, id: cmd.modelId });
       break;
     case 'clear_queue':
@@ -93,7 +96,8 @@ rl.on('line', (line) => {
       process.stdout.write(JSON.stringify({ type: 'agent_settled' }) + '\n');
       break;
     case 'set_thinking_level':
-      respond(cmd, {});
+      thinkingLevel = cmd.level;
+      respond(cmd, {}, typeof cmd.level === 'string');
       break;
     case 'get_commands':
       respond(cmd, {

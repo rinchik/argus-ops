@@ -93,6 +93,9 @@ describe('PiRpcProcess (04.1)', () => {
       runId: 'run-first',
       sessionId: 'synthetic-session-1',
       prompt: 'first turn',
+      provider: 'synthetic-local',
+      modelId: 'local-1',
+      thinkingLevel: 'high',
       epoch: 1,
     });
     expect(outcome.sessionId).toBe('synthetic-session-1');
@@ -117,7 +120,7 @@ describe('PiRpcProcess (04.1)', () => {
     // unknown id they reject instead of hitting the wrong session.
     await expect(
       proc.sessionCommand!('synthetic-session-1', { type: 'get_state' }),
-    ).resolves.toMatchObject({ sessionId: 'synthetic-session-1' });
+    ).resolves.toMatchObject({ sessionId: 'synthetic-session-1', thinkingLevel: 'high' });
     await expect(
       proc.sessionCommand!('some-other-unsaved-id', { type: 'get_state' }),
     ).rejects.toThrow('requested session not found');
