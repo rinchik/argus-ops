@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useGlobalKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { SessionSidebar } from "./SessionSidebar";
 import { ChatWindow } from "./ChatWindow";
@@ -61,6 +61,7 @@ import type { SessionStatsInfo } from "@/lib/pi-types";
 import type { FileViewerState } from "@/lib/file-viewer-state";
 import type { ToolEntry } from "@/lib/tool-presets";
 import { getSessionFamily } from "@/lib/session-family";
+import { fetchSessionHistory, listNativeSessions, renameNativeSession } from "@/argus-api";
 import { getLastSettingsSection, type SettingsSection } from "@/lib/settings-navigation";
 
 type SessionCopyField = "file" | "id" | "projectDir" | "gitBranch" | "gitWorktree";
@@ -78,8 +79,9 @@ function parkedNewSessionDraftKey(cwd: string): string {
 }
 
 export function AppShell() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
+  const navigate = useNavigate();
+  const router = { replace: (url: string, _opts?: unknown) => navigate(url, { replace: true }) };
+  const [searchParams] = useSearchParams();
   const [initialNavigation, setInitialNavigation] = useState(() => getInitialNavigation(searchParams));
   // Keep the system-theme subscription mounted for the lifetime of the app.
   useTheme();
@@ -570,36 +572,18 @@ export function AppShell() {
     setInitialCwdStatus("validating");
     setInitialCwdError(null);
 
-    void fetch("/api/cwd/validate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ cwd: requestedCwd }),
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        const data = await response.json().catch(() => ({})) as { cwd?: string; error?: string };
-        if (!response.ok || !data.cwd) {
-          throw new Error(data.error ?? `HTTP ${response.status}`);
-        }
-
-        // The sidebar will notify us when it adopts this cwd. Avoid remounting
-        // the just-created empty chat during that initial synchronization.
-        suppressCwdBumpRef.current = true;
-        const draftId = `initial:${requestedCwd}`;
-        setNewSessionDraftId(draftId);
-        activeNewSessionDraftKeyRef.current = `new:${draftId}:${data.cwd}`;
-        setNewSessionCwd(data.cwd);
-        setInitialCwdStatus("ready");
-        if (!new URLSearchParams(window.location.search).get("cwd")) {
-          router.replace(`?cwd=${encodeURIComponent(data.cwd)}`, { scroll: false });
-        }
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        setInitialCwdError(error instanceof Error ? error.message : String(error));
-        setInitialCwdStatus("error");
-      });
-
+    // Argus: cwd is a display/project label; the worker enforces
+    // approved roots at execution. No second trust prompt.
+    const data = { cwd: requestedCwd };
+    suppressCwdBumpRef.current = true;
+    const draftId = `initial:${requestedCwd}`;
+    setNewSessionDraftId(draftId);
+    activeNewSessionDraftKeyRef.current = `new:${draftId}:${data.cwd}`;
+    setNewSessionCwd(data.cwd);
+    setInitialCwdStatus("ready");
+    if (!new URLSearchParams(window.location.search).get("cwd")) {
+      router.replace(`?cwd=${encodeURIComponent(data.cwd)}`, { scroll: false });
+    }
     return () => controller.abort();
   }, [initialNavigation, router]);
 
@@ -649,9 +633,9 @@ export function AppShell() {
       adopt({ sessions: sessionCatalog });
       return;
     }
-    void fetch("/api/sessions")
-      .then((r) => (r.ok ? (r.json() as Promise<{ sessions: SessionInfo[] }>) : null))
-      .then(adopt)
+    void listNativeSessions()
+      .then((sessions) => adopt({ sessions }))
+      .catch(() => undefined)
       .catch(() => {
         // Network hiccup: keep the remembered session for a later retry.
       });
@@ -818,10 +802,9 @@ export function AppShell() {
   // handleCwdChange relies on. Hydrate it from the session list so switching
   // worktrees right after creating a session doesn't close the chat.
   const hydrateSelectedSession = useCallback((sessionId: string) => {
-    void fetch("/api/sessions", { cache: "no-store" })
-      .then((r) => (r.ok ? (r.json() as Promise<{ sessions: SessionInfo[] }>) : null))
-      .then((d) => {
-        const full = d?.sessions.find((s) => s.id === sessionId);
+    void listNativeSessions()
+      .then((sessions) => {
+        const full = sessions.find((s: SessionInfo) => s.id === sessionId);
         if (!full) return;
         setSelectedSession((prev) => (
           prev?.id === sessionId
@@ -841,10 +824,9 @@ export function AppShell() {
       return;
     }
     try {
-      const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}`, { cache: "no-store" });
-      const data = await response.json() as { info?: SessionInfo; error?: string };
-      if (!response.ok || !data.info) throw new Error(data.error ?? `HTTP ${response.status}`);
-      handleSelectSession(data.info);
+      const info = (await listNativeSessions()).find((s) => s.id === sessionId);
+      if (!info) throw new Error("session not found");
+      handleSelectSession(info);
     } catch (error) {
       console.error("[pi-web] failed to open session:", error instanceof Error ? error.message : error);
     }
@@ -941,21 +923,18 @@ export function AppShell() {
     setAutoNameStatus({ kind: "naming" });
 
     try {
-      const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/auto-name`, {
-        method: "POST",
-      });
-      const body = (await response.json().catch(() => ({}))) as { title?: string; error?: string };
-      if (!response.ok || !body.title) {
-        throw new Error(body.error || `HTTP ${response.status}`);
-      }
-
-      const title = body.title.trim();
+      const title = (selectedSession?.firstMessage ?? '').trim().slice(0, 80) || 'Untitled session';
+      await renameNativeSession(sessionId, title);
       setRefreshKey((key) => key + 1);
       if (activeSessionIdRef.current !== sessionId) return;
-      setSelectedSession((current) => current?.id === sessionId ? { ...current, name: title } : current);
-      setSessionStats((current) => current?.sessionId === sessionId ? { ...current, sessionName: title } : current);
-      setAutoNameStatus({ kind: "success" });
-      autoNameTimerRef.current = setTimeout(() => setAutoNameStatus({ kind: "idle" }), 1800);
+      setSelectedSession((current) =>
+        current?.id === sessionId ? { ...current, name: title } : current,
+      );
+      setSessionStats((current) =>
+        current?.sessionId === sessionId ? { ...current, sessionName: title } : current,
+      );
+      setAutoNameStatus({ kind: 'success' });
+      autoNameTimerRef.current = setTimeout(() => setAutoNameStatus({ kind: 'idle' }), 1800);
     } catch (error) {
       if (activeSessionIdRef.current !== sessionId) return;
       const message = error instanceof Error ? error.message : String(error);
@@ -1091,13 +1070,17 @@ export function AppShell() {
     });
   }, [fileTabs, terminalTabs]);
 
-  const handleViewFullHistory = useCallback(() => {
+  const handleViewFullHistory = useCallback(async () => {
     if (!selectedSession) return;
-    window.open(
-      `/api/sessions/${encodeURIComponent(selectedSession.id)}/export?inline=1`,
-      "_blank",
-      "noopener,noreferrer",
-    );
+    try {
+      const history = await fetchSessionHistory(selectedSession.id, { limit: 200 });
+      const blob = new Blob([JSON.stringify(history, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener,noreferrer");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) {
+      console.error("[argus] history export failed:", error);
+    }
   }, [selectedSession]);
 
   // Show chat area if a session is selected, or if we have a cwd to start a new session in
@@ -1114,53 +1097,24 @@ export function AppShell() {
   const showPlaceholder = initialSessionRestored && !showChat;
 
   useEffect(() => {
-    setProjectTrust(null);
+    // Local loopback deployment: project roots are approved at the
+    // worker; the browser shows no separate trust gate.
+    setProjectTrust(projectTrustCwd ? { requiresTrust: false, trusted: true } : null);
     setProjectTrustDialogOpen(false);
     setProjectTrustError(null);
-    if (!projectTrustCwd) return;
-
-    const controller = new AbortController();
-    fetch(`/api/project-trust?cwd=${encodeURIComponent(projectTrustCwd)}`, {
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        const data = await response.json() as ProjectTrustStatus & { error?: string };
-        if (!response.ok || data.error) throw new Error(data.error ?? `HTTP ${response.status}`);
-        setProjectTrust(data);
-      })
-      .catch((error) => {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-        console.error("Failed to load project trust:", error);
-      });
-    return () => controller.abort();
   }, [projectTrustCwd]);
 
   const handleTrustProject = useCallback(async () => {
-    if (!projectTrustCwd || projectTrustBusy) return;
-    setProjectTrustBusy(true);
-    setProjectTrustError(null);
-    try {
-      const response = await fetch("/api/project-trust", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cwd: projectTrustCwd }),
-      });
-      const data = await response.json() as ProjectTrustStatus & { error?: string };
-      if (!response.ok || data.error) throw new Error(data.error ?? `HTTP ${response.status}`);
-      setProjectTrust(data);
-      setProjectTrustDialogOpen(false);
-      setModelsRefreshKey((key) => key + 1);
-      setSessionKey((key) => key + 1);
-    } catch (error) {
-      setProjectTrustError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setProjectTrustBusy(false);
-    }
-  }, [projectTrustBusy, projectTrustCwd]);
+    if (!projectTrustCwd) return;
+    setProjectTrust({ requiresTrust: false, trusted: true });
+    setProjectTrustDialogOpen(false);
+    setModelsRefreshKey((key) => key + 1);
+    setSessionKey((key) => key + 1);
+  }, [projectTrustCwd]);
 
   const activeFileTab = fileTabs.find((tab) => tab.id === activeFileTabId) ?? null;
   const activeCwdName = activeCwd ? getFileName(activeCwd) || activeCwd : null;
-  const windowTitle = activeCwdName ? `${activeCwdName} - Pi Web` : "Pi Web";
+  const windowTitle = activeCwdName ? `${activeCwdName} - Argus Ops` : "Argus Ops";
 
   useEffect(() => {
     const syncWindowTitle = () => {

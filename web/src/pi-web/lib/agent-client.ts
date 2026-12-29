@@ -8,7 +8,7 @@ import {
   getSessionData,
   nativeOperation,
   submitNativeTask,
-} from './argus-api.js';
+} from '@/argus-api';
 
 export class AgentCommandError extends Error {
   constructor(

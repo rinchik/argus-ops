@@ -35,7 +35,7 @@ import {
   fetchAgentState,
   getSessionData,
   listNativeModels,
-} from "@/lib/argus-api";
+} from "@/argus-api";
 import { getToolExecutionProgress } from "@/lib/tool-execution-progress";
 import { updateExtensionWidgets } from "@/lib/extension-widgets";
 import {
@@ -1102,15 +1102,12 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     while (agentRunningRef.current && Date.now() - startedAt < PROMPT_SETTLE_MAX_MS) {
       if (runId !== undefined && promptRunIdRef.current !== runId) return;
       try {
-        {
-          const data = await fetchAgentState(sid) as { running?: boolean; state?: AgentStateResponse };
-          if (true) {
-          const state = data.state;
-          syncLiveModel(state);
-          if (!data.running || !state || (!state.isStreaming && !state.isPromptRunning)) {
-            await finishPromptWithoutStream(sid, runId);
-            return;
-          }
+        const data = await fetchAgentState(sid) as { running?: boolean; state?: AgentStateResponse };
+        const state = data.state;
+        syncLiveModel(state);
+        if (!data.running || !state || (!state.isStreaming && !state.isPromptRunning)) {
+          await finishPromptWithoutStream(sid, runId);
+          return;
         }
       } catch {
         // SSE remains the primary completion path.
@@ -1775,7 +1772,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         thinkingLevelMaps: {},
         thinkingLevelPins: {},
         modelScopeWarnings: [],
-        modelError: null,
+        modelError: undefined,
       };
       setModelNames(d.models);
       setModelError(d.modelError ?? null);

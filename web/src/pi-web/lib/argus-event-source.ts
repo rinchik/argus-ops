@@ -1,7 +1,7 @@
 // Argus event source for the donor AgentEventConnection (UI.3b).
 // Resolves the session's active run, opens the native-stream SSE
 // endpoint, and translates bridge RunEvents into donor event shapes.
-import { activeRunForSession } from './argus-api.js';
+import { activeRunForSession } from '@/argus-api';
 import type { AgentEventSourceLike } from './agent-event-connection.js';
 import type { AgentEventLike } from './agent-event-wire.js';
 

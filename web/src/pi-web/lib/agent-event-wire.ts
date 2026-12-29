@@ -5,7 +5,16 @@ export interface AgentEventLike {
   [key: string]: unknown;
 }
 
-export type ClientAssistantMessageEvent = Record<string, unknown> & { type: string };
+export interface ClientAssistantMessageEvent {
+  type: string;
+  contentIndex: number;
+  delta?: string;
+  content?: string;
+  id?: string;
+  toolName?: string;
+  toolCall: { id: string; name: string; arguments: Record<string, unknown> };
+  [key: string]: unknown;
+}
 export type ClientMessageUpdateEvent = AgentEventLike & {
   assistantMessageEvent: ClientAssistantMessageEvent;
 };
