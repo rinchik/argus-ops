@@ -35,7 +35,7 @@ WORKDIR /app
 # already installs it the same way. util-linux provides `script`
 # for the PTY terminal (06.3).
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends git util-linux \
+  && apt-get install -y --no-install-recommends bash git util-linux \
   && rm -rf /var/lib/apt/lists/*
 # Pi pin (09.1a1): @earendil-works/pi-coding-agent@1.12.0, the latest
 # stable security-patched release (fixes GHSA-rfgr-cjwv-66j6).
@@ -85,7 +85,7 @@ ENV NODE_ENV=production
 # Only the worker stage receives it.
 ARG OPENSSH_CLIENT_VERSION=1:9.2p1-2+deb12u10
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates curl git ripgrep util-linux "openssh-client=${OPENSSH_CLIENT_VERSION}" \
+  && apt-get install -y --no-install-recommends bash ca-certificates curl git ripgrep util-linux "openssh-client=${OPENSSH_CLIENT_VERSION}" \
   && ssh -V 2>&1 | grep -q 'OpenSSH_9.2p1' \
   && rm -rf /var/lib/apt/lists/*
 RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.12.0 \

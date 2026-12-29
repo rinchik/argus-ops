@@ -58,9 +58,14 @@ export class TerminalManager {
       return canonical === rootCanonical || canonical.startsWith(rootCanonical + sep);
     });
     if (!inside) throw new TerminalError('cwd outside allowed roots');
-    const child = spawn('script', ['-qec', '/bin/sh -i', '/dev/null'], {
+    // Prefer bash (real line editing: End/Home/arrows bind
+    // properly); dash prints raw escape sequences for keys
+    // it does not bind (P.3c).
+    const shell = existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh';
+    const child = spawn('script', ['-qec', `${shell} -i`, '/dev/null'], {
       cwd: canonical,
       stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, TERM: 'xterm-256color' },
     });
     const session: Session = {
       child,
