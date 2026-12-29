@@ -101,26 +101,22 @@ if (process.env.ARGUS_BROWSER_CHAT_EXPECTED && process.env.ARGUS_BROWSER_CHAT_PR
   await page.waitForSelector('.chat-input-textarea', { timeout: 10_000 });
   await page.locator('.chat-input-textarea').fill(prompt);
   await page.locator('.chat-input-textarea').press('Enter');
-  await page.waitForFunction(
-    (text) => document.querySelector('#root')?.textContent?.includes(text),
-    expected,
-    { timeout: 60_000 },
-  );
+  await page.getByText(expected, { exact: false }).first().waitFor({ timeout: 60_000 });
   check('chat: first prompt renders expected assistant reply in the UI', true);
-  // Second consecutive message in the same session.
+  // Second consecutive message in the same session. Wait for
+  // the Stop control to disappear first: until the previous
+  // run settles (reconcile tick), Enter would steer/queue
+  // instead of submitting a new task.
+  await page.getByRole('button', { name: 'Stop', exact: true }).first().waitFor({ state: 'hidden', timeout: 45_000 });
   await page.locator('.chat-input-textarea').fill(prompt);
   await page.locator('.chat-input-textarea').press('Enter');
-  await page.waitForTimeout(3_000);
-  const bodyAfterSecond = await page.locator('#root').innerText();
-  check('chat: second prompt accepted without an error notice', !/Run failed|worker rejected/i.test(bodyAfterSecond));
+  await page.getByText(expected, { exact: false }).first().waitFor({ timeout: 60_000 });
+  check('chat: second prompt accepted without an error notice', !/Run failed|worker rejected/i.test(await page.locator('#root').innerText()));
   // Reload: full history must load from the native session file.
-  await page.reload({ waitUntil: 'networkidle' });
+  // (load, not networkidle: the SSE stream stays open.)
+  await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('#root', { timeout: 10_000 });
-  await page.waitForFunction(
-    (text) => document.querySelector('#root')?.textContent?.includes(text),
-    expected,
-    { timeout: 30_000 },
-  );
+  await page.getByText(expected, { exact: false }).first().waitFor({ timeout: 30_000 });
   check('chat: assistant reply persists in history after reload', true);
   check('chat: no failed history requests', badHistory.length === 0, badHistory.join(' | '));
   check('chat: no failed /v1 requests during chat', failedRequests.length === 0, failedRequests.slice(0, 3).join(' | '));
