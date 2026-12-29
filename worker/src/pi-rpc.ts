@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JsonlFramer, encodeRecord, type RunEvent } from '@argus/runner-protocol';
@@ -93,28 +93,61 @@ function readDefaultTools(agentDir: string): string[] | undefined {
   return undefined;
 }
 
-function writeDefaultTools(agentDir: string, toolNames: string[]): void {
-  let current: Record<string, unknown> = {};
+/** Read settings.json, returning {} when absent/unreadable.
+ *  Unknown fields are preserved by callers via spread. */
+function readSettings(agentDir: string): Record<string, unknown> {
   try {
-    current = JSON.parse(readFileSync(settingsPath(agentDir), 'utf8')) as Record<string, unknown>;
+    const parsed = JSON.parse(readFileSync(settingsPath(agentDir), 'utf8')) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
   } catch {
-    // No settings file yet; create one with only the selection.
+    return {};
   }
-  writeFileSync(
-    settingsPath(agentDir),
-    JSON.stringify({ ...current, defaultTools: toolNames }, null, 2),
-  );
+}
+
+/** Atomic settings write: temp file in the same directory
+ *  then rename, so a crash never leaves a truncated
+ *  settings.json (P.2c). */
+function writeSettings(agentDir: string, next: Record<string, unknown>): void {
+  const target = settingsPath(agentDir);
+  const tmp = `${target}.tmp-${process.pid}`;
+  try {
+    writeFileSync(tmp, JSON.stringify(next, null, 2), { mode: 0o600 });
+    renameSync(tmp, target);
+  } catch (error) {
+    // The profile root is read-only in the deployed worker
+    // (only sessions/memory are writable): surface the real
+    // constraint instead of falsely reporting success.
+    throw new Error(
+      `settings.json is not writable in this deployment; edit it with the Pi CLI (underlying: ${
+        error instanceof Error ? error.message : 'write failed'
+      })`,
+    );
+  }
+}
+
+function writeDefaultTools(agentDir: string, toolNames: string[]): void {
+  writeSettings(agentDir, { ...readSettings(agentDir), defaultTools: toolNames });
 }
 
 function clearDefaultTools(agentDir: string): void {
-  let current: Record<string, unknown>;
-  try {
-    current = JSON.parse(readFileSync(settingsPath(agentDir), 'utf8')) as Record<string, unknown>;
-  } catch {
-    return;
-  }
+  const current = readSettings(agentDir);
+  if (!('defaultTools' in current)) return;
   delete current['defaultTools'];
-  writeFileSync(settingsPath(agentDir), JSON.stringify(current, null, 2));
+  writeSettings(agentDir, current);
+}
+
+/** Persist the Pi `enabledModels` pattern list. An empty list
+ *  removes the key so every model is enabled again (P.2c). */
+function writeEnabledModels(agentDir: string, patterns: string[]): void {
+  const current = readSettings(agentDir);
+  if (patterns.length === 0) {
+    delete current['enabledModels'];
+  } else {
+    current['enabledModels'] = patterns;
+  }
+  writeSettings(agentDir, current);
 }
 
 /** Cap tool results forwarded for live display; the session file
@@ -901,6 +934,22 @@ export class PiRpcProcess implements PiProcess {
           persisted: true,
           appliedOnNextStart: true,
           toolNames,
+        };
+      }
+      case 'set_enabled_models': {
+        const patterns = command['patterns'];
+        if (!Array.isArray(patterns) || patterns.some((p) => typeof p !== 'string')) {
+          throw new Error('set_enabled_models requires a patterns string array');
+        }
+        writeEnabledModels(
+          this.options.agentDir,
+          (patterns as string[]).slice(0, 200).map((p) => p.trim()).filter(Boolean),
+        );
+        return {
+          ok: true,
+          persisted: true,
+          appliedOnNextStart: true,
+          patterns: readSettings(this.options.agentDir)['enabledModels'] ?? [],
         };
       }
       case 'abort_compaction': {

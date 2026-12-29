@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -225,6 +225,35 @@ describe('PiRpcProcess sessionCommand', () => {
       tools: { name: string }[];
     };
     expect(tools.tools.map((t) => t.name)).toContain('read');
+    // set_enabled_models persists atomically, preserving
+    // unknown settings fields (P.2c).
+    mkdirSync(join(dir, 'agent'), { recursive: true });
+    writeFileSync(
+      join(dir, 'agent', 'settings.json'),
+      JSON.stringify({ defaultProvider: 'ollama', customField: 'keep-me' }),
+    );
+    const enabled = (await proc.sessionCommand!('synthetic-session-1', {
+      type: 'set_enabled_models',
+      patterns: ['ollama/*'],
+    })) as { patterns: string[] };
+    expect(enabled.patterns).toEqual(['ollama/*']);
+    const saved = JSON.parse(readFileSync(join(dir, 'agent', 'settings.json'), 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    expect(saved['defaultProvider']).toBe('ollama');
+    expect(saved['customField']).toBe('keep-me');
+    const cleared = (await proc.sessionCommand!('synthetic-session-1', {
+      type: 'set_enabled_models',
+      patterns: [],
+    })) as { patterns: unknown };
+    expect(cleared.patterns).toEqual([]);
+    expect(
+      JSON.parse(readFileSync(join(dir, 'agent', 'settings.json'), 'utf8')) as Record<
+        string,
+        unknown
+      >,
+    ).not.toHaveProperty('enabledModels');
     await expect(proc.sessionCommand!('synthetic-session-1', { type: 'bogus' })).rejects.toThrow(
       /unknown session command/,
     );
