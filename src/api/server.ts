@@ -570,6 +570,8 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
           modelCatalogProvider: () => options.nativeEngine!.listModelCatalog(),
           modelProvider: () => options.nativeEngine!.listModels(),
           resourceProviderAsync: () => options.nativeEngine!.listResources(),
+          setEnabledModelsProvider: (patterns: string[]) =>
+            options.nativeEngine!.setEnabledModels(patterns),
         }
       : {}),
     skills: options.skills ?? [],

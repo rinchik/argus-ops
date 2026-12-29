@@ -207,6 +207,7 @@ export class NativeEngine implements PiEngine {
       | 'media_stage'
       | 'media_read'
       | 'session_history'
+      | 'set_enabled_models'
       | 'search_history'
       | 'generate_title'
       | 'session_command'
@@ -431,6 +432,13 @@ export class NativeEngine implements PiEngine {
       if (error instanceof TaskError && error.code === 'session_not_found') return null;
       throw error;
     }
+  }
+
+  /** Persist the Pi enabledModels pattern list in the
+   *  worker (P.2c). Empty removes the key. */
+  async setEnabledModels(patterns: string[]): Promise<string[]> {
+    const response = await this.dispatchAndAwait('set_enabled_models', { patterns });
+    return (response['patterns'] ?? []) as string[];
   }
 
   /** Bounded search over all worker-visible native session

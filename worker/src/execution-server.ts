@@ -16,6 +16,7 @@ import type { PiProcess } from './pi-process.js';
 import { forkSessionFileAt } from './session-fork.js';
 import { archiveSessionFile, discoverSessionRows } from './session-discovery.js';
 import { searchSessionHistory } from './session-search.js';
+import { writeEnabledModels } from './pi-rpc.js';
 import { readSessionHistory } from './session-history.js';
 import { discoverResources } from './resource-service.js';
 import { loadProfileModelCatalog, modelInCatalog } from './profile-models.js';
@@ -215,6 +216,7 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         request.op !== 'media_read' &&
         request.op !== 'session_history' &&
         request.op !== 'search_history' &&
+        request.op !== 'set_enabled_models' &&
         request.op !== 'generate_title' &&
         request.op !== 'session_command'
       ) {
@@ -294,6 +296,29 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
           op: 'session_history',
           ...history,
         });
+        return;
+      }
+      if (request.op === 'set_enabled_models') {
+        // Worker-local settings write; no Pi process needed.
+        // Empty patterns remove the key (all models enabled).
+        try {
+          const patterns = request.patterns.slice(0, 200).map((p) => p.trim()).filter(Boolean);
+          writeEnabledModels(config.piAgentDir, patterns);
+          journal.markDone(request.id, sha256Hex(raw));
+          sendJson(res, 200, {
+            protocolVersion: PROTOCOL_VERSION,
+            kind: 'response',
+            id: request.id,
+            epoch: request.epoch,
+            op: 'set_enabled_models',
+            ok: true,
+            patterns,
+          });
+        } catch (error) {
+          sendJson(res, 502, {
+            error: error instanceof Error ? error.message : 'settings write failed',
+          });
+        }
         return;
       }
       if (request.op === 'search_history') {

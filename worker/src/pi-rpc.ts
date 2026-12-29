@@ -140,7 +140,7 @@ function clearDefaultTools(agentDir: string): void {
 
 /** Persist the Pi `enabledModels` pattern list. An empty list
  *  removes the key so every model is enabled again (P.2c). */
-function writeEnabledModels(agentDir: string, patterns: string[]): void {
+export function writeEnabledModels(agentDir: string, patterns: string[]): void {
   const current = readSettings(agentDir);
   if (patterns.length === 0) {
     delete current['enabledModels'];

@@ -1,6 +1,6 @@
 'use client';
 
-import { listNativeModels } from '@/argus-api';
+import { argusFetch, listNativeModels } from '@/argus-api';
 import type { EnabledModelsModelView, EnabledModelsProviderView } from '@/lib/enabled-models';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/hooks/useI18n';
@@ -68,18 +68,52 @@ const FAILURE_KEYS: Record<string, string> = {
   'project-scope': 'models.enabledProjectScope',
 };
 
-const ENABLED_MODELS_KEY = 'argus:enabled-models';
+/** Minimal glob matching for Pi enabledModels patterns
+ *  (`*`, `?`, `[...]`), case-insensitive, against
+ *  `provider/id` or bare `id` — mirroring Pi's resolver. */
+function globMatches(pattern: string, value: string): boolean {
+  let regex = '';
+  for (let i = 0; i < pattern.length; i += 1) {
+    const char = pattern[i];
+    if (char === '*') regex += '.*';
+    else if (char === '?') regex += '.';
+    else if (char === '[') {
+      const close = pattern.indexOf(']', i + 1);
+      if (close > i + 1) {
+        regex += pattern.slice(i, close + 1);
+        i = close;
+      } else {
+        regex += '\\[';
+      }
+    } else {
+      regex += char.replace(/[.+^${}()|\\]/g, '\\$&');
+    }
+  }
+  return new RegExp(`^${regex}$`, 'i').test(value);
+}
 
-function localEnabledView(
+function isPatternEnabled(
+  patterns: readonly string[] | undefined,
+  provider: string,
+  id: string,
+): boolean {
+  if (!patterns || patterns.length === 0) return true;
+  return patterns.some((p) => globMatches(p, `${provider}/${id}`) || globMatches(p, id));
+}
+
+function buildEnabledView(
   models: { id: string; provider: string; name: string }[],
+  patterns: readonly string[] | undefined,
 ): EnabledModelsView {
-  const disabled = new Set<string>(
-    JSON.parse(localStorage.getItem(ENABLED_MODELS_KEY) ?? '[]') as string[],
-  );
   const byProvider = new Map<string, EnabledModelsModelView[]>();
   for (const model of models) {
     const ref = `${model.provider}/${model.id}`;
-    const entry = { ref, id: model.id, name: model.name, enabled: !disabled.has(ref) };
+    const entry = {
+      ref,
+      id: model.id,
+      name: model.name,
+      enabled: isPatternEnabled(patterns, model.provider, model.id),
+    };
     byProvider.set(model.provider, [...(byProvider.get(model.provider) ?? []), entry]);
   }
   const providers: EnabledModelsProviderView[] = [...byProvider.entries()].map(
@@ -93,49 +127,56 @@ function localEnabledView(
   );
   return {
     allEnabled: providers.every((provider) => provider.enabledCount === provider.models.length),
-    patterns: null,
+    patterns: patterns ? [...patterns] : null,
     stalePatterns: [],
     enabledTotal: providers.reduce((sum, provider) => sum + provider.enabledCount, 0),
     availableTotal: providers.reduce((sum, provider) => sum + provider.models.length, 0),
     providers,
     scope: 'global',
-    settingsPath: 'local',
+    settingsPath: 'settings.json',
     editable: true,
   };
 }
 
-function applyEnabledMutation(view: EnabledModelsView, body: MutationBody): EnabledModelsView {
-  const disabled = new Set<string>(
-    JSON.parse(localStorage.getItem(ENABLED_MODELS_KEY) ?? '[]') as string[],
-  );
+/** Compute the next explicit pattern list from the current
+ *  view and a mutation: exact `provider/id` refs for every
+ *  enabled model, or [] (key removed) when all are enabled. */
+function nextPatterns(view: EnabledModelsView, body: MutationBody): string[] {
+  const enabled = new Set<string>();
+  for (const provider of view.providers) {
+    for (const model of provider.models) {
+      if (model.enabled) enabled.add(model.ref);
+    }
+  }
   if (body.op === 'models') {
     for (const ref of body.refs) {
-      if (body.enabled) disabled.delete(ref);
-      else disabled.add(ref);
+      if (body.enabled) enabled.add(ref);
+      else enabled.delete(ref);
     }
   } else if (body.op === 'provider') {
     for (const provider of view.providers) {
       if (provider.id !== body.provider) continue;
       for (const model of provider.models) {
-        if (body.enabled) disabled.delete(model.ref);
-        else disabled.add(model.ref);
+        if (body.enabled) enabled.add(model.ref);
+        else enabled.delete(model.ref);
       }
     }
-  } else if (body.op === 'clear' || body.op === 'prune') {
-    disabled.clear();
-  } else if (body.op === 'resync') {
-    // Renames are local-only; nothing persisted to resync.
+  } else if (body.op === 'clear') {
+    return [];
   }
-  localStorage.setItem(ENABLED_MODELS_KEY, JSON.stringify([...disabled]));
-  // Rebuild from the current view's models.
-  const models = view.providers.flatMap((provider) =>
-    provider.models.map((model) => ({
-      id: model.id,
-      provider: provider.id,
-      name: model.name,
-    })),
-  );
-  return localEnabledView(models);
+  // 'prune' / 'resync' keep the current enabled set; stale
+  // patterns are re-derived from the model list on reload.
+  const all = view.providers.flatMap((provider) => provider.models.map((model) => model.ref));
+  if (all.every((ref) => enabled.has(ref))) return [];
+  return [...enabled].sort();
+}
+
+async function saveEnabledPatterns(patterns: string[]): Promise<string[]> {
+  const data = await argusFetch<{ patterns: string[] }>('/v1/native-resources/enabled-models', {
+    method: 'POST',
+    body: JSON.stringify({ patterns }),
+  });
+  return data.patterns;
 }
 
 export function useEnabledModels(cwd?: string | null): EnabledModelsController {
@@ -148,15 +189,18 @@ export function useEnabledModels(cwd?: string | null): EnabledModelsController {
   const mutateRef = useRef<((key: string, body: MutationBody) => void) | null>(null);
 
   const [reloadKey, setReloadKey] = useState(0);
+  const modelsRef = useRef<{ id: string; provider: string; name: string }[]>([]);
+  const viewRef = useRef<EnabledModelsView | null>(null);
+  viewRef.current = view;
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     listNativeModels()
-      .then(({ models }) => {
-        setView(
-          localEnabledView(models.map((model) => ({ ...model, name: model.name ?? model.id }))),
-        );
+      .then(({ models, enabledModels }) => {
+        const list = models.map((model) => ({ ...model, name: model.name ?? model.id }));
+        modelsRef.current = list;
+        setView(buildEnabledView(list, enabledModels));
         setFailure(null);
       })
       .catch((error: unknown) => {
@@ -182,7 +226,10 @@ export function useEnabledModels(cwd?: string | null): EnabledModelsController {
       setFailure(null);
       void (async () => {
         try {
-          setView((current) => (current ? applyEnabledMutation(current, body) : current));
+          const current = viewRef.current;
+          if (!current) return;
+          const patterns = await saveEnabledPatterns(nextPatterns(current, body));
+          setView(buildEnabledView(modelsRef.current, patterns));
         } catch (error) {
           setFailure({ message: error instanceof Error ? error.message : String(error) });
         } finally {

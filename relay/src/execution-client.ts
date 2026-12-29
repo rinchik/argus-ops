@@ -46,6 +46,7 @@ export interface ExecutionClient {
       | 'media_stage'
       | 'media_read'
       | 'session_history'
+      | 'set_enabled_models'
       | 'search_history'
       | 'session_command'
       | 'git_status'
@@ -75,6 +76,7 @@ export interface ExecutionClient {
     lines?: number;
     handle?: string;
     query?: string;
+    patterns?: string[];
     maxMatches?: number;
     toHandle?: string;
     content?: string;

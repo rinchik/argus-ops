@@ -675,6 +675,18 @@ function toExecutionInput(
       ...(typeof request['leafId'] === 'string' ? { leafId: request['leafId'] } : {}),
     };
   }
+  if (request['op'] === 'set_enabled_models' && Array.isArray(request['patterns'])) {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'set_enabled_models',
+      patterns: (request['patterns'] as unknown[]).filter(
+        (p): p is string => typeof p === 'string',
+      ),
+    };
+  }
   if (request['op'] === 'search_history' && typeof request['query'] === 'string') {
     return {
       protocolVersion: 1,

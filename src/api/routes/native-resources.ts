@@ -40,6 +40,8 @@ export interface NativeResourceOptions {
   /** Authoritative worker inventory (09.1a3); preferred
    *  over the controller-side provider when wired. */
   readonly resourceProviderAsync?: () => Promise<readonly Record<string, unknown>[]>;
+  /** Persist Pi enabledModels patterns in the worker (P.2c). */
+  readonly setEnabledModelsProvider?: (patterns: string[]) => Promise<string[]>;
   readonly audit?: (entry: { op: string; detail: string }) => void;
 }
 
@@ -134,6 +136,31 @@ export function registerNativeResourceRoutes(
       }
     }
     return reply.send({ skills: options.skills });
+  });
+
+  app.post('/v1/native-resources/enabled-models', async (req, reply) => {
+    const parsed = z
+      .object({ patterns: z.array(z.string().min(1).max(256)).max(200) })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      return reply
+        .code(400)
+        .send({ error: { code: 'invalid_body', message: 'patterns array is required' } });
+    }
+    if (!options.setEnabledModelsProvider) {
+      return reply
+        .code(503)
+        .send({ error: { code: 'sessions_unavailable', message: 'enabled-models needs the worker' } });
+    }
+    try {
+      const patterns = await options.setEnabledModelsProvider(parsed.data.patterns);
+      options.audit?.({ op: 'set-enabled-models', detail: patterns.join(',') });
+      return reply.send({ ok: true, patterns });
+    } catch (error) {
+      return reply.code(502).send({
+        error: { code: 'enabled_models_failed', message: error instanceof Error ? error.message : 'settings write failed' },
+      });
+    }
   });
 
   app.get('/v1/native-resources/commands', async (_req, reply) => {

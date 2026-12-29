@@ -288,6 +288,11 @@ export const GitCheckoutRequestSchema = z.object({
   branch: z.string().min(1).max(256),
 });
 
+export const SetEnabledModelsRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('set_enabled_models'),
+  patterns: z.array(z.string().min(1).max(256)).max(200),
+});
 export const SearchHistoryRequestSchema = z.object({
   ...baseRequest,
   op: z.literal('search_history'),
@@ -336,6 +341,7 @@ export const RunnerRequestSchema = z.discriminatedUnion('op', [
   MediaStageRequestSchema,
   MediaReadRequestSchema,
   SessionHistoryRequestSchema,
+  SetEnabledModelsRequestSchema,
   SearchHistoryRequestSchema,
   GenerateTitleRequestSchema,
   SessionCommandRequestSchema,
@@ -374,6 +380,12 @@ const HistoryEntrySchema = z.object({
   details: z.string().max(4000).optional(),
 });
 
+export const SetEnabledModelsResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('set_enabled_models'),
+  ok: z.boolean(),
+  patterns: z.array(z.string().max(256)).max(200),
+});
 export const SearchHistoryResponseSchema = z.object({
   ...baseResponse,
   op: z.literal('search_history'),
@@ -744,6 +756,7 @@ export const RunnerResponseSchema = z.discriminatedUnion('op', [
   MediaStageResponseSchema,
   MediaReadResponseSchema,
   SessionHistoryResponseSchema,
+  SetEnabledModelsResponseSchema,
   SearchHistoryResponseSchema,
   GenerateTitleResponseSchema,
   SessionCommandResponseSchema,
