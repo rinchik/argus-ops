@@ -27,28 +27,29 @@ export function registerNativeStreamRoutes(
         .send({ error: { code: 'not_found', message: 'native session not found' } });
     }
     const query = req.query as { run?: string; after?: string };
-    const runId = query.run ?? '';
-    if (!runId) {
-      return reply
-        .code(400)
-        .send({ error: { code: 'invalid_body', message: 'run query parameter is required' } });
-    }
     let cursor = Number(query.after ?? '0');
     if (!Number.isInteger(cursor) || cursor < 0) cursor = 0;
-    // Bind the run to this ref: a bridge command for the run
-    // must name this session; a foreign run is rejected.
-    const bound = options.store.listBridgeCommandsForRun(runId).some((command) => {
-      try {
-        const payload = JSON.parse(command.payload_json) as { sessionId?: unknown };
-        return payload.sessionId === session.native_id;
-      } catch {
-        return false;
-      }
-    });
-    if (!bound) {
-      return reply.code(403).send({
-        error: { code: 'run_session_mismatch', message: 'run does not belong to session' },
+    // With an explicit run, bind it to this ref: a bridge command
+    // for the run must name this session; a foreign run is rejected.
+    // Without one, the stream waits and attaches to the session's
+    // latest submit run as soon as it exists, so a first prompt on
+    // a new session streams instead of deadlocking on a run that
+    // cannot exist before submission.
+    let runId = query.run ?? '';
+    if (runId) {
+      const bound = options.store.listBridgeCommandsForRun(runId).some((command) => {
+        try {
+          const payload = JSON.parse(command.payload_json) as { sessionId?: unknown };
+          return payload.sessionId === session.native_id;
+        } catch {
+          return false;
+        }
       });
+      if (!bound) {
+        return reply.code(403).send({
+          error: { code: 'run_session_mismatch', message: 'run does not belong to session' },
+        });
+      }
     }
 
     reply.hijack();
@@ -67,6 +68,10 @@ export function registerNativeStreamRoutes(
     const poll = (): void => {
       if (closed) return;
       try {
+        if (!runId) {
+          runId = options.store.latestSubmitRunForSession(session.native_id) ?? '';
+          if (!runId) return;
+        }
         const { events, nextCursor } = pollEvents(options.store, runId, cursor);
         for (const event of events) {
           if (event.cursor > cursor + 1) write('gap', { from: cursor, to: event.cursor });

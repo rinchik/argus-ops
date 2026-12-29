@@ -1771,23 +1771,26 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
               });
             }
           }
-          await ensureEventsConnected(sid);
+          // Submit first, then attach: the stream resolves the
+          // session's run server-side, so a first prompt on a
+          // new session never waits on a pre-existing run.
           promptRequestStarted = true;
           await sendAgentCommand(sid, {
             type: 'prompt',
             message,
             ...(piImages?.length ? { images: piImages } : {}),
           });
+          maintainEventsConnected(sid);
           promoteNewSession(1, message);
         } else if (session) {
           sentSessionId = session.id;
-          await ensureEventsConnected(session.id);
           promptRequestStarted = true;
           await sendAgentCommand(session.id, {
             type: 'prompt',
             message,
             ...(piImages?.length ? { images: piImages } : {}),
           });
+          maintainEventsConnected(session.id);
         } else {
           throw new Error('No active session for the prompt');
         }

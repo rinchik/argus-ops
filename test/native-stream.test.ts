@@ -40,20 +40,25 @@ async function makeApp() {
 }
 
 describe('native session stream (05.3)', () => {
-  it('404s unknown refs and 400s missing run', async () => {
+  it('404s unknown refs and opens a run-less stream that waits for a run', async () => {
     const a = await makeApp();
     expect(
       (await a.inject({ method: 'GET', url: '/v1/native-sessions/ns_nope/stream?run=r1' }))
         .statusCode,
     ).toBe(404);
-    expect(
-      (
-        await a.inject({
-          method: 'GET',
-          url: `/v1/native-sessions/${refForNativeId('native-1')}/stream`,
-        })
-      ).statusCode,
-    ).toBe(400);
+    await a.listen({ host: '127.0.0.1', port: 0 });
+    const address = a.server.address();
+    if (!address || typeof address === 'string') throw new Error('no address');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 800);
+    const res = await fetch(
+      `http://127.0.0.1:${address.port}/v1/native-sessions/${refForNativeId('native-1')}/stream`,
+      { signal: controller.signal },
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/event-stream');
+    clearTimeout(timer);
+    controller.abort();
   });
 
   it('replays events by cursor and emits a gap frame on a jump', async () => {

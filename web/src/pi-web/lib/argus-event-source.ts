@@ -1,7 +1,8 @@
 // Argus event source for the donor AgentEventConnection (UI.3b).
-// Resolves the session's active run, opens the native-stream SSE
-// endpoint, and translates bridge RunEvents into donor event shapes.
-import { activeRunForSession } from '@/argus-api';
+// Opens the native-stream SSE endpoint immediately; the server
+// resolves the session's latest submit run as soon as one exists
+// and replays its bridge RunEvents. Translating into donor event
+// shapes happens in handleFrame below.
 import type { AgentEventSourceLike } from './agent-event-connection.js';
 import type { AgentEventLike } from './agent-event-wire.js';
 
@@ -170,32 +171,24 @@ export function createArgusEventSource(sessionRef: string): AgentEventSourceLike
     }
   };
 
-  const connect = async (): Promise<void> => {
-    for (let attempt = 0; attempt < 20 && !closed; attempt += 1) {
-      const runId = await activeRunForSession(sessionRef);
-      if (closed) return;
-      if (runId) {
-        source = new EventSource(
-          `/v1/native-sessions/${encodeURIComponent(sessionRef)}/stream?run=${encodeURIComponent(runId)}`,
+  const connect = (): void => {
+    if (closed) return;
+    source = new EventSource(
+      `/v1/native-sessions/${encodeURIComponent(sessionRef)}/stream`,
+    );
+    source.onopen = () => emit({ type: 'connected' });
+    source.addEventListener('event', (event: MessageEvent<string>) => {
+      try {
+        handleFrame(
+          JSON.parse(event.data) as { type?: string; payload?: Record<string, unknown> },
         );
-        source.onopen = () => emit({ type: 'connected' });
-        source.addEventListener('event', (event: MessageEvent<string>) => {
-          try {
-            handleFrame(
-              JSON.parse(event.data) as { type?: string; payload?: Record<string, unknown> },
-            );
-          } catch {
-            // Malformed frames are dropped; history reconciles on settle.
-          }
-        });
-        source.addEventListener('error', () => errorHandler?.(new Event('error')));
-        return;
+      } catch {
+        // Malformed frames are dropped; history reconciles on settle.
       }
-      await new Promise((resolve) => setTimeout(resolve, 500));
-    }
-    if (!closed) errorHandler?.(new Event('error'));
+    });
+    source.addEventListener('error', () => errorHandler?.(new Event('error')));
   };
-  void connect();
+  connect();
 
   return {
     get readyState(): number {
