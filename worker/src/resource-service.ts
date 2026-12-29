@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 
 /**
  * Worker resource discovery (task 05.5). Read-only scan of a
@@ -108,20 +108,68 @@ function scanDir(
   return rows;
 }
 
+/** Package sources declared in settings.json (P.2a): the
+ *  profile is authoritative for which packages exist. A
+ *  configured entry with no installed checkout is reported
+ *  as unknown, never as active. */
+function configuredPackages(globalDir: string): DiscoveredResource[] {
+  let packages: string[] = [];
+  try {
+    const parsed = JSON.parse(readFileSync(join(globalDir, 'settings.json'), 'utf8')) as {
+      packages?: unknown;
+    };
+    if (Array.isArray(parsed.packages)) {
+      packages = parsed.packages.filter((v): v is string => typeof v === 'string' && v.length > 0);
+    }
+  } catch {
+    return [];
+  }
+  return packages.map((entry) => {
+    const installed =
+      existsSync(join(globalDir, 'npm', entry.replace(/^[a-z]+:/, '').replace(/^@[^/]+\//, ''))) ||
+      existsSync(join(globalDir, 'git', entry)) ||
+      existsSync(isAbsolute(entry) ? entry : resolve(globalDir, entry));
+    return {
+      kind: 'package' as const,
+      name: entry,
+      scope: 'global' as const,
+      status: installed ? ('active' as const) : ('unknown' as const),
+      fingerprint: fingerprint(Buffer.from(entry)),
+      provenance: 'settings.json packages',
+      capability: 'configured package',
+      issues: installed ? [] : ['configured but not installed in this profile'],
+    };
+  });
+}
+
 export function discoverResources(roots: {
   global: string;
   project?: string;
 }): DiscoveredResource[] {
-  return [
+  const seen = new Set<string>();
+  const rows: DiscoveredResource[] = [];
+  const add = (row: DiscoveredResource): void => {
+    const key = `${row.kind}:${row.name}:${row.provenance}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    rows.push(row);
+  };
+  for (const row of [
     ...scanDir(roots.global, 'skills', 'skill', 'global'),
     ...scanDir(roots.global, 'extensions', 'extension', 'global'),
     ...scanDir(roots.global, 'prompts', 'prompt-template', 'global'),
     ...scanDir(roots.global, 'packages', 'package', 'global'),
+    ...scanDir(roots.global, 'npm', 'package', 'global'),
+    ...scanDir(roots.global, 'git', 'package', 'global'),
+    ...configuredPackages(roots.global),
     ...(roots.project
       ? [
           ...scanDir(roots.project, '.pi/skills', 'skill', 'project'),
           ...scanDir(roots.project, '.pi/extensions', 'extension', 'project'),
         ]
       : []),
-  ];
+  ]) {
+    add(row);
+  }
+  return rows;
 }

@@ -34,4 +34,31 @@ describe('worker resource discovery (05.5)', () => {
     expect(rows.every((r) => r.fingerprint.startsWith('sha256:'))).toBe(true);
     expect(rows.some((r) => r.name === 'auth.json')).toBe(false);
   });
+
+  it('projects settings.json package sources, installed or not (P.2a)', () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-resources-'));
+    mkdirSync(join(dir, 'skills', 'direct-skill'), { recursive: true });
+    writeFileSync(join(dir, 'skills', 'direct-skill', 'SKILL.md'), '# direct\n');
+    mkdirSync(join(dir, 'npm', 'pi-memory'), { recursive: true });
+    writeFileSync(
+      join(dir, 'npm', 'pi-memory', 'package.json'),
+      '{"name":"pi-memory","version":"0.4.2"}',
+    );
+    writeFileSync(
+      join(dir, 'settings.json'),
+      JSON.stringify({
+        packages: ['npm:pi-memory', 'git:github.com/example/remote-pkg', 'npm:missing-pkg'],
+      }),
+    );
+    const rows = discoverResources({ global: dir });
+    expect(rows.some((r) => r.kind === 'skill' && r.name === 'direct-skill')).toBe(true);
+    const configured = rows.filter((r) => r.provenance === 'settings.json packages');
+    expect(configured.map((r) => r.name).sort()).toEqual([
+      'git:github.com/example/remote-pkg',
+      'npm:missing-pkg',
+      'npm:pi-memory',
+    ]);
+    expect(configured.find((r) => r.name === 'npm:pi-memory')?.status).toBe('active');
+    expect(configured.find((r) => r.name === 'npm:missing-pkg')?.status).toBe('unknown');
+  });
 });
