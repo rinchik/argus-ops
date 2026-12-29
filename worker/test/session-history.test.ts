@@ -44,6 +44,46 @@ function seed(): void {
 }
 
 describe('session history projection (UI.2a)', () => {
+  it('projects toolResult, model/thinking changes, usage and metadata entry types', () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-history-meta-'));
+    writeFileSync(
+      join(dir, 'm1.jsonl'),
+      [
+        JSON.stringify({ type: 'session', version: 3, id: 'm1', cwd: '/projects/synth' }),
+        JSON.stringify({
+          type: 'message',
+          id: 'e1',
+          parentId: null,
+          message: { role: 'assistant', content: [], usage: { input: 10, output: 5 } },
+        }),
+        JSON.stringify({
+          type: 'message',
+          id: 'e2',
+          parentId: 'e1',
+          message: { role: 'toolResult', toolName: 'bash', content: [{ type: 'text', text: 'ok' }] },
+        }),
+        JSON.stringify({ type: 'model_change', id: 'e3', parentId: 'e2', provider: 'ollama', modelId: 'synth-1' }),
+        JSON.stringify({ type: 'thinking_level_change', id: 'e4', parentId: 'e3', level: 'high' }),
+        JSON.stringify({ type: 'label', id: 'e5', parentId: 'e4', label: 'checkpoint', targetId: 'e1' }),
+        JSON.stringify({ type: 'session_info', id: 'e6', parentId: 'e5', name: 'Named session' }),
+        JSON.stringify({ type: 'branch_summary', id: 'e7', parentId: 'e6', summary: 'branch note' }),
+        JSON.stringify({ type: 'custom_message', id: 'e8', parentId: 'e7', text: 'custom note', name: 'note' }),
+        JSON.stringify({ type: 'usage', id: 'e9', parentId: 'e8', usage: { total: 99 } }),
+      ].join('\n') + '\n',
+    );
+    const history = readSessionHistory(dir, 'm1');
+    const byId = new Map(history?.entries.map((e) => [e.id, e]));
+    expect(byId.get('e1')).toMatchObject({ usage: { input: 10, output: 5 } });
+    expect(byId.get('e2')).toMatchObject({ role: 'tool' });
+    expect(byId.get('e3')).toMatchObject({ provider: 'ollama', modelId: 'synth-1' });
+    expect(byId.get('e4')).toMatchObject({ level: 'high' });
+    expect(byId.get('e5')).toMatchObject({ details: 'checkpoint', name: 'e1' });
+    expect(byId.get('e6')).toMatchObject({ name: 'Named session' });
+    expect(byId.get('e7')).toMatchObject({ details: 'branch note' });
+    expect(byId.get('e8')).toMatchObject({ details: 'custom note', name: 'note' });
+    expect(byId.get('e9')).toMatchObject({ usage: { total: 99 } });
+  });
+
   it('returns stable entries, leaf and real name; paginates with before', () => {
     seed();
     const history = readSessionHistory(dir, 's1');

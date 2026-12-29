@@ -244,8 +244,9 @@ export function historyToSessionData(ref: string, history: HistoryDto): SessionD
   let model: { provider: string; modelId: string } | null = null;
   for (const entry of history.entries) {
     if (entry.type === 'thinking_level_change') {
-      const parsed = entry as HistoryEntryDto & { thinkingLevel?: string };
-      if (typeof parsed.thinkingLevel === 'string') thinkingLevel = parsed.thinkingLevel;
+      const parsed = entry as HistoryEntryDto & { level?: string; thinkingLevel?: string };
+      const level = parsed.level ?? parsed.thinkingLevel;
+      if (typeof level === 'string') thinkingLevel = level;
     }
     if (entry.type === 'model_change') {
       const parsed = entry as HistoryEntryDto & { provider?: string; modelId?: string };

@@ -112,6 +112,26 @@ export function readSessionHistory(
       } else if (entry.type === 'compaction') {
         const summary = parsed['summary'] ?? parsed['details'];
         if (typeof summary === 'string') entry.details = summary.slice(0, 4000);
+      } else if (entry.type === 'branch_summary') {
+        const summary = parsed['summary'] ?? parsed['details'];
+        if (typeof summary === 'string') entry.details = summary.slice(0, 4000);
+      } else if (entry.type === 'custom_message' || entry.type === 'custom') {
+        const text = parsed['text'] ?? parsed['content'] ?? parsed['details'];
+        if (typeof text === 'string') entry.details = text.slice(0, 4000);
+        if (typeof parsed['name'] === 'string') entry.name = parsed['name'];
+      } else if (entry.type === 'label') {
+        if (typeof parsed['label'] === 'string') entry.details = parsed['label'].slice(0, 500);
+        if (typeof parsed['targetId'] === 'string') entry.name = parsed['targetId'];
+      } else if (entry.type === 'session_info') {
+        if (typeof parsed['name'] === 'string') entry.name = parsed['name'];
+      } else if (entry.type === 'usage') {
+        if (parsed['usage'] && typeof parsed['usage'] === 'object') {
+          const usage: Record<string, number> = {};
+          for (const [key, value] of Object.entries(parsed['usage'] as Record<string, unknown>)) {
+            if (typeof value === 'number' && Number.isFinite(value)) usage[key] = value;
+          }
+          if (Object.keys(usage).length > 0) entry.usage = usage;
+        }
       }
       all.push(entry);
     }
