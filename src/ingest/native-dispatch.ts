@@ -76,7 +76,7 @@ export class NativeDispatch {
         // different ref/prompt under a reused key is a conflict,
         // never another turn's result.
         const prior = this.store.getTask(existing);
-        if (!prior || prior.pi_session_id !== session.native_id || prior.prompt !== input.prompt) {
+        if (prior && (prior.pi_session_id !== session.native_id || prior.prompt !== input.prompt)) {
           throw new DispatchError(409, 'idempotency key already used with a different request');
         }
         return { taskId: existing, idempotent: true, nativeSessionId: session.native_id };
