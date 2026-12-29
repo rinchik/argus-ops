@@ -78,7 +78,15 @@ import type { SessionStatsInfo } from '@/lib/pi-types';
 import type { FileViewerState } from '@/lib/file-viewer-state';
 import type { ToolEntry } from '@/lib/tool-presets';
 import { getSessionFamily } from '@/lib/session-family';
-import { fetchSessionHistory, listNativeSessions, renameNativeSession } from '@/argus-api';
+import {
+  fetchSessionHistory,
+  generateNativeTitle,
+  listNativeModels,
+  listNativeSessions,
+  renameNativeSession,
+  setTitleModel,
+  TitleModelRequiredError,
+} from '@/argus-api';
 import { getLastSettingsSection, type SettingsSection } from '@/lib/settings-navigation';
 
 type SessionCopyField = 'file' | 'id' | 'projectDir' | 'gitBranch' | 'gitWorktree';
@@ -1056,33 +1064,55 @@ export function AppShell() {
     [deliverSessionNotification, selectedSession, translate],
   );
 
+  const [titleModelPicker, setTitleModelPicker] = useState<{
+    models: string[];
+    selected: string;
+  } | null>(null);
+
+  const applyGeneratedTitle = useCallback((sessionId: string, title: string) => {
+    setRefreshKey((key) => key + 1);
+    if (activeSessionIdRef.current !== sessionId) return;
+    setSelectedSession((current) =>
+      current?.id === sessionId ? { ...current, name: title } : current,
+    );
+    setSessionStats((current) =>
+      current?.sessionId === sessionId ? { ...current, sessionName: title } : current,
+    );
+  }, []);
+
   const handleAutoName = useCallback(async () => {
     const sessionId = selectedSession?.id;
     if (!sessionId || autoNameStatus.kind === 'naming') return;
     if (autoNameTimerRef.current) clearTimeout(autoNameTimerRef.current);
     setActiveTopPanel(null);
     setAutoNameStatus({ kind: 'naming' });
-
     try {
-      const title = (selectedSession?.firstMessage ?? '').trim().slice(0, 80) || 'Untitled session';
-      await renameNativeSession(sessionId, title);
-      setRefreshKey((key) => key + 1);
-      if (activeSessionIdRef.current !== sessionId) return;
-      setSelectedSession((current) =>
-        current?.id === sessionId ? { ...current, name: title } : current,
-      );
-      setSessionStats((current) =>
-        current?.sessionId === sessionId ? { ...current, sessionName: title } : current,
-      );
+      const { title } = await generateNativeTitle(sessionId);
+      applyGeneratedTitle(sessionId, title);
       setAutoNameStatus({ kind: 'success' });
       autoNameTimerRef.current = setTimeout(() => setAutoNameStatus({ kind: 'idle' }), 1800);
     } catch (error) {
+      if (error instanceof TitleModelRequiredError) {
+        // First use: pick a real profile model and save it as
+        // the default title model (P.4c); never guess one.
+        const { models } = await listNativeModels();
+        setTitleModelPicker(
+          models.length > 0
+            ? {
+                models: models.map((m) => `${m.provider}/${m.id}`),
+                selected: `${models[0]!.provider}/${models[0]!.id}`,
+              }
+            : null,
+        );
+        setAutoNameStatus({ kind: 'idle' });
+        return;
+      }
       if (activeSessionIdRef.current !== sessionId) return;
       const message = error instanceof Error ? error.message : String(error);
       setAutoNameStatus({ kind: 'error', message });
       autoNameTimerRef.current = setTimeout(() => setAutoNameStatus({ kind: 'idle' }), 5000);
     }
-  }, [autoNameStatus.kind, selectedSession?.id]);
+  }, [applyGeneratedTitle, autoNameStatus.kind]);
 
   useEffect(() => {
     if (autoNameTimerRef.current) clearTimeout(autoNameTimerRef.current);
@@ -3596,6 +3626,80 @@ export function AppShell() {
           </div>
         </div>
       </div>
+      {titleModelPicker !== null && (
+        <div
+          role="dialog"
+          aria-label="Choose default title model"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.45)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+          }}
+        >
+          <div
+            style={{
+              background: 'var(--bg-panel)',
+              border: '1px solid var(--border)',
+              borderRadius: 8,
+              padding: 16,
+              maxWidth: 420,
+              width: '90%',
+            }}
+          >
+            <p style={{ margin: '0 0 12px' }}>
+              Choose a local model to use for session titles. It will be saved as the default title
+              model.
+            </p>
+            <select
+              aria-label="Title model"
+              value={titleModelPicker.selected}
+              onChange={(event) =>
+                setTitleModelPicker({ ...titleModelPicker, selected: event.target.value })
+              }
+              style={{ width: '100%', padding: 8, marginBottom: 12 }}
+            >
+              {titleModelPicker.models.map((model) => (
+                <option key={model} value={model}>
+                  {model}
+                </option>
+              ))}
+            </select>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button type="button" onClick={() => setTitleModelPicker(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!titleModelPicker.selected}
+                onClick={() => {
+                  const model = titleModelPicker.selected;
+                  setTitleModelPicker(null);
+                  if (!model || !selectedSession?.id) return;
+                  void (async () => {
+                    try {
+                      await setTitleModel(model);
+                      const { title } = await generateNativeTitle(selectedSession.id, model);
+                      applyGeneratedTitle(selectedSession.id, title);
+                      setAutoNameStatus({ kind: 'success' });
+                    } catch (error) {
+                      setAutoNameStatus({
+                        kind: 'error',
+                        message: error instanceof Error ? error.message : String(error),
+                      });
+                    }
+                  })();
+                }}
+              >
+                Save &amp; generate
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {settingsSection && (
         <SettingsPanel
           cwd={projectTrustCwd}

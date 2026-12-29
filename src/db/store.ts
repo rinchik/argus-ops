@@ -1954,6 +1954,21 @@ export class Store {
       .all(limit, offset) as NativeSessionRow[];
   }
 
+  getPreference(key: string): string | null {
+    const row = this.db.prepare('SELECT value FROM app_preferences WHERE key = ?').get(key) as
+      { value: string } | undefined;
+    return row?.value ?? null;
+  }
+
+  setPreference(key: string, value: string): void {
+    this.db
+      .prepare(
+        `INSERT INTO app_preferences (key, value, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+      )
+      .run(key, value, new Date().toISOString());
+  }
+
   renameNativeSession(ref: string, title: string): boolean {
     const result = this.db
       .prepare('UPDATE native_sessions SET title = ?, updated_at = ? WHERE ref = ?')

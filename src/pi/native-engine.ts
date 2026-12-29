@@ -198,6 +198,7 @@ export class NativeEngine implements PiEngine {
       | 'media_stage'
       | 'media_read'
       | 'session_history'
+      | 'generate_title'
       | 'session_command'
       | 'git_status'
       | 'git_diff'
@@ -433,6 +434,16 @@ export class NativeEngine implements PiEngine {
       throw new TaskError('command_rejected', 'worker did not report a session id');
     }
     return response['sessionId'];
+  }
+
+  /** Generate a native session title with the selected local
+   *  model via the worker (P.4c); creates no conversation entry. */
+  async generateTitle(sessionId: string, modelId: string): Promise<string> {
+    const response = await this.dispatchAndAwait('generate_title', { sessionId, modelId }, 60_000);
+    if (typeof response['title'] !== 'string' || !response['title']) {
+      throw new TaskError('command_rejected', 'worker did not return a title');
+    }
+    return response['title'];
   }
 
   /** Run a named Pi session command in the worker. */

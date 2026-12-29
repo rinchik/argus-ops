@@ -25,6 +25,7 @@ const ALLOWED_KEYS: Record<string, ReadonlySet<string>> = {
   'run.done': new Set([...BASE_EVENT_KEYS, 'type', 'digest']),
   'run.error': new Set([...BASE_EVENT_KEYS, 'type', 'code', 'message']),
   session_history: new Set([...BASE_REQUEST_KEYS, 'op', 'sessionId', 'limit', 'before']),
+  generate_title: new Set([...BASE_REQUEST_KEYS, 'op', 'sessionId', 'modelId']),
 };
 // Response keys share operation names with requests plus response fields.
 const RESPONSE_EXTRA: Record<string, string[]> = {
@@ -34,6 +35,7 @@ const RESPONSE_EXTRA: Record<string, string[]> = {
   abort: ['runId', 'aborted'],
   events: ['runId', 'events', 'nextCursor'],
   session_history: ['sessionId', 'cwd', 'leafId', 'entries', 'hasMore'],
+  generate_title: ['title'],
 };
 for (const [op, extra] of Object.entries(RESPONSE_EXTRA)) {
   ALLOWED_KEYS[`response:${op}`] = new Set([...BASE_RESPONSE_KEYS, 'op', ...extra]);

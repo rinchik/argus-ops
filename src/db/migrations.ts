@@ -379,6 +379,21 @@ export const MIGRATIONS: readonly Migration[] = [
       db.exec(`ALTER TABLE tasks ADD COLUMN thinking_level TEXT;`);
     },
   },
+  {
+    version: 13,
+    name: 'app-preferences',
+    up(db) {
+      // Durable Argus-owned preferences (e.g. the default
+      // title-generation model, P.4c); never Pi profile data.
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS app_preferences (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+      `);
+    },
+  },
 ];
 
 export interface MigrationResult {

@@ -396,6 +396,35 @@ export async function renameNativeSession(ref: string, title: string): Promise<v
   });
 }
 
+export class TitleModelRequiredError extends Error {}
+
+export async function generateNativeTitle(
+  ref: string,
+  model?: string,
+): Promise<{ title: string; model: string }> {
+  try {
+    return await argusFetch(`/v1/native-sessions/${encodeURIComponent(ref)}/generate-title`, {
+      method: 'POST',
+      body: JSON.stringify(model ? { model } : {}),
+    });
+  } catch (error) {
+    if (
+      error instanceof ArgusApiError &&
+      (error.status === 428 || error.code === 'title_model_required')
+    ) {
+      throw new TitleModelRequiredError('choose a default title model');
+    }
+    throw error;
+  }
+}
+
+export async function setTitleModel(model: string): Promise<void> {
+  await argusFetch('/v1/native-sessions/title-model', {
+    method: 'POST',
+    body: JSON.stringify({ model }),
+  });
+}
+
 export interface AgentStateDto {
   running: boolean;
   state?: {

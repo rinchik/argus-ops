@@ -263,6 +263,13 @@ export const GitCheckoutRequestSchema = z.object({
   branch: z.string().min(1).max(256),
 });
 
+export const GenerateTitleRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('generate_title'),
+  sessionId: z.string().min(1).max(256),
+  modelId: idSchema,
+});
+
 export const RunnerRequestSchema = z.discriminatedUnion('op', [
   RegisterRequestSchema,
   DiscoverRequestSchema,
@@ -294,6 +301,7 @@ export const RunnerRequestSchema = z.discriminatedUnion('op', [
   MediaStageRequestSchema,
   MediaReadRequestSchema,
   SessionHistoryRequestSchema,
+  GenerateTitleRequestSchema,
   SessionCommandRequestSchema,
   GitStatusRequestSchema,
   GitDiffRequestSchema,
@@ -323,6 +331,12 @@ const HistoryEntrySchema = z.object({
     .max(50)
     .optional(),
   name: z.string().max(256).optional(),
+});
+
+export const GenerateTitleResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('generate_title'),
+  title: z.string().min(1).max(80),
 });
 
 export const SessionHistoryResponseSchema = z.object({
@@ -456,7 +470,31 @@ export const ForkSessionResponseSchema = z.object({
 export const ListModelsResponseSchema = z.object({
   ...baseResponse,
   op: z.literal('list_models'),
-  models: z.array(idSchema).max(200),
+  // Legacy ids, or the authoritative profile catalog (P.1).
+  models: z
+    .array(
+      z.union([
+        idSchema,
+        z.object({
+          id: idSchema,
+          provider: z.string().min(1).max(256),
+          name: z.string().max(256).optional(),
+          baseUrl: z.string().max(1024).optional(),
+          api: z.string().max(64).optional(),
+          reasoning: z.boolean().optional(),
+          contextWindow: z.number().int().positive().optional(),
+          maxTokens: z.number().int().positive().optional(),
+          input: z.array(z.string().max(32)).max(8).optional(),
+          available: z.boolean().optional(),
+        }),
+      ]),
+    )
+    .max(200),
+  defaultProvider: z.string().max(256).optional(),
+  defaultModel: z.string().max(512).optional(),
+  defaultThinkingLevel: z.string().max(32).optional(),
+  enabledModels: z.array(z.string().max(256)).max(200).optional(),
+  packages: z.array(z.string().max(1024)).max(200).optional(),
 });
 
 const ResourceRowSchema = z.object({
@@ -497,6 +535,7 @@ export const UpdateMemoryResponseSchema = z.object({
 
 const FileEntrySchema = z.object({
   name: z.string().min(1).max(256),
+  path: z.string().max(1024).optional(),
   handle: z.string().min(1).max(512),
   kind: z.enum(['file', 'directory']),
   sizeBytes: z.number().int().nonnegative().nullable(),
@@ -620,6 +659,7 @@ export const RunnerResponseSchema = z.discriminatedUnion('op', [
   MediaStageResponseSchema,
   MediaReadResponseSchema,
   SessionHistoryResponseSchema,
+  GenerateTitleResponseSchema,
   SessionCommandResponseSchema,
   GitStatusResponseSchema,
   GitDiffResponseSchema,

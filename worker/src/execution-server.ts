@@ -18,6 +18,7 @@ import { discoverSessionRows } from './session-discovery.js';
 import { readSessionHistory } from './session-history.js';
 import { discoverResources } from './resource-service.js';
 import { loadProfileModelCatalog, modelInCatalog } from './profile-models.js';
+import { generateSessionTitle } from './title-generation.js';
 import { MemoryService } from './memory-service.js';
 import type { FileService } from './file-service.js';
 import type { GitService } from './git-service.js';
@@ -208,6 +209,7 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         request.op !== 'media_stage' &&
         request.op !== 'media_read' &&
         request.op !== 'session_history' &&
+        request.op !== 'generate_title' &&
         request.op !== 'session_command'
       ) {
         sendJson(res, 501, { error: `operation '${request.op}' is not handled by the worker` });
@@ -285,6 +287,35 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
           op: 'session_history',
           ...history,
         });
+        return;
+      }
+      if (request.op === 'generate_title') {
+        if (!config.piSessionDir || !request.sessionId || !request.modelId) {
+          sendJson(res, 400, { error: 'generate_title requires sessionId and modelId' });
+          return;
+        }
+        try {
+          const title = await generateSessionTitle({
+            agentDir: config.piAgentDir,
+            sessionDir: config.piSessionDir,
+            sessionId: request.sessionId,
+            model: request.modelId,
+            allowedEndpoints: config.allowedEndpoints ?? [],
+          });
+          journal.markDone(request.id, sha256Hex(raw));
+          sendJson(res, 200, {
+            protocolVersion: PROTOCOL_VERSION,
+            kind: 'response',
+            id: request.id,
+            epoch: request.epoch,
+            op: 'generate_title',
+            title,
+          });
+        } catch (error) {
+          sendJson(res, 502, {
+            error: error instanceof Error ? error.message : 'title generation failed',
+          });
+        }
         return;
       }
       if (request.op === 'session_command') {

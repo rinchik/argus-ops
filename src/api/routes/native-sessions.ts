@@ -345,7 +345,28 @@ export function registerNativeSessionRoutes(
     }
   });
 
-  app.post('/v1/native-sessions/:ref/rename', (req, reply) => {
+  /** Persist a name in the native Pi session first (P.4c);
+   *  the Argus projection updates only after native success. */
+  async function renameNative(
+    ref: string,
+    title: string,
+  ): Promise<'ok' | 'not_found' | 'native_failed'> {
+    const row = options.store.getNativeSessionByRef(ref);
+    if (!row) return 'not_found';
+    if (options.engine) {
+      try {
+        await options.engine.sessionCommand(row.native_id, {
+          type: 'set_session_name',
+          name: title,
+        });
+      } catch {
+        return 'native_failed';
+      }
+    }
+    return options.store.renameNativeSession(ref, title) ? 'ok' : 'not_found';
+  }
+
+  app.post('/v1/native-sessions/:ref/rename', async (req, reply) => {
     const parsed = renameSchema.safeParse(req.body);
     if (!parsed.success) {
       return reply
@@ -353,9 +374,86 @@ export function registerNativeSessionRoutes(
         .send({ error: { code: 'invalid_body', message: 'title is required' } });
     }
     const ref = (req.params as { ref: string }).ref;
-    if (!options.store.renameNativeSession(ref, parsed.data.title)) {
+    const outcome = await renameNative(ref, parsed.data.title);
+    if (outcome === 'not_found')
       return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
-    }
+    if (outcome === 'native_failed')
+      return reply
+        .code(502)
+        .send({ error: { code: 'native_rename_failed', message: 'native session rename failed' } });
     return { ok: true, ref };
+  });
+
+  const titleModelSchema = z.object({ model: z.string().min(1).max(512) });
+
+  app.get('/v1/native-sessions/title-model', async () => {
+    return { model: options.store.getPreference('titleModel') };
+  });
+
+  app.post('/v1/native-sessions/title-model', async (req, reply) => {
+    const parsed = titleModelSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply
+        .code(400)
+        .send({ error: { code: 'invalid_body', message: 'model is required' } });
+    }
+    if (options.engine) {
+      const catalog = await options.engine.listModelCatalog();
+      const [provider, ...rest] = parsed.data.model.split('/');
+      const id = rest.length ? rest.join('/') : parsed.data.model;
+      if (
+        !catalog.models.some((m) => m.id === id && (rest.length === 0 || m.provider === provider))
+      ) {
+        return reply
+          .code(403)
+          .send({
+            error: { code: 'model_denied', message: 'title model is not a local profile model' },
+          });
+      }
+    }
+    options.store.setPreference('titleModel', parsed.data.model);
+    return { ok: true, model: parsed.data.model };
+  });
+
+  app.post('/v1/native-sessions/:ref/generate-title', async (req, reply) => {
+    const parsed = titleModelSchema.partial().safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply
+        .code(400)
+        .send({ error: { code: 'invalid_body', message: 'bad generate-title body' } });
+    }
+    const ref = (req.params as { ref: string }).ref;
+    const row = options.store.getNativeSessionByRef(ref);
+    if (!row)
+      return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
+    if (!options.engine) {
+      return reply
+        .code(503)
+        .send({
+          error: { code: 'sessions_unavailable', message: 'native engine is not configured' },
+        });
+    }
+    const model = parsed.data.model ?? options.store.getPreference('titleModel');
+    if (!model) {
+      // First use: the browser shows the profile model picker.
+      return reply
+        .code(428)
+        .send({ error: { code: 'title_model_required', message: 'choose a default title model' } });
+    }
+    let title: string;
+    try {
+      title = await options.engine.generateTitle(row.native_id, model);
+    } catch {
+      return reply
+        .code(502)
+        .send({ error: { code: 'title_generation_failed', message: 'title generation failed' } });
+    }
+    const outcome = await renameNative(ref, title);
+    if (outcome !== 'ok') {
+      return reply
+        .code(502)
+        .send({ error: { code: 'native_rename_failed', message: 'native session rename failed' } });
+    }
+    return { ok: true, ref, title, model };
   });
 }
