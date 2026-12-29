@@ -152,11 +152,9 @@ export function registerNativeResourceRoutes(
       (m) => m.id === parsed.data.model || `${m.provider}/${m.id}` === parsed.data.model,
     );
     if (!known) {
-      return reply
-        .code(403)
-        .send({
-          error: { code: 'model_denied', message: 'model is not in the local profile catalog' },
-        });
+      return reply.code(403).send({
+        error: { code: 'model_denied', message: 'model is not in the local profile catalog' },
+      });
     }
     options.audit?.({ op: 'select-model', detail: parsed.data.model });
     return reply.send({ ok: true, model: parsed.data.model });

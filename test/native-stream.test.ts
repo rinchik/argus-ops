@@ -107,7 +107,8 @@ describe('native session stream (05.3)', () => {
     expect(text).toContain('"type":"done"');
   });
 
-  it('transient thinking is delivered live but never journaled (P.4f)', () => {
+  it('transient thinking is delivered live but never journaled (P.4f)', async () => {
+    await makeApp();
     // Unique run id: transient store is module-level.
     const runId = `run-transient-${Date.now()}`;
     appendEvent(store, {

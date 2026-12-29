@@ -386,7 +386,7 @@ export function registerNativeSessionRoutes(
 
   const titleModelSchema = z.object({ model: z.string().min(1).max(512) });
 
-  app.get('/v1/native-sessions/title-model', async () => {
+  app.get('/v1/native-sessions/title-model', () => {
     return { model: options.store.getPreference('titleModel') };
   });
 
@@ -404,11 +404,9 @@ export function registerNativeSessionRoutes(
       if (
         !catalog.models.some((m) => m.id === id && (rest.length === 0 || m.provider === provider))
       ) {
-        return reply
-          .code(403)
-          .send({
-            error: { code: 'model_denied', message: 'title model is not a local profile model' },
-          });
+        return reply.code(403).send({
+          error: { code: 'model_denied', message: 'title model is not a local profile model' },
+        });
       }
     }
     options.store.setPreference('titleModel', parsed.data.model);
@@ -427,11 +425,9 @@ export function registerNativeSessionRoutes(
     if (!row)
       return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
     if (!options.engine) {
-      return reply
-        .code(503)
-        .send({
-          error: { code: 'sessions_unavailable', message: 'native engine is not configured' },
-        });
+      return reply.code(503).send({
+        error: { code: 'sessions_unavailable', message: 'native engine is not configured' },
+      });
     }
     const model = parsed.data.model ?? options.store.getPreference('titleModel');
     if (!model) {
