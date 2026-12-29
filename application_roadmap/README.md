@@ -32,7 +32,7 @@ Track numbering starts at `01` in each month. Historical tracks retain their ori
 - [Implementation backlog](2026/12/02-argus_ops_2_0/backlog/ARGUS_OPS_2_0_BACKLOG.md)
 - [Phase progress](2026/12/02-argus_ops_2_0/progress/phases/README.md)
 
-### 03 · Pi Web UI port (active)
+### 03 · Pi Web UI port (remaining parity deferred during chat reliability recovery)
 
 - [Start here](2026/12/03-pi_web_ui_port/backlog/START_HERE.md)
 - [Master development plan](2026/12/03-pi_web_ui_port/plans/PI_WEB_UI_PORT_MASTER_PLAN.md)
@@ -43,3 +43,11 @@ Track numbering starts at `01` in each month. Historical tracks retain their ori
 - [Chat core repair](2026/12/03-pi_web_ui_port/backlog/CHAT_CORE_REPAIR.md)
 - [Profile parity and functional completion](2026/12/03-pi_web_ui_port/backlog/PROFILE_PARITY_AND_FUNCTIONAL_COMPLETION.md)
 - [Progress](2026/12/03-pi_web_ui_port/progress/phases/README.md)
+
+### 04 · Chat reliability recovery (active, immediate priority)
+
+- [Start here](2026/12/04-chat_reliability_recovery/backlog/START_HERE.md)
+- [Master development plan and diagnosed failures](2026/12/04-chat_reliability_recovery/plans/CHAT_RELIABILITY_RECOVERY_MASTER_PLAN.md)
+- [Implementation backlog and acceptance scenarios](2026/12/04-chat_reliability_recovery/backlog/CHAT_RELIABILITY_RECOVERY_BACKLOG.md)
+- [Copy-ready Glimmer prompt](2026/12/04-chat_reliability_recovery/backlog/GLIMMER_PROMPT.md)
+- [Phase progress](2026/12/04-chat_reliability_recovery/progress/phases/README.md)
