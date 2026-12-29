@@ -4,7 +4,7 @@
 # --profile bridge) in an isolated Compose project with
 # synthetic inputs only, and proves the operator workflow
 # end to end:
-#   - v2 login with Host/Origin/CSRF enforcement
+#   - loopback no-login (ARGUS_AUTH_MODE=legacy; binding is the access control)
 #   - ownership acquire, worker-authoritative model/session
 #     discovery, and clean release
 #   - authenticated chat against a disposable fake model
@@ -184,9 +184,7 @@ cat > docker/native-manifest.json <<'EOF'
 }
 EOF
 cat > docker/native.env <<EOF
-ARGUS_API_TOKEN=native-smoke-synthetic-token
-ARGUS_WEB_SESSION_SECRET=native-smoke-secret-0123456789-abcdef
-ARGUS_AUTH_MODE=v2
+ARGUS_AUTH_MODE=legacy
 ARGUS_API_BIND=127.0.0.1
 ARGUS_API_ALLOWED_HOSTS=localhost,127.0.0.1
 ARGUS_PI_PROVIDER=fake-local
@@ -226,7 +224,7 @@ grep -Fq "$REPO" "$RENDERED" && fail 'rendered config references the live source
 grep -Fq "$STAGE" "$RENDERED" || fail 'rendered config does not use the staging directory'
 grep -Fq '0.0.0.0' "$RENDERED" && fail 'publishes on 0.0.0.0'
 [ "$(grep -c 'published:' "$RENDERED")" -eq 1 ] || fail 'expected exactly one published port'
-grep -Fq 'ARGUS_AUTH_MODE: v2' "$RENDERED" || fail 'v2 auth not set'
+grep -Fq 'ARGUS_AUTH_MODE: legacy' "$RENDERED" || fail 'legacy no-login auth not set'
 grep -Fq 'EGRESS_ALLOWED_SSH_HOSTS: host.docker.internal:' "$RENDERED" \
   || fail 'egress SSH tunnel allowlist not rendered'
 grep -Fq 'WORKER_SSH_PROXY: pi-egress:3128' "$RENDERED" || fail 'worker SSH proxy not rendered'
@@ -246,26 +244,11 @@ for _ in $(seq 1 45); do
 done
 health || { echo 'FAIL: argus health' >&2; exit 1; }
 
-printf 'native-smoke-password' | docker exec -i "${PROJECT}-argus-1" \
-  npm run auth:bootstrap >/dev/null
-LOGIN_BODY=$(docker exec "${PROJECT}-argus-1" curl -fsS -D /tmp/login-headers -H 'content-type: application/json' \
-  -H 'Origin: http://localhost:8090' \
-  -d '{"password":"native-smoke-password"}' http://127.0.0.1:8090/v1/auth/login)
-SESSION_COOKIE=$(docker exec "${PROJECT}-argus-1" sh -c \
-  "grep -i '^set-cookie:' /tmp/login-headers | head -1 | sed -E 's/^[Ss]et-[Cc]ookie: ([^;]+).*/\\1/'")
-CSRF=$(printf '%s' "$LOGIN_BODY" | sed -E 's/.*"csrfToken":"([^"]*)".*/\1/')
-[ -n "$SESSION_COOKIE" ] && [ -n "$CSRF" ] || { echo 'FAIL: v2 login did not issue cookie+CSRF' >&2; exit 1; }
-BAD_ORIGIN_STATUS=$(docker exec "${PROJECT}-argus-1" curl -s -o /dev/null -w '%{http_code}' \
-  -H 'content-type: application/json' -H 'Origin: http://evil.example' \
-  -d '{"password":"native-smoke-password"}' http://127.0.0.1:8090/v1/auth/login)
-[ "$BAD_ORIGIN_STATUS" = '403' ] || { echo "FAIL: cross-origin login status $BAD_ORIGIN_STATUS (expected 403)" >&2; exit 1; }
 api() {
-  docker exec "${PROJECT}-argus-1" curl -fsS \
-    -b "$SESSION_COOKIE" -H "x-csrf-token: $CSRF" "$@"
+  docker exec "${PROJECT}-argus-1" curl -fsS "$@"
 }
 api_status() {
-  docker exec "${PROJECT}-argus-1" curl -s -o /dev/null -w '%{http_code}' \
-    -b "$SESSION_COOKIE" -H "x-csrf-token: $CSRF" "$@"
+  docker exec "${PROJECT}-argus-1" curl -s -o /dev/null -w '%{http_code}' "$@"
 }
 
 api -H 'content-type: application/json' -X POST http://127.0.0.1:8090/v1/pi-profile/acquire \

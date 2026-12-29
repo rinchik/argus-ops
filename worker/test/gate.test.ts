@@ -271,3 +271,27 @@ describe('credential-path deny (04.9e7a)', () => {
     });
   });
 });
+
+describe('ssh-diagnostic remote command scoping', () => {
+  it('allows an approved remote path outside worker roots', () => {
+    const gate = new ToolGate(fakeGrants([]), { allowedRoots: ['/Volumes/Projects/workspace'] });
+    expect(
+      gate.evaluate({
+        toolCallId: 'ssh-1',
+        name: 'ssh-diagnostic',
+        args: { alias: 'synthetic-host', probe: 'command', command: 'cat /srv/synthetic/health.txt' },
+      }),
+    ).toEqual({ verdict: 'allow', reason: 'safe-read' });
+  });
+
+  it('still denies secret-bearing remote commands', () => {
+    const gate = new ToolGate(fakeGrants([]), { allowedRoots: ['/Volumes/Projects/workspace'] });
+    expect(
+      gate.evaluate({
+        toolCallId: 'ssh-2',
+        name: 'ssh-diagnostic',
+        args: { alias: 'synthetic-host', probe: 'command', command: 'cat ~/.ssh/id_rsa' },
+      }).verdict,
+    ).toBe('deny');
+  });
+});

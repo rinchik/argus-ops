@@ -189,6 +189,17 @@ function isOutOfScopeToken(token: string, allowedRoots: readonly string[]): bool
 function touchesCredentialPath(call: ToolCall, allowedRoots?: readonly string[]): boolean {
   const strings: string[] = [];
   collectStrings(call.args ?? {}, strings);
+  // ssh-diagnostic `command` is a remote path, validated
+  // byte-identically against the target's approvedCommands
+  // by the gate server; worker-local root scoping does not
+  // apply to it (secret/env checks still do).
+  const remoteCommand =
+    call.name === 'ssh-diagnostic' &&
+    typeof call.args === 'object' &&
+    call.args !== null &&
+    typeof (call.args as Record<string, unknown>)['command'] === 'string'
+      ? ((call.args as Record<string, unknown>)['command'] as string)
+      : null;
   for (const value of strings) {
     if (PRIVATE_KEY_HEADER.test(value) || SECRET_ENV_NAMES.test(value)) return true;
     // Environment dumps leak the gate token; never allow them
@@ -197,6 +208,7 @@ function touchesCredentialPath(call: ToolCall, allowedRoots?: readonly string[])
     // The value itself may be a path (read/grep/find args).
     if (isDeniedPath(value)) return true;
     if (pathTokens(value).some((token) => isDeniedPath(token))) return true;
+    if (value === remoteCommand) continue;
     if (allowedRoots && pathTokens(value).some((token) => isOutOfScopeToken(token, allowedRoots))) {
       return true;
     }
