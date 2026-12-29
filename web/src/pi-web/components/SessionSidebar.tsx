@@ -2692,7 +2692,7 @@ function SessionItem({
         setDeleteError(detail?.error?.message ?? `archive failed (${res.status})`);
         return;
       }
-      onDeleted();
+      onDeleted?.();
     } catch (cause) {
       setDeleteError(cause instanceof Error ? cause.message : 'archive failed');
     } finally {
