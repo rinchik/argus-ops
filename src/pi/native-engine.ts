@@ -172,6 +172,7 @@ export class NativeEngine implements PiEngine {
       | 'terminal_close'
       | 'terminal_active'
       | 'terminal_output'
+      | 'terminal_resize'
       | 'media_stage'
       | 'media_read'
       | 'session_history'
@@ -406,6 +407,9 @@ export class NativeEngine implements PiEngine {
   ): Promise<{ events: unknown[]; nextOffset: number; exited: boolean }> {
     const response = await this.dispatchAndAwait('terminal_output', { terminalId: id, after });
     return response as unknown as { events: unknown[]; nextOffset: number; exited: boolean };
+  }
+  async terminalResize(id: string, cols: number, rows: number): Promise<void> {
+    await this.dispatchAndAwait('terminal_resize', { terminalId: id, cols, rows });
   }
   async mediaStage(
     taskId: string,

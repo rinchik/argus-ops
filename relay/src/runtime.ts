@@ -517,6 +517,23 @@ function toExecutionInput(
       ...(typeof request['after'] === 'number' ? { after: request['after'] } : {}),
     };
   }
+  if (
+    request['op'] === 'terminal_resize' &&
+    typeof request['terminalId'] === 'string' &&
+    typeof request['cols'] === 'number' &&
+    typeof request['rows'] === 'number'
+  ) {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'terminal_resize',
+      terminalId: request['terminalId'],
+      cols: request['cols'],
+      rows: request['rows'],
+    };
+  }
   if (request['op'] === 'terminal_close' && typeof request['terminalId'] === 'string') {
     return {
       protocolVersion: 1,

@@ -6,10 +6,11 @@ import { sep } from 'node:path';
  * Manual container terminal (task 06.3). Operator-only,
  * never model-callable. Each session is a lease: recent
  * authentication flag, cwd inside an allowed root, byte/
- * rate/duration bounds. Child processes are killed on
- * close and on lease expiry — no orphans. No PTY
- * dependency is adopted; output is pipe-based and rendered
- * as text (no raw terminal escape execution client-side).
+ * rate/duration bounds. The shell runs under a real PTY
+ * allocated by util-linux `script` (no node-pty dependency):
+ * line discipline, echo, job control and window size are
+ * genuine terminal semantics. Child processes are killed on
+ * close and on lease expiry — no orphans.
  */
 export interface TerminalLeaseOptions {
   readonly roots: readonly string[];
@@ -37,6 +38,8 @@ interface Session {
   chunks: OutputChunk[];
   nextOffset: number;
   exitCode: number | null;
+  cols: number;
+  rows: number;
 }
 
 export class TerminalManager {
@@ -55,7 +58,10 @@ export class TerminalManager {
       return canonical === rootCanonical || canonical.startsWith(rootCanonical + sep);
     });
     if (!inside) throw new TerminalError('cwd outside allowed roots');
-    const child = spawn('/bin/sh', ['-i'], { cwd: canonical, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn('script', ['-qec', '/bin/sh -i', '/dev/null'], {
+      cwd: canonical,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
     const session: Session = {
       child,
       bytes: 0,
@@ -64,6 +70,8 @@ export class TerminalManager {
       chunks: [],
       nextOffset: 0,
       exitCode: null,
+      cols: 80,
+      rows: 24,
     };
     session.timer.unref?.();
     const record = (data: Buffer): void => {
@@ -72,8 +80,9 @@ export class TerminalManager {
       session.nextOffset += text.length;
       while (session.chunks.length > 200) session.chunks.shift();
     };
+    // `script` merges the PTY slave's stdout/stderr into its
+    // own stdout; stderr here is script's own diagnostics.
     child.stdout?.on('data', record);
-    child.stderr?.on('data', record);
     child.on('exit', (code) => {
       session.exitCode = code ?? -1;
       clearTimeout(session.timer);
@@ -100,7 +109,7 @@ export class TerminalManager {
     const events: Array<
       { type: 'output'; data: string; offset: number } | { type: 'exit'; exitCode: number }
     > = session.chunks
-      .filter((chunk) => chunk.offset > after)
+      .filter((chunk) => chunk.offset + chunk.data.length > after)
       .map((chunk) => ({ type: 'output' as const, data: chunk.data, offset: chunk.offset }));
     if (session.exitCode !== null) {
       events.push({ type: 'exit' as const, exitCode: session.exitCode });
@@ -120,6 +129,21 @@ export class TerminalManager {
     }
     session.bytes += data.length;
     session.child.stdin?.write(data);
+  }
+
+  /** Set the PTY window size through the shell's own `stty`;
+   *  the ioctl lands on the PTY slave, so `stty size` and
+   *  full-screen programs see the real dimensions. */
+  resize(id: string, cols: number, rows: number): void {
+    const session = this.sessions.get(id);
+    if (!session) throw new TerminalError('terminal not open');
+    if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 10 || rows < 3) {
+      throw new TerminalError('invalid terminal size');
+    }
+    if (session.cols === cols && session.rows === rows) return;
+    session.cols = cols;
+    session.rows = rows;
+    session.child.stdin?.write(`stty -echo; stty rows ${rows} cols ${cols}; stty echo\n`);
   }
 
   close(id: string): boolean {

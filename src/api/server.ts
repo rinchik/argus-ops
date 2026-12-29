@@ -129,6 +129,7 @@ export interface ApiServerOptions {
   readonly terminalProvider?: () => {
     open(id: string, cwd: string): void | Promise<void>;
     input(id: string, data: string): void | Promise<void>;
+    resize(id: string, cols: number, rows: number): void | Promise<void>;
     close(id: string): boolean | Promise<boolean>;
     active(): readonly string[] | Promise<readonly string[]>;
     output(id: string, after?: number): unknown;

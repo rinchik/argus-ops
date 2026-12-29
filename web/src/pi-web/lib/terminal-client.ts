@@ -24,11 +24,10 @@ export async function terminalRequest(
     if (body['type'] === 'input') {
       url = `/v1/native-terminals/${encodeURIComponent(idMatch[1]!)}/input`;
       init.body = JSON.stringify({ data: String(body['data'] ?? '') });
+    } else if (body['type'] === 'resize') {
+      url = `/v1/native-terminals/${encodeURIComponent(idMatch[1]!)}/resize`;
+      init.body = JSON.stringify({ cols: Number(body['cols'] ?? 80), rows: Number(body['rows'] ?? 24) });
     } else {
-      // Resize is accepted; the pipe-based worker shell has no
-      // window-size semantics to apply.
-      return { id: idMatch[1] };
-    }
   } else if (idMatch && method === 'GET') {
     const active = await terminalRequestActive();
     if (!active.includes(idMatch[1]!)) throw new Error('terminal not open');

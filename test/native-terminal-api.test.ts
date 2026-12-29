@@ -38,6 +38,7 @@ describe('native terminal routes (06.3)', () => {
           open.add(id);
         },
         input: () => undefined,
+        resize: () => undefined,
         close: (id) => open.delete(id),
         active: () => [...open],
         output: () => ({ events: [], nextOffset: 0, exited: false }),

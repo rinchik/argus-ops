@@ -38,6 +38,7 @@ export interface ExecutionClient {
       | 'terminal_close'
       | 'terminal_active'
       | 'terminal_output'
+      | 'terminal_resize'
       | 'media_stage'
       | 'media_read'
       | 'session_history'
@@ -67,6 +68,8 @@ export interface ExecutionClient {
     toHandle?: string;
     content?: string;
     terminalId?: string;
+    cols?: number;
+    rows?: number;
     cwd?: string;
     data?: string;
     after?: number;

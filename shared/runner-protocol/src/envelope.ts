@@ -202,6 +202,13 @@ export const TerminalOutputRequestSchema = z.object({
   terminalId: idSchema,
   after: z.number().int().nonnegative().optional(),
 });
+export const TerminalResizeRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('terminal_resize'),
+  terminalId: idSchema,
+  cols: z.number().int().min(10).max(500),
+  rows: z.number().int().min(3).max(200),
+});
 export const MediaStageRequestSchema = z.object({
   ...baseRequest,
   op: z.literal('media_stage'),
@@ -261,6 +268,7 @@ export const RunnerRequestSchema = z.discriminatedUnion('op', [
   TerminalCloseRequestSchema,
   TerminalActiveRequestSchema,
   TerminalOutputRequestSchema,
+  TerminalResizeRequestSchema,
   MediaStageRequestSchema,
   MediaReadRequestSchema,
   SessionHistoryRequestSchema,
@@ -509,6 +517,11 @@ export const TerminalOutputResponseSchema = z.object({
   nextOffset: z.number().int().nonnegative(),
   exited: z.boolean(),
 });
+export const TerminalResizeResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('terminal_resize'),
+  ok: z.boolean(),
+});
 export const MediaStageResponseSchema = z.object({
   ...baseResponse,
   op: z.literal('media_stage'),
@@ -552,6 +565,7 @@ export const RunnerResponseSchema = z.discriminatedUnion('op', [
   TerminalCloseResponseSchema,
   TerminalActiveResponseSchema,
   TerminalOutputResponseSchema,
+  TerminalResizeResponseSchema,
   MediaStageResponseSchema,
   MediaReadResponseSchema,
   SessionHistoryResponseSchema,

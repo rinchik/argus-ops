@@ -192,6 +192,7 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         request.op !== 'terminal_close' &&
         request.op !== 'terminal_active' &&
         request.op !== 'terminal_output' &&
+        request.op !== 'terminal_resize' &&
         request.op !== 'media_stage' &&
         request.op !== 'media_read' &&
         request.op !== 'session_history' &&
@@ -374,7 +375,8 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         request.op === 'terminal_input' ||
         request.op === 'terminal_close' ||
         request.op === 'terminal_active' ||
-        request.op === 'terminal_output'
+        request.op === 'terminal_output' ||
+        request.op === 'terminal_resize'
       ) {
         if (!config.terminalManager) {
           sendJson(res, 501, { error: 'terminal service is not configured' });
@@ -392,6 +394,9 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
             body = { closed: config.terminalManager.close(request.terminalId) };
           } else if (request.op === 'terminal_active') {
             body = { active: config.terminalManager.active() };
+          } else if (request.op === 'terminal_resize') {
+            config.terminalManager.resize(request.terminalId, request.cols, request.rows);
+            body = { ok: true };
           } else {
             body = config.terminalManager.output(request.terminalId, request.after ?? 0);
           }

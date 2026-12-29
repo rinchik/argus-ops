@@ -23,6 +23,21 @@ describe('TerminalManager lease (06.3)', () => {
     expect(() => manager.input('t-1', 'x')).toThrow(/not open/);
   });
 
+  it('runs the shell under a real PTY: echo and window size are terminal semantics', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-terminal-pty-'));
+    const manager = new TerminalManager({ roots: [dir], authenticatedRecently: true });
+    manager.open('t-pty', dir);
+    manager.resize('t-pty', 100, 30);
+    manager.input('t-pty', 'stty size\n');
+    let text = '';
+    for (let i = 0; i < 40 && !text.includes('30 100'); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      text = manager.output('t-pty').events.map((e) => (e.type === 'output' ? e.data : '')).join('');
+    }
+    expect(text).toContain('30 100');
+    manager.close('t-pty');
+  });
+
   it('rejects unauthenticated sessions and enforces byte bounds', () => {
     dir = mkdtempSync(join(tmpdir(), 'argus-terminal-'));
     const unauth = new TerminalManager({ roots: [dir], authenticatedRecently: false });

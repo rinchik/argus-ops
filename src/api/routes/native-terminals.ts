@@ -10,6 +10,7 @@ export interface NativeTerminalOptions {
   readonly provider: () => {
     open(id: string, cwd: string): void | Promise<void>;
     input(id: string, data: string): void | Promise<void>;
+    resize(id: string, cols: number, rows: number): void | Promise<void>;
     close(id: string): boolean | Promise<boolean>;
     active(): readonly string[] | Promise<readonly string[]>;
     output(id: string, after?: number): unknown;
@@ -44,6 +45,24 @@ export function registerNativeTerminalRoutes(
     }
     try {
       await options.provider().input(id, parsed.data.data);
+      return reply.send({ ok: true });
+    } catch (error) {
+      return reply
+        .code(403)
+        .send({ error: { code: 'terminal_denied', message: messageOf(error) } });
+    }
+  });
+
+  app.post('/v1/native-terminals/:id/resize', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const parsed = z
+      .object({ cols: z.number().int().min(10).max(500), rows: z.number().int().min(3).max(200) })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: { code: 'invalid_body', message: 'cols and rows are required' } });
+    }
+    try {
+      await options.provider().resize(id, parsed.data.cols, parsed.data.rows);
       return reply.send({ ok: true });
     } catch (error) {
       return reply
