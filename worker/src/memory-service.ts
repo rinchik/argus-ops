@@ -79,8 +79,10 @@ export class MemoryService {
     return this.list().filter((record) => record.text.toLowerCase().includes(needle));
   }
 
+  /** Full record for one authorized id: never excerpted, so
+   *  the editor never opens a truncated copy (P.4d). */
   recall(id: string): MemoryRecord | null {
-    return isWritableId(id) ? this.toRecord(id) : null;
+    return isWritableId(id) ? this.toRecord(id, Number.POSITIVE_INFINITY) : null;
   }
 
   /** Append a new entry to a named memory file. */

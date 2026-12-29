@@ -15,7 +15,7 @@ export function MemoryView() {
   const [records, setRecords] = useState<MemoryRecord[]>([]);
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; text: string; fullText: string } | null>(null);
 
   const load = useCallback(async (q: string) => {
     setError(null);
@@ -47,6 +47,20 @@ export function MemoryView() {
     }
   };
 
+  /** Open the editor from a fresh full-record fetch: the
+   *  list only carries excerpts, and updates are append-only
+   *  (P.4d). */
+  const openEditor = async (id: string) => {
+    try {
+      const data = await argusFetch<{ record: MemoryRecord }>(`/v1/native-memory/${encodeURIComponent(id)}`);
+      // Append semantics: the draft starts empty; the full
+      // record is shown read-only so nothing is duplicated.
+      setEditing({ id: data.record.id, text: '', fullText: data.record.text });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
   return (
     <div style={{ padding: '12px 16px', maxWidth: 560 }}>
       <h2 style={{ marginTop: 0 }}>Memory</h2>
@@ -68,6 +82,16 @@ export function MemoryView() {
       {error && <p style={{ color: 'var(--error, red)' }}>{error}</p>}
       {editing ? (
         <div>
+          <p style={{ opacity: 0.7, marginTop: 0 }}>
+            Appending to <strong>{editing.id}</strong>. Existing entries are preserved; the new
+            entry is added below them.
+          </p>
+          <details style={{ marginBottom: 8 }}>
+            <summary>Current record ({editing.fullText.length} chars)</summary>
+            <pre style={{ whiteSpace: 'pre-wrap', maxHeight: 240, overflow: 'auto' }}>
+              {editing.fullText}
+            </pre>
+          </details>
           <textarea
             value={editing.text}
             onChange={(e) => setEditing({ ...editing, text: e.target.value })}
@@ -94,11 +118,8 @@ export function MemoryView() {
               <strong>{record.id}</strong>{' '}
               <span style={{ opacity: 0.7 }}>rev {record.revision}</span>
               <div style={{ whiteSpace: 'pre-wrap' }}>{record.text}</div>
-              <button
-                type="button"
-                onClick={() => setEditing({ id: record.id, text: record.text })}
-              >
-                Edit
+              <button type="button" onClick={() => void openEditor(record.id)}>
+                Append
               </button>
             </li>
           ))}
