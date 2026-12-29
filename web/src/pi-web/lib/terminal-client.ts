@@ -28,6 +28,8 @@ export async function terminalRequest(
       url = `/v1/native-terminals/${encodeURIComponent(idMatch[1]!)}/resize`;
       init.body = JSON.stringify({ cols: Number(body['cols'] ?? 80), rows: Number(body['rows'] ?? 24) });
     } else {
+      throw new Error(`unsupported terminal request: ${method} ${path}`);
+    }
   } else if (idMatch && method === 'GET') {
     const active = await terminalRequestActive();
     if (!active.includes(idMatch[1]!)) throw new Error('terminal not open');

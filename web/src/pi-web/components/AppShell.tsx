@@ -15,6 +15,9 @@ import { BranchNavigator, hasSessionBranches } from './BranchNavigator';
 import { SystemPromptPanel } from './SystemPromptPanel';
 import { ToolDefinitionsPanel } from './ToolDefinitionsPanel';
 import { AgentSessionPanel } from './AgentSessionPanel';
+import { MemoryView } from './MemoryView';
+import { GitView } from './GitView';
+import { OpsView } from './OpsView';
 import { TerminalPanel } from './TerminalPanel';
 import {
   newTerminalTab,
@@ -373,7 +376,7 @@ export function AppShell() {
 
   // Single active panel — only one dropdown open at a time
   const [activeTopPanel, setActiveTopPanel] = useState<
-    'agents' | 'branches' | 'system' | 'tools' | 'session' | null
+    'agents' | 'branches' | 'system' | 'tools' | 'session' | 'memory' | null
   >(null);
   const [topPanelPos, setTopPanelPos] = useState<{
     top: number;
@@ -399,7 +402,7 @@ export function AppShell() {
 
   const toggleTopPanel = useCallback(
     (
-      panel: 'agents' | 'branches' | 'system' | 'tools' | 'session',
+      panel: 'agents' | 'branches' | 'system' | 'tools' | 'session' | 'memory',
       keepMobileToolbarOpen = false,
     ) => {
       if (isMobile) setSidebarOpen(false);
@@ -518,7 +521,24 @@ export function AppShell() {
   const [activeFileTabId, setActiveFileTabId] = useState<string | null>(null);
   const [terminalTabs, setTerminalTabs] = useState<TerminalTab[]>([]);
   const [terminalsRestored, setTerminalsRestored] = useState(false);
+  // Git and Ops render as pseudo-tabs in the right panel.
+  const [panelView, setPanelView] = useState<'git' | 'ops' | null>(null);
+  const openPanelView = useCallback((view: 'git' | 'ops') => {
+    setPanelView(view);
+    setActiveFileTabId(`__${view}__`);
+    setRightPanelOpen(true);
+  }, []);
   const panelTabs: Tab[] = [
+    ...(panelView
+      ? [
+          {
+            id: `__${panelView}__`,
+            label: panelView === 'git' ? 'Git' : 'Ops',
+            filePath: selectedSession?.cwd ?? '',
+            kind: panelView,
+          } as Tab,
+        ]
+      : []),
     ...fileTabs,
     ...terminalTabs.map((tab) => ({
       id: tab.id,
@@ -1216,6 +1236,12 @@ export function AppShell() {
 
   const handleCloseFileTab = useCallback(
     (tabId: string) => {
+      if (tabId === '__git__' || tabId === '__ops__') {
+        setPanelView(null);
+        setActiveFileTabId(fileTabs.at(-1)?.id ?? terminalTabs.at(-1)?.id ?? null);
+        if (fileTabs.length === 0 && terminalTabs.length === 0) setRightPanelOpen(false);
+        return;
+      }
       if (terminalTabs.some((tab) => tab.id === tabId)) {
         setTerminalTabs((tabs) =>
           tabs.map((tab) =>
@@ -1677,6 +1703,82 @@ export function AppShell() {
             </button>
           );
         })()}
+        <button
+          type="button"
+          onClick={() => toggleTopPanel('memory', mobile)}
+          title="Memory"
+          aria-label="Memory"
+          aria-pressed={activeTopPanel === 'memory'}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            width: mobile ? TOP_BAR_ICON_BUTTON_SIZE : undefined,
+            height: '100%',
+            padding: mobile ? 0 : '0 12px',
+            background: activeTopPanel === 'memory' ? 'var(--bg-selected)' : 'none',
+            border: 'none',
+            borderTop:
+              activeTopPanel === 'memory' ? '2px solid var(--accent)' : '2px solid transparent',
+            borderRight: '1px solid var(--border)',
+            color: activeTopPanel === 'memory' ? 'var(--text)' : 'var(--text-muted)',
+            cursor: 'pointer',
+            flexShrink: 0,
+            fontSize: 11,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {!mobile && <span>Memory</span>}
+        </button>
+        <button
+          type="button"
+          onClick={() => openPanelView('git')}
+          title="Git"
+          aria-label="Git"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            height: '100%',
+            padding: mobile ? 0 : '0 12px',
+            background: 'none',
+            border: 'none',
+            borderTop: '2px solid transparent',
+            borderRight: '1px solid var(--border)',
+            color: 'var(--text-muted)',
+            cursor: 'pointer',
+            flexShrink: 0,
+            fontSize: 11,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {!mobile && <span>Git</span>}
+        </button>
+        <button
+          type="button"
+          onClick={() => openPanelView('ops')}
+          title="Ops"
+          aria-label="Ops"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            height: '100%',
+            padding: mobile ? 0 : '0 12px',
+            background: 'none',
+            border: 'none',
+            borderTop: '2px solid transparent',
+            borderRight: '1px solid var(--border)',
+            color: 'var(--text-muted)',
+            cursor: 'pointer',
+            flexShrink: 0,
+            fontSize: 11,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {!mobile && <span>Ops</span>}
+        </button>
         {hasSubagentSessions && (
           <button
             type="button"
@@ -2611,6 +2713,7 @@ export function AppShell() {
                       onSelectSession={handleSelectSession}
                     />
                   )}
+                  {activeTopPanel === 'memory' && <MemoryView />}
                   {activeTopPanel === 'system' && (
                     <SystemPromptPanel
                       loading={systemInfoLoading}
@@ -3298,6 +3401,24 @@ export function AppShell() {
             </div>
             <button
               type="button"
+              onClick={() => openPanelView('git')}
+              title="Git"
+              aria-label="Git"
+              style={{ padding: '0 10px', height: '100%', background: 'none', border: 'none', borderLeft: '1px solid var(--border)', cursor: 'pointer', color: 'var(--text)' }}
+            >
+              Git
+            </button>
+            <button
+              type="button"
+              onClick={() => openPanelView('ops')}
+              title="Ops"
+              aria-label="Ops"
+              style={{ padding: '0 10px', height: '100%', background: 'none', border: 'none', borderLeft: '1px solid var(--border)', cursor: 'pointer', color: 'var(--text)' }}
+            >
+              Ops
+            </button>
+            <button
+              type="button"
               className="file-panel-expand-button"
               onClick={handleRightPanelExpandToggle}
               aria-controls="file-panel"
@@ -3384,7 +3505,11 @@ export function AppShell() {
               paddingBottom: 'env(safe-area-inset-bottom)',
             }}
           >
-            {activeFileTab?.filePath ? (
+            {activeFileTabId === '__git__' && panelView === 'git' ? (
+              <GitView cwd={activeCwd} />
+            ) : activeFileTabId === '__ops__' && panelView === 'ops' ? (
+              <OpsView />
+            ) : activeFileTab?.filePath ? (
               <FileViewer
                 key={`${activeFileTab.id}:${activeFileTab.viewerRevision ?? 0}`}
                 filePath={activeFileTab.filePath}
