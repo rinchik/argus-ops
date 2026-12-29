@@ -79,7 +79,9 @@ import type { FileViewerState } from '@/lib/file-viewer-state';
 import type { ToolEntry } from '@/lib/tool-presets';
 import { getSessionFamily } from '@/lib/session-family';
 import {
+  ArgusApiError,
   fetchFullSessionHistory,
+  fetchNativeSession,
   generateNativeTitle,
   listNativeModels,
   listNativeSessions,
@@ -713,10 +715,21 @@ export function AppShell() {
         if (token !== workspaceRestoreTokenRef.current) return; // stale switch
         const s = d?.sessions.find((x) => x.id === lastOpenSessionId);
         if (!s) {
-          // The list loaded but the remembered session is gone — forget it.
-          // When the list itself failed (d === null) keep the memory so a
-          // later switch retries the restore.
-          if (d) clearLastOpen(projectKey);
+          // Absent from the (possibly first-page) list is not proof
+          // of absence: resolve the remembered ref directly. Only a
+          // definitive 404 forgets the memory; transient failures
+          // keep it for a later switch.
+          if (d) {
+            void fetchNativeSession(lastOpenSessionId)
+              .then((direct) => {
+                if (token === workspaceRestoreTokenRef.current) adopt({ sessions: [direct] });
+              })
+              .catch((error) => {
+                if (error instanceof ArgusApiError && error.status === 404) {
+                  if (token === workspaceRestoreTokenRef.current) clearLastOpen(projectKey);
+                }
+              });
+          }
           return;
         }
         if (workspaceKeyOf(s) !== projectKey) {

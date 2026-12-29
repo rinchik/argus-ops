@@ -95,6 +95,21 @@ export async function listNativeSessions(limit = 200): Promise<SessionInfo[]> {
   }));
 }
 
+/** Resolve one opaque ref directly, regardless of list pagination. */
+export async function fetchNativeSession(ref: string): Promise<SessionInfo> {
+  const row = await argusFetch<NativeSessionRow>(`/v1/native-sessions/${encodeURIComponent(ref)}`);
+  return {
+    path: row.ref,
+    id: row.ref,
+    cwd: row.cwd ?? row.projectScope ?? '',
+    ...(row.title ? { name: row.title } : {}),
+    created: row.createdAt,
+    modified: row.updatedAt,
+    messageCount: row.messageCount ?? 0,
+    firstMessage: row.title ?? '',
+  };
+}
+
 export interface HistoryEntryDto {
   id: string;
   parentId: string | null;

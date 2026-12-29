@@ -147,7 +147,11 @@ export function registerNativeSessionRoutes(
     }
   });
 
-  app.get('/v1/native-sessions/:ref', (req, reply) => {
+  app.get('/v1/native-sessions/:ref', async (req, reply) => {
+    // Reconcile discovery first so a valid session that has not
+    // yet been mapped (or is beyond the list page) resolves
+    // directly instead of looking absent.
+    await reconcile();
     const row = options.store.getNativeSessionByRef((req.params as { ref: string }).ref);
     if (!row)
       return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });

@@ -25,7 +25,14 @@ import { useScrollbarVisibility } from '@/hooks/useScrollbarVisibility';
 import { DirectoryPicker } from './DirectoryPicker';
 import { FileExplorer, type FileExplorerHandle } from './FileExplorer';
 import { SessionSearch } from './SessionSearch';
-import { listNativeSessions, nativeFileRoots, renameNativeSession } from '@/argus-api';
+import {
+  ArgusApiError,
+  fetchNativeSession,
+  listNativeSessions,
+  nativeFileRoots,
+  renameNativeSession,
+} from '@/argus-api';
+import { clearTabOpenSession } from '@/lib/tab-session';
 
 // Fixed row height for the session list. SessionItem renders at exactly this
 // height, so the list can be windowed (only the visible slice is mounted).
@@ -812,6 +819,11 @@ export function SessionSidebar({
   }, []);
 
   const restoredRef = useRef(false);
+  const directResolveAttemptedRef = useRef<string | null>(null);
+  // Latest cwd selections, readable from async restore callbacks so
+  // a late direct resolve cannot overwrite an explicit New chat.
+  const latestCwdRef = useRef<string | null>(selectedCwdProp ?? null);
+  latestCwdRef.current = selectedCwdProp ?? selectedCwd;
 
   const projectSelection = useCallback(
     (root: string, key: string): ProjectSelection => ({
@@ -903,15 +915,43 @@ export function SessionSidebar({
     if (selectedCwd === null) {
       // If restoring a session, set cwd to match that session
       if (initialSessionId && !restoredRef.current) {
-        restoredRef.current = true;
         const target = allSessions.find((s) => s.id === initialSessionId);
         if (target) {
+          restoredRef.current = true;
           setSelectedCwd(target.cwd);
           onSelectSession(target, true);
           return;
         }
-        // Session not found — notify parent so it can show the placeholder
-        onInitialRestoreDone?.();
+        // Not in the first page: resolve the explicit link directly
+        // instead of declaring it absent and picking another project.
+        if (directResolveAttemptedRef.current !== initialSessionId) {
+          directResolveAttemptedRef.current = initialSessionId;
+          const requestedId = initialSessionId;
+          void fetchNativeSession(requestedId)
+            .then((direct) => {
+              if (restoredRef.current || latestCwdRef.current !== null) return;
+              restoredRef.current = true;
+              setSelectedCwd(direct.cwd);
+              onSelectSession(direct, true);
+            })
+            .catch((error) => {
+              if (error instanceof ArgusApiError && error.status === 404) {
+                // Genuine absence: forget this tab's memory and let
+                // the shell show New chat / a project choice.
+                restoredRef.current = true;
+                clearTabOpenSession(requestedId);
+                onInitialRestoreDone?.();
+              }
+              // Transient failure: clear the attempt marker so a
+              // later list refresh retries the direct resolve; do
+              // not pick a different session silently.
+              if (directResolveAttemptedRef.current === requestedId)
+                directResolveAttemptedRef.current = null;
+            });
+          return;
+        }
+        // A direct resolve is already in flight for this id.
+        return;
       }
       const projects = getRecentProjects(allSessions);
       if (projects.length > 0) setSelectedCwd(projects[0].root);
