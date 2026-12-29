@@ -435,10 +435,7 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     // A bodyless request declared as JSON is a client error, not
     // a server failure: report 400 so callers can fix the header
     // instead of seeing a misleading 500.
-    if (
-      code === 'FST_ERR_CTP_EMPTY_JSON_BODY' ||
-      code === 'FST_ERR_CTP_INVALID_JSON_BODY'
-    ) {
+    if (code === 'FST_ERR_CTP_EMPTY_JSON_BODY' || code === 'FST_ERR_CTP_INVALID_JSON_BODY') {
       void reply.code(400).send({
         error: { code: 'invalid_body', message: 'request body is missing or invalid JSON' },
       });

@@ -3,7 +3,7 @@ import { createArgusEventSource } from './argus-event-source';
 
 class FakeEventSource {
   static instances: FakeEventSource[] = [];
-  listeners = new Map<string, ((event: MessageEvent<string>) => void)>();
+  listeners = new Map<string, (event: MessageEvent<string>) => void>();
   readyState = 1;
   url: string;
   closed = false;
@@ -50,14 +50,8 @@ describe('argus-event-source', () => {
     const { emitted, es } = makeSource('task-1');
     es.fire('event', frame('run.started'));
     es.fire('event', frame('run.thinking', { phase: 'start', contentIndex: 0 }));
-    es.fire(
-      'event',
-      frame('run.thinking', { phase: 'delta', contentIndex: 0, text: 'think' }),
-    );
-    es.fire(
-      'event',
-      frame('run.thinking', { phase: 'end', contentIndex: 0, text: 'think' }),
-    );
+    es.fire('event', frame('run.thinking', { phase: 'delta', contentIndex: 0, text: 'think' }));
+    es.fire('event', frame('run.thinking', { phase: 'end', contentIndex: 0, text: 'think' }));
     es.fire('event', frame('run.delta', { phase: 'start', contentIndex: 1 }));
     es.fire('event', frame('run.delta', { phase: 'delta', contentIndex: 1, text: 'answer' }));
     es.fire('event', frame('run.done'));

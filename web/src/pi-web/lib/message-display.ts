@@ -81,7 +81,9 @@ export function isAssistantTruncated(
 }
 
 function isFinalAnswerBlock(block: AssistantContentBlock): boolean {
-  return Boolean(block) && typeof block === 'object' && (block.type === 'text' || block.type === 'image');
+  return (
+    Boolean(block) && typeof block === 'object' && (block.type === 'text' || block.type === 'image')
+  );
 }
 
 export function splitFinalAssistantBlocks(

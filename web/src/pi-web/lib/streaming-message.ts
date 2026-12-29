@@ -59,7 +59,9 @@ function applyDelta(state: StreamingState, event: ClientAssistantMessageEvent): 
       return updateContentBlock(state, event.contentIndex, () => ({ type: 'text', text: '' }));
     case 'text_delta':
       return updateContentBlock(state, event.contentIndex, (current) =>
-        current?.type === 'text' ? { ...current, text: current.text + (event.delta ?? '') } : { type: 'text', text: event.delta ?? '' },
+        current?.type === 'text'
+          ? { ...current, text: current.text + (event.delta ?? '') }
+          : { type: 'text', text: event.delta ?? '' },
       );
     case 'text_end':
       return updateContentBlock(state, event.contentIndex, (current) => ({

@@ -149,9 +149,9 @@ describe('PiRpcProcess (04.1)', () => {
     });
     const deadline = Date.now() + 2_000;
     while (Date.now() < deadline) {
-      const state = (await proc
-        .sessionCommand!('synthetic-session-1', { type: 'get_state' })
-        .catch(() => null)) as { thinkingLevel?: string } | null;
+      const state = (await proc.sessionCommand!('synthetic-session-1', { type: 'get_state' }).catch(
+        () => null,
+      )) as { thinkingLevel?: string } | null;
       if (state?.thinkingLevel === 'high') break;
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
@@ -324,9 +324,9 @@ describe('PiRpcProcess single turn and deltas (04.9b3)', () => {
     expect(deltas.every((e) => !e.text?.includes('secret thought'))).toBe(true);
     expect(deltas.some((e) => e.text?.includes('line-one'))).toBe(true);
     // Thinking streams live as run.thinking, never as task output.
-    expect(events.some((e) => e.type === 'run.thinking' && e.text?.includes('secret thought'))).toBe(
-      true,
-    );
+    expect(
+      events.some((e) => e.type === 'run.thinking' && e.text?.includes('secret thought')),
+    ).toBe(true);
     expect(events.at(-1)?.type).toBe('run.done');
   });
 });

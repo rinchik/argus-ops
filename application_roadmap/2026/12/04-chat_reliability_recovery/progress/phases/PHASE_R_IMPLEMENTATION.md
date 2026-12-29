@@ -49,8 +49,8 @@ Baseline `88f5f12`; work landed in commits `59587b9`, `7334b44`,
   egress 17, runner-protocol 14 tests; format, lint, typecheck,
   build all pass).
 - Deployed via `docker compose --env-file docker/native.env -f
-  compose.yaml -f compose.native.yaml --profile bridge up -d
-  --build`; health OK, fence epoch 13, browser ownership retained.
+compose.yaml -f compose.native.yaml --profile bridge up -d
+--build`; health OK, fence epoch 13, browser ownership retained.
 - Rendered-browser harness (`scripts/browser-verify.mjs`,
   `ARGUS_BROWSER_CHAT=1`, Playwright 1.52.0, pinned
   `playwright-core@1.52.0`): all checks PASS, desktop and mobile —

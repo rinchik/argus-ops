@@ -1219,10 +1219,7 @@ export class PiRpcProcess implements PiProcess {
       // emitted as run.thinking, never as run.delta/task output.
       this.emit({ type: 'run.thinking', phase: 'start', ...indexField }, runId);
     } else if (value.type === 'message_update' && ame?.type === 'thinking_delta' && ame.delta) {
-      this.emit(
-        { type: 'run.thinking', phase: 'delta', text: ame.delta, ...indexField },
-        runId,
-      );
+      this.emit({ type: 'run.thinking', phase: 'delta', text: ame.delta, ...indexField }, runId);
     } else if (value.type === 'message_update' && ame?.type === 'thinking_end') {
       this.emit(
         { type: 'run.thinking', phase: 'end', text: ame.content ?? '', ...indexField },
@@ -1233,10 +1230,7 @@ export class PiRpcProcess implements PiProcess {
     } else if (value.type === 'message_update' && ame?.type === 'text_delta' && ame.delta) {
       this.emit({ type: 'run.delta', phase: 'delta', text: ame.delta, ...indexField }, runId);
     } else if (value.type === 'message_update' && ame?.type === 'text_end') {
-      this.emit(
-        { type: 'run.delta', phase: 'end', text: ame.content ?? '', ...indexField },
-        runId,
-      );
+      this.emit({ type: 'run.delta', phase: 'end', text: ame.content ?? '', ...indexField }, runId);
     } else if (value.type === 'message_update' && ame?.type === 'toolcall_delta' && ame.delta) {
       this.emit(
         {
