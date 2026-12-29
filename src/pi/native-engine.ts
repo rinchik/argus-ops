@@ -99,7 +99,7 @@ export class NativeEngine implements PiEngine {
 
   prompt(
     message: string,
-    _images?: readonly PiPromptImage[],
+    images?: readonly PiPromptImage[],
     options?: { sessionId?: string; modelId?: string; thinkingLevel?: string },
   ): Promise<PromptResponseData> {
     try {
@@ -130,6 +130,7 @@ export class NativeEngine implements PiEngine {
           ...(options?.sessionId ? { sessionId: options.sessionId } : {}),
           ...(options?.modelId ? { modelId: options.modelId } : {}),
           ...(options?.thinkingLevel ? { thinkingLevel: options.thinkingLevel } : {}),
+          ...(images?.length ? { images } : {}),
           prompt: message,
         }),
         epoch,
@@ -173,7 +174,8 @@ export class NativeEngine implements PiEngine {
       | 'terminal_output'
       | 'media_stage'
       | 'media_read'
-      | 'session_history',
+      | 'session_history'
+      | 'session_command',
     fields: Record<string, unknown>,
     timeoutMs = 15_000,
     requireOwnership = true,
@@ -291,7 +293,7 @@ export class NativeEngine implements PiEngine {
   /** Bounded native JSONL history for one session (UI.2a). */
   async sessionHistory(
     sessionId: string,
-    options: { limit?: number; before?: string } = {},
+    options: { limit?: number; before?: string; leafId?: string } = {},
   ): Promise<Record<string, unknown> | null> {
     try {
       return await this.dispatchAndAwait(
@@ -300,6 +302,7 @@ export class NativeEngine implements PiEngine {
           sessionId,
           ...(options.limit !== undefined ? { limit: options.limit } : {}),
           ...(options.before !== undefined ? { before: options.before } : {}),
+          ...(options.leafId !== undefined ? { leafId: options.leafId } : {}),
         },
         15_000,
         false,
@@ -309,9 +312,19 @@ export class NativeEngine implements PiEngine {
     }
   }
 
-  /** Fork a session in the worker; returns the fork's new id. */
-  async forkSession(sessionId: string): Promise<string> {
-    const response = await this.dispatchAndAwait('fork_session', { sessionId });
+  /** Fork a session in the worker; returns the fork's new id.
+   *  With entryId, only the ancestor path up to that entry (or
+   *  including it when includeEntry) is copied. */
+  async forkSession(
+    sessionId: string,
+    entryId?: string,
+    includeEntry = false,
+  ): Promise<string> {
+    const response = await this.dispatchAndAwait('fork_session', {
+      sessionId,
+      ...(entryId ? { entryId } : {}),
+      ...(entryId ? { includeEntry } : {}),
+    });
     if (typeof response['sessionId'] !== 'string') {
       throw new TaskError('command_rejected', 'worker did not report a fork session id');
     }
@@ -319,12 +332,20 @@ export class NativeEngine implements PiEngine {
   }
 
   /** Create a fresh Pi session via the worker; returns the Pi-issued id. */
-  async createSession(): Promise<string> {
-    const response = await this.dispatchAndAwait('new_session', {});
+  async createSession(cwd?: string): Promise<string> {
+    const response = await this.dispatchAndAwait('new_session', {
+      ...(cwd ? { cwd } : {}),
+    });
     if (typeof response['sessionId'] !== 'string') {
       throw new TaskError('command_rejected', 'worker did not report a session id');
     }
     return response['sessionId'];
+  }
+
+  /** Run a named Pi session command in the worker. */
+  async sessionCommand(sessionId: string, command: Record<string, unknown>): Promise<unknown> {
+    const response = await this.dispatchAndAwait('session_command', { sessionId, command });
+    return response['result'] ?? {};
   }
 
   // Browser file/terminal/media parity (06.1-06.3). All

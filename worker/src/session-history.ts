@@ -53,7 +53,7 @@ function projectContent(value: unknown): Record<string, unknown>[] | undefined {
 export function readSessionHistory(
   sessionDir: string,
   sessionId: string,
-  options: { limit?: number; before?: string } = {},
+  options: { limit?: number; before?: string; leafId?: string } = {},
 ): SessionHistory | null {
   const file = resolveSessionFile(sessionDir, sessionId);
   if (!file) return null;
@@ -94,8 +94,21 @@ export function readSessionHistory(
   } catch {
     return null;
   }
-  const leafId = all.at(-1)?.id ?? null;
+  const leafId = options.leafId ?? all.at(-1)?.id ?? null;
   let window = all;
+  if (options.leafId) {
+    // Branch view: only the ancestor path ending at leafId.
+    const byId = new Map(all.map((entry) => [entry.id, entry]));
+    const path: HistoryEntry[] = [];
+    let cursor: string | null = options.leafId;
+    while (cursor) {
+      const entry = byId.get(cursor);
+      if (!entry) break;
+      path.unshift(entry);
+      cursor = entry.parentId;
+    }
+    window = path;
+  }
   if (options.before) {
     const index = all.findIndex((entry) => entry.id === options.before);
     if (index >= 0) window = all.slice(0, index);

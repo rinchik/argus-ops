@@ -122,6 +122,42 @@ describe('PiRpcProcess (04.1)', () => {
   });
 });
 
+describe('PiRpcProcess sessionCommand', () => {
+  it('maps named commands onto Pi RPC and rejects unknown ones', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-pi-cmd-'));
+    proc = new PiRpcProcess({
+      piExecutable: process.execPath,
+      argsPrefix: [FAKE_PI],
+      agentDir: join(dir, 'agent'),
+      sessionDir: join(dir, 'sessions'),
+      cwd: dir,
+      homeDir: join(dir, 'home'),
+    });
+    await proc.ensureReady(5_000);
+    const state = (await proc.sessionCommand!('synthetic-session-1', { type: 'get_state' })) as {
+      sessionId?: string;
+    };
+    expect(state.sessionId).toBe('synthetic-session-1');
+    expect(await proc.sessionCommand!('synthetic-session-1', { type: 'set_thinking_level', level: 'high' })).toEqual({
+      ok: true,
+      level: 'high',
+    });
+    expect(await proc.sessionCommand!('synthetic-session-1', { type: 'compact' })).toEqual({
+      summary: 'synthetic summary',
+    });
+    const tools = (await proc.sessionCommand!('synthetic-session-1', { type: 'get_tools' })) as {
+      tools: { name: string }[];
+    };
+    expect(tools.tools.map((t) => t.name)).toContain('read');
+    await expect(proc.sessionCommand!('synthetic-session-1', { type: 'bogus' })).rejects.toThrow(
+      /unknown session command/,
+    );
+    await expect(proc.sessionCommand!('synthetic-session-1', { type: 'extension_ui_input' })).rejects.toThrow(
+      /not supported/,
+    );
+  });
+});
+
 describe('PiRpcProcess single turn and deltas (04.9b3)', () => {
   it('rejects a second turn while one is active and streams thinking separately', async () => {
     dir = mkdtempSync(join(tmpdir(), 'argus-pi-rpc-'));

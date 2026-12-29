@@ -284,6 +284,7 @@ function toExecutionInput(
       ...(typeof request['thinkingLevel'] === 'string'
         ? { thinkingLevel: request['thinkingLevel'] }
         : {}),
+      ...(Array.isArray(request['images']) ? { images: request['images'] } : {}),
     };
   }
   if (request['op'] === 'abort' && typeof request['runId'] === 'string') {
@@ -350,6 +351,7 @@ function toExecutionInput(
       id: typeof request['id'] === 'string' ? request['id'] : command.id,
       epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
       op: 'new_session',
+      ...(typeof request['cwd'] === 'string' ? { cwd: request['cwd'] } : {}),
     };
   }
   if (request['op'] === 'fork_session') {
@@ -360,6 +362,10 @@ function toExecutionInput(
       epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
       op: 'fork_session',
       sessionId: typeof request['sessionId'] === 'string' ? request['sessionId'] : '',
+      ...(typeof request['entryId'] === 'string' ? { entryId: request['entryId'] } : {}),
+      ...(typeof request['includeEntry'] === 'boolean'
+        ? { includeEntry: request['includeEntry'] }
+        : {}),
     };
   }
   if (request['op'] === 'shutdown') {
@@ -549,6 +555,38 @@ function toExecutionInput(
       op: 'media_read',
       taskId: request['taskId'],
       mediaId: request['mediaId'],
+    };
+  }
+  if (
+    request['op'] === 'session_history' &&
+    typeof request['sessionId'] === 'string'
+  ) {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'session_history',
+      sessionId: request['sessionId'],
+      ...(typeof request['limit'] === 'number' ? { limit: request['limit'] } : {}),
+      ...(typeof request['before'] === 'string' ? { before: request['before'] } : {}),
+      ...(typeof request['leafId'] === 'string' ? { leafId: request['leafId'] } : {}),
+    };
+  }
+  if (
+    request['op'] === 'session_command' &&
+    typeof request['sessionId'] === 'string' &&
+    typeof request['command'] === 'object' &&
+    request['command'] !== null
+  ) {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'session_command',
+      sessionId: request['sessionId'],
+      sessionCommand: request['command'] as Record<string, unknown>,
     };
   }
   // Legacy minimal payload { prompt } from the pre-04.9c engine.

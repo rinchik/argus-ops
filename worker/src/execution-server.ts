@@ -13,7 +13,7 @@ import type { WorkerConfig } from './config.js';
 import { CommandJournal } from './command-journal.js';
 import { WorkerArtifactStager } from './artifact-transfer.js';
 import type { PiProcess } from './pi-process.js';
-import { forkSessionFile } from './session-fork.js';
+import { forkSessionFileAt } from './session-fork.js';
 import { discoverSessionRows } from './session-discovery.js';
 import { readSessionHistory } from './session-history.js';
 import { discoverResources } from './resource-service.js';
@@ -194,7 +194,8 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         request.op !== 'terminal_output' &&
         request.op !== 'media_stage' &&
         request.op !== 'media_read' &&
-        request.op !== 'session_history'
+        request.op !== 'session_history' &&
+        request.op !== 'session_command'
       ) {
         sendJson(res, 501, { error: `operation '${request.op}' is not handled by the worker` });
         return;
@@ -244,6 +245,7 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         const history = readSessionHistory(config.piSessionDir, request.sessionId, {
           ...(request.limit !== undefined ? { limit: request.limit } : {}),
           ...(request.before !== undefined ? { before: request.before } : {}),
+          ...(request.leafId !== undefined ? { leafId: request.leafId } : {}),
         });
         if (!history) {
           sendJson(res, 404, { error: 'session not found' });
@@ -257,6 +259,32 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
           epoch: request.epoch,
           op: 'session_history',
           ...history,
+        });
+        return;
+      }
+      if (request.op === 'session_command') {
+        if (!pi.sessionCommand) {
+          sendJson(res, 501, { error: 'session_command is not wired in this worker' });
+          return;
+        }
+        let result: unknown;
+        try {
+          result = await pi.sessionCommand(request.sessionId, request.command);
+        } catch (error) {
+          sendJson(res, 502, {
+            error: error instanceof Error ? error.message : 'session command failed',
+          });
+          return;
+        }
+        journal.markDone(request.id, sha256Hex(raw));
+        sendJson(res, 200, {
+          protocolVersion: PROTOCOL_VERSION,
+          kind: 'response',
+          id: request.id,
+          epoch: request.epoch,
+          op: 'session_command',
+          sessionId: request.sessionId,
+          result: result ?? null,
         });
         return;
       }
@@ -473,7 +501,7 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         }
         let created: { sessionId: string };
         try {
-          created = await pi.newSession();
+          created = await pi.newSession(request.cwd);
         } catch {
           sendJson(res, 502, { error: 'pi rejected new session' });
           return;
@@ -495,7 +523,12 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
           return;
         }
         try {
-          const forked = forkSessionFile(config.piSessionDir, request.sessionId);
+          const forked = forkSessionFileAt(
+            config.piSessionDir,
+            request.sessionId,
+            request.entryId,
+            request.includeEntry ?? false,
+          );
           journal.markDone(request.id, digest);
           sendJson(res, 200, {
             protocolVersion: PROTOCOL_VERSION,
@@ -613,6 +646,7 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
             prompt: request.prompt,
             modelId: request.modelId,
             thinkingLevel: request.thinkingLevel,
+            ...(request.images?.length ? { images: request.images } : {}),
             epoch: request.epoch,
           });
         } catch {

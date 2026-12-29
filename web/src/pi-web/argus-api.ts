@@ -86,11 +86,12 @@ export interface HistoryDto {
 
 export async function fetchSessionHistory(
   ref: string,
-  options: { limit?: number; before?: string } = {},
+  options: { limit?: number; before?: string; leafId?: string } = {},
 ): Promise<HistoryDto> {
   const params = new URLSearchParams();
   if (options.limit) params.set('limit', String(options.limit));
   if (options.before) params.set('before', options.before);
+  if (options.leafId) params.set('leafId', options.leafId);
   const query = params.toString() ? `?${params.toString()}` : '';
   return argusFetch<HistoryDto>(`/v1/native-sessions/${encodeURIComponent(ref)}/history${query}`);
 }
@@ -249,11 +250,12 @@ export function historyToSessionData(ref: string, history: HistoryDto): SessionD
 
 export async function getSessionData(
   ref: string,
-  options: { limit?: number; before?: string } = {},
+  options: { limit?: number; before?: string; leafId?: string } = {},
 ): Promise<SessionDataDto> {
   const history = await fetchSessionHistory(ref, {
     limit: options.limit ?? 100,
     ...(options.before ? { before: options.before } : {}),
+    ...(options.leafId ? { leafId: options.leafId } : {}),
   });
   return historyToSessionData(ref, history);
 }
@@ -334,22 +336,30 @@ export async function cancelNativeTask(taskId: string): Promise<void> {
   await argusFetch(`/v1/tasks/${encodeURIComponent(taskId)}/cancel`, { method: 'POST' });
 }
 
-export async function nativeOperation(input: Record<string, unknown>): Promise<unknown> {
-  return argusFetch('/v1/native-resources/operations', {
-    method: 'POST',
-    body: JSON.stringify(input),
-  });
-}
-
-export async function forkNativeSession(ref: string): Promise<string> {
+export async function forkNativeSession(
+  ref: string,
+  options: { entryId?: string; includeEntry?: boolean; clone?: boolean } = {},
+): Promise<string> {
   const row = await argusFetch<{ ref: string }>(
     `/v1/native-sessions/${encodeURIComponent(ref)}/fork`,
     {
       method: 'POST',
-      body: JSON.stringify({}),
+      body: JSON.stringify(options),
     },
   );
   return row.ref;
+}
+
+/** Named Pi session command executed in the worker. */
+export async function sessionCommand<T = unknown>(
+  ref: string,
+  command: Record<string, unknown>,
+): Promise<T> {
+  const row = await argusFetch<{ result?: T }>(`/v1/native-sessions/${encodeURIComponent(ref)}/command`, {
+    method: 'POST',
+    body: JSON.stringify({ command }),
+  });
+  return row.result as T;
 }
 
 export async function renameNativeSession(ref: string, title: string): Promise<void> {

@@ -92,6 +92,24 @@ rl.on('line', (line) => {
       respond(cmd, {});
       process.stdout.write(JSON.stringify({ type: 'agent_settled' }) + '\n');
       break;
+    case 'set_thinking_level':
+      respond(cmd, {});
+      break;
+    case 'get_commands':
+      respond(cmd, { commands: [{ name: 'synthetic', description: 'fixture', source: 'extension' }] });
+      break;
+    case 'get_tree':
+      respond(cmd, { tree: [{ id: 'e1', children: [] }], leafId: 'e1' });
+      break;
+    case 'get_session_stats':
+      respond(cmd, { sessionId: 'synthetic-session-1', messageCount: 2 });
+      break;
+    case 'compact':
+      respond(cmd, { summary: 'synthetic summary' });
+      break;
+    case 'set_session_name':
+      respond(cmd, {});
+      break;
     default:
       respond(cmd, {}, false);
   }

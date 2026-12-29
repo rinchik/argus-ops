@@ -51,7 +51,7 @@ describe('native resources API (05.4)', () => {
     expect(commands.json().commands).not.toContain('install');
   });
 
-  it('denies cloud model choices and unloaded skills', async () => {
+  it('denies cloud model choices; removed operations route never fakes success', async () => {
     const a = await makeApp();
     expect(
       (
@@ -62,24 +62,8 @@ describe('native resources API (05.4)', () => {
         })
       ).statusCode,
     ).toBe(403);
-    expect(
-      (
-        await a.inject({
-          method: 'POST',
-          url: '/v1/native-resources/operations',
-          payload: { op: 'skill', nativeSessionRef: 'ns_x', skill: 'unknown-skill' },
-        })
-      ).statusCode,
-    ).toBe(403);
-    expect(
-      (
-        await a.inject({
-          method: 'POST',
-          url: '/v1/native-resources/operations',
-          payload: { op: 'command', nativeSessionRef: 'ns_x', command: 'get_state' },
-        })
-      ).statusCode,
-    ).toBe(202);
+    // Session effects run through the worker command bridge; the
+    // legacy ack-only operations endpoint is gone (404), not 202.
     expect(
       (
         await a.inject({
@@ -88,7 +72,7 @@ describe('native resources API (05.4)', () => {
           payload: { op: 'steer', nativeSessionRef: 'ns_x', prompt: 'adjust course' },
         })
       ).statusCode,
-    ).toBe(202);
+    ).toBe(404);
   });
 
   it('prefers the worker model list and falls back when unreachable (09.1a3)', async () => {

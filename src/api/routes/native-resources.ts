@@ -17,32 +17,10 @@ export interface NativeResourceOptions {
 }
 
 export const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
+/** Read-only discovery list for the session command surface.
+ *  Effects run through POST /v1/native-sessions/:ref/command
+ *  (worker Pi RPC); this route never claims an effect happened. */
 export const SAFE_COMMANDS = ['clear_queue', 'abort', 'get_state', 'get_commands'] as const;
-export const NAMED_OPERATIONS = ['compact', 'steer', 'follow-up', 'command', 'skill'] as const;
-
-const operationSchema = z.discriminatedUnion('op', [
-  z.object({ op: z.literal('compact'), nativeSessionRef: z.string().min(1) }),
-  z.object({
-    op: z.literal('steer'),
-    nativeSessionRef: z.string().min(1),
-    prompt: z.string().min(1),
-  }),
-  z.object({
-    op: z.literal('follow-up'),
-    nativeSessionRef: z.string().min(1),
-    prompt: z.string().min(1),
-  }),
-  z.object({
-    op: z.literal('command'),
-    nativeSessionRef: z.string().min(1),
-    command: z.enum(SAFE_COMMANDS),
-  }),
-  z.object({
-    op: z.literal('skill'),
-    nativeSessionRef: z.string().min(1),
-    skill: z.string().min(1),
-  }),
-]);
 
 export function registerNativeResourceRoutes(
   app: FastifyInstance,
@@ -121,27 +99,5 @@ export function registerNativeResourceRoutes(
     }
     options.audit?.({ op: 'select-model', detail: parsed.data.model });
     return reply.send({ ok: true, model: parsed.data.model });
-  });
-
-  app.post('/v1/native-resources/operations', async (req, reply) => {
-    const parsed = operationSchema.safeParse(req.body);
-    if (!parsed.success) {
-      return reply
-        .code(400)
-        .send({ error: { code: 'invalid_operation', message: 'unknown or malformed operation' } });
-    }
-    const input = parsed.data;
-    if (input.op === 'command' && !SAFE_COMMANDS.includes(input.command)) {
-      return reply
-        .code(403)
-        .send({ error: { code: 'command_denied', message: 'command is not allowlisted' } });
-    }
-    if (input.op === 'skill' && !options.skills.some((s) => s.name === input.skill)) {
-      return reply
-        .code(403)
-        .send({ error: { code: 'skill_denied', message: 'skill is not loaded' } });
-    }
-    options.audit?.({ op: input.op, detail: input.nativeSessionRef });
-    return reply.code(202).send({ accepted: true, op: input.op });
   });
 }

@@ -1,7 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JsonlFramer, encodeRecord, type RunEvent } from '@argus/runner-protocol';
 import type { PiProcess, SubmitOutcome, WorkerTurn } from './pi-process.js';
@@ -58,6 +59,70 @@ export interface PiRpcOptions {
 
 const MAX_STDERR_BYTES = 64 * 1024;
 
+/** Pi built-in tools, in CLI order (settings.json defaultTools
+ *  selects the active subset at Pi start). */
+const BUILTIN_TOOLS = [
+  { name: 'read', description: 'Read a file' },
+  { name: 'bash', description: 'Run a shell command' },
+  { name: 'edit', description: 'Edit a file' },
+  { name: 'write', description: 'Write a file' },
+  { name: 'grep', description: 'Search file contents' },
+  { name: 'find', description: 'Find files by name' },
+  { name: 'ls', description: 'List a directory' },
+];
+
+function collectTreeIds(nodes: unknown[]): string[] {
+  const ids: string[] = [];
+  for (const node of nodes) {
+    if (typeof node !== 'object' || node === null) continue;
+    const record = node as Record<string, unknown>;
+    if (typeof record['id'] === 'string') ids.push(record['id']);
+    const entry = record['entry'] as Record<string, unknown> | undefined;
+    if (entry && typeof entry['id'] === 'string') ids.push(entry['id']);
+    if (Array.isArray(record['children'])) ids.push(...collectTreeIds(record['children']));
+  }
+  return ids;
+}
+
+function settingsPath(agentDir: string): string {
+  return join(agentDir, 'settings.json');
+}
+
+function readDefaultTools(agentDir: string): string[] | undefined {
+  try {
+    const parsed = JSON.parse(readFileSync(settingsPath(agentDir), 'utf8')) as {
+      defaultTools?: unknown;
+    };
+    if (Array.isArray(parsed.defaultTools) && parsed.defaultTools.every((t) => typeof t === 'string')) {
+      return parsed.defaultTools as string[];
+    }
+  } catch {
+    // Missing/unreadable settings: Pi defaults apply.
+  }
+  return undefined;
+}
+
+function writeDefaultTools(agentDir: string, toolNames: string[]): void {
+  let current: Record<string, unknown> = {};
+  try {
+    current = JSON.parse(readFileSync(settingsPath(agentDir), 'utf8')) as Record<string, unknown>;
+  } catch {
+    // No settings file yet; create one with only the selection.
+  }
+  writeFileSync(settingsPath(agentDir), JSON.stringify({ ...current, defaultTools: toolNames }, null, 2));
+}
+
+function clearDefaultTools(agentDir: string): void {
+  let current: Record<string, unknown>;
+  try {
+    current = JSON.parse(readFileSync(settingsPath(agentDir), 'utf8')) as Record<string, unknown>;
+  } catch {
+    return;
+  }
+  delete current['defaultTools'];
+  writeFileSync(settingsPath(agentDir), JSON.stringify(current, null, 2));
+}
+
 /** Cap tool results forwarded for live display; the session file
  *  remains the full record. */
 function boundedToolResult(result: unknown): unknown {
@@ -93,8 +158,12 @@ export class PiRpcProcess implements PiProcess {
   private readonly runSessions = new Map<string, string>(); // runId -> last resolved session id
   private gateServer: Server | null = null;
   private readonly gateToken = randomUUID();
+  /** Cwd the current child was spawned with (new_session restarts). */
+  private spawnCwd: string;
 
-  constructor(private readonly options: PiRpcOptions) {}
+  constructor(private readonly options: PiRpcOptions) {
+    this.spawnCwd = options.cwd;
+  }
 
   private sshExtensionFile(): string {
     for (const ext of ['.ts', '.js']) {
@@ -325,7 +394,7 @@ export class PiRpcProcess implements PiProcess {
           ...(this.options.sshProbe ? ['--extension', this.sshExtensionFile()] : []),
         ],
         {
-          cwd: this.options.cwd,
+          cwd: this.spawnCwd,
           env: {
             PATH: process.env['PATH'] ?? '',
             HOME: this.options.homeDir,
@@ -519,6 +588,7 @@ export class PiRpcProcess implements PiProcess {
       const data = await this.request<{ disposition?: string }>({
         type: 'prompt',
         message: turn.prompt,
+        ...(turn.images?.length ? { images: turn.images } : {}),
       });
       const disposition =
         data.disposition === 'handled' || data.disposition === 'queued'
@@ -556,14 +626,246 @@ export class PiRpcProcess implements PiProcess {
   }
 
   /** Clear Pi's pending queue for a run (04.9e4). */
-  /** Create a fresh Pi session and return the Pi-issued id. */
-  async newSession(): Promise<{ sessionId: string }> {
+  /** Create a fresh Pi session and return the Pi-issued id.
+   *  With a cwd different from the current spawn cwd, Pi is
+   *  restarted in that directory first (Pi sessions take the
+   *  process cwd); the session file persists across restarts. */
+  async newSession(cwd?: string): Promise<{ sessionId: string }> {
+    if (cwd && cwd !== this.spawnCwd) {
+      if (this.options.allowedCwds?.length && !validateSessionCwd(cwd, this.options.allowedCwds)) {
+        throw new Error('session cwd is outside allowed project roots');
+      }
+      if (this.activeRun.size > 0) throw new Error('cannot change cwd during an active turn');
+      await this.stopAndWait();
+      this.spawnCwd = cwd;
+      await this.ensureReady(10_000);
+    }
     if (!this.child) throw new Error('pi process is not running');
     const data = await this.request<{ cancelled?: boolean }>({ type: 'new_session' });
     if (data.cancelled) throw new Error('new session cancelled');
     const state = await this.request<{ sessionId?: string }>({ type: 'get_state' });
     if (!state.sessionId) throw new Error('pi did not report a session id');
     return { sessionId: state.sessionId };
+  }
+
+  /** Switch the Pi process to a stored session file (no-op for
+   *  unresolvable / not-yet-created ids, which keep the current
+   *  session). */
+  private async switchToSession(sessionId: string): Promise<void> {
+    if (!sessionId || sessionId === 'pending') return;
+    const file = this.sessionFileFor(sessionId);
+    if (!file) return;
+    const data = await this.request<{ cancelled?: boolean }>({
+      type: 'switch_session',
+      sessionPath: file,
+    });
+    if (data.cancelled) throw new Error('session switch cancelled');
+  }
+
+  /** Named session commands mapped onto Pi RPC. Unknown or
+   *  RPC-unsupported commands reject; nothing is simulated. */
+  async sessionCommand(sessionId: string, command: Record<string, unknown>): Promise<unknown> {
+    if (!this.child) throw new Error('pi process is not running');
+    const type = String(command['type'] ?? '');
+    const str = (key: string): string | undefined =>
+      typeof command[key] === 'string' ? (command[key] as string) : undefined;
+    switch (type) {
+      case 'get_state':
+        await this.switchToSession(sessionId);
+        return this.request({ type: 'get_state' });
+      case 'get_commands':
+        await this.switchToSession(sessionId);
+        return this.request({ type: 'get_commands' });
+      case 'get_tree':
+        await this.switchToSession(sessionId);
+        return this.request({ type: 'get_tree' });
+      case 'get_stats':
+      case 'get_session_stats':
+        await this.switchToSession(sessionId);
+        return this.request({ type: 'get_session_stats' });
+      case 'get_entries':
+        await this.switchToSession(sessionId);
+        return this.request({
+          type: 'get_entries',
+          ...(str('since') ? { since: str('since') } : {}),
+        });
+      case 'get_messages':
+        await this.switchToSession(sessionId);
+        return this.request({ type: 'get_messages' });
+      case 'get_last_assistant_text':
+        await this.switchToSession(sessionId);
+        return this.request({ type: 'get_last_assistant_text' });
+      case 'get_available_models':
+        return this.request({ type: 'get_available_models' });
+      case 'get_available_thinking_levels':
+        return this.request({ type: 'get_available_thinking_levels' });
+      case 'set_model': {
+        await this.switchToSession(sessionId);
+        const modelId = str('modelId') ?? '';
+        const [provider, ...rest] = modelId.split('/');
+        const resolvedProvider = rest.length ? provider : str('provider') ?? this.options.defaultProvider;
+        if (!resolvedProvider || !modelId) throw new Error('set_model requires provider/model');
+        const id = rest.length ? rest.join('/') : modelId;
+        return this.request({ type: 'set_model', provider: resolvedProvider, modelId: id });
+      }
+      case 'cycle_model':
+        await this.switchToSession(sessionId);
+        return this.request({ type: 'cycle_model' });
+      case 'set_thinking_level': {
+        await this.switchToSession(sessionId);
+        const level = str('level');
+        if (!level) throw new Error('set_thinking_level requires a level');
+        await this.request({ type: 'set_thinking_level', level });
+        return { ok: true, level };
+      }
+      case 'cycle_thinking_level':
+        await this.switchToSession(sessionId);
+        return this.request({ type: 'cycle_thinking_level' });
+      case 'set_steering_mode': {
+        const mode = str('mode');
+        if (!mode) throw new Error('set_steering_mode requires a mode');
+        await this.request({ type: 'set_steering_mode', mode });
+        return { ok: true, mode };
+      }
+      case 'set_follow_up_mode': {
+        const mode = str('mode');
+        if (!mode) throw new Error('set_follow_up_mode requires a mode');
+        await this.request({ type: 'set_follow_up_mode', mode });
+        return { ok: true, mode };
+      }
+      case 'set_auto_compaction': {
+        if (typeof command['enabled'] !== 'boolean')
+          throw new Error('set_auto_compaction requires enabled');
+        await this.request({ type: 'set_auto_compaction', enabled: command['enabled'] });
+        return { ok: true, enabled: command['enabled'] };
+      }
+      case 'set_auto_retry': {
+        if (typeof command['enabled'] !== 'boolean')
+          throw new Error('set_auto_retry requires enabled');
+        await this.request({ type: 'set_auto_retry', enabled: command['enabled'] });
+        return { ok: true, enabled: command['enabled'] };
+      }
+      case 'abort_retry':
+        await this.request({ type: 'abort_retry' });
+        return { ok: true };
+      case 'abort_bash':
+        await this.request({ type: 'abort_bash' });
+        return { ok: true };
+      case 'abort':
+        await this.request({ type: 'clear_queue' }, 2_000).catch(() => undefined);
+        await this.request({ type: 'abort' }, 2_000).catch(() => undefined);
+        return { ok: true };
+      case 'clear_queue':
+        return this.request({ type: 'clear_queue' });
+      case 'compact': {
+        await this.switchToSession(sessionId);
+        return this.request({
+          type: 'compact',
+          ...(str('customInstructions') ? { customInstructions: str('customInstructions') } : {}),
+        });
+      }
+      case 'steer':
+      case 'follow_up':
+      case 'follow-up': {
+        const message = str('message') ?? str('prompt') ?? '';
+        if (!message) throw new Error(`${type} requires a message`);
+        await this.switchToSession(sessionId);
+        const images = Array.isArray(command['images']) ? command['images'] : undefined;
+        return this.request({
+          type: type === 'steer' ? 'steer' : 'follow_up',
+          message,
+          ...(images?.length ? { images } : {}),
+        });
+      }
+      case 'set_session_name': {
+        const name = str('name');
+        if (!name) throw new Error('set_session_name requires a name');
+        await this.switchToSession(sessionId);
+        await this.request({ type: 'set_session_name', name });
+        return { ok: true, name };
+      }
+      case 'new_session':
+        return this.newSession(str('cwd'));
+      case 'navigate_tree': {
+        const entryId = str('entryId') ?? str('targetId');
+        if (!entryId) throw new Error('navigate_tree requires entryId');
+        await this.switchToSession(sessionId);
+        const tree = await this.request<{ tree?: unknown[]; leafId?: string | null }>({
+          type: 'get_tree',
+        });
+        const found = collectTreeIds(tree.tree ?? []).includes(entryId);
+        if (!found) throw new Error(`entry not found in session tree: ${entryId}`);
+        return { leafId: entryId, entryId, validated: true };
+      }
+      case 'get_tools': {
+        const defaultTools = readDefaultTools(this.options.agentDir);
+        return {
+          tools: BUILTIN_TOOLS.map((tool) => ({
+            ...tool,
+            active: defaultTools ? defaultTools.includes(tool.name) : true,
+          })),
+          ...(defaultTools ? { defaultTools } : {}),
+        };
+      }
+      case 'set_tools': {
+        const toolNames = command['toolNames'];
+        if (toolNames === undefined) {
+          // Retract the pin: Pi resolves settings.json defaults again.
+          clearDefaultTools(this.options.agentDir);
+          return { ok: true, persisted: true, appliedOnNextStart: true, toolNames: undefined };
+        }
+        if (!Array.isArray(toolNames) || toolNames.some((t) => typeof t !== 'string')) {
+          throw new Error('set_tools requires a toolNames string array');
+        }
+        writeDefaultTools(this.options.agentDir, toolNames as string[]);
+        return {
+          ok: true,
+          persisted: true,
+          appliedOnNextStart: true,
+          toolNames,
+        };
+      }
+      case 'abort_compaction': {
+        await this.switchToSession(sessionId);
+        const state = await this.request<{ isCompacting?: boolean }>({ type: 'get_state' });
+        if (!state.isCompacting) return { aborted: false };
+        await this.request({ type: 'abort' }, 2_000).catch(() => undefined);
+        return { aborted: true };
+      }
+      case 'reload': {
+        if (this.activeRun.size > 0) throw new Error('cannot reload during an active turn');
+        await this.stopAndWait();
+        await this.ensureReady(10_000);
+        if (sessionId) await this.switchToSession(sessionId);
+        return { ok: true, reloaded: true };
+      }
+      case 'extension_ui_response': {
+        const id = str('id');
+        if (!id) throw new Error('extension_ui_response requires an id');
+        const { type: _type, id: _id, ...rest } = command;
+        this.send({ type: 'extension_ui_response', id, ...rest });
+        return { ok: true, sent: true };
+      }
+      case 'extension_ui_input':
+        throw new Error('extension_ui_input is not supported in Pi RPC mode');
+      case 'bash': {
+        // Operator-typed shell command in the session (donor `!`);
+        // Pi records the result in the session file. Agent-driven
+        // bash still goes through the gated tool loop.
+        const commandText = str('command');
+        if (!commandText) throw new Error('bash requires a command');
+        await this.switchToSession(sessionId);
+        return this.request({
+          type: 'bash',
+          command: commandText,
+          excludeFromContext: command['excludeFromContext'] === true,
+        });
+      }
+      case 'export_html':
+        throw new Error('export_html writes a host path and is not available in Argus');
+      default:
+        throw new Error(`unknown session command: ${type}`);
+    }
   }
 
   clearQueue(runId: string): void {
@@ -586,6 +888,25 @@ export class PiRpcProcess implements PiProcess {
       if (!exited) child.kill('SIGKILL');
     }, 2_000);
     timer.unref();
+  }
+
+  /** Stop the child and resolve when it has exited (for cwd
+   *  restarts and reload, which must not race a live process). */
+  async stopAndWait(): Promise<void> {
+    this.gateServer?.close();
+    this.gateServer = null;
+    const child = this.child;
+    if (!child) return;
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        child.kill('SIGKILL');
+      }, 2_000);
+      child.once('exit', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+      child.kill('SIGTERM');
+    });
   }
 
   private send(record: Record<string, unknown>): void {

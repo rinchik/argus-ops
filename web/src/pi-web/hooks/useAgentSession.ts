@@ -789,12 +789,12 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     ) => {
       try {
         // Page upward through native history; `before` pages older entries.
-        void leafId;
         const d = {
           context: (
             await getSessionData(sid, {
               limit: options?.tail ?? 50,
               ...(before ? { before } : {}),
+              ...(leafId ? { leafId } : {}),
             })
           ).context,
         } as { context: SessionData['context'] };
@@ -839,14 +839,18 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const loadTools = useCallback(
     async (sid: string) => {
       try {
-        const tools = await sendAgentCommand<ToolEntry[]>(sid, { type: 'get_tools' });
-        if (!tools || !sessionHookMountedRef.current || sessionIdRef.current !== sid) return null;
+        const tools = await sendAgentCommand<ToolEntry[] | { tools?: ToolEntry[] }>(
+          sid,
+          { type: 'get_tools' },
+        );
+        const toolList = Array.isArray(tools) ? tools : (tools?.tools ?? []);
+        if (!toolList || !sessionHookMountedRef.current || sessionIdRef.current !== sid) return null;
         const { getPresetFromTools } = await import('@/lib/tool-presets');
         setToolPresetState(
-          sessionToolsPinnedRef.current ? getPresetFromTools(tools) : CONFIGURED_TOOL_PRESET,
+          sessionToolsPinnedRef.current ? getPresetFromTools(toolList) : CONFIGURED_TOOL_PRESET,
         );
-        onSystemToolsChange?.(tools);
-        return tools;
+        onSystemToolsChange?.(toolList);
+        return toolList;
       } catch (e) {
         console.error('Failed to load tools:', e);
         return null;
@@ -1931,17 +1935,18 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       try {
         const result = await sendAgentCommand<{ cancelled?: boolean }>(sid, {
           type: 'navigate_tree',
-          targetId: entryId,
+          entryId,
         });
         if (result?.cancelled || sessionIdRef.current !== sid) return false;
-        await loadSession(sid);
+        // Show the branch ending at entryId (leaf-filtered history).
+        await loadContext(sid, entryId);
         return sessionIdRef.current === sid;
       } catch (e) {
         console.error('Failed to navigate:', e);
         return false;
       }
     },
-    [loadSession],
+    [loadContext],
   );
 
   const handleLeafChange = useCallback(
@@ -1950,10 +1955,15 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       setActiveLeafId(leafId);
       const sid = sessionIdRef.current;
       if (!sid) return;
-      await loadContext(sid, leafId);
       if (leafId) {
-        sendAgentCommand(sid, { type: 'navigate_tree', targetId: leafId }).catch(() => {});
+        try {
+          await sendAgentCommand(sid, { type: 'navigate_tree', entryId: leafId });
+        } catch (e) {
+          console.error('Failed to navigate to leaf:', e);
+          return;
+        }
       }
+      await loadContext(sid, leafId);
     },
     [loadContext],
   );
@@ -2261,10 +2271,11 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         mimeType: img.mimeType,
       }));
       try {
+        // Queue into the live Pi run via steer/follow_up; the
+        // active SSE stream delivers the resulting events.
         await sendAgentCommand(sid, {
-          type: 'prompt',
+          type: behavior === 'steer' ? 'steer' : 'follow_up',
           message,
-          streamingBehavior: behavior,
           ...(piImages?.length ? { images: piImages } : {}),
         });
       } catch (e) {

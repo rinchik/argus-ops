@@ -53,6 +53,16 @@ export const SubmitRequestSchema = z.object({
   prompt: z.string().min(1).max(LIMITS.maxPromptChars),
   modelId: idSchema.optional(),
   thinkingLevel: z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh']).optional(),
+  images: z
+    .array(
+      z.object({
+        type: z.literal('image'),
+        data: z.string().min(1).max(1_000_000),
+        mimeType: z.string().min(1).max(64),
+      }),
+    )
+    .max(4)
+    .optional(),
 });
 
 export const AbortRequestSchema = z.object({
@@ -102,12 +112,17 @@ export const SshProbeRequestSchema = z.object({
 export const NewSessionRequestSchema = z.object({
   ...baseRequest,
   op: z.literal('new_session'),
+  cwd: z.string().min(1).max(1024).optional(),
 });
 
 export const ForkSessionRequestSchema = z.object({
   ...baseRequest,
   op: z.literal('fork_session'),
   sessionId: z.string().min(1).max(256),
+  /** Branch point: copy the ancestor path up to (and, when
+   *  includeEntry is set, including) this entry id. */
+  entryId: z.string().min(1).max(256).optional(),
+  includeEntry: z.boolean().optional(),
 });
 
 export const ListModelsRequestSchema = z.object({
@@ -206,6 +221,17 @@ export const SessionHistoryRequestSchema = z.object({
   sessionId: z.string().min(1).max(256),
   limit: z.number().int().min(1).max(200).optional(),
   before: z.string().min(1).max(256).optional(),
+  leafId: z.string().min(1).max(256).optional(),
+});
+
+/** Named, validated Pi session command forwarded to the worker.
+ *  The worker maps it onto Pi RPC; unknown types are rejected
+ *  there, never simulated. */
+export const SessionCommandRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('session_command'),
+  sessionId: z.string().min(1).max(256),
+  command: z.record(z.string(), z.unknown()),
 });
 
 export const RunnerRequestSchema = z.discriminatedUnion('op', [
@@ -238,6 +264,7 @@ export const RunnerRequestSchema = z.discriminatedUnion('op', [
   MediaStageRequestSchema,
   MediaReadRequestSchema,
   SessionHistoryRequestSchema,
+  SessionCommandRequestSchema,
 ]);
 
 export type RunnerRequest = z.infer<typeof RunnerRequestSchema>;
@@ -272,6 +299,13 @@ export const SessionHistoryResponseSchema = z.object({
   leafId: z.string().max(256).nullable(),
   entries: z.array(HistoryEntrySchema).max(200),
   hasMore: z.boolean(),
+});
+
+export const SessionCommandResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('session_command'),
+  sessionId: idSchema,
+  result: z.unknown(),
 });
 
 export const RegisterResponseSchema = z.object({
@@ -521,6 +555,7 @@ export const RunnerResponseSchema = z.discriminatedUnion('op', [
   MediaStageResponseSchema,
   MediaReadResponseSchema,
   SessionHistoryResponseSchema,
+  SessionCommandResponseSchema,
 ]);
 
 export type RunnerResponse = z.infer<typeof RunnerResponseSchema>;

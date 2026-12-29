@@ -131,9 +131,11 @@ export function registerNativeSessionRoutes(
       const query = new URL(req.url, 'http://localhost').searchParams;
       const limit = Number.parseInt(query.get('limit') ?? '100', 10);
       const before = query.get('before') ?? undefined;
+      const leafId = query.get('leafId') ?? undefined;
       const history = await options.engine.sessionHistory(row.native_id, {
         ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}),
         ...(before ? { before } : {}),
+        ...(leafId ? { leafId } : {}),
       });
       if (history) {
         return {
@@ -192,7 +194,7 @@ export function registerNativeSessionRoutes(
     if (options.engine) {
       let nativeId: string;
       try {
-        nativeId = await options.engine.createSession();
+        nativeId = await options.engine.createSession(parsed.data.projectScope);
       } catch {
         return reply.code(503).send({
           error: { code: 'sessions_unavailable', message: 'worker session creation failed' },
@@ -255,9 +257,24 @@ export function registerNativeSessionRoutes(
     if (options.engine) {
       // Worker-backed fork: copies the source session file
       // in the authoritative session directory.
+      const parsed = z
+        .object({
+          entryId: z.string().min(1).max(256).optional(),
+          includeEntry: z.boolean().optional(),
+          clone: z.boolean().optional(),
+        })
+        .safeParse(req.body ?? {});
+      if (!parsed.success) {
+        return reply.code(400).send({ error: { code: 'invalid_body', message: 'bad fork body' } });
+      }
+      const includeEntry = parsed.data.includeEntry ?? parsed.data.clone ?? false;
       let nativeId: string;
       try {
-        nativeId = await options.engine.forkSession(row.native_id);
+        nativeId = await options.engine.forkSession(
+          row.native_id,
+          parsed.data.entryId,
+          includeEntry,
+        );
       } catch {
         return reply.code(503).send({
           error: { code: 'sessions_unavailable', message: 'worker fork failed' },
@@ -298,6 +315,36 @@ export function registerNativeSessionRoutes(
       parentNativeId: row.native_id,
     });
     return reply.code(201).send(view(forked));
+  });
+
+  app.post('/v1/native-sessions/:ref/command', async (req, reply) => {
+    const row = options.store.getNativeSessionByRef((req.params as { ref: string }).ref);
+    if (!row)
+      return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
+    if (!options.engine) {
+      return reply.code(503).send({
+        error: { code: 'sessions_unavailable', message: 'session commands need the worker' },
+      });
+    }
+    const parsed = z
+      .object({ command: z.record(z.string(), z.unknown()) })
+      .safeParse(req.body);
+    if (!parsed.success || typeof parsed.data.command['type'] !== 'string') {
+      return reply
+        .code(400)
+        .send({ error: { code: 'invalid_body', message: 'command object with type is required' } });
+    }
+    try {
+      const result = await options.engine.sessionCommand(row.native_id, parsed.data.command);
+      return { ok: true, ref: row.ref, result };
+    } catch (error) {
+      return reply.code(502).send({
+        error: {
+          code: 'command_failed',
+          message: error instanceof Error ? error.message : 'session command failed',
+        },
+      });
+    }
   });
 
   app.post('/v1/native-sessions/:ref/rename', (req, reply) => {

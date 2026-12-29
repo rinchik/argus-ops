@@ -39,11 +39,20 @@ export interface ExecutionClient {
       | 'terminal_active'
       | 'terminal_output'
       | 'media_stage'
-      | 'media_read';
+      | 'media_read'
+      | 'session_history'
+      | 'session_command';
     sessionId?: string;
     prompt?: string;
     modelId?: string;
     thinkingLevel?: string;
+    images?: readonly { type: 'image'; data: string; mimeType: string }[];
+    entryId?: string;
+    includeEntry?: boolean;
+    limit?: number;
+    before?: string;
+    leafId?: string;
+    sessionCommand?: Record<string, unknown>;
     runId?: string;
     tool?: string;
     args?: unknown;
@@ -89,13 +98,14 @@ export function createExecutionClient(opts: {
   const projector = new EventProjector();
   return {
     async sendCommand(input) {
+      const { sessionCommand, ...rest } = input;
       return tlsRequest({
         url: `${opts.workerUrl}/commands`,
         method: 'POST',
         certFile: opts.certFile,
         keyFile: opts.keyFile,
         caFile: opts.caFile,
-        body: input,
+        body: sessionCommand ? { ...rest, command: sessionCommand } : rest,
       });
     },
     async fetchEvents(runId, afterCursor = 0) {
