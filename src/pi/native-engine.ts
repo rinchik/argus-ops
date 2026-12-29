@@ -183,6 +183,7 @@ export class NativeEngine implements PiEngine {
     op:
       | 'discover'
       | 'new_session'
+      | 'archive_session'
       | 'fork_session'
       | 'list_models'
       | 'list_resources'
@@ -444,6 +445,14 @@ export class NativeEngine implements PiEngine {
       throw new TaskError('command_rejected', 'worker did not report a fork session id');
     }
     return response['sessionId'];
+  }
+
+  /** Archive a native session file in the worker (rename to
+   *  a non-.jsonl name; preserved, restorable). Argus history
+   *  rows are untouched. */
+  async archiveSession(sessionId: string): Promise<boolean> {
+    const response = await this.dispatchAndAwait('archive_session', { sessionId });
+    return response['archived'] === true;
   }
 
   /** Create a fresh Pi session via the worker; returns the Pi-issued id. */

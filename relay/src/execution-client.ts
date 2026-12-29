@@ -22,6 +22,7 @@ export interface ExecutionClient {
       | 'discover'
       | 'ssh_probe'
       | 'new_session'
+      | 'archive_session'
       | 'fork_session'
       | 'list_models'
       | 'list_resources'

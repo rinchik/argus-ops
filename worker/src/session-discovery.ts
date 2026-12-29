@@ -6,6 +6,7 @@ import {
   readFileSync,
   readSync,
   readdirSync,
+  renameSync,
 } from 'node:fs';
 import { join } from 'node:path';
 
@@ -82,6 +83,20 @@ export function resolveSessionFile(sessionDir: string, sessionId: string): strin
     // Missing direct file: fall through to the recursive scan.
   }
   return findSessionFileByHeader(sessionDir, sessionId);
+}
+
+/** Archive a session file by renaming it to a non-.jsonl
+ *  name in the same (writable) directory. Discovery and
+ *  header lookups only see .jsonl, so the archived file
+ *  disappears from the catalog but is preserved and
+ *  restorable. Returns the archived file name, or null
+ *  when no such session file exists. */
+export function archiveSessionFile(sessionDir: string, sessionId: string): string | null {
+  const file = resolveSessionFile(sessionDir, sessionId);
+  if (!file) return null;
+  const archived = `${file}.archived-${Date.now()}`;
+  renameSync(file, archived);
+  return archived.split('/').pop() ?? archived;
 }
 
 /** Find a session file by its header id anywhere under `sessionDir`. */

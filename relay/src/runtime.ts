@@ -381,6 +381,16 @@ function toExecutionInput(
       ...(typeof request['cwd'] === 'string' ? { cwd: request['cwd'] } : {}),
     };
   }
+  if (request['op'] === 'archive_session') {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'archive_session',
+      sessionId: typeof request['sessionId'] === 'string' ? request['sessionId'] : '',
+    };
+  }
   if (request['op'] === 'fork_session') {
     return {
       protocolVersion: 1,

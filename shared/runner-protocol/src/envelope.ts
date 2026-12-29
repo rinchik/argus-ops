@@ -115,6 +115,11 @@ export const NewSessionRequestSchema = z.object({
   cwd: z.string().min(1).max(1024).optional(),
 });
 
+export const ArchiveSessionRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('archive_session'),
+  sessionId: idSchema,
+});
 export const ForkSessionRequestSchema = z.object({
   ...baseRequest,
   op: z.literal('fork_session'),
@@ -301,6 +306,7 @@ export const RunnerRequestSchema = z.discriminatedUnion('op', [
   ClearQueueRequestSchema,
   SshProbeRequestSchema,
   NewSessionRequestSchema,
+  ArchiveSessionRequestSchema,
   ForkSessionRequestSchema,
   ListModelsRequestSchema,
   ListResourcesRequestSchema,
@@ -488,6 +494,12 @@ export const NewSessionResponseSchema = z.object({
   sessionId: idSchema,
 });
 
+export const ArchiveSessionResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('archive_session'),
+  archived: z.boolean(),
+  name: z.string().max(512).optional(),
+});
 export const ForkSessionResponseSchema = z.object({
   ...baseResponse,
   op: z.literal('fork_session'),
@@ -686,6 +698,7 @@ export const RunnerResponseSchema = z.discriminatedUnion('op', [
   ClearQueueResponseSchema,
   SshProbeResponseSchema,
   NewSessionResponseSchema,
+  ArchiveSessionResponseSchema,
   ForkSessionResponseSchema,
   ListModelsResponseSchema,
   ListResourcesResponseSchema,

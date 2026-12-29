@@ -14,7 +14,7 @@ import { CommandJournal } from './command-journal.js';
 import { WorkerArtifactStager } from './artifact-transfer.js';
 import type { PiProcess } from './pi-process.js';
 import { forkSessionFileAt } from './session-fork.js';
-import { discoverSessionRows } from './session-discovery.js';
+import { archiveSessionFile, discoverSessionRows } from './session-discovery.js';
 import { readSessionHistory } from './session-history.js';
 import { discoverResources } from './resource-service.js';
 import { loadProfileModelCatalog, modelInCatalog } from './profile-models.js';
@@ -185,6 +185,7 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         request.op !== 'discover' &&
         request.op !== 'ssh_probe' &&
         request.op !== 'new_session' &&
+        request.op !== 'archive_session' &&
         request.op !== 'fork_session' &&
         request.op !== 'list_models' &&
         request.op !== 'list_resources' &&
@@ -665,6 +666,27 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
           epoch: request.epoch,
           op: 'new_session',
           sessionId: created.sessionId,
+        });
+        return;
+      }
+      if (request.op === 'archive_session') {
+        // Scoped archive (rename to a non-.jsonl name): the
+        // file is preserved and restorable, discovery no
+        // longer lists it, and Argus history rows remain.
+        const name = archiveSessionFile(config.piSessionDir, request.sessionId);
+        if (!name) {
+          sendJson(res, 404, { error: 'session file not found' });
+          return;
+        }
+        journal.markDone(request.id, digest);
+        sendJson(res, 200, {
+          protocolVersion: PROTOCOL_VERSION,
+          kind: 'response',
+          id: request.id,
+          epoch: request.epoch,
+          op: 'archive_session',
+          archived: true,
+          name,
         });
         return;
       }

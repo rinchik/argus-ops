@@ -392,6 +392,39 @@ export function registerNativeSessionRoutes(
     return options.store.renameNativeSession(ref, title) ? 'ok' : 'not_found';
   }
 
+  /** Archive the native session file (preserved, restorable
+   *  in the worker). Argus history/metrics rows are kept.
+   *  The confirm dialog in the sidebar is the explicit
+   *  owner approval for this exact action. */
+  app.delete('/v1/native-sessions/:ref', async (req, reply) => {
+    const ref = (req.params as { ref: string }).ref;
+    const row = options.store.getNativeSessionByRef(ref);
+    if (!row) {
+      return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
+    }
+    if (!options.engine) {
+      return reply
+        .code(503)
+        .send({ error: { code: 'sessions_unavailable', message: 'archive needs the worker' } });
+    }
+    try {
+      const archived = await options.engine.archiveSession(row.native_id);
+      if (!archived) {
+        return reply
+          .code(404)
+          .send({ error: { code: 'not_found', message: 'native session file not found' } });
+      }
+    } catch (error) {
+      return reply.code(502).send({
+        error: {
+          code: 'native_archive_failed',
+          message: error instanceof Error ? error.message : 'native archive failed',
+        },
+      });
+    }
+    return { ok: true, ref, archived: true };
+  });
+
   app.post('/v1/native-sessions/:ref/rename', async (req, reply) => {
     const parsed = renameSchema.safeParse(req.body);
     if (!parsed.success) {

@@ -2629,6 +2629,7 @@ function SessionItem({
   const [renameValue, setRenameValue] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Select the whole name once the rename input is mounted (startRename's
@@ -2675,13 +2676,26 @@ function SessionItem({
   const performDelete = useCallback(async () => {
     if (session.transient) return;
     setConfirmDelete(false);
+    setDeleteError(null);
     setDeleting(true);
     try {
-      // Session files belong to the shared Pi profile and Argus has
-      // no silent session-delete operation. Keep the session visible
-      // rather than pretending the file is gone.
-      setDeleting(false);
-    } catch {
+      // Archive (not hard-delete) the native session file via
+      // the worker; Argus history rows are preserved. A
+      // failure surfaces instead of pretending success.
+      const res = await fetch(`/v1/native-sessions/${encodeURIComponent(session.id)}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) {
+        const detail = (await res.json().catch(() => null)) as
+          | { error?: { message?: string } }
+          | null;
+        setDeleteError(detail?.error?.message ?? `archive failed (${res.status})`);
+        return;
+      }
+      onDeleted();
+    } catch (cause) {
+      setDeleteError(cause instanceof Error ? cause.message : 'archive failed');
+    } finally {
       setDeleting(false);
     }
   }, [session.id, session.transient, onDeleted]);
@@ -2733,6 +2747,12 @@ function SessionItem({
 
   // Fixed-height outer wrapper — content swaps in place so the list never reflows
   return (
+    <div>
+      {deleteError && (
+        <div role="alert" style={{ color: 'var(--error, #ef4444)', fontSize: 12, padding: '4px 8px' }}>
+          {deleteError}
+        </div>
+      )}
     <div
       onClick={confirmDelete || renaming ? undefined : onClick}
       onContextMenu={confirmDelete || renaming ? undefined : handleContextMenu}
@@ -3105,6 +3125,7 @@ function SessionItem({
           )}
         </>
       )}
+    </div>
     </div>
   );
 }

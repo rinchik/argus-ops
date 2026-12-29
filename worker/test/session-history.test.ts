@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readSessionHistory } from '../src/session-history.js';
-import { discoverSessionRows } from '../src/session-discovery.js';
+import { archiveSessionFile, discoverSessionRows } from '../src/session-discovery.js';
 
 let dir: string;
 afterEach(() => {
@@ -42,6 +42,23 @@ function seed(): void {
     ].join('\n') + '\n',
   );
 }
+
+describe('session archive (P.4e)', () => {
+  it('renames the file out of discovery while preserving bytes', () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-archive-'));
+    writeFileSync(
+      join(dir, 'a1.jsonl'),
+      JSON.stringify({ type: 'session', version: 3, id: 'a1', cwd: '/projects/synth' }) + '\n',
+    );
+    expect(discoverSessionRows(dir).map((r) => r.id)).toContain('a1');
+    const name = archiveSessionFile(dir, 'a1');
+    expect(name).toMatch(/^a1\.jsonl\.archived-/);
+    expect(discoverSessionRows(dir).map((r) => r.id)).not.toContain('a1');
+    expect(readFileSync(join(dir, name!), 'utf8')).toContain('"id":"a1"');
+    expect(archiveSessionFile(dir, 'a1')).toBeNull();
+    expect(archiveSessionFile(dir, 'missing')).toBeNull();
+  });
+});
 
 describe('session history projection (UI.2a)', () => {
   it('projects toolResult, model/thinking changes, usage and metadata entry types', () => {
