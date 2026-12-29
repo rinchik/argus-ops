@@ -23,7 +23,7 @@ import { loadProfileModelCatalog, modelInCatalog } from './profile-models.js';
 import { generateSessionTitle } from './title-generation.js';
 import { MemoryService } from './memory-service.js';
 import type { FileService } from './file-service.js';
-import type { GitService } from './git-service.js';
+import { GitService, GitServiceError } from './git-service.js';
 import type { TerminalManager } from './terminal.js';
 import type { MediaStaging } from './media-staging.js';
 
@@ -581,8 +581,32 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
             op: request.op,
             ...body,
           });
-        } catch {
-          sendJson(res, 403, { error: 'git operation denied' });
+        } catch (error) {
+          if (error instanceof GitServiceError) {
+            // An approved non-repository is a normal result,
+            // not a denial; other failures keep their class.
+            if (error.code === 'git_not_a_repository' && request.op !== 'git_checkout') {
+              const field =
+                request.op === 'git_status' ? 'status' : request.op === 'git_diff' ? 'diff' : 'branches';
+              journal.markDone(request.id, sha256Hex(raw));
+              sendJson(res, 200, {
+                protocolVersion: PROTOCOL_VERSION,
+                kind: 'response',
+                id: request.id,
+                epoch: request.epoch,
+                op: request.op,
+                repo: request.repo,
+                [field]: '',
+                notARepository: true,
+              });
+              return;
+            }
+            if (error.code === 'git_not_found') sendJson(res, 404, { error: 'git path not found' });
+            else if (error.code === 'git_denied') sendJson(res, 403, { error: 'git operation denied' });
+            else sendJson(res, 502, { error: 'git operation failed' });
+            return;
+          }
+          sendJson(res, 502, { error: 'git operation failed' });
         }
         return;
       }
@@ -622,23 +646,13 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         const catalog = loadProfileModelCatalog(config.piAgentDir, config.allowedEndpoints ?? []);
         if (catalog.fromProfile && catalog.models.length > 0) {
           // Profile-authoritative: only models declared for an
-          // allowed local endpoint may run.
-          if (request.modelId) {
-            const [provider, ...rest] = request.modelId.split('/');
-            const id = rest.length ? rest.join('/') : request.modelId;
-            if (!modelInCatalog(catalog, rest.length ? provider : undefined, id)) {
-              sendJson(res, 403, { error: 'model is not in the local profile catalog' });
-              return;
-            }
-            if (
-              config.modelAllowlist &&
-              config.modelAllowlist.length > 0 &&
-              !config.modelAllowlist.includes(request.modelId) &&
-              !config.modelAllowlist.includes(id)
-            ) {
-              sendJson(res, 403, { error: 'model is not in the local allowlist' });
-              return;
-            }
+          // allowed local endpoint may run. An explicit provider
+          // is checked verbatim; a bare ID must match exactly
+          // (IDs may contain `/`). The legacy env model list is
+          // a fallback only, never an intersection here.
+          if (request.modelId && !modelInCatalog(catalog, request.provider, request.modelId)) {
+            sendJson(res, 403, { error: 'model is not in the local profile catalog' });
+            return;
           }
         } else if (config.modelAllowlist) {
           if (config.modelAllowlist.length === 0) {
@@ -646,13 +660,8 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
             return;
           }
           if (request.modelId) {
-            const suffix = request.modelId.includes('/')
-              ? request.modelId.split('/').slice(1).join('/')
-              : request.modelId;
-            if (
-              !config.modelAllowlist.includes(request.modelId) &&
-              !config.modelAllowlist.includes(suffix)
-            ) {
+            const candidates = [request.modelId, `${request.provider ?? ''}/${request.modelId}`];
+            if (!candidates.some((c) => c && config.modelAllowlist!.includes(c))) {
               sendJson(res, 403, { error: 'model is not in the local allowlist' });
               return;
             }
@@ -866,6 +875,7 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
             sessionId: request.sessionId,
             prompt: request.prompt,
             modelId: request.modelId,
+            ...(request.provider ? { provider: request.provider } : {}),
             thinkingLevel: request.thinkingLevel,
             ...(request.images?.length ? { images: request.images } : {}),
             epoch: request.epoch,

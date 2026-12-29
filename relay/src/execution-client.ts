@@ -56,6 +56,7 @@ export interface ExecutionClient {
     sessionId?: string;
     prompt?: string;
     modelId?: string;
+    provider?: string;
     thinkingLevel?: string;
     images?: readonly { type: 'image'; data: string; mimeType: string }[];
     entryId?: string;

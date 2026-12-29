@@ -308,6 +308,7 @@ function toExecutionInput(
       ...(typeof request['sessionId'] === 'string' ? { sessionId: request['sessionId'] } : {}),
       prompt: request['prompt'],
       ...(typeof request['modelId'] === 'string' ? { modelId: request['modelId'] } : {}),
+      ...(typeof request['provider'] === 'string' ? { provider: request['provider'] } : {}),
       ...(typeof request['thinkingLevel'] === 'string'
         ? { thinkingLevel: request['thinkingLevel'] }
         : {}),

@@ -31,6 +31,7 @@ export interface TaskRow {
   error: string | null;
   pi_session_id: string | null;
   model: string | null;
+  provider: string | null;
   thinking_level: string | null;
   follow_up_count: number;
   created_at: string;
@@ -444,6 +445,7 @@ export class Store {
     prompt: string;
     piSessionId?: string | null;
     model?: string | null;
+    provider?: string | null;
     thinkingLevel?: string | null;
   }): TaskRow {
     const now = new Date().toISOString();
@@ -457,6 +459,7 @@ export class Store {
       error: null,
       pi_session_id: input.piSessionId ?? null,
       model: input.model ?? null,
+      provider: input.provider ?? null,
       thinking_level: input.thinkingLevel ?? null,
       follow_up_count: 0,
       created_at: now,
@@ -471,8 +474,8 @@ export class Store {
     this.db.transaction(() => {
       this.db
         .prepare(
-          `INSERT INTO tasks (id, conversation_id, source, status, prompt, pi_session_id, model, thinking_level, created_at, follow_up_count)
-           VALUES (@id, @conversationId, @source, @status, @prompt, @piSessionId, @model, @thinkingLevel, @createdAt, 0)`,
+          `INSERT INTO tasks (id, conversation_id, source, status, prompt, pi_session_id, model, provider, thinking_level, created_at, follow_up_count)
+           VALUES (@id, @conversationId, @source, @status, @prompt, @piSessionId, @model, @provider, @thinkingLevel, @createdAt, 0)`,
         )
         .run({
           id: row.id,
@@ -482,6 +485,7 @@ export class Store {
           prompt: row.prompt,
           piSessionId: row.pi_session_id,
           model: row.model,
+          provider: row.provider,
           thinkingLevel: row.thinking_level,
           createdAt: row.created_at,
         });
@@ -1745,12 +1749,13 @@ export class Store {
   }
 
   /** Latest submit run for a native session (UI.3b correlation).
-   *  Scans recent submit commands and matches the payload session id;
-   *  returns the run id or null when no turn was ever dispatched. */
+   *  Scans submit commands matching the payload session id;
+   *  no row cap, so a session beyond 50 newer submits still
+   *  resolves. Returns the run id or null when no turn was ever dispatched. */
   latestSubmitRunForSession(nativeId: string): string | null {
     const rows = this.db
       .prepare(
-        "SELECT run_id, payload_json FROM bridge_commands WHERE op = 'submit' ORDER BY created_at DESC LIMIT 50",
+        "SELECT run_id, payload_json FROM bridge_commands WHERE op = 'submit' ORDER BY created_at DESC",
       )
       .all() as { run_id: string; payload_json: string }[];
     for (const row of rows) {
@@ -1762,6 +1767,40 @@ export class Store {
       }
     }
     return null;
+  }
+
+  /** Run bound to a specific task, via the taskId recorded in
+   *  the submit bridge payload. Null while the task is queued
+   *  and no bridge command exists yet. */
+  submitRunForTask(taskId: string): string | null {
+    const rows = this.db
+      .prepare(
+        "SELECT run_id, payload_json FROM bridge_commands WHERE op = 'submit' ORDER BY created_at DESC",
+      )
+      .all() as { run_id: string; payload_json: string }[];
+    for (const row of rows) {
+      try {
+        const payload = JSON.parse(row.payload_json) as { taskId?: unknown };
+        if (payload.taskId === taskId) return row.run_id;
+      } catch {
+        // Malformed payloads cannot bind a run; keep scanning.
+      }
+    }
+    return null;
+  }
+
+  /** Latest queued/running task for a native ref, or null.
+   *  This is the authoritative busy source for reconciliation:
+   *  history reads never imply idle. */
+  activeNativeTask(ref: string): TaskRow | null {
+    const conversation = this.findConversation('web', `native:${ref}`);
+    if (!conversation) return null;
+    const row = this.db
+      .prepare(
+        "SELECT * FROM tasks WHERE conversation_id = ? AND status IN ('queued', 'running') ORDER BY created_at DESC LIMIT 1",
+      )
+      .get(conversation.id) as TaskRow | undefined;
+    return row ?? null;
   }
 
   /** Latest acked response body for a run (SSH diagnostics, 09.0b). */

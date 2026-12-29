@@ -26,7 +26,7 @@ export function registerNativeStreamRoutes(
         .code(404)
         .send({ error: { code: 'not_found', message: 'native session not found' } });
     }
-    const query = req.query as { run?: string; after?: string };
+    const query = req.query as { run?: string; task?: string; after?: string };
     let cursor = Number(query.after ?? '0');
     if (!Number.isInteger(cursor) || cursor < 0) cursor = 0;
     // EventSource resends the last seen id as Last-Event-ID on
@@ -36,13 +36,22 @@ export function registerNativeStreamRoutes(
       const lastEventId = Number(req.headers['last-event-id']);
       if (Number.isInteger(lastEventId) && lastEventId > cursor) cursor = lastEventId;
     }
-    // With an explicit run, bind it to this ref: a bridge command
-    // for the run must name this session; a foreign run is rejected.
-    // Without one, the stream waits and attaches to the session's
-    // latest submit run as soon as it exists, so a first prompt on
-    // a new session streams instead of deadlocking on a run that
-    // cannot exist before submission.
+    // Pinned binding: `?task=` resolves to that task's own run
+    // once the bridge command exists (queue time waits); `?run=`
+    // is checked against this ref immediately. Unpinned streams
+    // attach to the session's latest submit run as soon as one
+    // exists, so a first prompt on a new session streams instead
+    // of deadlocking on a run that cannot exist before submission.
+    const pinned = Boolean(query.task || query.run);
     let runId = query.run ?? '';
+    if (query.task) {
+      const task = options.store.getTask(query.task);
+      if (!task || task.pi_session_id !== session.native_id) {
+        return reply.code(403).send({
+          error: { code: 'task_session_mismatch', message: 'task does not belong to session' },
+        });
+      }
+    }
     if (runId) {
       const bound = options.store.listBridgeCommandsForRun(runId).some((command) => {
         try {
@@ -74,19 +83,26 @@ export function registerNativeStreamRoutes(
     };
     let closed = false;
     let settled = false;
-    write('snapshot', { ref, busy: session.busy, after: cursor });
+    write('snapshot', { ref, busy: session.busy, after: cursor, runId: runId || null, taskId: query.task ?? null });
     const poll = (): void => {
       if (closed) return;
       try {
-        // Bind to the session's latest submit run; once the
-        // current run settles, transition to a newer run
-        // instead of replaying the settled one forever.
-        const latest = options.store.latestSubmitRunForSession(session.native_id);
-        if (latest && (!runId || (settled && latest !== runId))) {
-          if (latest !== runId) {
-            runId = latest;
-            cursor = 0;
-            settled = false;
+        if (query.task && !runId) {
+          // Queued before bridge assignment: wait, never
+          // attach to another run.
+          runId = options.store.submitRunForTask(query.task) ?? '';
+          if (!runId) return;
+          if (query.after === undefined && Number(req.headers['last-event-id']) > cursor) cursor = Number(req.headers['last-event-id']);
+        } else if (!pinned) {
+          const latest = options.store.latestSubmitRunForSession(session.native_id);
+          if (latest && (!runId || (settled && latest !== runId))) {
+            if (latest !== runId) {
+              runId = latest;
+              cursor = 0;
+              settled = false;
+            }
+          } else if (!runId) {
+            return;
           }
         } else if (!runId) {
           return;
@@ -106,6 +122,7 @@ export function registerNativeStreamRoutes(
             'event',
             {
               cursor: event.cursor,
+              runId,
               type: event.type,
               payload: parsedPayload,
             },

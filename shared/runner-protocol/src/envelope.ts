@@ -52,7 +52,9 @@ export const SubmitRequestSchema = z.object({
   sessionId: idSchema.optional(),
   prompt: z.string().min(1).max(LIMITS.maxPromptChars),
   modelId: idSchema.optional(),
-  thinkingLevel: z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh']).optional(),
+  /** Explicit provider for modelId (ids may contain `/`). */
+  provider: z.string().min(1).max(256).optional(),
+  thinkingLevel: z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']).optional(),
   images: z
     .array(
       z.object({

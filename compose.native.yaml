@@ -235,7 +235,8 @@ services:
       EGRESS_ALLOWED_HOSTS: ${ARGUS_OLLAMA_HOST:-host.docker.internal}
       # Empty = host/path boundary only; the worker validates
       # the model against the authoritative profile catalog.
-      EGRESS_ALLOWED_MODELS: ${ARGUS_PI_ALLOWED_MODELS:-}
+      # Do not feed ARGUS_PI_ALLOWED_MODELS here: it is a
+      # legacy fallback list and would block catalog models.
       EGRESS_ALLOWED_PATHS: /v1/chat/completions
       # Full host:port CSV for CONNECT mediation: the local
       # model endpoint plus approved SSH target addresses.

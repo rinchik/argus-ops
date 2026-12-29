@@ -19,7 +19,10 @@ export interface GitServiceOptions {
 }
 
 export class GitServiceError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    public readonly code: 'git_denied' | 'git_not_found' | 'git_not_a_repository' | 'git_failed' = 'git_failed',
+  ) {
     super(message);
     this.name = 'GitServiceError';
   }
@@ -29,13 +32,13 @@ export class GitService {
   constructor(private readonly options: GitServiceOptions) {}
 
   private repo(repo: string): string {
-    if (!existsSync(repo)) throw new GitServiceError('repository does not exist');
+    if (!existsSync(repo)) throw new GitServiceError('repository does not exist', 'git_not_found');
     const canonical = realpathSync(repo);
     const inside = this.options.roots.some((root) => {
       const rootCanonical = existsSync(root) ? realpathSync(root) : root;
       return canonical === rootCanonical || canonical.startsWith(rootCanonical + sep);
     });
-    if (!inside) throw new GitServiceError('repository outside allowed roots');
+    if (!inside) throw new GitServiceError('repository outside allowed roots', 'git_denied');
     return canonical;
   }
 
@@ -46,15 +49,20 @@ export class GitService {
       });
       return `${stdout}${stderr}`.trim();
     } catch (error) {
-      throw new GitServiceError(
-        `git ${args[0] ?? ''} failed: ${error instanceof Error ? error.message : 'unknown'}`,
-      );
+      const message = error instanceof Error ? error.message : 'unknown';
+      // git exits 128 with "not a git repository" for an
+      // approved non-repository directory: a normal result,
+      // not a scope denial.
+      if (/not a git repository/i.test(message)) {
+        throw new GitServiceError('not a git repository', 'git_not_a_repository');
+      }
+      throw new GitServiceError(`git ${args[0] ?? ''} failed`, 'git_failed');
     }
   }
 
   private requireApproval(action: string, repo: string): void {
     if (!this.options.approve?.(action, repo))
-      throw new GitServiceError(`${action} requires approval`);
+      throw new GitServiceError(`${action} requires approval`, 'git_denied');
     this.options.audit?.({ action, repo });
   }
 

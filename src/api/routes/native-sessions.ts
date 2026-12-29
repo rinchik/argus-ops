@@ -162,6 +162,29 @@ export function registerNativeSessionRoutes(
     return { runId: options.store.latestSubmitRunForSession(row.native_id), busy: row.busy === 1 };
   });
 
+  /** Authoritative busy state from queued/running tasks.
+   *  A history read must never be used as an idle signal. */
+  app.get('/v1/native-sessions/:ref/active-task', (req, reply) => {
+    const ref = (req.params as { ref: string }).ref;
+    if (!options.store.getNativeSessionByRef(ref)) {
+      return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
+    }
+    const task = options.store.activeNativeTask(ref);
+    return {
+      busy: task !== null,
+      task: task
+        ? {
+            id: task.id,
+            status: task.status,
+            model: task.model,
+            provider: task.provider,
+            thinkingLevel: task.thinking_level,
+            piSessionId: task.pi_session_id,
+          }
+        : null,
+    };
+  });
+
   app.get('/v1/native-sessions/:ref/history', async (req, reply) => {
     const row = options.store.getNativeSessionByRef((req.params as { ref: string }).ref);
     if (!row) {
@@ -501,11 +524,23 @@ export function registerNativeSessionRoutes(
     }
     if (options.engine) {
       const catalog = await options.engine.listModelCatalog();
-      const [provider, ...rest] = parsed.data.model.split('/');
-      const id = rest.length ? rest.join('/') : parsed.data.model;
-      if (
-        !catalog.models.some((m) => m.id === id && (rest.length === 0 || m.provider === provider))
-      ) {
+      // Exact ID first (IDs may contain `/`); legacy
+      // provider/id split only when no exact entry exists.
+      const exact = catalog.models.filter((m) => m.id === parsed.data.model);
+      const ok =
+        exact.length === 1 ||
+        (() => {
+          const slash = parsed.data.model.indexOf('/');
+          return (
+            slash > 0 &&
+            catalog.models.some(
+              (m) =>
+                m.provider === parsed.data.model.slice(0, slash) &&
+                m.id === parsed.data.model.slice(slash + 1),
+            )
+          );
+        })();
+      if (!ok) {
         return reply.code(403).send({
           error: { code: 'model_denied', message: 'title model is not a local profile model' },
         });

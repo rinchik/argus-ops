@@ -25,7 +25,7 @@ export function registerNativeGitRoutes(app: FastifyInstance, options: NativeGit
     try {
       return reply.send({ status: await options.provider().status(repo) });
     } catch (error) {
-      return reply.code(403).send({ error: { code: 'git_denied', message: messageOf(error) } });
+      return gitErrorReply(reply, error);
     }
   });
 
@@ -36,7 +36,7 @@ export function registerNativeGitRoutes(app: FastifyInstance, options: NativeGit
     try {
       return reply.send({ diff: await options.provider().diff(repo) });
     } catch (error) {
-      return reply.code(403).send({ error: { code: 'git_denied', message: messageOf(error) } });
+      return gitErrorReply(reply, error);
     }
   });
 
@@ -47,7 +47,7 @@ export function registerNativeGitRoutes(app: FastifyInstance, options: NativeGit
     try {
       return reply.send({ branches: await options.provider().branches(repo) });
     } catch (error) {
-      return reply.code(403).send({ error: { code: 'git_denied', message: messageOf(error) } });
+      return gitErrorReply(reply, error);
     }
   });
 
@@ -66,7 +66,7 @@ export function registerNativeGitRoutes(app: FastifyInstance, options: NativeGit
         output: await options.provider().checkout(parsed.data.repo, parsed.data.branch),
       });
     } catch (error) {
-      return reply.code(403).send({ error: { code: 'git_denied', message: messageOf(error) } });
+      return gitErrorReply(reply, error);
     }
   });
 
@@ -87,7 +87,7 @@ export function registerNativeGitRoutes(app: FastifyInstance, options: NativeGit
           .addWorktree(parsed.data.repo, parsed.data.path, parsed.data.branch),
       });
     } catch (error) {
-      return reply.code(403).send({ error: { code: 'git_denied', message: messageOf(error) } });
+      return gitErrorReply(reply, error);
     }
   });
 
@@ -106,9 +106,16 @@ export function registerNativeGitRoutes(app: FastifyInstance, options: NativeGit
         output: await options.provider().removeWorktree(parsed.data.repo, parsed.data.path),
       });
     } catch (error) {
-      return reply.code(403).send({ error: { code: 'git_denied', message: messageOf(error) } });
+      return gitErrorReply(reply, error);
     }
   });
+}
+
+function gitErrorReply(reply: import('fastify').FastifyReply, error: unknown) {
+  const message = messageOf(error);
+  if (/denied/i.test(message)) return reply.code(403).send({ error: { code: 'git_denied', message } });
+  if (/not found/i.test(message)) return reply.code(404).send({ error: { code: 'git_not_found', message } });
+  return reply.code(502).send({ error: { code: 'git_failed', message } });
 }
 
 function messageOf(error: unknown): string {

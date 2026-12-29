@@ -405,6 +405,17 @@ export const MIGRATIONS: readonly Migration[] = [
       db.exec(`ALTER TABLE bridge_commands ADD COLUMN error TEXT;`);
     },
   },
+  {
+    version: 15,
+    name: 'task-model-provider',
+    up(db) {
+      // Explicit provider for a task's model (chat reliability
+      // recovery R.3). Model IDs may contain `/`, so the
+      // provider is stored separately and never re-derived by
+      // splitting the ID. Existing rows keep NULL.
+      db.exec(`ALTER TABLE tasks ADD COLUMN provider TEXT;`);
+    },
+  },
 ];
 
 export interface MigrationResult {

@@ -126,7 +126,13 @@ export class NativeEngine implements PiEngine {
   prompt(
     message: string,
     images?: readonly PiPromptImage[],
-    options?: { sessionId?: string; modelId?: string; thinkingLevel?: string },
+    options?: {
+      sessionId?: string;
+      modelId?: string;
+      provider?: string;
+      taskId?: string;
+      thinkingLevel?: string;
+    },
   ): Promise<PromptResponseData> {
     try {
       if (!this.runnerConnected()) {
@@ -155,6 +161,10 @@ export class NativeEngine implements PiEngine {
           // file in the worker; the worker rejects missing ids.
           ...(options?.sessionId ? { sessionId: options.sessionId } : {}),
           ...(options?.modelId ? { modelId: options.modelId } : {}),
+          ...(options?.provider ? { provider: options.provider } : {}),
+          // Durable task binding for the stream: the browser
+          // pins SSE to this task's run instead of the latest.
+          ...(options?.taskId ? { taskId: options.taskId } : {}),
           ...(options?.thinkingLevel ? { thinkingLevel: options.thinkingLevel } : {}),
           ...(images?.length ? { images } : {}),
           prompt: message,

@@ -16,7 +16,7 @@ const BASE_EVENT_KEYS = ['protocolVersion', 'kind', 'runId', 'cursor', 'epoch'];
 const ALLOWED_KEYS: Record<string, ReadonlySet<string>> = {
   register: new Set([...BASE_REQUEST_KEYS, 'op', 'workerId', 'version', 'capabilities']),
   discover: new Set([...BASE_REQUEST_KEYS, 'op', 'projectId']),
-  submit: new Set([...BASE_REQUEST_KEYS, 'op', 'sessionId', 'prompt', 'modelId']),
+  submit: new Set([...BASE_REQUEST_KEYS, 'op', 'sessionId', 'prompt', 'modelId', 'provider', 'thinkingLevel', 'images']),
   abort: new Set([...BASE_REQUEST_KEYS, 'op', 'runId']),
   events: new Set([...BASE_REQUEST_KEYS, 'op', 'runId', 'afterCursor']),
   'run.started': new Set([...BASE_EVENT_KEYS, 'type', 'sessionId']),

@@ -33,7 +33,13 @@ export interface PiEngine {
   prompt(
     message: string,
     images?: readonly PiPromptImage[],
-    options?: { sessionId?: string; modelId?: string; thinkingLevel?: string },
+    options?: {
+      sessionId?: string;
+      modelId?: string;
+      provider?: string;
+      taskId?: string;
+      thinkingLevel?: string;
+    },
   ): Promise<PromptResponseData>;
   /** Resolve when the active run settles; rejects on timeout/exit. */
   waitForSettled(timeoutMs: number): Promise<{ aborted: boolean }>;

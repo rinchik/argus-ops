@@ -31,6 +31,14 @@ export interface NativeDispatchOptions {
 }
 
 export class NativeDispatch {
+  /** In-flight submits by idempotency key, so racing duplicate
+   *  requests share one task creation instead of both passing
+   *  the durable-key check before either records it. */
+  private readonly inflight = new Map<
+    string,
+    { fingerprint: string; promise: Promise<{ taskId: string; idempotent: boolean; nativeSessionId: string }> }
+  >();
+
   constructor(
     private readonly store: Store,
     private readonly ops: TaskOperations,
@@ -42,6 +50,7 @@ export class NativeDispatch {
     prompt: string;
     idempotencyKey?: string;
     model?: string;
+    provider?: string;
     thinking?: string;
     conversationId?: string;
     attachments?: readonly { id: string; filename: string; mimeType: string; sizeBytes: number }[];
@@ -56,11 +65,29 @@ export class NativeDispatch {
     if (!session) throw new DispatchError(404, 'native session not found');
     // The worker validates the actual file when opening the session.
     // Avoid a separate full-profile discovery call for every turn.
+    const fingerprint = `${session.native_id}\0${input.prompt}`;
     if (input.idempotencyKey) {
       const existing = this.store.getIdempotentTask(input.idempotencyKey);
-      if (existing)
+      if (existing) {
+        // Only reuse the key for the same ref and payload; a
+        // different ref/prompt under a reused key is a conflict,
+        // never another turn's result.
+        const prior = this.store.getTask(existing);
+        if (!prior || prior.pi_session_id !== session.native_id || prior.prompt !== input.prompt) {
+          throw new DispatchError(409, 'idempotency key already used with a different request');
+        }
         return { taskId: existing, idempotent: true, nativeSessionId: session.native_id };
+      }
+      const pending = this.inflight.get(input.idempotencyKey);
+      if (pending) {
+        if (pending.fingerprint !== fingerprint) {
+          throw new DispatchError(409, 'idempotency key already used with a different request');
+        }
+        const done = await pending.promise;
+        return { ...done, idempotent: true };
+      }
     }
+    const work = (async () => {
     // One durable Argus conversation per native ref, so turns in
     // different native sessions never merge into web-default.
     const conversation =
@@ -77,6 +104,7 @@ export class NativeDispatch {
       notifyKey: conversation.id,
       piSessionId: session.native_id,
       model: input.model ?? null,
+      provider: input.provider ?? null,
       thinkingLevel: input.thinking ?? null,
       ...(input.attachments ? { attachments: input.attachments } : {}),
     });
@@ -84,6 +112,17 @@ export class NativeDispatch {
       throw new DispatchError(503, result.rejection ?? 'submission rejected');
     }
     if (input.idempotencyKey) this.store.recordIdempotency(input.idempotencyKey, result.task.id);
-    return { taskId: result.task.id, idempotent: false, nativeSessionId: session.native_id };
+      return { taskId: result.task.id, idempotent: false, nativeSessionId: session.native_id };
+    })();
+    if (input.idempotencyKey) {
+      const key = input.idempotencyKey;
+      this.inflight.set(key, { fingerprint, promise: work });
+      work.finally(() => {
+        if (this.inflight.get(key)?.promise === work) {
+          this.inflight.delete(key);
+        }
+      }).catch(() => undefined);
+    }
+    return work;
   }
 }

@@ -185,3 +185,32 @@ export function modelInCatalog(
       m.id === modelId && (provider === undefined || provider === '' || m.provider === provider),
   );
 }
+
+/**
+ * Resolve a (provider, modelId) pair without splitting a bare
+ * model ID at `/`: catalog IDs may themselves contain `/`
+ * (e.g. `hf.co/LiquidAI/...`). An explicit provider is used
+ * verbatim. Without one, an exact catalog ID match wins (when
+ * unique); only then is a first-segment `provider/id` legacy
+ * form tried against the catalog. Returns null when ambiguous
+ * or unresolvable.
+ */
+export function resolveModelReference(
+  catalog: ProfileModelCatalog,
+  provider: string | undefined,
+  modelId: string | undefined,
+): { provider: string; modelId: string } | null {
+  if (!modelId) return null;
+  if (provider) return { provider, modelId };
+  const exact = catalog.models.filter((m) => m.id === modelId);
+  if (exact.length === 1) return { provider: exact[0]!.provider, modelId };
+  if (exact.length > 1) return null;
+  const slash = modelId.indexOf('/');
+  if (slash > 0) {
+    const candidate = { provider: modelId.slice(0, slash), modelId: modelId.slice(slash + 1) };
+    if (catalog.models.some((m) => m.provider === candidate.provider && m.id === candidate.modelId)) {
+      return candidate;
+    }
+  }
+  return null;
+}

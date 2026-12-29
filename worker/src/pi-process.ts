@@ -12,7 +12,9 @@ export interface WorkerTurn {
   readonly sessionId?: string;
   readonly prompt: string;
   readonly modelId?: string;
-  readonly thinkingLevel?: 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
+  /** Explicit provider for modelId; never derived by splitting modelId. */
+  readonly provider?: string;
+  readonly thinkingLevel?: 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
   readonly images?: readonly { type: 'image'; data: string; mimeType: string }[];
   readonly epoch: number;
 }

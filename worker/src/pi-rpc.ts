@@ -9,7 +9,7 @@ import type { PiProcess, SubmitOutcome, WorkerTurn } from './pi-process.js';
 import type { ToolGate } from './pi-extension/gate.js';
 import { readSessionHeader, resolveSessionFile } from './session-discovery.js';
 import { validateSessionCwd } from './cwd-policy.js';
-import { loadProfileModelCatalog, modelInCatalog } from './profile-models.js';
+import { loadProfileModelCatalog, modelInCatalog, resolveModelReference } from './profile-models.js';
 
 /**
  * Real Pi RPC adapter (task 04.1). Spawns the pinned Linux Pi
@@ -556,6 +556,29 @@ export class PiRpcProcess implements PiProcess {
     return (await this.refreshActiveSession()) === sessionId;
   }
 
+  /** Resolve a model request to an exact provider/id pair.
+   *  Explicit provider wins verbatim; otherwise exact catalog
+   *  ID, then legacy provider/id, then defaultProvider + full ID. */
+  private resolveModel(
+    provider: string | undefined,
+    modelId: string,
+  ): { provider: string; modelId: string } | null {
+    if (provider) return { provider, modelId };
+    const catalog = loadProfileModelCatalog(this.options.agentDir, this.options.endpointAllowlist ?? []);
+    if (catalog.fromProfile && catalog.models.length > 0) {
+      const resolved = resolveModelReference(catalog, undefined, modelId);
+      if (resolved) return resolved;
+      // Exact ID present under multiple providers is ambiguous;
+      // a catalog miss with a default provider still lets Pi
+      // reject visibly rather than guessing a split.
+      if (!catalog.models.some((m) => m.id === modelId) && this.options.defaultProvider) {
+        return { provider: this.options.defaultProvider, modelId };
+      }
+      return null;
+    }
+    return this.options.defaultProvider ? { provider: this.options.defaultProvider, modelId } : null;
+  }
+
   async submitTurn(turn: WorkerTurn): Promise<SubmitOutcome> {
     if (!this.child) throw new Error('pi process is not running');
     if (this.activeRun.size > 0) throw new Error('a pi turn is already active');
@@ -607,12 +630,10 @@ export class PiRpcProcess implements PiProcess {
         await this.request({ type: 'set_thinking_level', thinkingLevel: turn.thinkingLevel });
       }
       if (turn.modelId) {
-        const [provider, ...rest] = turn.modelId.split('/');
-        const modelId = rest.length ? rest.join('/') : provider;
-        const resolvedProvider = rest.length ? provider : this.options.defaultProvider;
-        if (!resolvedProvider)
-          throw new Error('modelId must be provider/model or a default provider is required');
-        await this.request({ type: 'set_model', provider: resolvedProvider, modelId });
+        const resolved = this.resolveModel(turn.provider, turn.modelId);
+        if (!resolved)
+          throw new Error('model cannot be resolved to a provider and model id');
+        await this.request({ type: 'set_model', provider: resolved.provider, modelId: resolved.modelId });
       }
       // Verify the session's actual model before any prompt:
       // saved-session models must be allowlisted too.
@@ -648,17 +669,10 @@ export class PiRpcProcess implements PiProcess {
         if (!modelInCatalog(catalog, state.model.provider, state.model.id)) {
           throw new Error('session model is not in the local profile catalog');
         }
-        // An explicitly configured legacy allowlist still
-        // intersects with the catalog (never widens it).
-        if (this.options.modelAllowlist && this.options.modelAllowlist.length > 0) {
-          const candidates = [
-            `${state.model.provider ?? ''}/${state.model.id ?? ''}`,
-            state.model.id ?? '',
-          ];
-          if (!candidates.some((c) => c && this.options.modelAllowlist!.includes(c))) {
-            throw new Error('session model is not in the local allowlist');
-          }
-        }
+        // With a profile catalog the endpoint-filtered catalog is
+        // authoritative (runtime.ts); the legacy env model list is
+        // only a fallback for profiles without models.json, so it
+        // must not block other catalog models here.
       } else if (this.options.modelAllowlist) {
         if (!state.model) {
           throw new Error('session model is unknown; refusing to prompt');
@@ -804,13 +818,10 @@ export class PiRpcProcess implements PiProcess {
       case 'set_model': {
         await this.switchToSession(sessionId);
         const modelId = str('modelId') ?? '';
-        const [provider, ...rest] = modelId.split('/');
-        const resolvedProvider = rest.length
-          ? provider
-          : (str('provider') ?? this.options.defaultProvider);
-        if (!resolvedProvider || !modelId) throw new Error('set_model requires provider/model');
-        const id = rest.length ? rest.join('/') : modelId;
-        return this.request({ type: 'set_model', provider: resolvedProvider, modelId: id });
+        if (!modelId) throw new Error('set_model requires modelId');
+        const resolved = this.resolveModel(str('provider'), modelId);
+        if (!resolved) throw new Error('set_model requires a resolvable provider/model');
+        return this.request({ type: 'set_model', provider: resolved.provider, modelId: resolved.modelId });
       }
       case 'cycle_model':
         await this.switchToSession(sessionId);

@@ -840,6 +840,7 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
       /** Native session binding (task 05.2); routes via NativeDispatch. */
       nativeSessionRef: z.string().min(1).max(200).optional(),
       model: z.string().min(1).max(200).optional(),
+      provider: z.string().min(1).max(200).optional(),
       thinking: z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']).optional(),
       idempotencyKey: z.string().min(1).max(200).optional(),
     })
@@ -924,6 +925,7 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
           prompt: parsed.data.prompt,
           idempotencyKey: parsed.data.idempotencyKey,
           model: parsed.data.model,
+          provider: parsed.data.provider,
           thinking: parsed.data.thinking,
           conversationId: parsed.data.conversationId,
           ...(attachments ? { attachments } : {}),
@@ -931,9 +933,13 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
         return reply.code(result.idempotent ? 200 : 201).send(result);
       } catch (error) {
         if (error instanceof DispatchError) {
-          return reply
-            .code(error.status)
-            .send({ error: { code: 'dispatch_rejected', message: error.message } });
+          const code =
+            error.status === 409
+              ? 'idempotency_conflict'
+              : error.status === 404
+                ? 'not_found'
+                : 'dispatch_rejected';
+          return reply.code(error.status).send({ error: { code, message: error.message } });
         }
         throw error;
       }
@@ -1442,6 +1448,8 @@ function publicTask(task: TaskRow) {
     error: task.error,
     pi_session_id: task.pi_session_id,
     model: task.model,
+    provider: task.provider,
+    thinking_level: task.thinking_level,
     follow_up_count: task.follow_up_count,
     created_at: task.created_at,
     started_at: task.started_at,

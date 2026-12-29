@@ -77,6 +77,8 @@ export interface SubmitInput {
   /** Native binding: Pi session + selected model (04.9e5a). */
   readonly piSessionId?: string | null;
   readonly model?: string | null;
+  /** Explicit provider for model; never derived by splitting model. */
+  readonly provider?: string | null;
   readonly thinkingLevel?: string | null;
   /** Stored attachment refs (Phase 10); metadata is recorded on submit. */
   readonly attachments?: readonly AttachmentRef[];
@@ -183,6 +185,7 @@ export class TaskManager {
       prompt: input.prompt,
       piSessionId: input.piSessionId ?? null,
       model: input.model ?? null,
+      provider: input.provider ?? null,
       thinkingLevel: input.thinkingLevel ?? null,
     });
     const userMessage = this.opts.store.appendMessage({
@@ -517,6 +520,8 @@ export class TaskManager {
       const { disposition } = await opts.pi.prompt(prompt, prepared.images, {
         sessionId: task.pi_session_id ?? undefined,
         modelId: task.model ?? undefined,
+        provider: task.provider ?? undefined,
+        taskId: task.id,
         thinkingLevel: task.thinking_level ?? undefined,
       });
       if (disposition === 'handled') {

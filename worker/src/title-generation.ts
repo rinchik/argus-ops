@@ -1,6 +1,6 @@
 import { request as httpRequest } from 'node:http';
 import { readSessionHistory } from './session-history.js';
-import { loadProfileModelCatalog, modelInCatalog, type ProfileModel } from './profile-models.js';
+import { loadProfileModelCatalog, type ProfileModel } from './profile-models.js';
 
 /**
  * Native session title generation (P.4c). Calls the selected
@@ -97,16 +97,23 @@ export async function generateSessionTitle(input: {
 }): Promise<string> {
   const catalog = loadProfileModelCatalog(input.agentDir, input.allowedEndpoints);
   if (!catalog.fromProfile) throw new Error('no profile model catalog available');
-  const [provider, ...rest] = input.model.split('/');
-  const modelId = rest.length ? rest.join('/') : input.model;
-  const resolvedProvider = rest.length ? provider : undefined;
-  if (!modelInCatalog(catalog, resolvedProvider, modelId)) {
-    throw new Error('title model is not in the local profile catalog');
-  }
-  const entry: ProfileModel | undefined = catalog.models.find(
-    (m) => m.id === modelId && (resolvedProvider === undefined || m.provider === resolvedProvider),
-  );
+  // Match the exact ID first: catalog IDs may contain `/`
+  // (e.g. hf.co/LiquidAI/...), so a first-slash split is
+  // only a legacy fallback when no exact entry exists.
+  const exact = catalog.models.filter((m) => m.id === input.model);
+  const entry: ProfileModel | undefined =
+    exact.length === 1
+      ? exact[0]
+      : (() => {
+          const slash = input.model.indexOf('/');
+          if (slash <= 0) return undefined;
+          return catalog.models.find(
+            (m) => m.provider === input.model.slice(0, slash) && m.id === input.model.slice(slash + 1),
+          );
+        })();
+  if (!entry) throw new Error('title model is not in the local profile catalog');
   if (!entry?.baseUrl) throw new Error('title model has no local endpoint');
+  const modelId = entry.id;
   const excerpt = boundedSessionExcerpt(input.sessionDir, input.sessionId);
   const proxy = input.proxyUrl ?? process.env['HTTP_PROXY'] ?? 'http://pi-egress:3128';
   const body = await postViaProxy(
