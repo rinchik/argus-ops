@@ -49,6 +49,9 @@ export default tseslint.config(
     // Standalone verification scripts run inside their own
     // container images; they are not part of the TS project.
     files: ['scripts/**/*.mjs'],
+    languageOptions: {
+      globals: { process: 'readonly', console: 'readonly', fetch: 'readonly' },
+    },
     extends: [tseslint.configs.disableTypeChecked],
     rules: { 'no-console': 'off' },
   },
