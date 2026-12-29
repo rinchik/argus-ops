@@ -133,11 +133,15 @@ function configuredPackages(globalDir: string): DiscoveredResource[] {
   }
   return packages.map((entry) => {
     const bare = entry.replace(/^[a-z][a-z0-9+.-]*:/, '');
+    // Git checkouts live at git/<host>/<owner>/<repo>.
+    let gitPath = '';
+    const gitMatch = /^(?:git:|ssh:\/\/)?(?:[^/@]+@)?([^/:]+)(?::\d+)?\/(.+)$/.exec(bare);
+    if (gitMatch) gitPath = join('git', gitMatch[1]!, gitMatch[2]!);
     const installed =
       existsSync(join(globalDir, 'npm', 'node_modules', bare)) ||
       existsSync(join(globalDir, 'npm', bare)) ||
+      (gitPath !== '' && existsSync(join(globalDir, gitPath))) ||
       existsSync(join(globalDir, 'git', entry)) ||
-      existsSync(join(globalDir, 'git', bare.replace(/[^a-zA-Z0-9._-]/g, '_'))) ||
       existsSync(isAbsolute(entry) ? entry : resolve(globalDir, entry));
     return {
       kind: 'package' as const,
