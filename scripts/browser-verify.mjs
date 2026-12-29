@@ -80,6 +80,54 @@ await page.waitForTimeout(1000);
 const bodyText = await page.locator('#root').innerText();
 check('UI: session sidebar renders content', bodyText.length > 100);
 
+// Rendered chat workflow (CHAT_CORE_REPAIR C.4). Runs only
+// when an exact expected assistant reply is supplied
+// (synthetic fake model): ARGUS_BROWSER_CHAT_EXPECTED and
+// ARGUS_BROWSER_CHAT_PROMPT. Asserts the reply appears in
+// the rendered chat and that history loads after reload,
+// not just that APIs return 200.
+if (process.env.ARGUS_BROWSER_CHAT_EXPECTED && process.env.ARGUS_BROWSER_CHAT_PROMPT) {
+  const expected = process.env.ARGUS_BROWSER_CHAT_EXPECTED;
+  const prompt = process.env.ARGUS_BROWSER_CHAT_PROMPT;
+  const badHistory = [];
+  page.on('response', (res) => {
+    if (res.url().includes('/history') && !res.ok()) badHistory.push(`${res.status()} ${res.url()}`);
+  });
+  const failedRequests = [];
+  page.on('requestfailed', (req) => {
+    if (req.url().includes('/v1/')) failedRequests.push(req.url());
+  });
+  await page.getByRole('button', { name: 'New', exact: true }).first().click();
+  await page.waitForSelector('.chat-input-textarea', { timeout: 10_000 });
+  await page.locator('.chat-input-textarea').fill(prompt);
+  await page.locator('.chat-input-textarea').press('Enter');
+  await page.waitForFunction(
+    (text) => document.querySelector('#root')?.textContent?.includes(text),
+    expected,
+    { timeout: 60_000 },
+  );
+  check('chat: first prompt renders expected assistant reply in the UI', true);
+  // Second consecutive message in the same session.
+  await page.locator('.chat-input-textarea').fill(prompt);
+  await page.locator('.chat-input-textarea').press('Enter');
+  await page.waitForTimeout(3_000);
+  const bodyAfterSecond = await page.locator('#root').innerText();
+  check('chat: second prompt accepted without an error notice', !/Run failed|worker rejected/i.test(bodyAfterSecond));
+  // Reload: full history must load from the native session file.
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForSelector('#root', { timeout: 10_000 });
+  await page.waitForFunction(
+    (text) => document.querySelector('#root')?.textContent?.includes(text),
+    expected,
+    { timeout: 30_000 },
+  );
+  check('chat: assistant reply persists in history after reload', true);
+  check('chat: no failed history requests', badHistory.length === 0, badHistory.join(' | '));
+  check('chat: no failed /v1 requests during chat', failedRequests.length === 0, failedRequests.slice(0, 3).join(' | '));
+} else {
+  console.log('SKIP chat workflow (set ARGUS_BROWSER_CHAT_EXPECTED/PROMPT for synthetic model)');
+}
+
 check('no page console errors', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | '));
 
 await browser.close();

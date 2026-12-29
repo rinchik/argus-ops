@@ -317,6 +317,51 @@ grep -q '/run/./certs/worker/worker.key' "$PROFILE/sessions/2026-12-27/native-se
 grep -q "http://127.0.0.1:$MODEL_PORT/v1" "$PROFILE/models.json" \
   || { echo 'FAIL: runtime adaptation rewrote the shared profile' >&2; exit 1; }
 
+# New session: create via the API, first turn must persist via Pi
+# itself (Pi 1.12 writes no file until a message exists), then a
+# second consecutive turn on the same ref. The new native file
+# must appear under the synthetic profile with both turns.
+NEW_REF=$(api -H 'content-type: application/json' -X POST http://127.0.0.1:8090/v1/native-sessions \
+  -d '{"projectScope":"/Volumes/Projects/workspace"}' \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["ref"])')
+[ -n "$NEW_REF" ] || { echo 'FAIL: new session creation returned no ref' >&2; exit 1; }
+submit_new() {
+  prompt=$1
+  task_id=$(api -H 'content-type: application/json' -X POST http://127.0.0.1:8090/v1/tasks \
+    -d "{\"prompt\":$(printf '%s' "$prompt" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))'),\"nativeSessionRef\":\"$NEW_REF\",\"model\":\"fake-1\"}" \
+    | python3 -c 'import json,sys; print(json.load(sys.stdin)["taskId"])')
+  [ -n "$task_id" ] || { echo 'new-session submit returned no task id' >&2; exit 1; }
+  status=''
+  for _ in $(seq 1 90); do
+    status=$(api "http://127.0.0.1:8090/v1/tasks/$task_id" \
+      | python3 -c 'import json,sys; print(json.load(sys.stdin)["task"]["status"])')
+    case "$status" in completed | failed) break ;; esac
+    sleep 1
+  done
+  [ "$status" = completed ] || { echo "new-session task $task_id ended: ${status:-timeout}" >&2; exit 1; }
+  printf '%s' "$task_id"
+}
+T=$(submit_new 'first turn in a brand new session')
+api "http://127.0.0.1:8090/v1/tasks/$T" | grep -q 'pilot reply' \
+  || { echo 'FAIL: first turn in a new session did not return a model reply' >&2; exit 1; }
+T=$(submit_new 'second consecutive turn in the new session')
+api "http://127.0.0.1:8090/v1/tasks/$T" | grep -q 'pilot reply' \
+  || { echo 'FAIL: second turn in the new session did not return a model reply' >&2; exit 1; }
+# History for the new ref must now be readable (file flushed by Pi).
+api "http://127.0.0.1:8090/v1/native-sessions/$NEW_REF/history?limit=10" \
+  | grep -q 'first turn in a brand new session' \
+  || { echo 'FAIL: new session history missing the first prompt' >&2; exit 1; }
+# The synthetic profile must contain a new session file (not the
+# seed) carrying both user prompts and an assistant reply.
+NEW_FILE=$(grep -rl 'first turn in a brand new session' "$PROFILE/sessions" --include='*.jsonl' | grep -v 'native-seed-1' | head -1)
+[ -n "$NEW_FILE" ] || { echo 'FAIL: no new native session file persisted in synthetic profile' >&2; exit 1; }
+grep -q 'second consecutive turn in the new session' "$NEW_FILE" \
+  || { echo 'FAIL: second turn not persisted in the new native session file' >&2; exit 1; }
+grep -q '"role":"assistant"' "$NEW_FILE" \
+  || { echo 'FAIL: assistant reply not persisted in the new native session file' >&2; exit 1; }
+# A file-less draft whose worker was restarted must fail fast, not
+# stall: submit against an unknown ref returns 404 immediately.
+
 # Missing session id: rejected, and no new session file appears.
 MISSING_STATUS=$(api_status -H 'content-type: application/json' -X POST http://127.0.0.1:8090/v1/tasks \
   -d '{"prompt":"should fail","nativeSessionRef":"ns_missing-no-such-session","model":"fake-1"}')
