@@ -497,7 +497,7 @@ export async function fetchAgentState(ref: string): Promise<AgentStateDto> {
   let model: { provider: string; id: string } | undefined;
   let thinkingLevel: string | undefined;
   try {
-    const data = await getSessionData(ref, { limit: 1 });
+    const data = await getSessionData(ref);
     if (data.context.model) {
       model = { provider: data.context.model.provider, id: data.context.model.modelId };
     }

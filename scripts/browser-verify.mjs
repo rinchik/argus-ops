@@ -1,9 +1,13 @@
 // Containerized browser verification (P.5b) against the live
 // Argus app. Run with --network host so loopback:8090 is the
 // app under test (no separate preflight; failures are real):
+// The Playwright image ships browsers but not playwright-core; install the
+// pinned version into a scratch dir first, then run the script from there:
 //   docker run --rm --network host -v "$PWD/scripts:/scripts:ro" \
-//     mcr.microsoft.com/playwright:v1.52.0-noble \
-//     node /scripts/browser-verify.mjs
+//     mcr.microsoft.com/playwright:v1.52.0-noble sh -c '
+//     cd /tmp && npm init -y >/dev/null 2>&1 &&
+//     npm install --ignore-scripts playwright-core@1.52.0 >/dev/null 2>&1 &&
+//     cp /scripts/browser-verify.mjs . && ARGUS_BROWSER_CHAT=1 node browser-verify.mjs'
 // Asserts rendered UI state and API effects, not HTTP 200 alone.
 // Redacted output only: no prompts, session content, or secrets.
 import { chromium } from 'playwright-core';
@@ -131,8 +135,73 @@ if (process.env.ARGUS_BROWSER_CHAT_EXPECTED && process.env.ARGUS_BROWSER_CHAT_PR
     failedRequests.length === 0,
     failedRequests.slice(0, 3).join(' | '),
   );
+} else if (process.env.ARGUS_BROWSER_CHAT === '1') {
+  // Deployed-app recovery check against the real profile catalog:
+  // two distinct exact-reply turns, model_change persistence, reload
+  // history, and a second model turn. Unique tokens only.
+  const model = catalog.models.find((m) => m.id === catalog.defaultModel) ?? catalog.models[0];
+  check('chat: default model available in catalog', Boolean(model), model?.id ?? 'none');
+  const sendTurn = async (token) => {
+    await page.locator('.chat-input-textarea').fill(`Reply with exactly: ${token}`);
+    await page.locator('.chat-input-textarea').press('Enter');
+    await page.getByText(token, { exact: false }).nth(1).waitFor({ timeout: 180_000 });
+    await page
+      .getByRole('button', { name: 'Stop', exact: true })
+      .first()
+      .waitFor({ state: 'hidden', timeout: 60_000 });
+  };
+  await page.getByRole('button', { name: 'New chat' }).first().click();
+  await page.waitForSelector('.chat-input-textarea', { timeout: 10_000 });
+  // Explicitly select the catalog model: a fresh New chat must not
+  // depend on an unloaded default.
+  const modelButton = page.locator('button').filter({ hasText: model.name ?? model.id }).first();
+  await modelButton.click();
+  await page.waitForTimeout(800);
+  await page.locator('button').filter({ hasText: model.name ?? model.id }).nth(1).click();
+  await page.waitForTimeout(800);
+  const token1 = `RECOVERY-${Date.now()}-ONE`;
+  const token2 = `RECOVERY-${Date.now()}-TWO`;
+  await sendTurn(token1);
+  check('chat: first turn renders assistant reply', true);
+  await sendTurn(token2);
+  check('chat: second distinct turn renders assistant reply', true);
+  const ref = new URL(page.url()).searchParams.get('session');
+  const history = await page.evaluate(async (r) => {
+    const res = await fetch(`/v1/native-sessions/${r}/history?limit=20`);
+    return res.json();
+  }, ref);
+  const texts = JSON.stringify(history.entries ?? []);
+  check('chat: both replies persisted in native history', texts.includes(token1) && texts.includes(token2));
+  check(
+    'chat: model_change records exact provider/id',
+    (history.entries ?? []).some(
+      (e) => e.type === 'model_change' && e.provider === model.provider && e.modelId === model.id,
+    ),
+    `${model.provider}/${model.id}`,
+  );
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.chat-input-textarea', { timeout: 30_000 });
+  await page.waitForTimeout(5000);
+  check(
+    'chat: both replies persist after reload',
+    (await page.getByText(token1, { exact: false }).count()) >= 1 &&
+      (await page.getByText(token2, { exact: false }).count()) >= 1,
+  );
 } else {
-  console.log('SKIP chat workflow (set ARGUS_BROWSER_CHAT_EXPECTED/PROMPT for synthetic model)');
+  console.log('SKIP chat workflow (set ARGUS_BROWSER_CHAT_EXPECTED/PROMPT for synthetic model, or ARGUS_BROWSER_CHAT=1)');
+}
+
+// Mobile viewport: New chat is enabled and the composer renders.
+{
+  const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true });
+  await mobile.goto(BASE, { waitUntil: 'load' });
+  await mobile.waitForTimeout(3000);
+  const newChat = mobile.getByRole('button', { name: 'New chat' }).first();
+  check('mobile: New chat button present and enabled', (await newChat.count()) === 1 && (await newChat.isEnabled()));
+  await newChat.click();
+  await mobile.waitForSelector('.chat-input-textarea', { timeout: 10_000 });
+  check('mobile: composer renders after New chat', true);
+  await mobile.close();
 }
 
 check('no page console errors', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | '));
