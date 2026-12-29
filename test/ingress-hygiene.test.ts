@@ -25,7 +25,7 @@ function read(rel: string): string {
 describe('ingress hygiene (02.4)', () => {
   it('publishes only on a single configured interface, never 0.0.0.0', () => {
     const compose = read('compose.yaml');
-    expect(compose).toContain('${ARGUS_API_BIND:-127.0.0.1}:8090:8090');
+    expect(compose).toContain('${ARGUS_API_BIND:-127.0.0.1}:${ARGUS_API_HOST_PORT:-8090}:8090');
     expect(compose).not.toMatch(/^\s*-\s*['"]?0\.0\.0\.0:/m);
     expect(compose).not.toContain('network_mode: host');
     expect(compose).not.toContain('privileged: true');
