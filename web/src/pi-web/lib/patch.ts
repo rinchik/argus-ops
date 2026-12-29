@@ -1,4 +1,4 @@
-export type SplitDiffCellType = "context" | "removed" | "added" | "empty";
+export type SplitDiffCellType = 'context' | 'removed' | 'added' | 'empty';
 
 export interface SplitDiffCell {
   lineNo: number | null;
@@ -7,8 +7,7 @@ export interface SplitDiffCell {
 }
 
 export type SplitDiffRow =
-  | { type: "hunk"; text: string }
-  | { type: "line"; left: SplitDiffCell; right: SplitDiffCell };
+  { type: 'hunk'; text: string } | { type: 'line'; left: SplitDiffCell; right: SplitDiffCell };
 
 export interface SplitDiffFile {
   oldPath?: string;
@@ -36,7 +35,7 @@ export function parseUnifiedPatch(text: string): SplitDiffFile[] | null {
   let removed: PendingChangeLine[] = [];
   let added: PendingChangeLine[] = [];
 
-  const emptyCell = (): SplitDiffCell => ({ lineNo: null, text: "", type: "empty" });
+  const emptyCell = (): SplitDiffCell => ({ lineNo: null, text: '', type: 'empty' });
   const flushChanges = () => {
     if (!current) {
       removed = [];
@@ -46,12 +45,12 @@ export function parseUnifiedPatch(text: string): SplitDiffFile[] | null {
     const count = Math.max(removed.length, added.length);
     for (let i = 0; i < count; i++) {
       const left = removed[i]
-        ? { lineNo: removed[i].lineNo, text: removed[i].text, type: "removed" as const }
+        ? { lineNo: removed[i].lineNo, text: removed[i].text, type: 'removed' as const }
         : emptyCell();
       const right = added[i]
-        ? { lineNo: added[i].lineNo, text: added[i].text, type: "added" as const }
+        ? { lineNo: added[i].lineNo, text: added[i].text, type: 'added' as const }
         : emptyCell();
-      current.rows.push({ type: "line", left, right });
+      current.rows.push({ type: 'line', left, right });
     }
     removed = [];
     added = [];
@@ -62,13 +61,13 @@ export function parseUnifiedPatch(text: string): SplitDiffFile[] | null {
 
     // File headers only appear between hunks, never inside a hunk body.
     if (!insideHunk) {
-      if (line.startsWith("--- ")) {
+      if (line.startsWith('--- ')) {
         flushChanges();
         pendingOldPath = cleanPatchPath(line.slice(4));
         continue;
       }
 
-      if (line.startsWith("+++ ")) {
+      if (line.startsWith('+++ ')) {
         flushChanges();
         current = { oldPath: pendingOldPath, newPath: cleanPatchPath(line.slice(4)), rows: [] };
         files.push(current);
@@ -87,48 +86,48 @@ export function parseUnifiedPatch(text: string): SplitDiffFile[] | null {
       newLineNo = Number(hunk[3]);
       hunkOldRemaining = hunk[2] === undefined ? 1 : Number(hunk[2]);
       hunkNewRemaining = hunk[4] === undefined ? 1 : Number(hunk[4]);
-      current.rows.push({ type: "hunk", text: line });
+      current.rows.push({ type: 'hunk', text: line });
       continue;
     }
 
     if (!current) continue;
 
-    if (line.startsWith("\\ ")) {
+    if (line.startsWith('\\ ')) {
       flushChanges();
-      current.rows.push({ type: "hunk", text: line });
+      current.rows.push({ type: 'hunk', text: line });
       continue;
     }
 
     const prefix = line[0];
     const content = line.slice(1);
 
-    if (prefix === " ") {
+    if (prefix === ' ') {
       flushChanges();
       current.rows.push({
-        type: "line",
-        left: { lineNo: oldLineNo++, text: content, type: "context" },
-        right: { lineNo: newLineNo++, text: content, type: "context" },
+        type: 'line',
+        left: { lineNo: oldLineNo++, text: content, type: 'context' },
+        right: { lineNo: newLineNo++, text: content, type: 'context' },
       });
       if (hunkOldRemaining > 0) hunkOldRemaining--;
       if (hunkNewRemaining > 0) hunkNewRemaining--;
-    } else if (prefix === "-") {
+    } else if (prefix === '-') {
       removed.push({ lineNo: oldLineNo++, text: content });
       if (hunkOldRemaining > 0) hunkOldRemaining--;
-    } else if (prefix === "+") {
+    } else if (prefix === '+') {
       added.push({ lineNo: newLineNo++, text: content });
       if (hunkNewRemaining > 0) hunkNewRemaining--;
-    } else if (line !== "") {
+    } else if (line !== '') {
       flushChanges();
-      current.rows.push({ type: "hunk", text: line });
+      current.rows.push({ type: 'hunk', text: line });
     }
   }
 
   flushChanges();
 
-  const parsed = files.filter((file) => file.rows.some((row) => row.type === "line"));
+  const parsed = files.filter((file) => file.rows.some((row) => row.type === 'line'));
   return parsed.length > 0 ? parsed : null;
 }
 
 function cleanPatchPath(path: string): string {
-  return path.split("\t")[0].trim();
+  return path.split('\t')[0].trim();
 }

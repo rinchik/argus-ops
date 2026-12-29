@@ -1,9 +1,9 @@
-"use client";
+'use client';
 
-import type { ButtonHTMLAttributes, CSSProperties, HTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, CSSProperties, HTMLAttributes, ReactNode } from 'react';
 
-type ConfigButtonVariant = "primary" | "secondary" | "danger" | "ghost";
-type ConfigButtonSize = "small" | "default";
+type ConfigButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
+type ConfigButtonSize = 'small' | 'default';
 
 interface ConfigPanelShellProps {
   embedded: boolean;
@@ -20,25 +20,25 @@ export function ConfigPanelShell({
   embedded,
   title,
   subtitle,
-  closeLabel = "Close",
+  closeLabel = 'Close',
   onClose,
   children,
   width = 900,
-  height = "78vh",
+  height = '78vh',
 }: ConfigPanelShellProps) {
   const panelStyle = embedded
     ? undefined
     : ({
-        "--config-panel-width": `${width}px`,
-        "--config-panel-height": height,
+        '--config-panel-width': `${width}px`,
+        '--config-panel-height': height,
       } as CSSProperties);
 
   return (
     <div
-      role={embedded ? undefined : "dialog"}
-      aria-modal={embedded ? undefined : "true"}
+      role={embedded ? undefined : 'dialog'}
+      aria-modal={embedded ? undefined : 'true'}
       aria-label={title}
-      className={`config-panel-root ${embedded ? "is-embedded" : "is-modal"}`}
+      className={`config-panel-root ${embedded ? 'is-embedded' : 'is-modal'}`}
       onClick={(event) => {
         if (!embedded && event.target === event.currentTarget) onClose();
       }}
@@ -95,8 +95,8 @@ export function ConfigSidebarItem({
     <button
       type="button"
       {...props}
-      aria-current={active ? "page" : undefined}
-      className={["config-sidebar-item", className].filter(Boolean).join(" ")}
+      aria-current={active ? 'page' : undefined}
+      className={['config-sidebar-item', className].filter(Boolean).join(' ')}
     >
       {children}
     </button>
@@ -105,28 +105,19 @@ export function ConfigSidebarItem({
 
 export function ConfigSidebarText({ className, ...props }: HTMLAttributes<HTMLSpanElement>) {
   return (
-    <span
-      {...props}
-      className={["config-sidebar-text", className].filter(Boolean).join(" ")}
-    />
+    <span {...props} className={['config-sidebar-text', className].filter(Boolean).join(' ')} />
   );
 }
 
 export function ConfigDetailStack({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
-    <div
-      {...props}
-      className={["config-detail-stack", className].filter(Boolean).join(" ")}
-    />
+    <div {...props} className={['config-detail-stack', className].filter(Boolean).join(' ')} />
   );
 }
 
 export function ConfigDetailHeader({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
-    <div
-      {...props}
-      className={["config-detail-header", className].filter(Boolean).join(" ")}
-    />
+    <div {...props} className={['config-detail-header', className].filter(Boolean).join(' ')} />
   );
 }
 
@@ -134,17 +125,14 @@ export function ConfigDetailHeaderInfo({ className, ...props }: HTMLAttributes<H
   return (
     <div
       {...props}
-      className={["config-detail-header-info", className].filter(Boolean).join(" ")}
+      className={['config-detail-header-info', className].filter(Boolean).join(' ')}
     />
   );
 }
 
 export function ConfigDetailActions({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
-    <div
-      {...props}
-      className={["config-detail-actions", className].filter(Boolean).join(" ")}
-    />
+    <div {...props} className={['config-detail-actions', className].filter(Boolean).join(' ')} />
   );
 }
 
@@ -156,7 +144,15 @@ export function ConfigSectionTitle({ children }: { children: ReactNode }) {
   return <div className="config-section-title">{children}</div>;
 }
 
-export function ConfigField({ label, children, style }: { label: ReactNode; children: ReactNode; style?: CSSProperties }) {
+export function ConfigField({
+  label,
+  children,
+  style,
+}: {
+  label: ReactNode;
+  children: ReactNode;
+  style?: CSSProperties;
+}) {
   return (
     <div className="config-field" style={style}>
       <span className="config-field-label">{label}</span>
@@ -187,29 +183,41 @@ export function ConfigFooter({ status, children }: { status?: ReactNode; childre
 }
 
 export function ConfigButton({
-  variant = "secondary",
-  size = "default",
+  variant = 'secondary',
+  size = 'default',
   className,
   children,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ConfigButtonVariant; size?: ConfigButtonSize }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: ConfigButtonVariant;
+  size?: ConfigButtonSize;
+}) {
   return (
     <button
       type="button"
       {...props}
-      className={[
-        "config-button",
-        `config-button-${variant}`,
-        `config-button-${size}`,
-        className,
-      ].filter(Boolean).join(" ")}
+      className={['config-button', `config-button-${variant}`, `config-button-${size}`, className]
+        .filter(Boolean)
+        .join(' ')}
     >
       {children}
     </button>
   );
 }
 
-export function ConfigSwitch({ checked, disabled = false, loading = false, label, onChange }: { checked: boolean; disabled?: boolean; loading?: boolean; label: string; onChange: (checked: boolean) => void }) {
+export function ConfigSwitch({
+  checked,
+  disabled = false,
+  loading = false,
+  label,
+  onChange,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  loading?: boolean;
+  label: string;
+  onChange: (checked: boolean) => void;
+}) {
   const inactive = disabled || loading;
   return (
     <button
@@ -220,7 +228,7 @@ export function ConfigSwitch({ checked, disabled = false, loading = false, label
       aria-label={label}
       title={label}
       disabled={inactive}
-      className={`config-switch${loading ? " is-loading" : ""}`}
+      className={`config-switch${loading ? ' is-loading' : ''}`}
       onClick={() => onChange(!checked)}
     >
       <span className="config-switch-knob" aria-hidden="true" />
@@ -228,16 +236,31 @@ export function ConfigSwitch({ checked, disabled = false, loading = false, label
   );
 }
 
-export function ConfigListAction({ active = false, children, className, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { active?: boolean }) {
+export function ConfigListAction({
+  active = false,
+  children,
+  className,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { active?: boolean }) {
   return (
     <div className="config-list-action">
       <button
         type="button"
         {...props}
-        aria-current={active ? "page" : undefined}
-        className={["config-list-action-button", className].filter(Boolean).join(" ")}
+        aria-current={active ? 'page' : undefined}
+        className={['config-list-action-button', className].filter(Boolean).join(' ')}
       >
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <svg
+          width="13"
+          height="13"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
           <path d="M12 5v14M5 12h14" />
         </svg>
         {children}
@@ -250,7 +273,7 @@ export function ConfigStatusDot({ active, color }: { active?: boolean; color?: s
   return (
     <span
       aria-hidden="true"
-      className={`config-status-dot${active ? " is-active" : active === false ? " is-inactive" : ""}`}
+      className={`config-status-dot${active ? ' is-active' : active === false ? ' is-inactive' : ''}`}
       style={color ? { backgroundColor: color } : undefined}
     />
   );

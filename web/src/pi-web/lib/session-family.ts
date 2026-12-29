@@ -1,4 +1,4 @@
-import type { SessionInfo } from "./types";
+import type { SessionInfo } from './types';
 
 export interface SessionFamily {
   root: SessionInfo;
@@ -29,7 +29,7 @@ function resolveFamilyRoots(sessions: readonly SessionInfo[]): Map<string, strin
       path.push(currentId);
       const current = byId.get(currentId);
       if (!current) break;
-      if (current.relation?.kind !== "subagent") {
+      if (current.relation?.kind !== 'subagent') {
         rootId = current.id;
         break;
       }
@@ -48,7 +48,7 @@ export function listSessionFamilies(sessions: readonly SessionInfo[]): SessionFa
   const families = new Map<string, SessionFamily>();
 
   for (const session of sessions) {
-    if (session.relation?.kind === "subagent") continue;
+    if (session.relation?.kind === 'subagent') continue;
     families.set(session.id, {
       root: session,
       subagents: [],
@@ -57,7 +57,7 @@ export function listSessionFamilies(sessions: readonly SessionInfo[]): SessionFa
   }
 
   for (const session of sessions) {
-    if (session.relation?.kind !== "subagent") continue;
+    if (session.relation?.kind !== 'subagent') continue;
     const rootId = rootsBySessionId.get(session.id);
     const family = rootId ? families.get(rootId) : undefined;
     if (!family) continue;
@@ -73,8 +73,11 @@ export function getSessionFamily(
   sessionId: string | null | undefined,
 ): SessionFamily | null {
   if (!sessionId) return null;
-  return listSessionFamilies(sessions).find((family) => (
-    family.root.id === sessionId
-    || family.subagents.some((session) => session.id === sessionId)
-  )) ?? null;
+  return (
+    listSessionFamilies(sessions).find(
+      (family) =>
+        family.root.id === sessionId ||
+        family.subagents.some((session) => session.id === sessionId),
+    ) ?? null
+  );
 }

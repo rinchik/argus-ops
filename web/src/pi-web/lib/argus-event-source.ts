@@ -54,7 +54,12 @@ export function createArgusEventSource(sessionRef: string): AgentEventSourceLike
         if (payload['status'] === 'started') {
           emit({ type: 'tool_execution_start', toolCallId, toolName });
         } else if (payload['status'] === 'completed' || payload['status'] === 'failed') {
-          emit({ type: 'tool_execution_end', toolCallId, toolName, isError: payload['status'] === 'failed' });
+          emit({
+            type: 'tool_execution_end',
+            toolCallId,
+            toolName,
+            isError: payload['status'] === 'failed',
+          });
         }
         break;
       }
@@ -101,7 +106,9 @@ export function createArgusEventSource(sessionRef: string): AgentEventSourceLike
         source.onopen = () => emit({ type: 'connected' });
         source.addEventListener('event', (event: MessageEvent<string>) => {
           try {
-            handleFrame(JSON.parse(event.data) as { type?: string; payload?: Record<string, unknown> });
+            handleFrame(
+              JSON.parse(event.data) as { type?: string; payload?: Record<string, unknown> },
+            );
           } catch {
             // Malformed frames are dropped; history reconciles on settle.
           }

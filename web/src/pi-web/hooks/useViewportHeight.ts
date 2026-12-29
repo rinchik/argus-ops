@@ -1,6 +1,6 @@
-"use client";
+'use client';
 
-import { useEffect } from "react";
+import { useEffect } from 'react';
 
 interface ViewportHeightState {
   hasFocusedEditable: boolean;
@@ -23,10 +23,12 @@ function hasFocusedEditableElement(): boolean {
   const activeElement = document.activeElement;
   if (!(activeElement instanceof HTMLElement)) return false;
 
-  return activeElement.isContentEditable
-    || activeElement.tagName === "INPUT"
-    || activeElement.tagName === "SELECT"
-    || activeElement.tagName === "TEXTAREA";
+  return (
+    activeElement.isContentEditable ||
+    activeElement.tagName === 'INPUT' ||
+    activeElement.tagName === 'SELECT' ||
+    activeElement.tagName === 'TEXTAREA'
+  );
 }
 
 /**
@@ -51,9 +53,9 @@ export function useViewportHeight(): void {
         viewportScale: viewport.scale,
       });
       if (keyboardOpen) {
-        root.style.setProperty("--app-viewport-height", `${viewport.height}px`);
+        root.style.setProperty('--app-viewport-height', `${viewport.height}px`);
       } else {
-        root.style.removeProperty("--app-viewport-height");
+        root.style.removeProperty('--app-viewport-height');
       }
 
       const pageWasShifted = window.scrollX !== 0 || window.scrollY !== 0;
@@ -73,22 +75,22 @@ export function useViewportHeight(): void {
     };
 
     scheduleUpdate();
-    viewport.addEventListener("resize", scheduleUpdate);
-    viewport.addEventListener("scroll", scheduleUpdate);
-    window.addEventListener("resize", scheduleUpdate);
-    window.addEventListener("focusin", scheduleUpdate);
-    window.addEventListener("focusout", scheduleUpdate);
-    window.addEventListener("pageshow", scheduleUpdate);
+    viewport.addEventListener('resize', scheduleUpdate);
+    viewport.addEventListener('scroll', scheduleUpdate);
+    window.addEventListener('resize', scheduleUpdate);
+    window.addEventListener('focusin', scheduleUpdate);
+    window.addEventListener('focusout', scheduleUpdate);
+    window.addEventListener('pageshow', scheduleUpdate);
 
     return () => {
-      viewport.removeEventListener("resize", scheduleUpdate);
-      viewport.removeEventListener("scroll", scheduleUpdate);
-      window.removeEventListener("resize", scheduleUpdate);
-      window.removeEventListener("focusin", scheduleUpdate);
-      window.removeEventListener("focusout", scheduleUpdate);
-      window.removeEventListener("pageshow", scheduleUpdate);
+      viewport.removeEventListener('resize', scheduleUpdate);
+      viewport.removeEventListener('scroll', scheduleUpdate);
+      window.removeEventListener('resize', scheduleUpdate);
+      window.removeEventListener('focusin', scheduleUpdate);
+      window.removeEventListener('focusout', scheduleUpdate);
+      window.removeEventListener('pageshow', scheduleUpdate);
       if (frameId !== null) window.cancelAnimationFrame(frameId);
-      root.style.removeProperty("--app-viewport-height");
+      root.style.removeProperty('--app-viewport-height');
     };
   }, []);
 }

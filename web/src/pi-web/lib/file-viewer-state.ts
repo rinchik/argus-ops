@@ -1,4 +1,4 @@
-export type FileViewerDisplayMode = "source" | "preview" | "diff";
+export type FileViewerDisplayMode = 'source' | 'preview' | 'diff';
 
 export interface FileViewerState {
   displayMode: FileViewerDisplayMode;
@@ -11,5 +11,5 @@ export function resolveInitialFileDisplayMode(
   initialState?: FileViewerState,
   initialDisplayMode?: FileViewerDisplayMode,
 ): FileViewerDisplayMode {
-  return initialState?.displayMode ?? initialDisplayMode ?? "source";
+  return initialState?.displayMode ?? initialDisplayMode ?? 'source';
 }

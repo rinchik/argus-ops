@@ -274,15 +274,22 @@ export interface NativeModelDto {
 }
 
 export async function listNativeInventory(): Promise<Record<string, unknown>[]> {
-  const data = await argusFetch<{ resources?: Record<string, unknown>[] }>('/v1/native-resources/inventory');
+  const data = await argusFetch<{ resources?: Record<string, unknown>[] }>(
+    '/v1/native-resources/inventory',
+  );
   return data.resources ?? [];
 }
 
-export async function listNativeSkills(): Promise<{ name: string; description: string; disableModelInvocation: boolean }[]> {
-  const data = await argusFetch<{ skills?: Array<{ name: string; description: string; disableModelInvocation?: boolean }> }>(
-    '/v1/native-resources/skills',
-  );
-  return (data.skills ?? []).map((skill) => ({ ...skill, disableModelInvocation: skill.disableModelInvocation ?? false }));
+export async function listNativeSkills(): Promise<
+  { name: string; description: string; disableModelInvocation: boolean }[]
+> {
+  const data = await argusFetch<{
+    skills?: Array<{ name: string; description: string; disableModelInvocation?: boolean }>;
+  }>('/v1/native-resources/skills');
+  return (data.skills ?? []).map((skill) => ({
+    ...skill,
+    disableModelInvocation: skill.disableModelInvocation ?? false,
+  }));
 }
 
 export async function listNativeModels(): Promise<{
@@ -335,10 +342,13 @@ export async function nativeOperation(input: Record<string, unknown>): Promise<u
 }
 
 export async function forkNativeSession(ref: string): Promise<string> {
-  const row = await argusFetch<{ ref: string }>(`/v1/native-sessions/${encodeURIComponent(ref)}/fork`, {
-    method: 'POST',
-    body: JSON.stringify({}),
-  });
+  const row = await argusFetch<{ ref: string }>(
+    `/v1/native-sessions/${encodeURIComponent(ref)}/fork`,
+    {
+      method: 'POST',
+      body: JSON.stringify({}),
+    },
+  );
   return row.ref;
 }
 
@@ -402,14 +412,18 @@ export async function nativeFileRoots(): Promise<FileHandle[]> {
 }
 
 export async function listFileHandles(handle: string): Promise<FileHandle[]> {
-  const data = await argusFetch<{ entries: FileHandle[] }>(`/v1/native-files/${encodeURIComponent(handle)}`);
+  const data = await argusFetch<{ entries: FileHandle[] }>(
+    `/v1/native-files/${encodeURIComponent(handle)}`,
+  );
   return (data.entries ?? []).map((entry) => ({
     ...entry,
     kind: entry.kind === 'directory' ? ('dir' as const) : entry.kind,
   }));
 }
 
-export async function fetchFileContent(handle: string): Promise<{ text: string; sizeBytes: number }> {
+export async function fetchFileContent(
+  handle: string,
+): Promise<{ text: string; sizeBytes: number }> {
   const data = await argusFetch<{ content: string; sizeBytes: number }>(
     `/v1/native-files/${encodeURIComponent(handle)}/read`,
   );
@@ -450,7 +464,13 @@ export async function nativeGitDiff(repo: string): Promise<{ diff: string }> {
 
 function historyEntryText(entry: HistoryEntryDto): string {
   return (entry.content ?? [])
-    .map((block) => (typeof block['text'] === 'string' ? block['text'] : typeof block['thinking'] === 'string' ? block['thinking'] : ''))
+    .map((block) =>
+      typeof block['text'] === 'string'
+        ? block['text']
+        : typeof block['thinking'] === 'string'
+          ? block['thinking']
+          : '',
+    )
     .filter(Boolean)
     .join('\n');
 }
@@ -478,9 +498,16 @@ export async function searchNativeSessions(q: string): Promise<{
   const results: Awaited<ReturnType<typeof searchNativeSessions>>['results'] = [];
   let truncated = false;
   for (const session of sessions.slice(0, 20)) {
-    if (results.length >= 30) { truncated = true; break; }
+    if (results.length >= 30) {
+      truncated = true;
+      break;
+    }
     let history: HistoryEntryDto[];
-    try { history = (await fetchSessionHistory(session.id)).entries; } catch { continue; }
+    try {
+      history = (await fetchSessionHistory(session.id)).entries;
+    } catch {
+      continue;
+    }
     for (const entry of history) {
       const text = historyEntryText(entry);
       const idx = text.toLowerCase().indexOf(needle);
@@ -493,15 +520,20 @@ export async function searchNativeSessions(q: string): Promise<{
         match: text.slice(idx, idx + q.length),
         after: text.slice(idx + q.length, idx + q.length + 60),
       });
-      if (results.length >= 30) { truncated = true; break; }
+      if (results.length >= 30) {
+        truncated = true;
+        break;
+      }
     }
   }
   return { results, truncated };
 }
 
-export async function browseNativeDirectories(
-  path?: string,
-): Promise<{ path?: string; parentPath?: string | null; directories?: { name: string; path: string }[] }> {
+export async function browseNativeDirectories(path?: string): Promise<{
+  path?: string;
+  parentPath?: string | null;
+  directories?: { name: string; path: string }[];
+}> {
   const roots = await nativeFileRoots();
   if (!path) {
     return { directories: roots.map((root) => ({ name: root.name, path: root.name })) };
@@ -511,7 +543,9 @@ export async function browseNativeDirectories(
   if (!handle) return { directories: [] };
   for (const segment of segments.slice(1)) {
     const children = await listFileHandles(handle.handle);
-    handle = children.find((child) => child.name === segment && (child.kind === 'dir' || child.kind === 'directory'));
+    handle = children.find(
+      (child) => child.name === segment && (child.kind === 'dir' || child.kind === 'directory'),
+    );
     if (!handle) return { directories: [] };
   }
   const children = await listFileHandles(handle.handle);
@@ -533,34 +567,67 @@ export async function readLocalFileDataUrl(filePath: string): Promise<string | n
   if (!handle) return null;
   for (const segment of segments.slice(1, -1)) {
     const children = await listFileHandles(handle.handle);
-    handle = children.find((child) => child.name === segment && (child.kind === 'dir' || child.kind === 'directory'));
+    handle = children.find(
+      (child) => child.name === segment && (child.kind === 'dir' || child.kind === 'directory'),
+    );
     if (!handle) return null;
   }
   const children = await listFileHandles(handle.handle);
-  const file = children.find((child) => child.name === segments[segments.length - 1] && child.kind === 'file');
+  const file = children.find(
+    (child) => child.name === segments[segments.length - 1] && child.kind === 'file',
+  );
   if (!file) return null;
   const { text } = await fetchFileContent(file.handle);
   const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
-  const mime = ext === 'png' ? 'image/png' : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'gif' ? 'image/gif' : ext === 'svg' ? 'image/svg+xml' : 'text/plain';
+  const mime =
+    ext === 'png'
+      ? 'image/png'
+      : ext === 'jpg' || ext === 'jpeg'
+        ? 'image/jpeg'
+        : ext === 'gif'
+          ? 'image/gif'
+          : ext === 'svg'
+            ? 'image/svg+xml'
+            : 'text/plain';
   return `data:${mime};base64,${btoa(unescape(encodeURIComponent(text)))}`;
 }
 
-const fileIndexCache = new Map<string, { files: string[]; truncated: boolean; fetchedAt: number }>();
+const fileIndexCache = new Map<
+  string,
+  { files: string[]; truncated: boolean; fetchedAt: number }
+>();
 
-export async function fetchFileIndex(cwd: string): Promise<{ files: string[]; truncated: boolean }> {
+export async function fetchFileIndex(
+  cwd: string,
+): Promise<{ files: string[]; truncated: boolean }> {
   const cached = fileIndexCache.get(cwd);
-  if (cached && Date.now() - cached.fetchedAt < 10_000) return { files: cached.files, truncated: cached.truncated };
+  if (cached && Date.now() - cached.fetchedAt < 10_000)
+    return { files: cached.files, truncated: cached.truncated };
   const files: string[] = [];
   let truncated = false;
   const visit = async (handle: FileHandle, prefix: string, depth: number): Promise<void> => {
-    if (truncated || depth > 3 || files.length > 3000) { truncated = true; return; }
+    if (truncated || depth > 3 || files.length > 3000) {
+      truncated = true;
+      return;
+    }
     let children: FileHandle[] = [];
-    try { children = await listFileHandles(handle.handle); } catch { return; }
+    try {
+      children = await listFileHandles(handle.handle);
+    } catch {
+      return;
+    }
     for (const child of children) {
-      if (files.length > 3000) { truncated = true; return; }
+      if (files.length > 3000) {
+        truncated = true;
+        return;
+      }
       const rel = prefix ? `${prefix}/${child.name}` : child.name;
       if (child.kind === 'file') files.push(rel);
-      else if ((child.kind === 'dir' || child.kind === 'directory') && child.name !== 'node_modules' && !child.name.startsWith('.')) {
+      else if (
+        (child.kind === 'dir' || child.kind === 'directory') &&
+        child.name !== 'node_modules' &&
+        !child.name.startsWith('.')
+      ) {
         await visit(child, rel, depth + 1);
       }
     }
@@ -585,7 +652,12 @@ export async function searchFileIndex(
     .slice(0, 50)
     .map((path) => {
       const parts = path.split('/');
-      return { path, name: parts[parts.length - 1] ?? path, dir: parts.slice(0, -1).join('/'), isDir: false };
+      return {
+        path,
+        name: parts[parts.length - 1] ?? path,
+        dir: parts.slice(0, -1).join('/'),
+        isDir: false,
+      };
     });
   return { matches };
 }

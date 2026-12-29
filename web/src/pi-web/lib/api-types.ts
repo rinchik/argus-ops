@@ -1,5 +1,9 @@
-export interface ResourceDiagnostic { type: string; message: string; path?: string }
-import type { SubagentProfile } from "./subagents";
+export interface ResourceDiagnostic {
+  type: string;
+  message: string;
+  path?: string;
+}
+import type { SubagentProfile } from './subagents';
 
 export interface SubagentProfilesResponse {
   profiles: SubagentProfile[];
@@ -21,7 +25,7 @@ export interface SkillSearchResult {
   url: string;
 }
 
-export type SkillInstallScope = "global" | "project";
+export type SkillInstallScope = 'global' | 'project';
 
 export interface SkillInstallInfo {
   package: string;
@@ -35,11 +39,7 @@ export interface SkillInstallInfo {
   canCheckForUpdates: boolean;
 }
 
-export type SkillUpdateState =
-  | "up-to-date"
-  | "update-available"
-  | "unsupported"
-  | "error";
+export type SkillUpdateState = 'up-to-date' | 'update-available' | 'unsupported' | 'error';
 
 export interface SkillUpdateResult {
   package: string;
@@ -85,8 +85,8 @@ export interface PushConfigResponse {
   publicKey: string;
 }
 
-export type PluginScope = "global" | "project";
-export type PluginResourceKind = "extension" | "skill" | "prompt" | "theme";
+export type PluginScope = 'global' | 'project';
+export type PluginResourceKind = 'extension' | 'skill' | 'prompt' | 'theme';
 
 export interface PluginResourceCounts {
   extensions: number;
@@ -96,7 +96,7 @@ export interface PluginResourceCounts {
 }
 
 export interface PluginDiagnostic {
-  type: "warning" | "error";
+  type: 'warning' | 'error';
   message: string;
   source?: string;
   path?: string;
@@ -110,22 +110,18 @@ export interface PluginResourceInfo {
 }
 
 export interface PluginStandaloneExtensionInfo extends PluginResourceInfo {
-  kind: "extension";
+  kind: 'extension';
   scope: PluginScope;
   enabled: boolean;
 }
 
-export type PluginUpdateState =
-  | "update-available"
-  | "up-to-date"
-  | "unsupported"
-  | "error";
+export type PluginUpdateState = 'update-available' | 'up-to-date' | 'unsupported' | 'error';
 
 export interface PluginUpdateResult {
   source: string;
   scope: PluginScope;
   displayName: string;
-  type: "npm" | "git";
+  type: 'npm' | 'git';
   state: PluginUpdateState;
   message?: string;
 }
@@ -143,7 +139,7 @@ export interface PluginPackageInfo {
   description?: string;
   counts: PluginResourceCounts;
   resources: PluginResourceInfo[];
-  status: "loaded" | "installed" | "missing" | "disabled";
+  status: 'loaded' | 'installed' | 'missing' | 'disabled';
 }
 
 export interface PluginsResponse {

@@ -1,4 +1,4 @@
-import type { AgentEventLike } from "./agent-event-wire";
+import type { AgentEventLike } from './agent-event-wire';
 
 export interface AgentEventSourceLike {
   readonly readyState: number;
@@ -7,16 +7,20 @@ export interface AgentEventSourceLike {
   close(): void;
 }
 
-export type AgentEventConnectionStatus = "ready_timeout" | "startup_error" | "closed";
+export type AgentEventConnectionStatus = 'ready_timeout' | 'startup_error' | 'closed';
 
 export class AgentEventConnectionError extends Error {
-  constructor(public readonly status: AgentEventConnectionStatus, message?: string) {
-    super(message ?? (
-      status === "ready_timeout"
-        ? "Timed out starting the agent session. Please try again."
-        : "Failed to connect to the agent event stream. Please try again."
-    ));
-    this.name = "AgentEventConnectionError";
+  constructor(
+    public readonly status: AgentEventConnectionStatus,
+    message?: string,
+  ) {
+    super(
+      message ??
+        (status === 'ready_timeout'
+          ? 'Timed out starting the agent session. Please try again.'
+          : 'Failed to connect to the agent event stream. Please try again.'),
+    );
+    this.name = 'AgentEventConnectionError';
   }
 }
 
@@ -54,7 +58,7 @@ export class AgentEventConnection {
 
   close(): void {
     this.stopRetrying();
-    if (this.current) this.discard(this.current, new AgentEventConnectionError("closed"));
+    if (this.current) this.discard(this.current, new AgentEventConnectionError('closed'));
   }
 
   maintain(sessionId: string): void {
@@ -63,7 +67,7 @@ export class AgentEventConnection {
     void this.ensureConnected(sessionId).catch((error) => {
       if (retryGeneration !== this.retryGeneration) return;
       if (error instanceof AgentEventConnectionError) {
-        if (error.status === "startup_error") this.stopRetrying();
+        if (error.status === 'startup_error') this.stopRetrying();
         else this.scheduleRetry(sessionId);
       } else {
         this.options.onUnexpectedError?.(error);
@@ -76,34 +80,31 @@ export class AgentEventConnection {
       let connection = this.current;
       if (!connection || connection.sessionId !== sessionId) {
         connection = this.open(sessionId);
-      } else if (
-        connection.attempt.ready
-        && connection.source.readyState === EVENT_SOURCE_OPEN
-      ) {
+      } else if (connection.attempt.ready && connection.source.readyState === EVENT_SOURCE_OPEN) {
         return;
       }
 
       await connection.attempt.promise;
       if (this.current !== connection) {
         if (this.current?.sessionId === sessionId) continue;
-        throw new AgentEventConnectionError("closed");
+        throw new AgentEventConnectionError('closed');
       }
       if (connection.source.readyState === EVENT_SOURCE_OPEN) return;
 
       // A once-ready EventSource may otherwise remain CONNECTING indefinitely.
-      this.discard(connection, new AgentEventConnectionError("closed"));
+      this.discard(connection, new AgentEventConnectionError('closed'));
     }
   }
 
   private open(sessionId: string): Connection {
-    if (this.current) this.discard(this.current, new AgentEventConnectionError("closed"));
+    if (this.current) this.discard(this.current, new AgentEventConnectionError('closed'));
 
     let source: AgentEventSourceLike;
     try {
       source = this.options.createSource(sessionId);
     } catch (error) {
       throw new AgentEventConnectionError(
-        "closed",
+        'closed',
         error instanceof Error ? error.message : String(error),
       );
     }
@@ -116,7 +117,7 @@ export class AgentEventConnection {
       reject = rejectPromise;
     });
     const timeout = setTimeout(() => {
-      this.fail(connection, new AgentEventConnectionError("ready_timeout"));
+      this.fail(connection, new AgentEventConnectionError('ready_timeout'));
     }, this.options.readinessTimeoutMs);
     const attempt: Attempt = {
       promise,
@@ -146,19 +147,19 @@ export class AgentEventConnection {
         return;
       }
 
-      if (event.type === "connected") {
+      if (event.type === 'connected') {
         attempt.ready = true;
         attempt.succeed();
         this.stopRetrying();
-      } else if (event.type === "startup_error") {
-        const message = typeof event.errorMessage === "string" ? event.errorMessage : undefined;
-        this.fail(connection, new AgentEventConnectionError("startup_error", message));
+      } else if (event.type === 'startup_error') {
+        const message = typeof event.errorMessage === 'string' ? event.errorMessage : undefined;
+        this.fail(connection, new AgentEventConnectionError('startup_error', message));
         return;
       }
       this.options.onEvent(event);
     };
     source.onerror = () => {
-      this.fail(connection, new AgentEventConnectionError("closed"));
+      this.fail(connection, new AgentEventConnectionError('closed'));
     };
 
     return connection;
@@ -167,7 +168,7 @@ export class AgentEventConnection {
   private fail(connection: Connection, error: AgentEventConnectionError): void {
     if (this.current !== connection) return;
     this.discard(connection, error);
-    if (error.status === "startup_error") this.stopRetrying();
+    if (error.status === 'startup_error') this.stopRetrying();
     else this.scheduleRetry(connection.sessionId);
   }
 

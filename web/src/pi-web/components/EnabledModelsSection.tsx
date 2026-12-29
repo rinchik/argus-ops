@@ -1,18 +1,18 @@
-"use client";
+'use client';
 
-import { listNativeModels } from "@/argus-api";
-import type { EnabledModelsModelView, EnabledModelsProviderView } from "@/lib/enabled-models";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useI18n } from "@/hooks/useI18n";
-import type { EnabledModelsView } from "@/lib/enabled-models";
+import { listNativeModels } from '@/argus-api';
+import type { EnabledModelsModelView, EnabledModelsProviderView } from '@/lib/enabled-models';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useI18n } from '@/hooks/useI18n';
+import type { EnabledModelsView } from '@/lib/enabled-models';
 import {
   enabledModelsBulkActions,
   enabledModelsProviderToggle,
   filterEnabledModels,
   findProviderView,
   isLastEnabledModel,
-} from "./enabled-models-helpers";
-import { ConfigButton, ConfigSwitch } from "./SettingsUi";
+} from './enabled-models-helpers';
+import { ConfigButton, ConfigSwitch } from './SettingsUi';
 
 /**
  * Model switches backed by pi's `enabledModels` setting.
@@ -52,69 +52,89 @@ export interface EnabledModelsController {
 }
 
 type MutationBody =
-  | { op: "models"; refs: string[]; enabled: boolean }
-  | { op: "provider"; provider: string; enabled: boolean }
-  | { op: "clear" }
-  | { op: "prune" }
+  | { op: 'models'; refs: string[]; enabled: boolean }
+  | { op: 'provider'; provider: string; enabled: boolean }
+  | { op: 'clear' }
+  | { op: 'prune' }
   | {
-      op: "resync";
+      op: 'resync';
       renames: { from: string; to: string }[];
       modelRenames: { from: string; to: string }[];
       fullyEnabled: string[];
     };
 
 const FAILURE_KEYS: Record<string, string> = {
-  "last-model": "models.enabledLastModel",
-  "project-scope": "models.enabledProjectScope",
+  'last-model': 'models.enabledLastModel',
+  'project-scope': 'models.enabledProjectScope',
 };
 
-const ENABLED_MODELS_KEY = "argus:enabled-models";
+const ENABLED_MODELS_KEY = 'argus:enabled-models';
 
-function localEnabledView(models: { id: string; provider: string; name: string }[]): EnabledModelsView {
-  const disabled = new Set<string>(JSON.parse(localStorage.getItem(ENABLED_MODELS_KEY) ?? "[]") as string[]);
+function localEnabledView(
+  models: { id: string; provider: string; name: string }[],
+): EnabledModelsView {
+  const disabled = new Set<string>(
+    JSON.parse(localStorage.getItem(ENABLED_MODELS_KEY) ?? '[]') as string[],
+  );
   const byProvider = new Map<string, EnabledModelsModelView[]>();
   for (const model of models) {
     const ref = `${model.provider}/${model.id}`;
     const entry = { ref, id: model.id, name: model.name, enabled: !disabled.has(ref) };
     byProvider.set(model.provider, [...(byProvider.get(model.provider) ?? []), entry]);
   }
-  const providers: EnabledModelsProviderView[] = [...byProvider.entries()].map(([id, providerModels]) => ({
-    id, name: id, kind: "builtin" as const,
-    enabledCount: providerModels.filter((model) => model.enabled).length,
-    models: providerModels,
-  }));
+  const providers: EnabledModelsProviderView[] = [...byProvider.entries()].map(
+    ([id, providerModels]) => ({
+      id,
+      name: id,
+      kind: 'builtin' as const,
+      enabledCount: providerModels.filter((model) => model.enabled).length,
+      models: providerModels,
+    }),
+  );
   return {
     allEnabled: providers.every((provider) => provider.enabledCount === provider.models.length),
-    patterns: null, stalePatterns: [],
+    patterns: null,
+    stalePatterns: [],
     enabledTotal: providers.reduce((sum, provider) => sum + provider.enabledCount, 0),
     availableTotal: providers.reduce((sum, provider) => sum + provider.models.length, 0),
-    providers, scope: "global", settingsPath: "local", editable: true,
+    providers,
+    scope: 'global',
+    settingsPath: 'local',
+    editable: true,
   };
 }
 
 function applyEnabledMutation(view: EnabledModelsView, body: MutationBody): EnabledModelsView {
-  const disabled = new Set<string>(JSON.parse(localStorage.getItem(ENABLED_MODELS_KEY) ?? "[]") as string[]);
-  if (body.op === "models") {
+  const disabled = new Set<string>(
+    JSON.parse(localStorage.getItem(ENABLED_MODELS_KEY) ?? '[]') as string[],
+  );
+  if (body.op === 'models') {
     for (const ref of body.refs) {
-      if (body.enabled) disabled.delete(ref); else disabled.add(ref);
+      if (body.enabled) disabled.delete(ref);
+      else disabled.add(ref);
     }
-  } else if (body.op === "provider") {
+  } else if (body.op === 'provider') {
     for (const provider of view.providers) {
       if (provider.id !== body.provider) continue;
       for (const model of provider.models) {
-        if (body.enabled) disabled.delete(model.ref); else disabled.add(model.ref);
+        if (body.enabled) disabled.delete(model.ref);
+        else disabled.add(model.ref);
       }
     }
-  } else if (body.op === "clear" || body.op === "prune") {
+  } else if (body.op === 'clear' || body.op === 'prune') {
     disabled.clear();
-  } else if (body.op === "resync") {
+  } else if (body.op === 'resync') {
     // Renames are local-only; nothing persisted to resync.
   }
   localStorage.setItem(ENABLED_MODELS_KEY, JSON.stringify([...disabled]));
   // Rebuild from the current view's models.
-  const models = view.providers.flatMap((provider) => provider.models.map((model) => ({
-    id: model.id, provider: provider.id, name: model.name,
-  })));
+  const models = view.providers.flatMap((provider) =>
+    provider.models.map((model) => ({
+      id: model.id,
+      provider: provider.id,
+      name: model.name,
+    })),
+  );
   return localEnabledView(models);
 }
 
@@ -134,7 +154,9 @@ export function useEnabledModels(cwd?: string | null): EnabledModelsController {
     setLoading(true);
     listNativeModels()
       .then(({ models }) => {
-        setView(localEnabledView(models.map((model) => ({ ...model, name: model.name ?? model.id }))));
+        setView(
+          localEnabledView(models.map((model) => ({ ...model, name: model.name ?? model.id }))),
+        );
         setFailure(null);
       })
       .catch((error: unknown) => {
@@ -147,56 +169,68 @@ export function useEnabledModels(cwd?: string | null): EnabledModelsController {
     return () => controller.abort();
   }, [cwd, reloadKey]);
 
-  const mutate = useCallback((key: string, body: MutationBody) => {
-    // A save can land while a switch is still in flight; queue it rather than
-    // dropping it, or the panel keeps describing the previous models.json.
-    if (pendingRef.current) {
-      queuedRef.current = { key, body };
-      return;
-    }
-    pendingRef.current = key;
-    setPending(key);
-    setFailure(null);
-    void (async () => {
-      try {
-        setView((current) => (current ? applyEnabledMutation(current, body) : current));
-      } catch (error) {
-        setFailure({ message: error instanceof Error ? error.message : String(error) });
-      } finally {
-        pendingRef.current = null;
-        setPending(null);
-        const queued = queuedRef.current;
-        queuedRef.current = null;
-        if (queued) mutateRef.current?.(queued.key, queued.body);
+  const mutate = useCallback(
+    (key: string, body: MutationBody) => {
+      // A save can land while a switch is still in flight; queue it rather than
+      // dropping it, or the panel keeps describing the previous models.json.
+      if (pendingRef.current) {
+        queuedRef.current = { key, body };
+        return;
       }
-    })();
-  }, [cwd]);
+      pendingRef.current = key;
+      setPending(key);
+      setFailure(null);
+      void (async () => {
+        try {
+          setView((current) => (current ? applyEnabledMutation(current, body) : current));
+        } catch (error) {
+          setFailure({ message: error instanceof Error ? error.message : String(error) });
+        } finally {
+          pendingRef.current = null;
+          setPending(null);
+          const queued = queuedRef.current;
+          queuedRef.current = null;
+          if (queued) mutateRef.current?.(queued.key, queued.body);
+        }
+      })();
+    },
+    [cwd],
+  );
 
   mutateRef.current = mutate;
 
-  const setModels = useCallback((key: string, refs: string[], enabled: boolean) => {
-    mutate(key, { op: "models", refs, enabled });
-  }, [mutate]);
+  const setModels = useCallback(
+    (key: string, refs: string[], enabled: boolean) => {
+      mutate(key, { op: 'models', refs, enabled });
+    },
+    [mutate],
+  );
 
-  const setProvider = useCallback((providerId: string, enabled: boolean) => {
-    mutate(`provider:${providerId}`, { op: "provider", provider: providerId, enabled });
-  }, [mutate]);
+  const setProvider = useCallback(
+    (providerId: string, enabled: boolean) => {
+      mutate(`provider:${providerId}`, { op: 'provider', provider: providerId, enabled });
+    },
+    [mutate],
+  );
 
-  const clearScope = useCallback(() => mutate("clear", { op: "clear" }), [mutate]);
-  const pruneStale = useCallback(() => mutate("prune", { op: "prune" }), [mutate]);
+  const clearScope = useCallback(() => mutate('clear', { op: 'clear' }), [mutate]);
+  const pruneStale = useCallback(() => mutate('prune', { op: 'prune' }), [mutate]);
   const refresh = useCallback(() => setReloadKey((key) => key + 1), []);
   // Resync writes and returns the fresh view, so it doubles as the reload
   // models.json needs after a save. The providers that are fully enabled right
   // now are the intent to preserve across whatever the save changed.
-  const resync = useCallback((
-    renames: { from: string; to: string }[],
-    modelRenames: { from: string; to: string }[],
-  ) => {
-    const fullyEnabled = (view?.providers ?? [])
-      .filter((provider) => provider.models.length > 0 && provider.enabledCount === provider.models.length)
-      .map((provider) => provider.id);
-    mutate("resync", { op: "resync", renames, modelRenames, fullyEnabled });
-  }, [mutate, view]);
+  const resync = useCallback(
+    (renames: { from: string; to: string }[], modelRenames: { from: string; to: string }[]) => {
+      const fullyEnabled = (view?.providers ?? [])
+        .filter(
+          (provider) =>
+            provider.models.length > 0 && provider.enabledCount === provider.models.length,
+        )
+        .map((provider) => provider.id);
+      mutate('resync', { op: 'resync', renames, modelRenames, fullyEnabled });
+    },
+    [mutate, view],
+  );
 
   return {
     view,
@@ -225,7 +259,7 @@ export function EnabledModelsBanner({ controller }: { controller: EnabledModelsC
     <div className="enabled-models-banner">
       <span
         className="enabled-models-banner-text"
-        {...(stale > 0 ? { title: t("models.enabledStaleHint") } : {})}
+        {...(stale > 0 ? { title: t('models.enabledStaleHint') } : {})}
       >
         {/* Name the setting and the file that holds it: the count alone left
             the user guessing where the panel wrote, and both read the same in
@@ -235,7 +269,7 @@ export function EnabledModelsBanner({ controller }: { controller: EnabledModelsC
         </code>
         <code className="enabled-models-banner-facts">
           {`· enabledModels ${view.enabledTotal}/${view.availableTotal}`}
-          {stale > 0 && ` · ${t("models.enabledStale", { count: stale })}`}
+          {stale > 0 && ` · ${t('models.enabledStale', { count: stale })}`}
         </code>
       </span>
       {view.editable && stale > 0 && (
@@ -243,9 +277,9 @@ export function EnabledModelsBanner({ controller }: { controller: EnabledModelsC
           size="small"
           onClick={controller.pruneStale}
           disabled={pending !== null}
-          title={t("models.enabledPruneHint")}
+          title={t('models.enabledPruneHint')}
         >
-          {t("models.enabledPrune")}
+          {t('models.enabledPrune')}
         </ConfigButton>
       )}
       {view.editable && scoped && (
@@ -253,9 +287,9 @@ export function EnabledModelsBanner({ controller }: { controller: EnabledModelsC
           size="small"
           onClick={controller.clearScope}
           disabled={pending !== null}
-          title={t("models.enabledClearHint")}
+          title={t('models.enabledClearHint')}
         >
-          {t("models.enabledClear")}
+          {t('models.enabledClear')}
         </ConfigButton>
       )}
     </div>
@@ -290,7 +324,7 @@ export function EnabledModelsProviderSwitch({
       <ConfigSwitch
         checked={false}
         disabled
-        label={t("models.enabledCustomEmpty")}
+        label={t('models.enabledCustomEmpty')}
         onChange={() => {}}
       />
     );
@@ -304,9 +338,11 @@ export function EnabledModelsProviderSwitch({
         checked={toggle.checked}
         loading={pending === `provider:${provider.id}`}
         disabled={pending !== null || toggle.blocked}
-        label={toggle.reason
-          ? t(FAILURE_KEYS[toggle.reason])
-          : t("models.enabledProviderToggle", { provider: provider.name })}
+        label={
+          toggle.reason
+            ? t(FAILURE_KEYS[toggle.reason])
+            : t('models.enabledProviderToggle', { provider: provider.name })
+        }
         onChange={(checked) => controller.setProvider(provider.id, checked)}
       />
     </>
@@ -333,7 +369,7 @@ function useCatalogRefresh(providerId: string, onChanged: () => void) {
     setRefreshing(true);
     setNote(null);
     // Local inference only: no upstream catalog refresh.
-    setNote("models.catalogUnchanged");
+    setNote('models.catalogUnchanged');
     setRefreshing(false);
   }, [providerId, onChanged]);
 
@@ -348,20 +384,22 @@ export function EnabledModelsSection({
   controller: EnabledModelsController;
 }) {
   const { t } = useI18n();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState('');
   const { view, loading, pending, failure } = controller;
   const provider = findProviderView(view, providerId);
   const catalog = useCatalogRefresh(providerId, controller.refresh);
 
-  useEffect(() => setQuery(""), [providerId]);
+  useEffect(() => setQuery(''), [providerId]);
 
   if (loading && !view) {
-    return <div className="enabled-models-empty">{t("agents.modelsLoading")}</div>;
+    return <div className="enabled-models-empty">{t('agents.modelsLoading')}</div>;
   }
   if (!provider) {
-    return failure?.message
-      ? <div className="enabled-models-error">{failure.message}</div>
-      : <div className="enabled-models-empty">{t("models.enabledUnavailable")}</div>;
+    return failure?.message ? (
+      <div className="enabled-models-error">{failure.message}</div>
+    ) : (
+      <div className="enabled-models-empty">{t('models.enabledUnavailable')}</div>
+    );
   }
 
   const shown = filterEnabledModels(provider.models, query);
@@ -379,38 +417,47 @@ export function EnabledModelsSection({
   return (
     <div className="enabled-models-section">
       <div className="enabled-models-header">
-        <span className="enabled-models-title">{t("models.enabledSection")}</span>
+        <span className="enabled-models-title">{t('models.enabledSection')}</span>
         <span className="enabled-models-count">
-          {t("models.enabledCount", { enabled: provider.enabledCount, total: provider.models.length })}
+          {t('models.enabledCount', {
+            enabled: provider.enabledCount,
+            total: provider.models.length,
+          })}
         </span>
         <ConfigButton
           size="small"
           disabled={busy || !bulk.canEnable}
           onClick={() => runBulk(true, bulk.enableRefs)}
         >
-          {filtered ? t("models.enableShown") : t("models.enableAll")}
+          {filtered ? t('models.enableShown') : t('models.enableAll')}
         </ConfigButton>
         <ConfigButton
           size="small"
           disabled={busy || !bulk.canDisable}
-          title={!bulk.canDisable && bulk.disableRefs.length > 0 ? t("models.enabledLastModel") : undefined}
+          title={
+            !bulk.canDisable && bulk.disableRefs.length > 0
+              ? t('models.enabledLastModel')
+              : undefined
+          }
           onClick={() => runBulk(false, bulk.disableRefs)}
         >
-          {filtered ? t("models.disableShown") : t("models.disableAll")}
+          {filtered ? t('models.disableShown') : t('models.disableAll')}
         </ConfigButton>
         <ConfigButton
           size="small"
           disabled={busy || catalog.refreshing}
-          title={t("models.refreshCatalogHint")}
+          title={t('models.refreshCatalogHint')}
           onClick={catalog.refresh}
         >
-          {catalog.refreshing ? t("models.refreshingCatalog") : t("models.refreshCatalog")}
+          {catalog.refreshing ? t('models.refreshingCatalog') : t('models.refreshCatalog')}
         </ConfigButton>
       </div>
 
       {catalog.note && <div className="enabled-models-note">{t(catalog.note)}</div>}
 
-      {!view?.editable && <div className="enabled-models-note">{t("models.enabledProjectScope")}</div>}
+      {!view?.editable && (
+        <div className="enabled-models-note">{t('models.enabledProjectScope')}</div>
+      )}
       {failure && (
         <div className="enabled-models-error">
           {failure.messageKey ? t(failure.messageKey) : failure.message}
@@ -421,39 +468,43 @@ export function EnabledModelsSection({
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder={t("models.enabledFilterPlaceholder", { count: provider.models.length })}
-          aria-label={t("models.enabledFilter")}
+          placeholder={t('models.enabledFilterPlaceholder', { count: provider.models.length })}
+          aria-label={t('models.enabledFilter')}
           className="enabled-models-filter"
         />
       )}
       <div className="enabled-models-list">
         {shown.length === 0 ? (
-          <div className="enabled-models-empty">{t("models.enabledNoMatches")}</div>
-        ) : shown.map((model) => {
-          const lastOne = isLastEnabledModel(view, model);
-          return (
-            <div key={model.ref} className="enabled-models-row">
-              <span className="enabled-models-row-text">
-                <span className="enabled-models-row-name">{model.name}</span>
-                <code className="enabled-models-row-id">{model.id}</code>
-              </span>
-              {model.thinkingPin && (
-                <span className="enabled-models-pin" title={t("models.enabledPinHint")}>
-                  {model.thinkingPin}
+          <div className="enabled-models-empty">{t('models.enabledNoMatches')}</div>
+        ) : (
+          shown.map((model) => {
+            const lastOne = isLastEnabledModel(view, model);
+            return (
+              <div key={model.ref} className="enabled-models-row">
+                <span className="enabled-models-row-text">
+                  <span className="enabled-models-row-name">{model.name}</span>
+                  <code className="enabled-models-row-id">{model.id}</code>
                 </span>
-              )}
-              <ConfigSwitch
-                checked={model.enabled}
-                loading={pending === model.ref}
-                disabled={busy || !view?.editable || lastOne}
-                label={lastOne
-                  ? t("models.enabledLastModel")
-                  : t("models.enabledToggle", { model: model.name })}
-                onChange={(checked) => controller.setModels(model.ref, [model.ref], checked)}
-              />
-            </div>
-          );
-        })}
+                {model.thinkingPin && (
+                  <span className="enabled-models-pin" title={t('models.enabledPinHint')}>
+                    {model.thinkingPin}
+                  </span>
+                )}
+                <ConfigSwitch
+                  checked={model.enabled}
+                  loading={pending === model.ref}
+                  disabled={busy || !view?.editable || lastOne}
+                  label={
+                    lastOne
+                      ? t('models.enabledLastModel')
+                      : t('models.enabledToggle', { model: model.name })
+                  }
+                  onChange={(checked) => controller.setModels(model.ref, [model.ref], checked)}
+                />
+              </div>
+            );
+          })
+        )}
       </div>
     </div>
   );

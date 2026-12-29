@@ -1,11 +1,18 @@
 // Terminal transport (Argus port). Donor calls map onto the typed
 // /v1/native-terminals routes; output is polled from the worker
 // ring buffer instead of a donor SSE route.
-export async function terminalRequest(path: string, options?: RequestInit): Promise<{ id?: string; cwd?: string }> {
+export async function terminalRequest(
+  path: string,
+  options?: RequestInit,
+): Promise<{ id?: string; cwd?: string }> {
   const method = options?.method ?? 'GET';
   const body = options?.body ? (JSON.parse(String(options.body)) as Record<string, unknown>) : {};
   let url: string;
-  const init: RequestInit = { method, headers: { 'Content-Type': 'application/json' }, ...(options?.signal ? { signal: options.signal } : {}) };
+  const init: RequestInit = {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    ...(options?.signal ? { signal: options.signal } : {}),
+  };
   const idMatch = path.match(/^\/api\/terminal\/([^/]+)$/);
   if (path === '/api/terminal' && method === 'POST') {
     url = `/v1/native-terminals/${encodeURIComponent(String(body['id'] ?? ''))}/open`;
@@ -30,7 +37,7 @@ export async function terminalRequest(path: string, options?: RequestInit): Prom
     throw new Error(`unsupported terminal request: ${method} ${path}`);
   }
   const response = await fetch(url, { ...init, signal: AbortSignal.timeout(15_000) });
-  const data = await response.json().catch(() => ({})) as { error?: { message?: string } };
+  const data = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
   if (!response.ok) throw new Error(data.error?.message ?? `HTTP ${response.status}`);
   return data as { id?: string; cwd?: string };
 }
@@ -68,7 +75,8 @@ export function createTerminalWriter(id: string, onError: (error: Error) => void
     write(data: string) {
       if (stopped) return;
       for (const chunk of data.match(/[\s\S]{1,32768}/gu) ?? []) {
-        if (bufferedInput && bufferedInput.data.length + chunk.length <= 65536) bufferedInput.data += chunk;
+        if (bufferedInput && bufferedInput.data.length + chunk.length <= 65536)
+          bufferedInput.data += chunk;
         else {
           bufferedInput = { type: 'input', data: chunk };
           enqueue(bufferedInput);
@@ -131,9 +139,17 @@ export function createTerminalEventSource(id: string, after?: number): TerminalE
       }
       for (const event of data.events) {
         if (event.type === 'output' && typeof event.data === 'string') {
-          source.onmessage?.({ data: JSON.stringify({ type: 'output', data: event.data, offset: event.offset ?? cursor }) } as MessageEvent<string>);
+          source.onmessage?.({
+            data: JSON.stringify({
+              type: 'output',
+              data: event.data,
+              offset: event.offset ?? cursor,
+            }),
+          } as MessageEvent<string>);
         } else if (event.type === 'exit') {
-          source.onmessage?.({ data: JSON.stringify({ type: 'exit', exitCode: event.exitCode ?? -1 }) } as MessageEvent<string>);
+          source.onmessage?.({
+            data: JSON.stringify({ type: 'exit', exitCode: event.exitCode ?? -1 }),
+          } as MessageEvent<string>);
         }
       }
       cursor = data.nextOffset;

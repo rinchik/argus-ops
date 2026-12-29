@@ -1748,7 +1748,9 @@ export class Store {
    *  returns the run id or null when no turn was ever dispatched. */
   latestSubmitRunForSession(nativeId: string): string | null {
     const rows = this.db
-      .prepare("SELECT run_id, payload_json FROM bridge_commands WHERE op = 'submit' ORDER BY created_at DESC LIMIT 50")
+      .prepare(
+        "SELECT run_id, payload_json FROM bridge_commands WHERE op = 'submit' ORDER BY created_at DESC LIMIT 50",
+      )
       .all() as { run_id: string; payload_json: string }[];
     for (const row of rows) {
       try {

@@ -1,22 +1,22 @@
-import { defaultUrlTransform, type Options as ReactMarkdownOptions } from "react-markdown";
-import rehypeKatex from "rehype-katex";
-import rehypeRaw from "rehype-raw";
-import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
-import remarkFrontmatter from "remark-frontmatter";
-import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
+import { defaultUrlTransform, type Options as ReactMarkdownOptions } from 'react-markdown';
+import rehypeKatex from 'rehype-katex';
+import rehypeRaw from 'rehype-raw';
+import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
+import remarkFrontmatter from 'remark-frontmatter';
+import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
 
 const markdownSanitizeSchema = {
   ...defaultSchema,
   attributes: {
     ...defaultSchema.attributes,
-    code: [["className", /^language-./, "math-inline", "math-display"]],
+    code: [['className', /^language-./, 'math-inline', 'math-display']],
   },
   protocols: {
     ...defaultSchema.protocols,
-    href: [...(defaultSchema.protocols?.href ?? []), "file"],
+    href: [...(defaultSchema.protocols?.href ?? []), 'file'],
   },
-  strip: [...(defaultSchema.strip || []), "iframe", "object", "style", "form"],
+  strip: [...(defaultSchema.strip || []), 'iframe', 'object', 'style', 'form'],
 };
 
 export function markdownUrlTransform(value: string): string {
@@ -27,15 +27,17 @@ const escapedInlineCodePattern = /(?<![\\`])`((?:[^`\n]|\\`)+?)(?<![\\`])`(?!`)/
 
 function rewriteEscapedInlineCodeBackticks(line: string): string {
   return line.replace(escapedInlineCodePattern, (match, content: string) => {
-    const code = content.replace(/\\`/g, "`");
+    const code = content.replace(/\\`/g, '`');
     if (code === content) return match;
-    const marker = "`".repeat(Math.max(...(code.match(/`+/g)?.map((run) => run.length) ?? [0])) + 1);
+    const marker = '`'.repeat(
+      Math.max(...(code.match(/`+/g)?.map((run) => run.length) ?? [0])) + 1,
+    );
     return `${marker}${code}${marker}`;
   });
 }
 
 export function normalizeDisplayMath(markdown: string): string {
-  const lineBreak = markdown.includes("\r\n") ? "\r\n" : "\n";
+  const lineBreak = markdown.includes('\r\n') ? '\r\n' : '\n';
   const lines = markdown.split(/\r?\n/);
   const normalized: string[] = [];
   let fence: { marker: string; size: number } | null = null;
@@ -48,7 +50,7 @@ export function normalizeDisplayMath(markdown: string): string {
 
     if (rawCodeTag) {
       normalized.push(line);
-      if (new RegExp(`</${rawCodeTag}\\s*>`, "i").test(line)) rawCodeTag = null;
+      if (new RegExp(`</${rawCodeTag}\\s*>`, 'i').test(line)) rawCodeTag = null;
       continue;
     }
 
@@ -72,13 +74,13 @@ export function normalizeDisplayMath(markdown: string): string {
     if (rawCodeOpen) {
       const tag = rawCodeOpen[1].toLowerCase();
       const remainder = line.slice((rawCodeOpen.index ?? 0) + rawCodeOpen[0].length);
-      if (!new RegExp(`</${tag}\\s*>`, "i").test(remainder)) rawCodeTag = tag;
+      if (!new RegExp(`</${tag}\\s*>`, 'i').test(remainder)) rawCodeTag = tag;
       inlineCodeMarkerSize = 0;
       normalized.push(line);
       continue;
     }
 
-    if (/^(?: {4}|\t)/.test(line) || line.trim() === "") {
+    if (/^(?: {4}|\t)/.test(line) || line.trim() === '') {
       inlineCodeMarkerSize = 0;
       normalized.push(line);
       continue;
@@ -86,7 +88,7 @@ export function normalizeDisplayMath(markdown: string): string {
 
     if (!inlineCodeMarkerSize) line = rewriteEscapedInlineCodeBackticks(line);
 
-    if (inlineCodeMarkerSize || line.includes("`")) {
+    if (inlineCodeMarkerSize || line.includes('`')) {
       inlineCodeMarkerSize = updateInlineCodeMarker(line, inlineCodeMarkerSize);
       normalized.push(line);
       continue;
@@ -131,9 +133,9 @@ export function normalizeDisplayMath(markdown: string): string {
         // column 0 so the block stays parseable when nested inside a list item.
         normalized.push(
           `${bracketDisplayStart[1]}$$`,
-          ...lines.slice(index + 1, closingIndex).map((mathLine) =>
-            indentDisplayMathContent(mathLine, bracketDisplayStart[1]),
-          ),
+          ...lines
+            .slice(index + 1, closingIndex)
+            .map((mathLine) => indentDisplayMathContent(mathLine, bracketDisplayStart[1])),
           `${bracketDisplayStart[1]}$$`,
         );
         index = closingIndex;
@@ -168,13 +170,8 @@ export function normalizeDisplayMath(markdown: string): string {
       const firstLine = displayMathMultiLine[2].trimEnd();
       // Only treat this as a block opener if no other `$$` is embedded mid-line
       // (e.g. `$$x$$ and text` stays untouched and is rendered as inline math).
-      if (firstLine && !firstLine.includes("$$")) {
-        const closing = findDisplayMathClose(
-          lines,
-          index + 1,
-          indent,
-          unmatchedDisplayMathUntil,
-        );
+      if (firstLine && !firstLine.includes('$$')) {
+        const closing = findDisplayMathClose(lines, index + 1, indent, unmatchedDisplayMathUntil);
         if (closing) {
           normalized.push(`${indent}$$`, `${indent}${firstLine}`);
           for (let j = index + 1; j < closing.index; j++) {
@@ -199,13 +196,8 @@ export function normalizeDisplayMath(markdown: string): string {
     const displayMathBareOpen = line.match(/^([ \t]{0,3})\$\$\s*$/);
     if (displayMathBareOpen) {
       const indent = displayMathBareOpen[1];
-      const closing = findDisplayMathClose(
-        lines,
-        index + 1,
-        indent,
-        unmatchedDisplayMathUntil,
-      );
-      if (closing && (closing.glued || indent !== "")) {
+      const closing = findDisplayMathClose(lines, index + 1, indent, unmatchedDisplayMathUntil);
+      if (closing && (closing.glued || indent !== '')) {
         normalized.push(`${indent}$$`);
         for (let j = index + 1; j < closing.index; j++) {
           normalized.push(indentDisplayMathContent(lines[j], indent));
@@ -240,7 +232,7 @@ function findDisplayMathClose(
 
   for (let index = startIndex; index < lines.length; index++) {
     const line = lines[index];
-    if (isDisplayMathFence(line, indent)) return { index, content: "", glued: false };
+    if (isDisplayMathFence(line, indent)) return { index, content: '', glued: false };
 
     // A new Markdown block cannot belong to the preceding formula. In particular,
     // do not let a later sibling list item provide a closing `$$` for this block.
@@ -260,7 +252,7 @@ function findDisplayMathClose(
 }
 
 function isDisplayMathFence(line: string, indent: string): boolean {
-  if (indent === "") return /^ {0,3}\$\$\s*$/.test(line);
+  if (indent === '') return /^ {0,3}\$\$\s*$/.test(line);
   return line.startsWith(indent) && /^\$\$\s*$/.test(line.slice(indent.length));
 }
 
@@ -271,7 +263,7 @@ function getDisplayMathGluedCloseContent(line: string, indent: string): string |
   if (!match) return null;
 
   const content = match[1].trimEnd();
-  return content && !content.includes("$$") ? content : null;
+  return content && !content.includes('$$') ? content : null;
 }
 
 function isDisplayMathOpeningLine(line: string): boolean {
@@ -289,7 +281,7 @@ function isDisplayMathBlockBoundary(line: string): boolean {
 }
 
 function indentDisplayMathContent(line: string, indent: string): string {
-  if (!indent || !line || line.startsWith("\t")) return line;
+  if (!indent || !line || line.startsWith('\t')) return line;
 
   const leadingSpaces = line.match(/^ */)?.[0].length ?? 0;
   if (leadingSpaces >= indent.length) return line;
@@ -317,13 +309,13 @@ function findBracketDisplayClose(lines: string[], startIndex: number): number {
 function updateInlineCodeMarker(line: string, initialMarkerSize: number): number {
   let markerSize = initialMarkerSize;
   for (let cursor = 0; cursor < line.length;) {
-    if (line[cursor] !== "`") {
+    if (line[cursor] !== '`') {
       cursor++;
       continue;
     }
 
     let end = cursor + 1;
-    while (line[end] === "`") end++;
+    while (line[end] === '`') end++;
     const runSize = end - cursor;
     if (markerSize === 0) markerSize = runSize;
     else if (runSize === markerSize) markerSize = 0;
@@ -343,9 +335,8 @@ function normalizeInlineLatexMath(line: string): string {
     return line;
   }
 
-  return line.replace(
-    /(?<!\\)\\\(([^`\r\n$]+?)(?<!\\)\\\)/g,
-    (match, math: string) => (math.trim() ? `$${math}$` : match),
+  return line.replace(/(?<!\\)\\\(([^`\r\n$]+?)(?<!\\)\\\)/g, (match, math: string) =>
+    math.trim() ? `$${math}$` : match,
   );
 }
 
@@ -361,24 +352,24 @@ function isLikelyMathExpression(value: string): boolean {
 // GFM's default single-tilde strikethrough silently mangled such ranges (#385).
 const remarkGfmOptions = { singleTilde: false } as const;
 
-export const markdownRemarkPlugins: ReactMarkdownOptions["remarkPlugins"] = [
-  [remarkFrontmatter, ["yaml"]],
+export const markdownRemarkPlugins: ReactMarkdownOptions['remarkPlugins'] = [
+  [remarkFrontmatter, ['yaml']],
   [remarkGfm, remarkGfmOptions],
   remarkMath,
 ];
-export const markdownPreviewRemarkPlugins: ReactMarkdownOptions["remarkPlugins"] = [
-  [remarkFrontmatter, ["yaml"]],
+export const markdownPreviewRemarkPlugins: ReactMarkdownOptions['remarkPlugins'] = [
+  [remarkFrontmatter, ['yaml']],
   [remarkGfm, remarkGfmOptions],
   remarkMath,
 ];
 
-export const markdownRehypePlugins: ReactMarkdownOptions["rehypePlugins"] = [
+export const markdownRehypePlugins: ReactMarkdownOptions['rehypePlugins'] = [
   rehypeRaw,
   [rehypeSanitize, markdownSanitizeSchema],
   [rehypeKatex, { throwOnError: false, strict: false }],
 ];
 
-export const markdownPreviewRehypePlugins: ReactMarkdownOptions["rehypePlugins"] = [
+export const markdownPreviewRehypePlugins: ReactMarkdownOptions['rehypePlugins'] = [
   rehypeRaw,
   [rehypeSanitize, markdownSanitizeSchema],
   [rehypeKatex, { throwOnError: false, strict: false }],

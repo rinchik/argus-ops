@@ -1,12 +1,29 @@
-"use client";
+'use client';
 
-import { readLocalFileDataUrl } from "@/argus-api";
-import { createContext, useContext, useEffect, useMemo, useState, type ComponentProps, type MouseEvent } from "react";
-import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
-import { parsePdfPageFragment, resolveLocalFileHref, shouldOpenLocalFileInApp } from "@/lib/file-links";
-import { markdownRehypePlugins, markdownRemarkPlugins, markdownUrlTransform, normalizeDisplayMath } from "@/lib/markdown";
-import { ImagePreview } from "./ImagePreview";
-import { MermaidBlock, CodeBlock } from "./MermaidBlock";
+import { readLocalFileDataUrl } from '@/argus-api';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type MouseEvent,
+} from 'react';
+import ReactMarkdown, { type Components, type ExtraProps } from 'react-markdown';
+import {
+  parsePdfPageFragment,
+  resolveLocalFileHref,
+  shouldOpenLocalFileInApp,
+} from '@/lib/file-links';
+import {
+  markdownRehypePlugins,
+  markdownRemarkPlugins,
+  markdownUrlTransform,
+  normalizeDisplayMath,
+} from '@/lib/markdown';
+import { ImagePreview } from './ImagePreview';
+import { MermaidBlock, CodeBlock } from './MermaidBlock';
 
 const MarkdownLinkContext = createContext(false);
 
@@ -23,106 +40,119 @@ function MarkdownImage({
   alt,
   cwd,
   ...props
-}: ComponentProps<"img"> & ExtraProps & { cwd?: string }) {
+}: ComponentProps<'img'> & ExtraProps & { cwd?: string }) {
   const insideLink = useContext(MarkdownLinkContext);
   delete props.node;
-  const href = typeof src === "string" ? src : undefined;
+  const href = typeof src === 'string' ? src : undefined;
   const filePath = href ? resolveLocalFileHref(href, cwd) : null;
   const [resolvedLocal, setResolvedLocal] = useState<string | null>(null);
   useEffect(() => {
-    if (!filePath) { setResolvedLocal(null); return; }
+    if (!filePath) {
+      setResolvedLocal(null);
+      return;
+    }
     let cancelled = false;
-    void readLocalFileDataUrl(filePath).then((url) => { if (!cancelled) setResolvedLocal(url); });
-    return () => { cancelled = true; };
+    void readLocalFileDataUrl(filePath).then((url) => {
+      if (!cancelled) setResolvedLocal(url);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [filePath]);
   const imageSrc = filePath ? (resolvedLocal ?? undefined) : href;
   // Dynamic local paths are served directly by the file API.
-  const image = <img src={imageSrc} alt={alt ?? ""} loading="lazy" {...props} />;
+  const image = <img src={imageSrc} alt={alt ?? ''} loading="lazy" {...props} />;
   if (!imageSrc || insideLink) return image;
   return (
-    <ImagePreview src={imageSrc} alt={alt ?? ""} className="markdown-image">
+    <ImagePreview src={imageSrc} alt={alt ?? ''} className="markdown-image">
       {image}
     </ImagePreview>
   );
 }
 
-export function MarkdownBody({ children, className, isStreaming, cwd, onOpenFile }: MarkdownBodyProps) {
+export function MarkdownBody({
+  children,
+  className,
+  isStreaming,
+  cwd,
+  onOpenFile,
+}: MarkdownBodyProps) {
   const normalizedMarkdown = useMemo(() => normalizeDisplayMath(children), [children]);
   // Stable renderer identities keep stateful blocks mounted across message hover updates.
-  const components = useMemo<Components>(() => ({
-    code({ className, children, ...props }) {
-      const lang = className?.replace("language-", "").toLowerCase() ?? "";
-      const raw = String(children);
-      const isBlock = className?.includes("language-") || raw.includes("\n");
-      if (isBlock) {
-        if (lang === "mermaid") {
+  const components = useMemo<Components>(
+    () => ({
+      code({ className, children, ...props }) {
+        const lang = className?.replace('language-', '').toLowerCase() ?? '';
+        const raw = String(children);
+        const isBlock = className?.includes('language-') || raw.includes('\n');
+        if (isBlock) {
+          if (lang === 'mermaid') {
+            return (
+              <MermaidBlock
+                code={raw.replace(/\n$/, '')}
+                isStreaming={isStreaming}
+                defaultPreview
+              />
+            );
+          }
+          return <CodeBlock code={raw.replace(/\n$/, '')} lang={lang} isStreaming={isStreaming} />;
+        }
+        return (
+          <code className="markdown-inline-code" {...props}>
+            {children}
+          </code>
+        );
+      },
+      pre({ children }) {
+        return <>{children}</>;
+      },
+      a({ href, children, ...props }) {
+        // `node` is react-markdown metadata, not a DOM attribute.
+        delete props.node;
+        const filePath = onOpenFile ? resolveLocalFileHref(href, cwd) : null;
+        const openFile = onOpenFile;
+        if (!filePath || !openFile) {
           return (
-            <MermaidBlock
-              code={raw.replace(/\n$/, "")}
-              isStreaming={isStreaming}
-              defaultPreview
-            />
+            <MarkdownLinkContext.Provider value={true}>
+              <a href={href} {...props} target="_blank" rel="noopener noreferrer">
+                {children}
+              </a>
+            </MarkdownLinkContext.Provider>
           );
         }
-        return <CodeBlock code={raw.replace(/\n$/, "")} lang={lang} isStreaming={isStreaming} />;
-      }
-      return (
-        <code
-          className="markdown-inline-code"
-          {...props}
-        >
-          {children}
-        </code>
-      );
-    },
-    pre({ children }) {
-      return <>{children}</>;
-    },
-    a({ href, children, ...props }) {
-      // `node` is react-markdown metadata, not a DOM attribute.
-      delete props.node;
-      const filePath = onOpenFile ? resolveLocalFileHref(href, cwd) : null;
-      const openFile = onOpenFile;
-      if (!filePath || !openFile) {
+
+        const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
+          if (!shouldOpenLocalFileInApp(event)) return;
+          const target = event.currentTarget.getAttribute('target');
+          if (target && target !== '_self') return;
+          event.preventDefault();
+          openFile(filePath, parsePdfPageFragment(href) ?? undefined);
+        };
+
         return (
           <MarkdownLinkContext.Provider value={true}>
-            <a href={href} {...props} target="_blank" rel="noopener noreferrer">
+            <a href={href} {...props} onClick={handleClick}>
               {children}
             </a>
           </MarkdownLinkContext.Provider>
         );
-      }
-
-      const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
-        if (!shouldOpenLocalFileInApp(event)) return;
-        const target = event.currentTarget.getAttribute("target");
-        if (target && target !== "_self") return;
-        event.preventDefault();
-        openFile(filePath, parsePdfPageFragment(href) ?? undefined);
-      };
-
-      return (
-        <MarkdownLinkContext.Provider value={true}>
-          <a href={href} {...props} onClick={handleClick}>
-            {children}
-          </a>
-        </MarkdownLinkContext.Provider>
-      );
-    },
-    img(props) {
-      return <MarkdownImage cwd={cwd} {...props} />;
-    },
-    table({ children }) {
-      return (
-        <div className="markdown-table-wrap">
-          <table>{children}</table>
-        </div>
-      );
-    },
-  }), [cwd, isStreaming, onOpenFile]);
+      },
+      img(props) {
+        return <MarkdownImage cwd={cwd} {...props} />;
+      },
+      table({ children }) {
+        return (
+          <div className="markdown-table-wrap">
+            <table>{children}</table>
+          </div>
+        );
+      },
+    }),
+    [cwd, isStreaming, onOpenFile],
+  );
 
   return (
-    <div className={["markdown-body", className].filter(Boolean).join(" ")}>
+    <div className={['markdown-body', className].filter(Boolean).join(' ')}>
       <ReactMarkdown
         remarkPlugins={markdownRemarkPlugins}
         rehypePlugins={markdownRehypePlugins}

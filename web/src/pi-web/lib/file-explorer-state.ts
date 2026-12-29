@@ -1,4 +1,4 @@
-const EXPLORER_OPEN_STORAGE_KEY = "pi-web:file-explorer:open";
+const EXPLORER_OPEN_STORAGE_KEY = 'pi-web:file-explorer:open';
 
 interface StorageLike {
   getItem(key: string): string | null;
@@ -6,7 +6,7 @@ interface StorageLike {
 }
 
 function getBrowserStorage(): StorageLike | null {
-  if (typeof window === "undefined") return null;
+  if (typeof window === 'undefined') return null;
   try {
     return window.localStorage;
   } catch {
@@ -17,7 +17,7 @@ function getBrowserStorage(): StorageLike | null {
 export function loadExplorerOpen(storage: StorageLike | null = getBrowserStorage()): boolean {
   if (!storage) return true;
   try {
-    return storage.getItem(EXPLORER_OPEN_STORAGE_KEY) !== "false";
+    return storage.getItem(EXPLORER_OPEN_STORAGE_KEY) !== 'false';
   } catch {
     return true;
   }

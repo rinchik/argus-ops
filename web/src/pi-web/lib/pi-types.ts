@@ -6,8 +6,15 @@ type SettingsManager = unknown;
 type AgentSessionEvent = unknown;
 type BashOperations = unknown;
 type PiAgentMessage = unknown;
-interface TextContent { type: "text"; text: string }
-interface ImageContent { type: "image"; data: string; mimeType: string }
+interface TextContent {
+  type: 'text';
+  text: string;
+}
+interface ImageContent {
+  type: 'image';
+  data: string;
+  mimeType: string;
+}
 
 export interface ContextUsage {
   percent: number | null;
@@ -59,13 +66,13 @@ export interface SessionStatsInfo {
 interface PromptTemplateLike {
   name: string;
   description?: string;
-  sourceInfo: SlashCommandInfo["sourceInfo"];
+  sourceInfo: SlashCommandInfo['sourceInfo'];
 }
 
 interface SkillLike {
   name: string;
   description?: string;
-  sourceInfo: SlashCommandInfo["sourceInfo"];
+  sourceInfo: SlashCommandInfo['sourceInfo'];
 }
 
 interface ResourceLoaderLike {
@@ -77,10 +84,10 @@ interface ExtensionRunnerLike {
   getRegisteredCommands(): Array<{
     invocationName: string;
     description?: string;
-    sourceInfo: SlashCommandInfo["sourceInfo"];
+    sourceInfo: SlashCommandInfo['sourceInfo'];
   }>;
-  emit?(event: { type: "session_shutdown"; reason: "quit" }): Promise<unknown>;
-  setUIContext?(uiContext?: unknown, mode?: "tui" | "rpc" | "json" | "print"): void;
+  emit?(event: { type: 'session_shutdown'; reason: 'quit' }): Promise<unknown>;
+  setUIContext?(uiContext?: unknown, mode?: 'tui' | 'rpc' | 'json' | 'print'): void;
 }
 
 type DialogOptionsLike = {
@@ -89,7 +96,7 @@ type DialogOptionsLike = {
 };
 
 type WidgetOptionsLike = {
-  placement?: "aboveEditor" | "belowEditor";
+  placement?: 'aboveEditor' | 'belowEditor';
 };
 
 export interface ExtensionUiContextLike {
@@ -97,14 +104,18 @@ export interface ExtensionUiContextLike {
   confirm(title: string, message: string, opts?: DialogOptionsLike): Promise<boolean>;
   input(title: string, placeholder?: string, opts?: DialogOptionsLike): Promise<string | undefined>;
   editor(title: string, prefill?: string, opts?: DialogOptionsLike): Promise<string | undefined>;
-  notify(message: string, type?: "info" | "warning" | "error"): void;
+  notify(message: string, type?: 'info' | 'warning' | 'error'): void;
   onTerminalInput(): () => void;
   setStatus(key: string, text: string | undefined): void;
   setWorkingMessage(message?: string): void;
   setWorkingVisible(visible: boolean): void;
   setWorkingIndicator(options?: { frames?: string[]; intervalMs?: number }): void;
   setHiddenThinkingLabel(label?: string): void;
-  setWidget(key: string, content: string[] | ((...args: never[]) => unknown) | undefined, options?: WidgetOptionsLike): void;
+  setWidget(
+    key: string,
+    content: string[] | ((...args: never[]) => unknown) | undefined,
+    options?: WidgetOptionsLike,
+  ): void;
   setFooter(factory: unknown): void;
   setHeader(factory: unknown): void;
   setTitle(title: string): void;
@@ -153,26 +164,42 @@ export interface AgentSessionLike {
   dispose(): void;
   reload(options?: { beforeSessionStart?: () => void | Promise<void> }): Promise<void>;
   subscribe(listener: (event: AgentSessionEvent) => void): () => void;
-  prompt(text: string, options?: {
-    images?: Array<{ type: "image"; data: string; mimeType: string }>;
-    streamingBehavior?: "steer" | "followUp";
-    source?: "interactive" | "rpc";
-    preflightResult?: (success: boolean) => void;
-  }): Promise<void>;
-  sendCustomMessage<T = unknown>(message: {
-    customType: string;
-    content: string | (TextContent | ImageContent)[];
-    display: boolean;
-    details?: T;
-  }, options?: {
-    triggerTurn?: boolean;
-    deliverAs?: "steer" | "followUp" | "nextTurn";
-  }): Promise<void>;
+  prompt(
+    text: string,
+    options?: {
+      images?: Array<{ type: 'image'; data: string; mimeType: string }>;
+      streamingBehavior?: 'steer' | 'followUp';
+      source?: 'interactive' | 'rpc';
+      preflightResult?: (success: boolean) => void;
+    },
+  ): Promise<void>;
+  sendCustomMessage<T = unknown>(
+    message: {
+      customType: string;
+      content: string | (TextContent | ImageContent)[];
+      display: boolean;
+      details?: T;
+    },
+    options?: {
+      triggerTurn?: boolean;
+      deliverAs?: 'steer' | 'followUp' | 'nextTurn';
+    },
+  ): Promise<void>;
   abort(): Promise<void>;
-  executeBash(command: string, onChunk?: (chunk: string) => void, options?: {
-    excludeFromContext?: boolean;
-    operations?: BashOperations;
-  }): Promise<{ output: string; exitCode?: number; cancelled?: boolean; truncated?: boolean; fullOutputPath?: string }>;
+  executeBash(
+    command: string,
+    onChunk?: (chunk: string) => void,
+    options?: {
+      excludeFromContext?: boolean;
+      operations?: BashOperations;
+    },
+  ): Promise<{
+    output: string;
+    exitCode?: number;
+    cancelled?: boolean;
+    truncated?: boolean;
+    fullOutputPath?: string;
+  }>;
   abortBash(): void;
   readonly isBashRunning: boolean;
   setModel(model: ModelLike): Promise<void>;
@@ -180,12 +207,18 @@ export interface AgentSessionLike {
   setThinkingLevel(level: string): void;
   compact(customInstructions?: string): Promise<unknown>;
   setSessionName(name: string): void;
-  getSessionStats(): Omit<SessionStatsInfo, "sessionName">;
+  getSessionStats(): Omit<SessionStatsInfo, 'sessionName'>;
   getLastAssistantText(): string | undefined;
   setAutoCompactionEnabled(enabled: boolean): void;
   setAutoRetryEnabled(enabled: boolean): void;
-  steer(text: string, images?: Array<{ type: "image"; data: string; mimeType: string }>): Promise<void>;
-  followUp(text: string, images?: Array<{ type: "image"; data: string; mimeType: string }>): Promise<void>;
+  steer(
+    text: string,
+    images?: Array<{ type: 'image'; data: string; mimeType: string }>,
+  ): Promise<void>;
+  followUp(
+    text: string,
+    images?: Array<{ type: 'image'; data: string; mimeType: string }>,
+  ): Promise<void>;
   readonly pendingMessageCount: number;
   getSteeringMessages(): readonly string[];
   getFollowUpMessages(): readonly string[];

@@ -25,10 +25,12 @@
   padding: 0;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 68%, transparent);
   background: transparent;
-  transition: background 120ms ease, box-shadow 120ms ease;
+  transition:
+    background 120ms ease,
+    box-shadow 120ms ease;
 }
 
-.turn[data-located="true"] {
+.turn[data-located='true'] {
   background: color-mix(in srgb, var(--text) 4%, var(--bg));
   box-shadow: inset 2px 0 0 color-mix(in srgb, var(--text-muted) 70%, transparent);
 }
@@ -53,7 +55,7 @@
   text-align: center;
 }
 
-.turn[data-located="true"] .number {
+.turn[data-located='true'] .number {
   color: var(--text-muted);
 }
 
@@ -70,7 +72,7 @@
   line-height: 12px;
 }
 
-.turn[data-located="true"] .toolBadge {
+.turn[data-located='true'] .toolBadge {
   color: var(--text);
 }
 
@@ -144,7 +146,9 @@
   line-height: 26px;
   text-align: center;
   cursor: pointer;
-  transition: color 100ms ease, background 100ms ease;
+  transition:
+    color 100ms ease,
+    background 100ms ease;
 }
 
 .assistantJump:hover {
@@ -186,7 +190,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
-  transition: background 100ms ease, color 100ms ease;
+  transition:
+    background 100ms ease,
+    color 100ms ease;
 }
 
 .heading:hover,
@@ -195,7 +201,7 @@
   color: var(--text);
 }
 
-.heading[data-level="1"] {
+.heading[data-level='1'] {
   min-height: 32px;
   padding-top: 7px;
   padding-bottom: 7px;
@@ -204,7 +210,7 @@
   font-weight: 600;
 }
 
-.heading[data-level="2"] {
+.heading[data-level='2'] {
   min-height: 28px;
   padding-top: 5px;
   padding-bottom: 5px;
@@ -214,7 +220,7 @@
   font-weight: 500;
 }
 
-.heading[data-level="3"] {
+.heading[data-level='3'] {
   padding-left: 60px;
   color: var(--text-muted);
   font-size: 11px;
@@ -227,12 +233,12 @@
   font-weight: 400;
 }
 
-.assistant:has(.heading[data-level="1"]:first-child) .assistantJump {
+.assistant:has(.heading[data-level='1']:first-child) .assistantJump {
   height: 32px;
   line-height: 32px;
 }
 
-.assistant:has(.heading[data-level="2"]:first-child) .assistantJump {
+.assistant:has(.heading[data-level='2']:first-child) .assistantJump {
   height: 28px;
   line-height: 28px;
 }

@@ -1,7 +1,7 @@
-import type { BlockingExtensionUiRequest, ExtensionUiRequest } from "./types";
+import type { BlockingExtensionUiRequest, ExtensionUiRequest } from './types';
 
 interface WindowNotificationLike {
-  onclick: Notification["onclick"];
+  onclick: Notification['onclick'];
   close: () => void;
 }
 
@@ -10,7 +10,10 @@ interface ServiceWorkerRegistrationLike {
 }
 
 export interface BrowserNotificationEnvironment {
-  createWindowNotification: (title: string, options?: NotificationOptions) => WindowNotificationLike;
+  createWindowNotification: (
+    title: string,
+    options?: NotificationOptions,
+  ) => WindowNotificationLike;
   getServiceWorkerRegistration: (() => Promise<ServiceWorkerRegistrationLike | undefined>) | null;
 }
 
@@ -22,26 +25,26 @@ export interface BrowserNotificationOptions {
   tag?: string;
 }
 
-export type NotificationDelivery = "service-worker" | "window" | null;
+export type NotificationDelivery = 'service-worker' | 'window' | null;
 
-type DocumentAttentionState = Pick<Document, "visibilityState" | "hasFocus">;
+type DocumentAttentionState = Pick<Document, 'visibilityState' | 'hasFocus'>;
 
 export function shouldShowBrowserNotification(
   attentionState: DocumentAttentionState = document,
 ): boolean {
-  return attentionState.visibilityState !== "visible" || !attentionState.hasFocus();
+  return attentionState.visibilityState !== 'visible' || !attentionState.hasFocus();
 }
 
 export function isBlockingExtensionUiRequest(
   request: ExtensionUiRequest,
 ): request is BlockingExtensionUiRequest {
   switch (request.method) {
-    case "select":
-    case "confirm":
-    case "input":
-    case "editor":
+    case 'select':
+    case 'confirm':
+    case 'input':
+    case 'editor':
       return true;
-    case "custom":
+    case 'custom':
       return request.closed !== true;
     default:
       return false;
@@ -60,9 +63,8 @@ export function claimExtensionAttentionNotification(
 function getBrowserEnvironment(): BrowserNotificationEnvironment {
   return {
     createWindowNotification: (title, options) => new Notification(title, options),
-    getServiceWorkerRegistration: "serviceWorker" in navigator
-      ? () => navigator.serviceWorker.getRegistration()
-      : null,
+    getServiceWorkerRegistration:
+      'serviceWorker' in navigator ? () => navigator.serviceWorker.getRegistration() : null,
   };
 }
 
@@ -83,7 +85,7 @@ export async function showBrowserNotification(
           ...notificationOptions,
           data: { url: options.sessionUrl },
         });
-        return "service-worker";
+        return 'service-worker';
       }
     } catch {
       // Fall back to a page notification where the constructor is supported.
@@ -96,7 +98,7 @@ export async function showBrowserNotification(
       notification.close();
       options.onClick();
     };
-    return "window";
+    return 'window';
   } catch {
     // Most mobile browsers expose Notification but require service-worker delivery.
     return null;

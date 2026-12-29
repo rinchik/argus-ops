@@ -279,7 +279,11 @@ describe('ssh-diagnostic remote command scoping', () => {
       gate.evaluate({
         toolCallId: 'ssh-1',
         name: 'ssh-diagnostic',
-        args: { alias: 'synthetic-host', probe: 'command', command: 'cat /srv/synthetic/health.txt' },
+        args: {
+          alias: 'synthetic-host',
+          probe: 'command',
+          command: 'cat /srv/synthetic/health.txt',
+        },
       }),
     ).toEqual({ verdict: 'allow', reason: 'safe-read' });
   });

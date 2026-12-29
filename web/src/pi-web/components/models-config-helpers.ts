@@ -8,7 +8,7 @@ export interface HeaderRow {
   value: string;
 }
 
-export const MODEL_COST_KEYS = ["input", "output", "cacheRead", "cacheWrite"] as const;
+export const MODEL_COST_KEYS = ['input', 'output', 'cacheRead', 'cacheWrite'] as const;
 
 export type ModelCostKey = (typeof MODEL_COST_KEYS)[number];
 
@@ -18,10 +18,10 @@ export type ModelCostDraft = Record<ModelCostKey, string>;
 
 export function modelCostToDraft(cost?: Partial<ModelCostRates>): ModelCostDraft {
   return {
-    input: cost?.input === undefined ? "" : String(cost.input),
-    output: cost?.output === undefined ? "" : String(cost.output),
-    cacheRead: cost?.cacheRead === undefined ? "" : String(cost.cacheRead),
-    cacheWrite: cost?.cacheWrite === undefined ? "" : String(cost.cacheWrite),
+    input: cost?.input === undefined ? '' : String(cost.input),
+    output: cost?.output === undefined ? '' : String(cost.output),
+    cacheRead: cost?.cacheRead === undefined ? '' : String(cost.cacheRead),
+    cacheWrite: cost?.cacheWrite === undefined ? '' : String(cost.cacheWrite),
   };
 }
 
@@ -37,14 +37,19 @@ export function parseCompleteModelCost(draft: ModelCostDraft): ModelCostRates | 
   const output = parse(draft.output);
   const cacheRead = parse(draft.cacheRead);
   const cacheWrite = parse(draft.cacheWrite);
-  if (input === undefined || output === undefined || cacheRead === undefined || cacheWrite === undefined) {
+  if (
+    input === undefined ||
+    output === undefined ||
+    cacheRead === undefined ||
+    cacheWrite === undefined
+  ) {
     return undefined;
   }
   return { input, output, cacheRead, cacheWrite };
 }
 
 export function hasModelCostDraftValue(draft: ModelCostDraft): boolean {
-  return MODEL_COST_KEYS.some((key) => draft[key].trim() !== "");
+  return MODEL_COST_KEYS.some((key) => draft[key].trim() !== '');
 }
 
 export function setCompatBool<T extends CompatEntry>(entry: T, key: string, value: boolean): T {
@@ -57,12 +62,14 @@ export function setCompatBool<T extends CompatEntry>(entry: T, key: string, valu
 export function updateHeaderRow(
   rows: readonly HeaderRow[],
   id: number,
-  changes: Partial<Pick<HeaderRow, "name" | "value">>,
+  changes: Partial<Pick<HeaderRow, 'name' | 'value'>>,
 ): HeaderRow[] {
-  return rows.map((row) => row.id === id ? { ...row, ...changes } : row);
+  return rows.map((row) => (row.id === id ? { ...row, ...changes } : row));
 }
 
-export function serializeHeaderRows(rows: readonly HeaderRow[]): Record<string, string> | undefined {
+export function serializeHeaderRows(
+  rows: readonly HeaderRow[],
+): Record<string, string> | undefined {
   const headers: Record<string, string> = {};
   for (const row of rows) {
     const name = row.name.trim();
@@ -78,13 +85,19 @@ export interface ModelsConfigDraft {
 
 /** Snapshot of the model ids models.json holds, by provider and slot. */
 export function savedModelIds(config: ModelsConfigDraft): Map<string, (string | null)[]> {
-  return new Map(Object.entries(config.providers ?? {}).map(([name, provider]) => [
-    name,
-    (provider.models ?? []).map((model) => model.id),
-  ]));
+  return new Map(
+    Object.entries(config.providers ?? {}).map(([name, provider]) => [
+      name,
+      (provider.models ?? []).map((model) => model.id),
+    ]),
+  );
 }
 
-export function trackAddedModels(slots: Map<string, (string | null)[]>, providerName: string, count: number) {
+export function trackAddedModels(
+  slots: Map<string, (string | null)[]>,
+  providerName: string,
+  count: number,
+) {
   if (count <= 0) return;
   const existing = slots.get(providerName) ?? [];
   slots.set(providerName, [...existing, ...Array.from({ length: count }, () => null)]);

@@ -1,12 +1,12 @@
-"use client";
+'use client';
 
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
-import { vs } from "react-syntax-highlighter/dist/cjs/styles/prism";
-import { vscDarkPlus } from "react-syntax-highlighter/dist/cjs/styles/prism";
-import { useTheme } from "@/hooks/useTheme";
-import { useI18n } from "@/hooks/useI18n";
-import { copyText } from "@/lib/clipboard";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
+import { vs } from 'react-syntax-highlighter/dist/cjs/styles/prism';
+import { vscDarkPlus } from 'react-syntax-highlighter/dist/cjs/styles/prism';
+import { useTheme } from '@/hooks/useTheme';
+import { useI18n } from '@/hooks/useI18n';
+import { copyText } from '@/lib/clipboard';
 
 interface MermaidBlockProps {
   code: string;
@@ -21,18 +21,18 @@ const ZOOM_MAX = 3;
 export function downloadMermaidSvg(svg: SVGSVGElement): void {
   // Mermaid's HTML serialization can leave void tags such as <br> unclosed.
   const xml = new XMLSerializer().serializeToString(svg);
-  const url = URL.createObjectURL(new Blob([xml], { type: "image/svg+xml;charset=utf-8" }));
-  const link = document.createElement("a");
+  const url = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml;charset=utf-8' }));
+  const link = document.createElement('a');
   link.href = url;
-  link.download = "mermaid-diagram.svg";
+  link.download = 'mermaid-diagram.svg';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 type RenderState =
-  | { key: string; status: "loading" }
-  | { key: string; status: "error" }
-  | { key: string; status: "ready"; svg: string };
+  | { key: string; status: 'loading' }
+  | { key: string; status: 'error' }
+  | { key: string; status: 'ready'; svg: string };
 
 export function MermaidBlock({ code, isStreaming, defaultPreview = false }: MermaidBlockProps) {
   const { isDark } = useTheme();
@@ -41,39 +41,39 @@ export function MermaidBlock({ code, isStreaming, defaultPreview = false }: Merm
   const [renderState, setRenderState] = useState<RenderState | null>(null);
   const [zoomOpen, setZoomOpen] = useState(false);
   const previewRef = useRef<HTMLButtonElement>(null);
-  const currentKey = `${isDark ? "dark" : "light"}\n${code}`;
+  const currentKey = `${isDark ? 'dark' : 'light'}\n${code}`;
   const previewVisible = showPreview && !isStreaming;
 
   useEffect(() => {
     if (!previewVisible) return;
 
     let cancelled = false;
-    setRenderState({ key: currentKey, status: "loading" });
+    setRenderState({ key: currentKey, status: 'loading' });
 
     const render = async () => {
-      const { default: mermaid } = await import("mermaid");
+      const { default: mermaid } = await import('mermaid');
       mermaid.initialize({
         startOnLoad: false,
-        securityLevel: "strict",
+        securityLevel: 'strict',
         suppressErrorRendering: true,
-        theme: isDark ? "dark" : "default",
+        theme: isDark ? 'dark' : 'default',
       });
 
       const parsed = await mermaid.parse(code, { suppressErrors: true });
-      if (!parsed) throw new Error("Invalid Mermaid diagram");
+      if (!parsed) throw new Error('Invalid Mermaid diagram');
 
       const id =
-        typeof crypto !== "undefined" && "randomUUID" in crypto
+        typeof crypto !== 'undefined' && 'randomUUID' in crypto
           ? `mermaid-${crypto.randomUUID()}`
           : `mermaid-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const result = await mermaid.render(id, code);
       if (!cancelled) {
-        setRenderState({ key: currentKey, status: "ready", svg: result.svg });
+        setRenderState({ key: currentKey, status: 'ready', svg: result.svg });
       }
     };
 
     render().catch(() => {
-      if (!cancelled) setRenderState({ key: currentKey, status: "error" });
+      if (!cancelled) setRenderState({ key: currentKey, status: 'error' });
     });
 
     return () => {
@@ -81,26 +81,48 @@ export function MermaidBlock({ code, isStreaming, defaultPreview = false }: Merm
     };
   }, [code, currentKey, isDark, previewVisible]);
 
-  const previewButton = useMemo(() => (
-    <button
-      type="button"
-      onClick={() => setShowPreview((v) => !v)}
-      disabled={isStreaming}
-      title={isStreaming ? t("i18n.previewAfterStreaming") : (previewVisible ? t("i18n.showMermaidSource") : t("i18n.previewMermaid"))}
-      className={["markdown-code-action", previewVisible ? "is-active" : ""].filter(Boolean).join(" ")}
-    >
-      {previewVisible ? t("i18n.source") : t("i18n.preview")}
-    </button>
-  ), [isStreaming, previewVisible, t]);
+  const previewButton = useMemo(
+    () => (
+      <button
+        type="button"
+        onClick={() => setShowPreview((v) => !v)}
+        disabled={isStreaming}
+        title={
+          isStreaming
+            ? t('i18n.previewAfterStreaming')
+            : previewVisible
+              ? t('i18n.showMermaidSource')
+              : t('i18n.previewMermaid')
+        }
+        className={['markdown-code-action', previewVisible ? 'is-active' : '']
+          .filter(Boolean)
+          .join(' ')}
+      >
+        {previewVisible ? t('i18n.source') : t('i18n.preview')}
+      </button>
+    ),
+    [isStreaming, previewVisible, t],
+  );
 
   if (!previewVisible) {
-    return <CodeBlock code={code} lang="mermaid" headerAction={previewButton} isStreaming={isStreaming} />;
+    return (
+      <CodeBlock
+        code={code}
+        lang="mermaid"
+        headerAction={previewButton}
+        isStreaming={isStreaming}
+      />
+    );
   }
 
-  const body = renderState?.key === currentKey && renderState.status === "error" ? (
-      <div className="mermaid-block mermaid-block-error">{t("i18n.invalidMermaid")}</div>
-    ) : renderState?.key !== currentKey || renderState.status !== "ready" ? (
-      <div className="mermaid-block mermaid-block-loading" aria-label={t("i18n.renderingMermaid")} />
+  const body =
+    renderState?.key === currentKey && renderState.status === 'error' ? (
+      <div className="mermaid-block mermaid-block-error">{t('i18n.invalidMermaid')}</div>
+    ) : renderState?.key !== currentKey || renderState.status !== 'ready' ? (
+      <div
+        className="mermaid-block mermaid-block-loading"
+        aria-label={t('i18n.renderingMermaid')}
+      />
     ) : (
       <>
         {!zoomOpen && (
@@ -108,8 +130,8 @@ export function MermaidBlock({ code, isStreaming, defaultPreview = false }: Merm
             ref={previewRef}
             type="button"
             className="mermaid-block mermaid-preview-button"
-            title={t("i18n.openMermaidViewer")}
-            aria-label={t("i18n.openMermaidViewer")}
+            title={t('i18n.openMermaidViewer')}
+            aria-label={t('i18n.openMermaidViewer')}
             onClick={() => setZoomOpen(true)}
             dangerouslySetInnerHTML={{ __html: renderState.svg }}
           />
@@ -123,14 +145,14 @@ export function MermaidBlock({ code, isStreaming, defaultPreview = false }: Merm
       <div className="markdown-code-header">
         <span className="markdown-code-lang">mermaid</span>
         <div className="markdown-code-actions">
-          {renderState?.key === currentKey && renderState.status === "ready" && (
+          {renderState?.key === currentKey && renderState.status === 'ready' && (
             <button
               type="button"
               className="markdown-code-action"
-              title={`${t("i18n.downloadFile")} (SVG)`}
-              aria-label={`${t("i18n.downloadFile")} (SVG)`}
+              title={`${t('i18n.downloadFile')} (SVG)`}
+              aria-label={`${t('i18n.downloadFile')} (SVG)`}
               onClick={() => {
-                const svg = previewRef.current?.querySelector("svg");
+                const svg = previewRef.current?.querySelector('svg');
                 if (svg) downloadMermaidSvg(svg);
               }}
             >
@@ -155,7 +177,7 @@ function MermaidZoomDialog({ svg, onClose }: { svg: string; onClose: () => void 
     if (!dialog) return;
 
     const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    document.body.style.overflow = 'hidden';
     dialog.showModal();
 
     return () => {
@@ -168,30 +190,39 @@ function MermaidZoomDialog({ svg, onClose }: { svg: string; onClose: () => void 
     <dialog
       ref={dialogRef}
       className="mermaid-zoom-dialog"
-      aria-label={t("i18n.mermaidViewer")}
+      aria-label={t('i18n.mermaidViewer')}
       onCancel={(event) => {
         event.preventDefault();
         onClose();
       }}
       onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
+        if (event.key !== 'Escape') return;
         event.preventDefault();
         onClose();
       }}
     >
       <div className="mermaid-zoom-layout">
         <div className="mermaid-zoom-toolbar">
-          <span className="mermaid-zoom-title">{t("i18n.mermaidDiagram")}</span>
+          <span className="mermaid-zoom-title">{t('i18n.mermaidDiagram')}</span>
           <div className="mermaid-zoom-actions">
             <div className="mermaid-zoom-stepper">
               <button
                 type="button"
                 onClick={() => setZoom((value) => Math.max(ZOOM_MIN, value - ZOOM_STEP))}
                 disabled={zoom <= ZOOM_MIN}
-                title={t("i18n.zoomOut")}
-                aria-label={t("i18n.zoomOut")}
+                title={t('i18n.zoomOut')}
+                aria-label={t('i18n.zoomOut')}
               >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <svg
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
                   <path d="M5 12h14" />
                 </svg>
               </button>
@@ -200,10 +231,19 @@ function MermaidZoomDialog({ svg, onClose }: { svg: string; onClose: () => void 
                 type="button"
                 onClick={() => setZoom((value) => Math.min(ZOOM_MAX, value + ZOOM_STEP))}
                 disabled={zoom >= ZOOM_MAX}
-                title={t("i18n.zoomIn")}
-                aria-label={t("i18n.zoomIn")}
+                title={t('i18n.zoomIn')}
+                aria-label={t('i18n.zoomIn')}
               >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <svg
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
                   <path d="M12 5v14M5 12h14" />
                 </svg>
               </button>
@@ -212,10 +252,20 @@ function MermaidZoomDialog({ svg, onClose }: { svg: string; onClose: () => void 
               type="button"
               className="mermaid-zoom-icon-button"
               onClick={() => setZoom(1)}
-              title={t("i18n.fitToWidth")}
-              aria-label={t("i18n.fitToWidth")}
+              title={t('i18n.fitToWidth')}
+              aria-label={t('i18n.fitToWidth')}
             >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
                 <path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" />
               </svg>
             </button>
@@ -223,10 +273,19 @@ function MermaidZoomDialog({ svg, onClose }: { svg: string; onClose: () => void 
               type="button"
               className="mermaid-zoom-icon-button"
               onClick={onClose}
-              title={t("i18n.close")}
-              aria-label={t("i18n.close")}
+              title={t('i18n.close')}
+              aria-label={t('i18n.close')}
             >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
                 <path d="M6 6l12 12M18 6 6 18" />
               </svg>
             </button>
@@ -266,7 +325,12 @@ interface CodeBlockProps {
  * monospace text — highlighting a growing block re-tokenizes all of it on
  * every chunk, which is the single most expensive part of streamed rendering.
  */
-export const CodeBlock = memo(function CodeBlock({ code, lang, headerAction, isStreaming }: CodeBlockProps) {
+export const CodeBlock = memo(function CodeBlock({
+  code,
+  lang,
+  headerAction,
+  isStreaming,
+}: CodeBlockProps) {
   const { isDark } = useTheme();
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
@@ -281,14 +345,11 @@ export const CodeBlock = memo(function CodeBlock({ code, lang, headerAction, isS
   return (
     <div className="markdown-code-block">
       <div className="markdown-code-header">
-        <span className="markdown-code-lang">{lang || "text"}</span>
+        <span className="markdown-code-lang">{lang || 'text'}</span>
         <div className="markdown-code-actions">
           {headerAction}
-          <button
-            onClick={copy}
-            className="markdown-code-action"
-          >
-            {copied ? t("i18n.copied") : t("i18n.copy")}
+          <button onClick={copy} className="markdown-code-action">
+            {copied ? t('i18n.copied') : t('i18n.copy')}
           </button>
         </div>
       </div>
@@ -296,30 +357,30 @@ export const CodeBlock = memo(function CodeBlock({ code, lang, headerAction, isS
         <pre
           style={{
             margin: 0,
-            padding: "11px 13px",
-            fontSize: "calc(12.5px + var(--chat-font-size-offset, 0px))",
+            padding: '11px 13px',
+            fontSize: 'calc(12.5px + var(--chat-font-size-offset, 0px))',
             lineHeight: 1.62,
-            overflowX: "auto",
-            background: "color-mix(in srgb, var(--bg) 92%, var(--bg-panel))",
+            overflowX: 'auto',
+            background: 'color-mix(in srgb, var(--bg) 92%, var(--bg-panel))',
           }}
         >
-          <code style={{ fontFamily: "var(--font-mono)" }}>{code}</code>
+          <code style={{ fontFamily: 'var(--font-mono)' }}>{code}</code>
         </pre>
       ) : (
         <SyntaxHighlighter
-          language={lang || "text"}
+          language={lang || 'text'}
           style={isDark ? vscDarkPlus : vs}
           showLineNumbers
-          lineNumberStyle={{ color: "var(--text-dim)", fontStyle: "normal" }}
+          lineNumberStyle={{ color: 'var(--text-dim)', fontStyle: 'normal' }}
           customStyle={{
             margin: 0,
-            padding: "11px 13px",
-            fontSize: "calc(12.5px + var(--chat-font-size-offset, 0px))",
+            padding: '11px 13px',
+            fontSize: 'calc(12.5px + var(--chat-font-size-offset, 0px))',
             lineHeight: 1.62,
             borderRadius: 0,
-            background: "color-mix(in srgb, var(--bg) 92%, var(--bg-panel))",
+            background: 'color-mix(in srgb, var(--bg) 92%, var(--bg-panel))',
           }}
-          codeTagProps={{ style: { fontFamily: "var(--font-mono)" } }}
+          codeTagProps={{ style: { fontFamily: 'var(--font-mono)' } }}
         >
           {code}
         </SyntaxHighlighter>

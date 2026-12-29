@@ -1,4 +1,8 @@
-import type { EnabledModelsModelView, EnabledModelsProviderView, EnabledModelsView } from "@/lib/enabled-models";
+import type {
+  EnabledModelsModelView,
+  EnabledModelsProviderView,
+  EnabledModelsView,
+} from '@/lib/enabled-models';
 
 /** Rows shown for the current filter, matched on model name and id. */
 export function filterEnabledModels(
@@ -7,9 +11,9 @@ export function filterEnabledModels(
 ): EnabledModelsModelView[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return [...models];
-  return models.filter((model) => (
-    model.id.toLowerCase().includes(needle) || model.name.toLowerCase().includes(needle)
-  ));
+  return models.filter(
+    (model) => model.id.toLowerCase().includes(needle) || model.name.toLowerCase().includes(needle),
+  );
 }
 
 export interface EnabledModelsBulkActions {
@@ -39,8 +43,8 @@ export function enabledModelsBulkActions(
     enableRefs,
     disableRefs,
     canEnable: editable && enableRefs.length > 0,
-    canDisable: editable && disableRefs.length > 0
-      && (view?.enabledTotal ?? 0) - disableRefs.length >= 1,
+    canDisable:
+      editable && disableRefs.length > 0 && (view?.enabledTotal ?? 0) - disableRefs.length >= 1,
   };
 }
 
@@ -50,7 +54,7 @@ export interface EnabledModelsProviderToggle {
   /** True when the switch cannot move in the direction it would go. */
   blocked: boolean;
   /** Why it cannot move, as a refusal key, or null while it can. */
-  reason: "last-model" | "project-scope" | null;
+  reason: 'last-model' | 'project-scope' | null;
 }
 
 /**
@@ -73,7 +77,7 @@ export function enabledModelsProviderToggle(
   return {
     checked,
     blocked,
-    reason: !blocked ? null : view?.editable ? "last-model" : "project-scope",
+    reason: !blocked ? null : view?.editable ? 'last-model' : 'project-scope',
   };
 }
 

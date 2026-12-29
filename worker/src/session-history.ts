@@ -31,9 +31,7 @@ export interface SessionHistory {
 
 function projectContent(value: unknown): Record<string, unknown>[] | undefined {
   if (typeof value === 'string') {
-    return value
-      ? [{ type: 'text', text: value.slice(0, MAX_HISTORY_CONTENT_CHARS) }]
-      : undefined;
+    return value ? [{ type: 'text', text: value.slice(0, MAX_HISTORY_CONTENT_CHARS) }] : undefined;
   }
   if (!Array.isArray(value)) return undefined;
   const blocks: Record<string, unknown>[] = [];

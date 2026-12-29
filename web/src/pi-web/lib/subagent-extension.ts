@@ -1,12 +1,12 @@
 // Browser DTO (Argus port): presentation contract only; runtime stays in Pi.
-import type { SubagentRunInfo } from "./subagents";
+import type { SubagentRunInfo } from './subagents';
 
 export interface SubagentToolDetails {
-  kind: "pi-web-subagent";
+  kind: 'pi-web-subagent';
   sessionId: string;
   profile: string;
   description: string;
-  status: SubagentRunInfo["status"];
+  status: SubagentRunInfo['status'];
   runInBackground: boolean;
   createdAt: string;
   completedAt?: string;

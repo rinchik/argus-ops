@@ -47,11 +47,22 @@ describe('session history projection (UI.2a)', () => {
   it('returns stable entries, leaf and real name; paginates with before', () => {
     seed();
     const history = readSessionHistory(dir, 's1');
-    expect(history).toMatchObject({ sessionId: 's1', cwd: '/projects/synth', leafId: 'e3', hasMore: false });
+    expect(history).toMatchObject({
+      sessionId: 's1',
+      cwd: '/projects/synth',
+      leafId: 'e3',
+      hasMore: false,
+    });
     expect(history?.entries.map((e) => e.id)).toEqual(['e1', 'e2', 'e3']);
     expect(history?.entries[1]).toMatchObject({ parentId: 'e1', role: 'assistant' });
-    expect(readSessionHistory(dir, 's1', { before: 'e2' })?.entries.map((e) => e.id)).toEqual(['e1']);
+    expect(readSessionHistory(dir, 's1', { before: 'e2' })?.entries.map((e) => e.id)).toEqual([
+      'e1',
+    ]);
     expect(readSessionHistory(dir, 'missing')).toBeNull();
-    expect(discoverSessionRows(dir)[0]).toMatchObject({ id: 's1', title: 'Synth chat', updatedAt: '2026-12-28T10:02:00.000Z' });
+    expect(discoverSessionRows(dir)[0]).toMatchObject({
+      id: 's1',
+      title: 'Synth chat',
+      updatedAt: '2026-12-28T10:02:00.000Z',
+    });
   });
 });

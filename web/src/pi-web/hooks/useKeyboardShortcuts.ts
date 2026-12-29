@@ -1,6 +1,6 @@
-"use client";
+'use client';
 
-import { useEffect } from "react";
+import { useEffect } from 'react';
 
 // ---------------------------------------------------------------------------
 // Module-level registry — ChatWindow registers the abort handler here so that
@@ -39,20 +39,18 @@ interface UseGlobalKeyboardShortcutsOptions {
  * the agent when no menu is open) because it needs intimate knowledge of menu
  * state that is local to that component.
  */
-export function useGlobalKeyboardShortcuts(
-  options: UseGlobalKeyboardShortcutsOptions,
-): void {
+export function useGlobalKeyboardShortcuts(options: UseGlobalKeyboardShortcutsOptions): void {
   const { onNewSession, activeCwd } = options;
 
   useEffect(() => {
     const handler = (e: KeyboardEvent): void => {
       // ---- Esc: stop agent ----
-      if (e.key === "Escape") {
+      if (e.key === 'Escape') {
         if (!globalAbortHandler) return;
 
         const tag = (e.target as HTMLElement)?.tagName;
         // Let textarea/input handle Esc internally (ChatInput menus / stop).
-        if (tag === "TEXTAREA" || tag === "INPUT") return;
+        if (tag === 'TEXTAREA' || tag === 'INPUT') return;
 
         e.preventDefault();
         globalAbortHandler();
@@ -60,14 +58,14 @@ export function useGlobalKeyboardShortcuts(
       }
 
       // ---- Ctrl+Alt+N: new session ----
-      if (e.key === "n" && e.ctrlKey && e.altKey) {
+      if (e.key === 'n' && e.ctrlKey && e.altKey) {
         if (!activeCwd || !onNewSession) return;
         e.preventDefault();
         onNewSession(activeCwd);
       }
     };
 
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
   }, [activeCwd, onNewSession]);
 }

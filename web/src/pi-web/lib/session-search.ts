@@ -1,5 +1,4 @@
-import type { SessionInfo } from "./types";
-
+import type { SessionInfo } from './types';
 
 export interface SessionSearchResult {
   session: SessionInfo;
@@ -14,4 +13,3 @@ export interface SessionSearchResponse {
   results: SessionSearchResult[];
   truncated: boolean;
 }
-

@@ -73,8 +73,7 @@ export function registerNativeSessionRoutes(
       (discovered ?? []).find((summary) => summary.id === row.native_id) ??
       files?.list().find((summary) => summary.id === row.native_id);
     const discoveredRow = (discovered ?? []).find((summary) => summary.id === row.native_id) as
-      | { cwd?: string; updatedAt?: string; title?: string }
-      | undefined;
+      { cwd?: string; updatedAt?: string; title?: string } | undefined;
     return {
       ref: row.ref,
       title: row.title ?? discoveredRow?.title ?? null,

@@ -274,7 +274,6 @@ export const SessionHistoryResponseSchema = z.object({
   hasMore: z.boolean(),
 });
 
-
 export const RegisterResponseSchema = z.object({
   ...baseResponse,
   op: z.literal('register'),
@@ -462,7 +461,11 @@ export const TerminalActiveResponseSchema = z.object({
   active: z.array(idSchema).max(20),
 });
 const TerminalOutputEventSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('output'), data: z.string().max(65_536), offset: z.number().int().nonnegative() }),
+  z.object({
+    type: z.literal('output'),
+    data: z.string().max(65_536),
+    offset: z.number().int().nonnegative(),
+  }),
   z.object({ type: z.literal('exit'), exitCode: z.number().int() }),
 ]);
 export const TerminalOutputResponseSchema = z.object({

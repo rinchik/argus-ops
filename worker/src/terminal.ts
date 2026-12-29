@@ -90,8 +90,7 @@ export class TerminalManager {
     after = 0,
   ): {
     events: Array<
-      | { type: 'output'; data: string; offset: number }
-      | { type: 'exit'; exitCode: number }
+      { type: 'output'; data: string; offset: number } | { type: 'exit'; exitCode: number }
     >;
     nextOffset: number;
     exited: boolean;
@@ -99,8 +98,7 @@ export class TerminalManager {
     const session = this.sessions.get(id);
     if (!session) return { events: [], nextOffset: after, exited: true };
     const events: Array<
-      | { type: 'output'; data: string; offset: number }
-      | { type: 'exit'; exitCode: number }
+      { type: 'output'; data: string; offset: number } | { type: 'exit'; exitCode: number }
     > = session.chunks
       .filter((chunk) => chunk.offset > after)
       .map((chunk) => ({ type: 'output' as const, data: chunk.data, offset: chunk.offset }));

@@ -1,13 +1,18 @@
-type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+type ThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
-export const SUBAGENT_META_TYPE = "pi-web:subagent";
-export const SUBAGENT_STATUS_TYPE = "pi-web:subagent-status";
-export const SUBAGENT_RESULT_TYPE = "pi-web:subagent-result";
-export const SUBAGENT_CONTROL_TOOL_NAMES = ["Agent", "get_subagent_result", "steer_subagent"] as const;
+export const SUBAGENT_META_TYPE = 'pi-web:subagent';
+export const SUBAGENT_STATUS_TYPE = 'pi-web:subagent-status';
+export const SUBAGENT_RESULT_TYPE = 'pi-web:subagent-result';
+export const SUBAGENT_CONTROL_TOOL_NAMES = [
+  'Agent',
+  'get_subagent_result',
+  'steer_subagent',
+] as const;
 
-export type SubagentStatus = "starting" | "queued" | "running" | "completed" | "failed" | "aborted" | "interrupted";
-export type SubagentScope = "builtin" | "global" | "workspace" | "project";
-export type SubagentWritableScope = Extract<SubagentScope, "global" | "project">;
+export type SubagentStatus =
+  'starting' | 'queued' | 'running' | 'completed' | 'failed' | 'aborted' | 'interrupted';
+export type SubagentScope = 'builtin' | 'global' | 'workspace' | 'project';
+export type SubagentWritableScope = Extract<SubagentScope, 'global' | 'project'>;
 
 export interface SubagentProfile {
   name: string;
@@ -23,9 +28,9 @@ export interface SubagentProfile {
   maxTurns?: number;
   inheritContext: boolean;
   runInBackground: boolean;
-  promptMode: "replace" | "append";
+  promptMode: 'replace' | 'append';
   color?: string;
-  isolation?: "worktree" | "off";
+  isolation?: 'worktree' | 'off';
   persistSession?: boolean;
   enabled: boolean;
   scope: SubagentScope;
@@ -66,7 +71,7 @@ export interface SubagentSessionResources {
 
 export interface SubagentResultMetadata {
   version: 1;
-  status: Exclude<SubagentStatus, "starting" | "running" | "queued" | "interrupted">;
+  status: Exclude<SubagentStatus, 'starting' | 'running' | 'queued' | 'interrupted'>;
   completedAt: string;
   result?: string;
   error?: string;
@@ -75,7 +80,7 @@ export interface SubagentResultMetadata {
 
 export interface SubagentStatusMetadata {
   version: 1;
-  status: Extract<SubagentStatus, "queued" | "running">;
+  status: Extract<SubagentStatus, 'queued' | 'running'>;
 }
 
 export interface SubagentRunInfo {
@@ -96,4 +101,3 @@ export interface SubagentRunInfo {
   worktreeBranch?: string;
   worktreeCleanupError?: string;
 }
-

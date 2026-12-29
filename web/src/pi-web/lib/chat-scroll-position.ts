@@ -16,7 +16,7 @@ export interface ChatScrollAnchorCandidate {
 export function findChatScrollAnchor(
   candidates: ChatScrollAnchorCandidate[],
   viewportTop: number,
-): Pick<Extract<ChatScrollPosition, { atBottom: false }>, "anchorEntryId" | "anchorOffset"> | null {
+): Pick<Extract<ChatScrollPosition, { atBottom: false }>, 'anchorEntryId' | 'anchorOffset'> | null {
   let candidate = candidates[0];
   for (const item of candidates) {
     if (item.top > viewportTop) break;
