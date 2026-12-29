@@ -46,6 +46,7 @@ export interface ExecutionClient {
       | 'media_stage'
       | 'media_read'
       | 'session_history'
+      | 'search_history'
       | 'session_command'
       | 'git_status'
       | 'git_diff'
@@ -73,6 +74,8 @@ export interface ExecutionClient {
     text?: string;
     lines?: number;
     handle?: string;
+    query?: string;
+    maxMatches?: number;
     toHandle?: string;
     content?: string;
     terminalId?: string;

@@ -675,8 +675,18 @@ function toExecutionInput(
       ...(typeof request['leafId'] === 'string' ? { leafId: request['leafId'] } : {}),
     };
   }
-  if (
-    request['op'] === 'session_command' &&
+  if (request['op'] === 'search_history' && typeof request['query'] === 'string') {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'search_history',
+      query: request['query'],
+      ...(typeof request['maxMatches'] === 'number' ? { maxMatches: request['maxMatches'] } : {}),
+    };
+  }
+  if (request['op'] === 'session_command' &&
     typeof request['sessionId'] === 'string' &&
     typeof request['command'] === 'object' &&
     request['command'] !== null

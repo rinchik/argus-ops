@@ -207,6 +207,7 @@ export class NativeEngine implements PiEngine {
       | 'media_stage'
       | 'media_read'
       | 'session_history'
+      | 'search_history'
       | 'generate_title'
       | 'session_command'
       | 'git_status'
@@ -430,6 +431,35 @@ export class NativeEngine implements PiEngine {
       if (error instanceof TaskError && error.code === 'session_not_found') return null;
       throw error;
     }
+  }
+
+  /** Bounded search over all worker-visible native session
+   *  files (P.4e). Returns snippets only, never file bytes. */
+  async searchHistory(
+    query: string,
+    maxMatches = 50,
+  ): Promise<
+    {
+      sessionId: string;
+      entryId: string;
+      role: 'user' | 'assistant';
+      snippet: string;
+      timestamp?: string;
+    }[]
+  > {
+    const response = await this.dispatchAndAwait(
+      'search_history',
+      { query, maxMatches },
+      20_000,
+      false,
+    );
+    return (response['matches'] ?? []) as {
+      sessionId: string;
+      entryId: string;
+      role: 'user' | 'assistant';
+      snippet: string;
+      timestamp?: string;
+    }[];
   }
 
   /** Fork a session in the worker; returns the fork's new id.

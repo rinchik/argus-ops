@@ -15,6 +15,7 @@ import { WorkerArtifactStager } from './artifact-transfer.js';
 import type { PiProcess } from './pi-process.js';
 import { forkSessionFileAt } from './session-fork.js';
 import { archiveSessionFile, discoverSessionRows } from './session-discovery.js';
+import { searchSessionHistory } from './session-search.js';
 import { readSessionHistory } from './session-history.js';
 import { discoverResources } from './resource-service.js';
 import { loadProfileModelCatalog, modelInCatalog } from './profile-models.js';
@@ -213,6 +214,7 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         request.op !== 'media_stage' &&
         request.op !== 'media_read' &&
         request.op !== 'session_history' &&
+        request.op !== 'search_history' &&
         request.op !== 'generate_title' &&
         request.op !== 'session_command'
       ) {
@@ -227,6 +229,7 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         request.op !== 'list_resources' &&
         request.op !== 'list_memory' &&
         request.op !== 'session_history' &&
+        request.op !== 'search_history' &&
         !leaseHeld(request.epoch)
       ) {
         sendJson(res, 403, { error: 'ownership lease not held' });
@@ -290,6 +293,25 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
           epoch: request.epoch,
           op: 'session_history',
           ...history,
+        });
+        return;
+      }
+      if (request.op === 'search_history') {
+        if (!config.piSessionDir) {
+          sendJson(res, 501, { error: 'search_history is not wired in this worker' });
+          return;
+        }
+        const matches = searchSessionHistory(config.piSessionDir, request.query, {
+          ...(request.maxMatches !== undefined ? { maxMatches: request.maxMatches } : {}),
+        });
+        journal.markDone(request.id, sha256Hex(raw));
+        sendJson(res, 200, {
+          protocolVersion: PROTOCOL_VERSION,
+          kind: 'response',
+          id: request.id,
+          epoch: request.epoch,
+          op: 'search_history',
+          matches,
         });
         return;
       }

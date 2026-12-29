@@ -104,6 +104,35 @@ export function registerNativeSessionRoutes(
     return { items: items.map(view), limit, offset };
   });
 
+  /** Bounded content search over all worker-visible native
+   *  sessions (P.4e). Matches map to refs via the catalog;
+   *  unknown session ids are omitted, not guessed. */
+  app.get('/v1/native-sessions/search', async (req, reply) => {
+    const query = new URL(req.url, 'http://localhost').searchParams.get('q') ?? '';
+    if (query.trim().length < 2) {
+      return reply.code(400).send({ error: { code: 'invalid_query', message: 'q is required' } });
+    }
+    if (!options.engine) {
+      return reply
+        .code(503)
+        .send({ error: { code: 'sessions_unavailable', message: 'search needs the worker' } });
+    }
+    try {
+      const matches = await options.engine.searchHistory(query);
+      const byNativeId = new Map(options.store.listNativeSessions({ limit: 1000 }).map((r) => [r.native_id, r]));
+      const results = matches.flatMap((match) => {
+        const row = byNativeId.get(match.sessionId);
+        if (!row) return [];
+        return [{ ref: row.ref, sessionId: match.sessionId, entryId: match.entryId, role: match.role, snippet: match.snippet, ...(match.timestamp ? { timestamp: match.timestamp } : {}) }];
+      });
+      return { results };
+    } catch (error) {
+      return reply.code(502).send({
+        error: { code: 'search_failed', message: error instanceof Error ? error.message : 'search failed' },
+      });
+    }
+  });
+
   app.get('/v1/native-sessions/:ref', (req, reply) => {
     const row = options.store.getNativeSessionByRef((req.params as { ref: string }).ref);
     if (!row)

@@ -691,6 +691,9 @@ export async function fetchSessionEntryThinking(ref: string, entryId: string): P
   return historyEntryText(entry);
 }
 
+/** Server-side bounded search over all worker-visible
+ *  native sessions (P.4e). The previous client scan only
+ *  looked at 20 sessions and one history page each. */
 export async function searchNativeSessions(q: string): Promise<{
   results: Array<{
     session: SessionInfo;
@@ -703,39 +706,34 @@ export async function searchNativeSessions(q: string): Promise<{
   truncated: boolean;
 }> {
   const needle = q.toLowerCase();
-  const sessions = await listNativeSessions();
+  const [data, sessions] = await Promise.all([
+    argusFetch<{
+      results: Array<{
+        ref: string;
+        sessionId: string;
+        entryId: string;
+        role: string;
+        snippet: string;
+      }>;
+    }>(`/v1/native-sessions/search?q=${encodeURIComponent(q)}`),
+    listNativeSessions(1000),
+  ]);
+  const byRef = new Map(sessions.map((session) => [session.id, session]));
   const results: Awaited<ReturnType<typeof searchNativeSessions>>['results'] = [];
-  let truncated = false;
-  for (const session of sessions.slice(0, 20)) {
-    if (results.length >= 30) {
-      truncated = true;
-      break;
-    }
-    let history: HistoryEntryDto[];
-    try {
-      history = (await fetchSessionHistory(session.id)).entries;
-    } catch {
-      continue;
-    }
-    for (const entry of history) {
-      const text = historyEntryText(entry);
-      const idx = text.toLowerCase().indexOf(needle);
-      if (idx < 0) continue;
-      results.push({
-        session,
-        entryId: entry.id,
-        blockIndex: 0,
-        before: text.slice(Math.max(0, idx - 60)),
-        match: text.slice(idx, idx + q.length),
-        after: text.slice(idx + q.length, idx + q.length + 60),
-      });
-      if (results.length >= 30) {
-        truncated = true;
-        break;
-      }
-    }
+  for (const hit of data.results) {
+    const session = byRef.get(hit.ref);
+    if (!session) continue;
+    const idx = hit.snippet.toLowerCase().indexOf(needle);
+    results.push({
+      session,
+      entryId: hit.entryId,
+      blockIndex: 0,
+      before: idx > 0 ? hit.snippet.slice(0, idx) : '',
+      match: idx >= 0 ? hit.snippet.slice(idx, idx + q.length) : hit.snippet,
+      after: idx >= 0 ? hit.snippet.slice(idx + q.length) : '',
+    });
   }
-  return { results, truncated };
+  return { results, truncated: data.results.length >= 50 };
 }
 
 export async function browseNativeDirectories(path?: string): Promise<{

@@ -288,6 +288,12 @@ export const GitCheckoutRequestSchema = z.object({
   branch: z.string().min(1).max(256),
 });
 
+export const SearchHistoryRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('search_history'),
+  query: z.string().min(2).max(200),
+  maxMatches: z.number().int().min(1).max(50).optional(),
+});
 export const GenerateTitleRequestSchema = z.object({
   ...baseRequest,
   op: z.literal('generate_title'),
@@ -330,6 +336,7 @@ export const RunnerRequestSchema = z.discriminatedUnion('op', [
   MediaStageRequestSchema,
   MediaReadRequestSchema,
   SessionHistoryRequestSchema,
+  SearchHistoryRequestSchema,
   GenerateTitleRequestSchema,
   SessionCommandRequestSchema,
   GitStatusRequestSchema,
@@ -367,6 +374,21 @@ const HistoryEntrySchema = z.object({
   details: z.string().max(4000).optional(),
 });
 
+export const SearchHistoryResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('search_history'),
+  matches: z
+    .array(
+      z.object({
+        sessionId: idSchema,
+        entryId: z.string().min(1).max(256),
+        role: z.enum(['user', 'assistant']),
+        snippet: z.string().max(200),
+        timestamp: z.string().max(64).optional(),
+      }),
+    )
+    .max(50),
+});
 export const GenerateTitleResponseSchema = z.object({
   ...baseResponse,
   op: z.literal('generate_title'),
@@ -722,6 +744,7 @@ export const RunnerResponseSchema = z.discriminatedUnion('op', [
   MediaStageResponseSchema,
   MediaReadResponseSchema,
   SessionHistoryResponseSchema,
+  SearchHistoryResponseSchema,
   GenerateTitleResponseSchema,
   SessionCommandResponseSchema,
   GitStatusResponseSchema,
