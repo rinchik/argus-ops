@@ -185,10 +185,7 @@ export class PiRpcProcess implements PiProcess {
   private readonly cursors = new Map<string, number>();
   private stderrTail = '';
   private readyPromise: Promise<void> | null = null;
-  private readonly activeRun = new Map<
-    string,
-    { sessionId: string; epoch: number; cancelling?: boolean }
-  >();
+  private readonly activeRun = new Map<string, { sessionId: string; epoch: number }>(); // runId -> mapping
   private readonly runSessions = new Map<string, string>(); // runId -> last resolved session id
   private gateServer: Server | null = null;
   private readonly gateToken = randomUUID();
@@ -369,8 +366,6 @@ export class PiRpcProcess implements PiProcess {
             while (Date.now() < deadline) {
               if (this.options.ownershipCheck && !this.options.ownershipCheck()) break;
               await new Promise((resolve) => setTimeout(resolve, 250));
-              const run = this.activeRun.get(runId);
-              if (!run || run.cancelling) break;
               const decision = this.options.toolGate!.evaluate(toolCall, runId, epoch);
               if (decision.verdict === 'allow') {
                 res.writeHead(200, { 'content-type': 'application/json' });
@@ -646,6 +641,9 @@ export class PiRpcProcess implements PiProcess {
         if (data.cancelled) throw new Error('new session cancelled');
         await this.refreshActiveSession();
       }
+      if (turn.thinkingLevel) {
+        await this.request({ type: 'set_thinking_level', thinkingLevel: turn.thinkingLevel });
+      }
       if (turn.modelId) {
         const resolved = this.resolveModel(turn.provider, turn.modelId);
         if (!resolved) throw new Error('model cannot be resolved to a provider and model id');
@@ -654,11 +652,6 @@ export class PiRpcProcess implements PiProcess {
           provider: resolved.provider,
           modelId: resolved.modelId,
         });
-      }
-      // Pi can reset the thinking level when changing model. Its RPC
-      // command takes "level", unlike the stored thinkingLevel entry.
-      if (turn.thinkingLevel) {
-        await this.request({ type: 'set_thinking_level', level: turn.thinkingLevel });
       }
       // Verify the session's actual model before any prompt:
       // saved-session models must be allowlisted too.
@@ -751,16 +744,12 @@ export class PiRpcProcess implements PiProcess {
   }
 
   abort(runId: string): void {
-    const run = this.activeRun.get(runId);
-    if (!run || run.cancelling) return;
-    run.cancelling = true;
+    if (!this.activeRun.has(runId)) return;
     // Clear queued steering/follow-up first so nothing starts
     // after the abort, then abort the run itself.
     void this.request({ type: 'clear_queue' }, 2_000)
       .catch(() => undefined)
-      .then(() => {
-        if (this.activeRun.has(runId)) this.send({ type: 'abort' });
-      });
+      .then(() => this.send({ type: 'abort' }));
   }
 
   /** Clear Pi's pending queue for a run (04.9e4). */
