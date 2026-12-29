@@ -583,8 +583,14 @@ export class PiRpcProcess implements PiProcess {
       }
       return null;
     }
-    return this.options.defaultProvider
-      ? { provider: this.options.defaultProvider, modelId }
+    if (this.options.defaultProvider) {
+      return { provider: this.options.defaultProvider, modelId };
+    }
+    // No profile catalog and no default provider: legacy
+    // 'provider/id' encoding is the only remaining signal.
+    const slash = modelId.indexOf('/');
+    return slash > 0
+      ? { provider: modelId.slice(0, slash), modelId: modelId.slice(slash + 1) }
       : null;
   }
 
