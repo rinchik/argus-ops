@@ -77,6 +77,13 @@ function scanDir(
         continue;
       }
       if (!entry.isFile()) continue;
+      // Root manifests describe the profile itself, not a package.
+      if (
+        kind === 'package' &&
+        (entry.name === 'package.json' || entry.name === 'package-lock.json')
+      ) {
+        continue;
+      }
       const bytes = readFileSync(path);
       const isExecutable = (statSync(path).mode & 0o111) !== 0;
       const hasShebang = bytes.subarray(0, 2).toString('utf8') === '#!';
@@ -125,9 +132,12 @@ function configuredPackages(globalDir: string): DiscoveredResource[] {
     return [];
   }
   return packages.map((entry) => {
+    const bare = entry.replace(/^[a-z][a-z0-9+.-]*:/, '');
     const installed =
-      existsSync(join(globalDir, 'npm', entry.replace(/^[a-z]+:/, '').replace(/^@[^/]+\//, ''))) ||
+      existsSync(join(globalDir, 'npm', 'node_modules', bare)) ||
+      existsSync(join(globalDir, 'npm', bare)) ||
       existsSync(join(globalDir, 'git', entry)) ||
+      existsSync(join(globalDir, 'git', bare.replace(/[^a-zA-Z0-9._-]/g, '_'))) ||
       existsSync(isAbsolute(entry) ? entry : resolve(globalDir, entry));
     return {
       kind: 'package' as const,
