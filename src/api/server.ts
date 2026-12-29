@@ -846,6 +846,44 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
         },
       });
     }
+    // Resolve uploaded attachment ids to stored refs; unknown
+    // or missing ids fail the request before any task is created.
+    // Shared by the native and legacy dispatch paths.
+    const resolveAttachments = ():
+      | { id: string; filename: string; mimeType: string; sizeBytes: number }[]
+      | undefined => {
+      if (!parsed.data.attachmentIds?.length) return undefined;
+      if (!options.mediaStore) return undefined; // caller maps to 503
+      const resolved: { id: string; filename: string; mimeType: string; sizeBytes: number }[] = [];
+      for (const id of parsed.data.attachmentIds) {
+        const row = options.store.getAttachment(id);
+        const read = row ? options.mediaStore.read(id) : null;
+        if (!row || !read) {
+          throw new Error(`unknown_attachment:${id}`);
+        }
+        resolved.push({
+          id: row.id,
+          filename: row.filename,
+          mimeType: row.mime_type,
+          sizeBytes: row.size_bytes,
+        });
+      }
+      return resolved;
+    };
+    let attachments: ReturnType<typeof resolveAttachments>;
+    try {
+      attachments = resolveAttachments();
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith('unknown_attachment:')) {
+        return reply.code(400).send({
+          error: { code: 'unknown_attachment', message: `attachment ${error.message.slice(18)} not found` },
+        });
+      }
+      throw error;
+    }
+    if (parsed.data.attachmentIds?.length && !options.mediaStore) {
+      return reply.code(503).send(webIngestUnavailable());
+    }
     // Native dispatch (task 05.2): bind the turn to a mapped
     // native session with idempotency; 1.x path is untouched
     // when no nativeSessionRef is supplied.
@@ -864,6 +902,7 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
           model: parsed.data.model,
           thinking: parsed.data.thinking,
           conversationId: parsed.data.conversationId,
+          ...(attachments ? { attachments } : {}),
         });
         return reply.code(result.idempotent ? 200 : 201).send(result);
       } catch (error) {
@@ -873,29 +912,6 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
             .send({ error: { code: 'dispatch_rejected', message: error.message } });
         }
         throw error;
-      }
-    }
-    // Phase 10: resolve uploaded attachment ids to stored refs; unknown
-    // or missing ids fail the request before any task is created.
-    let attachments:
-      { id: string; filename: string; mimeType: string; sizeBytes: number }[] | undefined;
-    if (parsed.data.attachmentIds?.length) {
-      if (!options.mediaStore) return reply.code(503).send(webIngestUnavailable());
-      attachments = [];
-      for (const id of parsed.data.attachmentIds) {
-        const row = options.store.getAttachment(id);
-        const read = row ? options.mediaStore.read(id) : null;
-        if (!row || !read) {
-          return reply.code(400).send({
-            error: { code: 'unknown_attachment', message: `attachment ${id} not found` },
-          });
-        }
-        attachments.push({
-          id: row.id,
-          filename: row.filename,
-          mimeType: row.mime_type,
-          sizeBytes: row.size_bytes,
-        });
       }
     }
     let conversationId: string | null = null;

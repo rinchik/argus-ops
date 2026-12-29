@@ -44,6 +44,7 @@ export class NativeDispatch {
     model?: string;
     thinking?: string;
     conversationId?: string;
+    attachments?: readonly { id: string; filename: string; mimeType: string; sizeBytes: number }[];
   }): Promise<{ taskId: string; idempotent: boolean; nativeSessionId: string }> {
     if (!this.options.runnerConnected()) {
       throw new DispatchError(503, 'runner is offline');
@@ -77,6 +78,7 @@ export class NativeDispatch {
       piSessionId: session.native_id,
       model: input.model ?? null,
       thinkingLevel: input.thinking ?? null,
+      ...(input.attachments ? { attachments: input.attachments } : {}),
     });
     if (!result.task || result.rejection) {
       throw new DispatchError(503, result.rejection ?? 'submission rejected');

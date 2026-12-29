@@ -676,6 +676,20 @@ export class TaskManager {
           data: read.data.toString('base64'),
           mimeType: read.mimeType,
         });
+      } else if (this.opts.native) {
+        // Native turns run in the worker, which cannot see the
+        // control-plane workdir. Small text attachments are
+        // inlined into the prompt; binary/oversized ones fail
+        // honestly instead of pointing at an unreachable path.
+        if (read.data.length > 20_000 || read.data.includes(0)) {
+          return {
+            prompt: task.prompt,
+            error: `attachment ${row.filename} is binary or over 20KB; native turns accept images or small text files`,
+          };
+        }
+        fileNotes.push(
+          `--- attached file: ${sanitizeFilename(row.filename)} (${read.mimeType}, ${read.data.length} bytes) ---\n${read.data.toString('utf8')}`,
+        );
       } else {
         if (!this.opts.workdir) {
           return {
@@ -710,7 +724,9 @@ export class TaskManager {
     let prompt =
       task.prompt.trim().length > 0 ? task.prompt : 'Please inspect the attached file(s).';
     if (fileNotes.length > 0) {
-      prompt += `\n\nAttached files (inspect with read/bash; do not execute):\n${fileNotes.join('\n')}`;
+      prompt += this.opts.native
+        ? `\n\nAttached file contents:\n${fileNotes.join('\n')}`
+        : `\n\nAttached files (inspect with read/bash; do not execute):\n${fileNotes.join('\n')}`;
     }
     return { prompt, ...(images.length > 0 ? { images } : {}) };
   }

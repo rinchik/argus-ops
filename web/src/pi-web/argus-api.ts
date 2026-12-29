@@ -325,6 +325,7 @@ export async function submitNativeTask(input: {
   model?: string;
   thinking?: string;
   idempotencyKey?: string;
+  attachmentIds?: string[];
 }): Promise<{ taskId: string; idempotent: boolean; nativeSessionId: string }> {
   return argusFetch('/v1/tasks', {
     method: 'POST',
