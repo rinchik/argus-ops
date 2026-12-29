@@ -666,7 +666,17 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
             return;
           }
           if (request.modelId) {
-            const candidates = [request.modelId, `${request.provider ?? ''}/${request.modelId}`];
+            // Legacy encoding: 'provider/id' where id itself may
+            // contain '/'; accept the full string or the suffix
+            // after the first slash.
+            const suffix = request.modelId.includes('/')
+              ? request.modelId.slice(request.modelId.indexOf('/') + 1)
+              : request.modelId;
+            const candidates = [
+              request.modelId,
+              suffix,
+              `${request.provider ?? ''}/${request.modelId}`,
+            ];
             if (!candidates.some((c) => c && config.modelAllowlist!.includes(c))) {
               sendJson(res, 403, { error: 'model is not in the local allowlist' });
               return;

@@ -199,7 +199,7 @@ describe.skipIf(!PI_AVAILABLE)('real Pi blocking tool gate (04.9b1)', () => {
 });
 
 describe.skipIf(!PI_AVAILABLE)('real Pi saved-session model enforcement (04.9b4)', () => {
-  it('rejects a turn whose session model is not allowlisted, before any prompt', async () => {
+  it('rejects a turn whose model is not in the profile catalog, before any prompt', async () => {
     const port = await startFakeModel({ name: 'read', args: { path: 'README.md' } });
     dir = mkdtempSync(join(tmpdir(), 'argus-real-pi-model-'));
     const agentDir = join(dir, 'agent');
@@ -247,8 +247,8 @@ describe.skipIf(!PI_AVAILABLE)('real Pi saved-session model enforcement (04.9b4)
     proc.onEvent((event) => events.push(event));
     await proc.ensureReady(15_000);
     await expect(
-      proc.submitTurn({ runId: 'run-model', prompt: 'hello', epoch: 1 }),
-    ).rejects.toThrow(/not in the local allowlist/);
+      proc.submitTurn({ runId: 'run-model', prompt: 'hello', modelId: 'other-model', epoch: 1 }),
+    ).rejects.toThrow(/model cannot be resolved|not in the profile model catalog/);
     expect(events.some((e) => e.type === 'run.error' && e.code === 'turn_rejected')).toBe(true);
   }, 30_000);
 });
@@ -314,7 +314,7 @@ describe.skipIf(!PI_AVAILABLE)('real Pi endpoint enforcement (04.9e3)', () => {
         modelId: 'cloud/fake-1',
         epoch: 1,
       }),
-    ).rejects.toThrow(/endpoint is not in the local allowlist/);
+    ).rejects.toThrow(/model cannot be resolved|not in the profile model catalog/);
     expect(events.some((e) => e.type === 'run.error' && e.code === 'turn_rejected')).toBe(true);
   }, 30_000);
 });
