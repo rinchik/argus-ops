@@ -47,6 +47,7 @@ import {
   ArgusApiError,
   cancelNativeTask,
   createNativeSession,
+  fetchActiveTask,
   fetchAgentState,
   getSessionData,
   listNativeModels,
@@ -464,6 +465,10 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const defaultThinkingLevelRef = useRef<ConcreteThinkingLevel | null>(null);
   const promptRunIdRef = useRef(0);
   const activeTaskIdRef = useRef<string | null>(null);
+  // Stop pressed before the submit acknowledgment arrived: the
+  // intent is honoured as soon as the accepted task id lands,
+  // instead of aborting the shared Pi process blindly.
+  const abortRequestedRef = useRef(false);
   const optimisticUserMessageKeyRef = useRef<string | null>(null);
   const modelSwitchPendingRef = useRef(false);
   const draftKeyAliasesRef = useRef(new Map<string, string>());
@@ -633,6 +638,44 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
             d = await getSessionData(sid);
           } catch (error) {
             if (error instanceof ArgusApiError && error.status === 404) {
+              // A first turn can be queued/running before Pi
+              // flushes the session file: a 404 then is not a
+              // missing session. Attach to the matching active
+              // task and retry history instead of showing recovery.
+              let activeTask: Awaited<ReturnType<typeof fetchActiveTask>> | null = null;
+              let activeTaskMissing = false;
+              try {
+                activeTask = await fetchActiveTask(sid);
+              } catch (activeError) {
+                activeTaskMissing =
+                  activeError instanceof ArgusApiError && activeError.status === 404;
+              }
+              if (activeTask?.busy && activeTask.task) {
+                setSessionUnavailable(false);
+                setError(null);
+                setLoading(false);
+                activeTaskIdRef.current = activeTask.task.id;
+                agentRunningRef.current = true;
+                setAgentRunning(true);
+                eventConnectionRef.current?.maintain(sid, activeTask.task.id);
+                setTimeout(() => {
+                  if (sessionIdRef.current === sid)
+                    void loadSession(sid, false, true, { force: true });
+                }, 1200);
+                return null;
+              }
+              if (!activeTaskMissing && activeTask === null) {
+                // Temporary history failure (network/5xx on the
+                // busy read): retry instead of declaring absence.
+                setSessionUnavailable(false);
+                setError('History is temporarily unavailable. Retrying…');
+                setLoading(false);
+                setTimeout(() => {
+                  if (sessionIdRef.current === sid)
+                    void loadSession(sid, false, true, { force: true });
+                }, 1500);
+                return null;
+              }
               // Mapped ref with no native file: show recovery
               // instead of a silent empty chat that still
               // accepts model/prompt commands.
@@ -1811,6 +1854,20 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           });
           activeTaskIdRef.current = submitted?.taskId ?? null;
           maintainEventsConnected(sid, submitted?.taskId);
+          if (abortRequestedRef.current) {
+            abortRequestedRef.current = false;
+            if (submitted?.taskId) {
+              void cancelNativeTask(submitted.taskId).catch((cancelError) => {
+                addNotice({
+                  type: 'error',
+                  message:
+                    cancelError instanceof Error
+                      ? `Stop failed: ${cancelError.message}`
+                      : 'Stop failed',
+                });
+              });
+            }
+          }
           promoteNewSession(1, message);
         } else if (session) {
           sentSessionId = session.id;
@@ -1826,6 +1883,20 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           });
           activeTaskIdRef.current = submitted?.taskId ?? null;
           maintainEventsConnected(session.id, submitted?.taskId);
+          if (abortRequestedRef.current) {
+            abortRequestedRef.current = false;
+            if (submitted?.taskId) {
+              void cancelNativeTask(submitted.taskId).catch((cancelError) => {
+                addNotice({
+                  type: 'error',
+                  message:
+                    cancelError instanceof Error
+                      ? `Stop failed: ${cancelError.message}`
+                      : 'Stop failed',
+                });
+              });
+            }
+          }
         } else {
           throw new Error('No active session for the prompt');
         }
@@ -1940,26 +2011,58 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       }
       return;
     }
-    // Stop is scoped to the accepted task: cancelling it
-    // aborts only that run (queued tasks are dequeued, not
-    // turned into prompts). Session-level abort is only a
-    // fallback when no task was accepted for this send.
-    const taskId = activeTaskIdRef.current;
+    // Stop is scoped to the accepted task: cancelling it aborts
+    // only that run (queued tasks are dequeued, not turned into
+    // prompts). Session-level abort is only a last resort when no
+    // task can be identified at all.
+    let taskId = activeTaskIdRef.current;
+    if (!taskId) {
+      // After a refresh the in-memory task id is gone; restore it
+      // from the server before deciding how to stop.
+      try {
+        const active = await fetchActiveTask(sid);
+        if (active.busy && active.task?.id) {
+          taskId = active.task.id;
+          activeTaskIdRef.current = taskId;
+        }
+      } catch {
+        // Fall through to the pending-intent / fallback logic.
+      }
+    }
     if (taskId) {
       try {
         await cancelNativeTask(taskId);
+        activeTaskIdRef.current = null;
         return;
       } catch (e) {
+        // Already terminal (409): the run is settled; reconcile
+        // instead of reporting a failure or aborting another run.
+        if (e instanceof ArgusApiError && e.status === 409) {
+          activeTaskIdRef.current = null;
+          void reconcileAgentState(sid);
+          return;
+        }
         console.error('Failed to cancel task:', e);
+        addNotice({
+          type: 'error',
+          message: e instanceof Error ? `Stop failed: ${e.message}` : 'Stop failed',
+        });
         return;
       }
+    }
+    if (rpcPromptPendingRef.current || agentRunningRef.current) {
+      // Submit acknowledgment has not landed yet: remember the
+      // intent; handleSend cancels the accepted task as soon as
+      // its id arrives. Never abort the shared process blindly.
+      abortRequestedRef.current = true;
+      return;
     }
     try {
       await sendAgentCommand(sid, { type: 'abort' });
     } catch (e) {
       console.error('Failed to abort:', e);
     }
-  }, []);
+  }, [addNotice, reconcileAgentState]);
 
   const handleFork = useCallback(
     async (entryId: string) => {
@@ -2621,8 +2724,13 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       loadSession(session.id, !cached, true, { force: true }).then((loadedAgentState) => {
         const agentState = loadedAgentState as {
           running: boolean;
+          taskId?: string;
           state?: AgentStateResponse;
         } | null;
+        if (agentState?.taskId) {
+          activeTaskIdRef.current = agentState.taskId;
+          maintainEventsConnected(session.id, agentState.taskId);
+        }
         if (agentState?.running) {
           loadTools(session.id);
           if (agentState.state?.isStreaming || agentState.state?.isPromptRunning) {

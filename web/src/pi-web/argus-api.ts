@@ -22,10 +22,18 @@ export class ArgusApiError extends Error {
 }
 
 export async function argusFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
-    ...init,
-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
-  });
+  // Only send a JSON content type when there is a body: Fastify
+  // rejects a bodyless request declared as application/json
+  // (FST_ERR_CTP_EMPTY_JSON_BODY) before the handler, which made
+  // Stop return 500. Bodyless POSTs (e.g. task cancel) must go
+  // out without the header.
+  const headers: Record<string, string> = {
+    ...((init?.headers as Record<string, string> | undefined) ?? {}),
+  };
+  if (init?.body !== undefined && !('Content-Type' in headers) && !('content-type' in headers)) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const res = await fetch(path, { ...init, headers });
   const body = (await res.json().catch(() => ({}))) as {
     error?: { code?: string; message?: string };
   } & T;
@@ -472,8 +480,24 @@ export async function setTitleModel(model: string): Promise<void> {
   });
 }
 
+export interface ActiveTaskDto {
+  busy: boolean;
+  task: {
+    id: string;
+    status?: string;
+    model?: string | null;
+    provider?: string | null;
+    thinkingLevel?: string | null;
+  } | null;
+}
+
+export async function fetchActiveTask(ref: string): Promise<ActiveTaskDto> {
+  return argusFetch<ActiveTaskDto>(`/v1/native-sessions/${encodeURIComponent(ref)}/active-task`);
+}
+
 export interface AgentStateDto {
   running: boolean;
+  taskId?: string;
   state?: {
     model?: { provider: string; id: string };
     thinkingLevel?: string;
@@ -493,7 +517,12 @@ export interface AgentStateDto {
 export async function fetchAgentState(ref: string): Promise<AgentStateDto> {
   const active = await argusFetch<{
     busy: boolean;
-    task: { model?: string | null; provider?: string | null; thinkingLevel?: string | null } | null;
+    task: {
+      id?: string;
+      model?: string | null;
+      provider?: string | null;
+      thinkingLevel?: string | null;
+    } | null;
   }>(`/v1/native-sessions/${encodeURIComponent(ref)}/active-task`);
   let model: { provider: string; id: string } | undefined;
   let thinkingLevel: string | undefined;
@@ -513,6 +542,7 @@ export async function fetchAgentState(ref: string): Promise<AgentStateDto> {
   }
   return {
     running: active.busy,
+    ...(active.task?.id ? { taskId: active.task.id } : {}),
     state: {
       ...(model ? { model } : {}),
       ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
