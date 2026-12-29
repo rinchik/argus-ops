@@ -154,6 +154,14 @@ export class PiRpcProcess implements PiProcess {
   private readonly gateToken = randomUUID();
   /** Cwd the current child was spawned with (new_session restarts). */
   private spawnCwd: string;
+  /** Session Pi currently has active, verified via get_state.
+   *  Pi 1.12 allocates an id and prospective file path on
+   *  new_session but writes the file only after a message
+   *  exists, so a file-less id is legitimate only while it is
+   *  this exact active session. */
+  private activeSessionId: string | null = null;
+  /** True when the active session has no file yet (first turn pending). */
+  private activeSessionUnsaved = false;
 
   constructor(private readonly options: PiRpcOptions) {
     this.spawnCwd = options.cwd;
@@ -427,10 +435,12 @@ export class PiRpcProcess implements PiProcess {
       child.on('exit', () => {
         this.child = null;
         this.readyPromise = null;
+        this.activeSessionId = null;
+        this.activeSessionUnsaved = false;
         this.handleExit();
         for (const listener of this.exitListeners) listener();
       });
-      await this.request({ type: 'get_state' }, timeoutMs);
+      await this.refreshActiveSession(timeoutMs);
     })();
     return this.readyPromise;
   }
@@ -491,6 +501,28 @@ export class PiRpcProcess implements PiProcess {
     return resolveSessionFile(this.options.sessionDir, sessionId);
   }
 
+  /** Record Pi's currently active session from get_state.
+   *  Unsaved means Pi reports the id but no session file
+   *  exists for it yet (first turn not flushed). */
+  private async refreshActiveSession(timeoutMs = 10_000): Promise<string | null> {
+    const state = await this.request<{ sessionId?: string }>({ type: 'get_state' }, timeoutMs);
+    if (typeof state.sessionId === 'string' && state.sessionId) {
+      this.activeSessionId = state.sessionId;
+      this.activeSessionUnsaved = this.sessionFileFor(state.sessionId) === null;
+      return state.sessionId;
+    }
+    this.activeSessionId = null;
+    this.activeSessionUnsaved = false;
+    return null;
+  }
+
+  /** True when sessionId is the worker's verified active unsaved
+   *  session and Pi still reports it on a fresh get_state. */
+  private async isActiveUnsavedSession(sessionId: string): Promise<boolean> {
+    if (!this.activeSessionUnsaved || this.activeSessionId !== sessionId) return false;
+    return (await this.refreshActiveSession()) === sessionId;
+  }
+
   async submitTurn(turn: WorkerTurn): Promise<SubmitOutcome> {
     if (!this.child) throw new Error('pi process is not running');
     if (this.activeRun.size > 0) throw new Error('a pi turn is already active');
@@ -519,14 +551,24 @@ export class PiRpcProcess implements PiProcess {
             sessionPath: file,
           });
           if (data.cancelled) throw new Error('session switch cancelled');
+          this.activeSessionId = turn.sessionId;
+          this.activeSessionUnsaved = false;
+        } else if (await this.isActiveUnsavedSession(turn.sessionId)) {
+          // First turn on a just-created session: Pi has no
+          // file yet, but this id is its verified active
+          // session, so prompt directly — Pi flushes the
+          // file on the first message. Never substitute
+          // another session's context.
         } else {
-          // A requested session id that resolves to no file is
-          // a rejection, never a silent new session (09.1a4).
+          // A requested session id that resolves to no file and
+          // is not the active unsaved session is a rejection,
+          // never a silent new session (09.1a4).
           throw new Error('requested session not found');
         }
       } else {
         const data = await this.request<{ cancelled?: boolean }>({ type: 'new_session' });
         if (data.cancelled) throw new Error('new session cancelled');
+        await this.refreshActiveSession();
       }
       if (turn.thinkingLevel) {
         await this.request({ type: 'set_thinking_level', thinkingLevel: turn.thinkingLevel });
@@ -550,6 +592,9 @@ export class PiRpcProcess implements PiProcess {
       if (state.sessionId) {
         this.runSessions.set(turn.runId, state.sessionId);
         this.activeRun.set(turn.runId, { sessionId: state.sessionId, epoch: turn.epoch });
+        this.activeSessionId = state.sessionId;
+        // Still unsaved until the prompt below flushes the file.
+        this.activeSessionUnsaved = this.sessionFileFor(state.sessionId) === null;
       }
       // Fail closed: the profile catalog (when readable) is
       // authoritative; the legacy env allowlist applies only
@@ -660,23 +705,30 @@ export class PiRpcProcess implements PiProcess {
     if (!this.child) throw new Error('pi process is not running');
     const data = await this.request<{ cancelled?: boolean }>({ type: 'new_session' });
     if (data.cancelled) throw new Error('new session cancelled');
-    const state = await this.request<{ sessionId?: string }>({ type: 'get_state' });
-    if (!state.sessionId) throw new Error('pi did not report a session id');
-    return { sessionId: state.sessionId };
+    const sessionId = await this.refreshActiveSession();
+    if (!sessionId) throw new Error('pi did not report a session id');
+    return { sessionId };
   }
 
-  /** Switch the Pi process to a stored session file (no-op for
-   *  unresolvable / not-yet-created ids, which keep the current
-   *  session). */
+  /** Switch the Pi process to a stored session file. A file-less
+   *  id is accepted only when it is the verified active unsaved
+   *  session; anything else rejects instead of silently acting
+   *  on whatever session Pi currently has loaded. */
   private async switchToSession(sessionId: string): Promise<void> {
     if (!sessionId || sessionId === 'pending') return;
     const file = this.sessionFileFor(sessionId);
-    if (!file) return;
-    const data = await this.request<{ cancelled?: boolean }>({
-      type: 'switch_session',
-      sessionPath: file,
-    });
-    if (data.cancelled) throw new Error('session switch cancelled');
+    if (file) {
+      const data = await this.request<{ cancelled?: boolean }>({
+        type: 'switch_session',
+        sessionPath: file,
+      });
+      if (data.cancelled) throw new Error('session switch cancelled');
+      this.activeSessionId = sessionId;
+      this.activeSessionUnsaved = false;
+      return;
+    }
+    if (await this.isActiveUnsavedSession(sessionId)) return;
+    throw new Error('requested session not found');
   }
 
   /** Named session commands mapped onto Pi RPC. Unknown or
@@ -920,6 +972,8 @@ export class PiRpcProcess implements PiProcess {
   /** Stop the child and resolve when it has exited (for cwd
    *  restarts and reload, which must not race a live process). */
   async stopAndWait(): Promise<void> {
+    this.activeSessionId = null;
+    this.activeSessionUnsaved = false;
     this.gateServer?.close();
     this.gateServer = null;
     const child = this.child;

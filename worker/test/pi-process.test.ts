@@ -74,6 +74,77 @@ describe('PiRpcProcess (04.1)', () => {
     expect(events.some((e) => e.type === 'run.started')).toBe(false);
   });
 
+  it('accepts the first turn on the verified active unsaved session, rejects other file-less ids', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-pi-rpc-unsaved-'));
+    proc = new PiRpcProcess({
+      piExecutable: process.execPath,
+      argsPrefix: [FAKE_PI],
+      agentDir: join(dir, 'agent'),
+      sessionDir: join(dir, 'sessions'),
+      cwd: dir,
+      homeDir: join(dir, 'home'),
+    });
+    const events: RunEvent[] = [];
+    proc.onEvent((event) => events.push(event));
+    await proc.ensureReady(5_000);
+    // No file exists for the active session (fake Pi writes none);
+    // the first turn on the active id must still be accepted.
+    const outcome = await proc.submitTurn({
+      runId: 'run-first',
+      sessionId: 'synthetic-session-1',
+      prompt: 'first turn',
+      epoch: 1,
+    });
+    expect(outcome.sessionId).toBe('synthetic-session-1');
+    expect(events.some((e) => e.type === 'run.started')).toBe(true);
+    // Wait for the fake Pi's agent_settled before the next turn.
+    const deadline = Date.now() + 2_000;
+    while (!events.some((e) => e.type === 'run.done') && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(events.some((e) => e.type === 'run.done')).toBe(true);
+    // A different file-less id is not the active session: reject,
+    // never apply the turn to the active session's context.
+    await expect(
+      proc.submitTurn({
+        runId: 'run-foreign',
+        sessionId: 'some-other-unsaved-id',
+        prompt: 'hello',
+        epoch: 1,
+      }),
+    ).rejects.toThrow('requested session not found');
+    // Session commands on the active unsaved id work; on an
+    // unknown id they reject instead of hitting the wrong session.
+    await expect(
+      proc.sessionCommand!('synthetic-session-1', { type: 'get_state' }),
+    ).resolves.toMatchObject({ sessionId: 'synthetic-session-1' });
+    await expect(
+      proc.sessionCommand!('some-other-unsaved-id', { type: 'get_state' }),
+    ).rejects.toThrow('requested session not found');
+  });
+
+  it('newSession returns the verified active id for the first turn', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-pi-rpc-new-session-'));
+    proc = new PiRpcProcess({
+      piExecutable: process.execPath,
+      argsPrefix: [FAKE_PI],
+      agentDir: join(dir, 'agent'),
+      sessionDir: join(dir, 'sessions'),
+      cwd: dir,
+      homeDir: join(dir, 'home'),
+    });
+    await proc.ensureReady(5_000);
+    const created = await proc.newSession();
+    expect(created.sessionId).toBe('synthetic-session-1');
+    const outcome = await proc.submitTurn({
+      runId: 'run-after-create',
+      sessionId: created.sessionId,
+      prompt: 'hello after create',
+      epoch: 1,
+    });
+    expect(outcome.sessionId).toBe('synthetic-session-1');
+  });
+
   it('abort settles the run', async () => {
     dir = mkdtempSync(join(tmpdir(), 'argus-pi-rpc-'));
     proc = new PiRpcProcess({
