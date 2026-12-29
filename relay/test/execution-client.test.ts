@@ -72,30 +72,42 @@ describe('execution client + projection (03.5)', () => {
     void ca;
   });
 
-  it('drops reasoning and withholds split deltas until commit', () => {
+  it('drops reasoning but streams live deltas immediately', () => {
     const projector = new EventProjector();
     expect(projector.push('run-1', { type: 'run.reasoning', text: 'secret thought' })).toEqual([]);
-    expect(projector.push('run-1', { type: 'run.delta', text: 'part-one-' })).toEqual([]);
-    const committed = projector.push('run-1', { type: 'run.done' });
-    expect(committed).toEqual([{ type: 'run.delta', text: 'part-one-' }, { type: 'run.done' }]);
+    expect(projector.push('run-1', { type: 'run.delta', text: 'part-one-' })).toEqual([
+      { type: 'run.delta', text: 'part-one-' },
+    ]);
+    expect(projector.push('run-1', { type: 'run.thinking', text: 'hmm' })).toEqual([
+      { type: 'run.thinking', text: 'hmm' },
+    ]);
+    expect(projector.push('run-1', { type: 'run.done' })).toEqual([{ type: 'run.done' }]);
   });
 
-  it('withholds the buffered tail on stop', () => {
+  it('passes through tool and extension events live', () => {
     const projector = new EventProjector();
-    projector.push('run-1', { type: 'run.delta', text: 'uncommitted' });
-    projector.stop();
-    expect(projector.push('run-1', { type: 'run.done' })).toEqual([{ type: 'run.done' }]);
+    expect(
+      projector.push('run-1', {
+        type: 'run.tool',
+        toolCallId: 'tc-1',
+        name: 'read',
+        status: 'started',
+        args: { path: 'a.txt' },
+      }),
+    ).toHaveLength(1);
+    expect(
+      projector.push('run-1', { type: 'run.extension_ui', request: { id: 'd1', method: 'confirm' } }),
+    ).toHaveLength(1);
+    expect(projector.push('run-1', { type: 'unknown.event' })).toEqual([]);
   });
 });
 
 describe('per-run projection isolation', () => {
-  it('keeps one run tail out of another run stream', () => {
+  it('delivers each run events independently', () => {
     const projector = new EventProjector();
-    projector.push('run-a', { type: 'run.delta', text: 'A-' });
-    expect(projector.push('run-b', { type: 'run.done' })).toEqual([{ type: 'run.done' }]);
-    expect(projector.push('run-a', { type: 'run.done' })).toEqual([
+    expect(projector.push('run-a', { type: 'run.delta', text: 'A-' })).toEqual([
       { type: 'run.delta', text: 'A-' },
-      { type: 'run.done' },
     ]);
+    expect(projector.push('run-b', { type: 'run.done' })).toEqual([{ type: 'run.done' }]);
   });
 });

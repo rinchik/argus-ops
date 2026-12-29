@@ -32,8 +32,13 @@ describe('PiRpcProcess (04.1)', () => {
     await proc.ensureReady(5_000);
     proc.submitTurn({ runId: 'run-1', prompt: 'hello pi', epoch: 1 });
     await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(events.map((event) => event.type)).toEqual(['run.started', 'run.delta', 'run.done']);
-    expect(events.map((event) => event.cursor)).toEqual([1, 2, 3]);
+    expect(events.map((event) => event.type)).toEqual([
+      'run.started',
+      'run.delta',
+      'run.thinking',
+      'run.done',
+    ]);
+    expect(events.map((event) => event.cursor)).toEqual([1, 2, 3, 4]);
     expect(events.every((event) => event.epoch === 1)).toBe(true);
     const delta = events[1];
     expect(delta?.type).toBe('run.delta');
@@ -118,7 +123,7 @@ describe('PiRpcProcess (04.1)', () => {
 });
 
 describe('PiRpcProcess single turn and deltas (04.9b3)', () => {
-  it('rejects a second turn while one is active and hides thinking deltas', async () => {
+  it('rejects a second turn while one is active and streams thinking separately', async () => {
     dir = mkdtempSync(join(tmpdir(), 'argus-pi-rpc-'));
     proc = new PiRpcProcess({
       piExecutable: process.execPath,
@@ -139,6 +144,10 @@ describe('PiRpcProcess single turn and deltas (04.9b3)', () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
     const deltas = events.filter((e) => e.type === 'run.delta');
     expect(deltas.every((e) => e.type !== 'run.delta' || !e.text.includes('secret thought'))).toBe(
+      true,
+    );
+    // Thinking streams live as run.thinking, never as task output.
+    expect(events.some((e) => e.type === 'run.thinking' && e.text.includes('secret thought'))).toBe(
       true,
     );
     expect(events.at(-1)?.type).toBe('run.done');

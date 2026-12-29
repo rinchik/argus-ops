@@ -555,6 +555,47 @@ export const RunToolEventSchema = z.object({
   toolCallId: idSchema,
   name: idSchema,
   status: z.enum(['started', 'completed', 'failed']),
+  /** Tool arguments as parsed by Pi (live browser display only). */
+  args: z.unknown().optional(),
+  /** Tool result payload on completion (live browser display only). */
+  result: z.unknown().optional(),
+});
+
+/** Live thinking stream. Delivered to the browser only; never
+ *  persisted as task output or execution events. */
+export const RunThinkingEventSchema = z.object({
+  ...baseEvent,
+  type: z.literal('run.thinking'),
+  text: z.string().min(1).max(LIMITS.maxPromptChars),
+  contentIndex: z.number().int().min(0).optional(),
+});
+
+/** Streaming tool-call argument construction (live only). */
+export const RunToolcallEventSchema = z.object({
+  ...baseEvent,
+  type: z.literal('run.toolcall'),
+  toolCallId: idSchema,
+  toolName: idSchema,
+  phase: z.enum(['start', 'delta', 'end']),
+  delta: z.string().max(LIMITS.maxPromptChars).optional(),
+  args: z.unknown().optional(),
+  contentIndex: z.number().int().min(0).optional(),
+});
+
+/** Incremental tool progress (live only). */
+export const RunToolUpdateEventSchema = z.object({
+  ...baseEvent,
+  type: z.literal('run.tool_update'),
+  toolCallId: idSchema,
+  toolName: idSchema,
+  partialResult: z.unknown().optional(),
+});
+
+/** Extension UI dialog request forwarded for the browser to answer. */
+export const RunExtensionUiEventSchema = z.object({
+  ...baseEvent,
+  type: z.literal('run.extension_ui'),
+  request: z.record(z.string(), z.unknown()),
 });
 
 export const RunDoneEventSchema = z.object({
@@ -574,6 +615,10 @@ export const RunEventSchema = z.discriminatedUnion('type', [
   RunStartedEventSchema,
   RunDeltaEventSchema,
   RunToolEventSchema,
+  RunThinkingEventSchema,
+  RunToolcallEventSchema,
+  RunToolUpdateEventSchema,
+  RunExtensionUiEventSchema,
   RunDoneEventSchema,
   RunErrorEventSchema,
 ]);

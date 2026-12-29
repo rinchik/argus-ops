@@ -58,6 +58,21 @@ export interface PiRpcOptions {
 
 const MAX_STDERR_BYTES = 64 * 1024;
 
+/** Cap tool results forwarded for live display; the session file
+ *  remains the full record. */
+function boundedToolResult(result: unknown): unknown {
+  if (result === undefined) return undefined;
+  try {
+    const text = JSON.stringify(result);
+    if (text !== undefined && text.length > 64_000) {
+      return { truncated: true, preview: text.slice(0, 64_000) };
+    }
+  } catch {
+    return { truncated: true, preview: String(result).slice(0, 64_000) };
+  }
+  return result;
+}
+
 export interface PiToolCall {
   readonly toolCallId: string;
   readonly name: string;
@@ -603,10 +618,19 @@ export class PiRpcProcess implements PiProcess {
       success?: boolean;
       data?: unknown;
       error?: string;
-      assistantMessageEvent?: { type?: string; delta?: string };
+      assistantMessageEvent?: {
+        type?: string;
+        delta?: string;
+        id?: string;
+        toolName?: string;
+        args?: unknown;
+        contentIndex?: number;
+      };
       toolCallId?: string;
       toolName?: string;
       args?: unknown;
+      result?: unknown;
+      partialResult?: unknown;
       isError?: boolean;
     };
     if (value.type === 'response' && typeof value.id === 'string') {
@@ -631,7 +655,28 @@ export class PiRpcProcess implements PiProcess {
       const activeRunId = [...this.activeRun.keys()].at(-1);
       if (activeRunId) {
         this.emit(
-          { type: 'run.tool', toolCallId: call.toolCallId, name: call.name, status: 'started' },
+          {
+            type: 'run.tool',
+            toolCallId: call.toolCallId,
+            name: call.name,
+            status: 'started',
+            args: call.args,
+          },
+          activeRunId,
+        );
+      }
+      return;
+    }
+    if (value.type === 'tool_execution_update' && value.toolCallId && value.toolName) {
+      const activeRunId = [...this.activeRun.keys()].at(-1);
+      if (activeRunId) {
+        this.emit(
+          {
+            type: 'run.tool_update',
+            toolCallId: value.toolCallId,
+            toolName: value.toolName,
+            partialResult: value.partialResult,
+          },
           activeRunId,
         );
       }
@@ -646,22 +691,76 @@ export class PiRpcProcess implements PiProcess {
             toolCallId: value.toolCallId,
             name: value.toolName,
             status: value.isError ? 'failed' : 'completed',
+            result: boundedToolResult(value.result),
           },
           activeRunId,
         );
       }
       return;
     }
+    if (value.type === 'extension_ui_request' && typeof value.id === 'string') {
+      const activeRunId = [...this.activeRun.keys()].at(-1);
+      if (activeRunId) {
+        const { type: _type, ...request } = value as Record<string, unknown>;
+        this.emit({ type: 'run.extension_ui', request }, activeRunId);
+      }
+      return;
+    }
     const runId = [...this.activeRun.keys()].at(-1);
     if (!runId) return;
-    if (
+    const ame = value.assistantMessageEvent;
+    if (value.type === 'message_update' && ame?.type === 'thinking_delta' && ame.delta) {
+      // Thinking is a live stream for the browser only: it is
+      // emitted as run.thinking, never as run.delta/task output.
+      this.emit(
+        {
+          type: 'run.thinking',
+          text: ame.delta,
+          ...(typeof ame.contentIndex === 'number' ? { contentIndex: ame.contentIndex } : {}),
+        },
+        runId,
+      );
+    } else if (
       value.type === 'message_update' &&
-      value.assistantMessageEvent?.type === 'text_delta' &&
-      value.assistantMessageEvent.delta
+      ame?.type === 'text_delta' &&
+      ame.delta
     ) {
-      // Only ordinary text deltas become run.delta; thinking deltas
-      // are never exposed as response text.
-      this.emit({ type: 'run.delta', text: value.assistantMessageEvent.delta }, runId);
+      this.emit({ type: 'run.delta', text: ame.delta }, runId);
+    } else if (value.type === 'message_update' && ame?.type === 'toolcall_delta' && ame.delta) {
+      this.emit(
+        {
+          type: 'run.toolcall',
+          toolCallId: ame.id ?? '',
+          toolName: ame.toolName ?? '',
+          phase: 'delta',
+          delta: ame.delta,
+          ...(typeof ame.contentIndex === 'number' ? { contentIndex: ame.contentIndex } : {}),
+        },
+        runId,
+      );
+    } else if (value.type === 'message_update' && ame?.type === 'toolcall_end') {
+      this.emit(
+        {
+          type: 'run.toolcall',
+          toolCallId: ame.id ?? '',
+          toolName: ame.toolName ?? '',
+          phase: 'end',
+          args: ame.args,
+          ...(typeof ame.contentIndex === 'number' ? { contentIndex: ame.contentIndex } : {}),
+        },
+        runId,
+      );
+    } else if (value.type === 'message_update' && ame?.type === 'toolcall_start') {
+      this.emit(
+        {
+          type: 'run.toolcall',
+          toolCallId: ame.id ?? '',
+          toolName: ame.toolName ?? '',
+          phase: 'start',
+          ...(typeof ame.contentIndex === 'number' ? { contentIndex: ame.contentIndex } : {}),
+        },
+        runId,
+      );
     } else if (value.type === 'agent_settled') {
       const epoch = this.activeRun.get(runId)?.epoch;
       this.activeRun.delete(runId);

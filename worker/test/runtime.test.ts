@@ -134,7 +134,12 @@ describe('worker runtime composition (04.9b)', () => {
           req.end();
         });
       }
-      expect(events.events.map((e) => e.type)).toEqual(['run.started', 'run.delta', 'run.done']);
+      expect(events.events.map((e) => e.type)).toEqual([
+        'run.started',
+        'run.delta',
+        'run.thinking',
+        'run.done',
+      ]);
       lease = false;
       const denied = await postHttps(
         port,

@@ -456,6 +456,17 @@ export class NativeEngine implements PiEngine {
           if (this.activeRunId === runId) this.activeRunId = null;
           return { aborted: true };
         }
+        // Live-only stream events (thinking, tool-call construction,
+        // progress, extension UI) are for the browser via SSE; they
+        // must never become task output or execution events.
+        if (
+          event.type === 'run.thinking' ||
+          event.type === 'run.toolcall' ||
+          event.type === 'run.tool_update' ||
+          event.type === 'run.extension_ui'
+        ) {
+          continue;
+        }
         this.emit('event', mapBridgeEvent(event.type, event.payload_json));
       }
       if (!this.runnerConnected()) {

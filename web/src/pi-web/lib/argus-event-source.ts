@@ -48,17 +48,92 @@ export function createArgusEventSource(sessionRef: string): AgentEventSourceLike
         });
         break;
       }
+      case 'run.thinking': {
+        if (!started) {
+          emit({ type: 'agent_start' });
+          emit({
+            type: 'message_start',
+            message: { role: 'assistant', content: [], model: '', provider: 'local' },
+          });
+          started = true;
+        }
+        const text = typeof payload['text'] === 'string' ? payload['text'] : '';
+        if (!text) break;
+        emit({
+          type: 'message_update',
+          assistantMessageEvent: {
+            type: 'thinking_delta',
+            contentIndex: typeof payload['contentIndex'] === 'number' ? payload['contentIndex'] : 0,
+            delta: text,
+          },
+        });
+        break;
+      }
+      case 'run.toolcall': {
+        const contentIndex =
+          typeof payload['contentIndex'] === 'number' ? payload['contentIndex'] : 0;
+        if (payload['phase'] === 'start') {
+          emit({
+            type: 'message_update',
+            assistantMessageEvent: {
+              type: 'toolcall_start',
+              contentIndex,
+              id: String(payload['toolCallId'] ?? ''),
+              toolName: String(payload['toolName'] ?? ''),
+            },
+          });
+        } else if (payload['phase'] === 'delta') {
+          emit({
+            type: 'message_update',
+            assistantMessageEvent: {
+              type: 'toolcall_delta',
+              contentIndex,
+              delta: String(payload['delta'] ?? ''),
+            },
+          });
+        } else if (payload['phase'] === 'end') {
+          emit({
+            type: 'message_update',
+            assistantMessageEvent: {
+              type: 'toolcall_end',
+              contentIndex,
+              toolCall: {
+                type: 'toolCall',
+                id: String(payload['toolCallId'] ?? ''),
+                name: String(payload['toolName'] ?? ''),
+                arguments: payload['args'] ?? {},
+              },
+            },
+          });
+        }
+        break;
+      }
+      case 'run.tool_update': {
+        emit({
+          type: 'tool_execution_update',
+          toolCallId: String(payload['toolCallId'] ?? ''),
+          toolName: String(payload['toolName'] ?? 'tool'),
+          partialResult: payload['partialResult'],
+        });
+        break;
+      }
+      case 'run.extension_ui': {
+        const request = (payload['request'] ?? {}) as Record<string, unknown>;
+        emit({ type: 'extension_ui_request', ...request });
+        break;
+      }
       case 'run.tool': {
         const toolCallId = String(payload['toolCallId'] ?? '');
         const toolName = String(payload['name'] ?? 'tool');
         if (payload['status'] === 'started') {
-          emit({ type: 'tool_execution_start', toolCallId, toolName });
+          emit({ type: 'tool_execution_start', toolCallId, toolName, args: payload['args'] ?? {} });
         } else if (payload['status'] === 'completed' || payload['status'] === 'failed') {
           emit({
             type: 'tool_execution_end',
             toolCallId,
             toolName,
             isError: payload['status'] === 'failed',
+            result: payload['result'],
           });
         }
         break;
