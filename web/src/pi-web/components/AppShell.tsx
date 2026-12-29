@@ -83,7 +83,6 @@ import {
   generateNativeTitle,
   listNativeModels,
   listNativeSessions,
-  renameNativeSession,
   setTitleModel,
   TitleModelRequiredError,
 } from '@/argus-api';

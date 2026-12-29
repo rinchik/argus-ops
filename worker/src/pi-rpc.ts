@@ -554,6 +554,13 @@ export class PiRpcProcess implements PiProcess {
       // Fail closed: the profile catalog (when readable) is
       // authoritative; the legacy env allowlist applies only
       // without a catalog. A missing session model is never a pass.
+      if (this.options.endpointAllowlist && state.model) {
+        const baseUrl = (state.model.baseUrl ?? '').replace(/\/+$/, '');
+        const allowed = this.options.endpointAllowlist.some(
+          (endpoint) => endpoint.replace(/\/+$/, '') === baseUrl,
+        );
+        if (!allowed) throw new Error('session model endpoint is not in the local allowlist');
+      }
       const catalog = loadProfileModelCatalog(
         this.options.agentDir,
         this.options.endpointAllowlist ?? [],
@@ -562,6 +569,17 @@ export class PiRpcProcess implements PiProcess {
         if (!state.model) throw new Error('session model is unknown; refusing to prompt');
         if (!modelInCatalog(catalog, state.model.provider, state.model.id)) {
           throw new Error('session model is not in the local profile catalog');
+        }
+        // An explicitly configured legacy allowlist still
+        // intersects with the catalog (never widens it).
+        if (this.options.modelAllowlist && this.options.modelAllowlist.length > 0) {
+          const candidates = [
+            `${state.model.provider ?? ''}/${state.model.id ?? ''}`,
+            state.model.id ?? '',
+          ];
+          if (!candidates.some((c) => c && this.options.modelAllowlist!.includes(c))) {
+            throw new Error('session model is not in the local allowlist');
+          }
         }
       } else if (this.options.modelAllowlist) {
         if (!state.model) {
@@ -576,13 +594,6 @@ export class PiRpcProcess implements PiProcess {
             throw new Error('session model is not in the local allowlist');
           }
         }
-      }
-      if (this.options.endpointAllowlist && state.model) {
-        const baseUrl = (state.model.baseUrl ?? '').replace(/\/+$/, '');
-        const allowed = this.options.endpointAllowlist.some(
-          (endpoint) => endpoint.replace(/\/+$/, '') === baseUrl,
-        );
-        if (!allowed) throw new Error('session model endpoint is not in the local allowlist');
       }
       this.emit(
         {

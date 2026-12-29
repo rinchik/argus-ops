@@ -553,6 +553,11 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
               sendJson(res, 403, { error: 'model is not in the local profile catalog' });
               return;
             }
+            if (config.modelAllowlist && config.modelAllowlist.length > 0 &&
+              !config.modelAllowlist.includes(request.modelId) && !config.modelAllowlist.includes(id)) {
+              sendJson(res, 403, { error: 'model is not in the local allowlist' });
+              return;
+            }
           }
         } else if (config.modelAllowlist) {
           if (config.modelAllowlist.length === 0) {
