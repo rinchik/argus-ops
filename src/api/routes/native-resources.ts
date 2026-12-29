@@ -148,11 +148,9 @@ export function registerNativeResourceRoutes(
         .send({ error: { code: 'invalid_body', message: 'patterns array is required' } });
     }
     if (!options.setEnabledModelsProvider) {
-      return reply
-        .code(503)
-        .send({
-          error: { code: 'sessions_unavailable', message: 'enabled-models needs the worker' },
-        });
+      return reply.code(503).send({
+        error: { code: 'sessions_unavailable', message: 'enabled-models needs the worker' },
+      });
     }
     try {
       const patterns = await options.setEnabledModelsProvider(parsed.data.patterns);
