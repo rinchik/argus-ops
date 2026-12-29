@@ -198,6 +198,10 @@ if (process.env.ARGUS_BROWSER_CHAT_EXPECTED && process.env.ARGUS_BROWSER_CHAT_PR
   await mobile.waitForTimeout(3000);
   const newChat = mobile.getByRole('button', { name: 'New chat' }).first();
   check('mobile: New chat button present and enabled', (await newChat.count()) === 1 && (await newChat.isEnabled()));
+  // On narrow viewports the sidebar is an off-canvas drawer; open it.
+  const toggle = mobile.locator('button[aria-controls="session-sidebar"]').first();
+  if ((await toggle.count()) === 1) await toggle.click();
+  await newChat.scrollIntoViewIfNeeded();
   await newChat.click();
   await mobile.waitForSelector('.chat-input-textarea', { timeout: 10_000 });
   check('mobile: composer renders after New chat', true);
