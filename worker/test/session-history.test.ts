@@ -90,7 +90,7 @@ describe('session history projection (UI.2a)', () => {
           provider: 'ollama',
           modelId: 'synth-1',
         }),
-        JSON.stringify({ type: 'thinking_level_change', id: 'e4', parentId: 'e3', level: 'high' }),
+        JSON.stringify({ type: 'thinking_level_change', id: 'e4', parentId: 'e3', thinkingLevel: 'high' }),
         JSON.stringify({
           type: 'label',
           id: 'e5',

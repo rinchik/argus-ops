@@ -108,7 +108,9 @@ export function readSessionHistory(
         if (typeof parsed['provider'] === 'string') entry.provider = parsed['provider'];
         if (typeof parsed['modelId'] === 'string') entry.modelId = parsed['modelId'];
       } else if (entry.type === 'thinking_level_change') {
-        if (typeof parsed['level'] === 'string') entry.level = parsed['level'];
+        // Pi 1.12 writes `thinkingLevel`; older records used `level`.
+        const level = parsed['thinkingLevel'] ?? parsed['level'];
+        if (typeof level === 'string') entry.level = level;
       } else if (entry.type === 'compaction') {
         const summary = parsed['summary'] ?? parsed['details'];
         if (typeof summary === 'string') entry.details = summary.slice(0, 4000);

@@ -34,13 +34,17 @@ describe('PiRpcProcess (04.1)', () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(events.map((event) => event.type)).toEqual([
       'run.started',
-      'run.delta',
       'run.thinking',
+      'run.thinking',
+      'run.thinking',
+      'run.delta',
+      'run.delta',
+      'run.delta',
       'run.done',
     ]);
-    expect(events.map((event) => event.cursor)).toEqual([1, 2, 3, 4]);
+    expect(events.map((event) => event.cursor)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(events.every((event) => event.epoch === 1)).toBe(true);
-    const delta = events[1];
+    const delta = events[5];
     expect(delta?.type).toBe('run.delta');
     if (delta?.type === 'run.delta') {
       expect(delta.text).toContain('line-one');
@@ -121,6 +125,39 @@ describe('PiRpcProcess (04.1)', () => {
     await expect(
       proc.sessionCommand!('some-other-unsaved-id', { type: 'get_state' }),
     ).rejects.toThrow('requested session not found');
+  });
+
+  it('applies thinking level after the model using Pi RPC `level`', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-pi-rpc-thinking-'));
+    proc = new PiRpcProcess({
+      piExecutable: process.execPath,
+      argsPrefix: [FAKE_PI],
+      agentDir: join(dir, 'agent'),
+      sessionDir: join(dir, 'sessions'),
+      cwd: dir,
+      homeDir: join(dir, 'home'),
+    });
+    await proc.ensureReady(5_000);
+    await proc.submitTurn({
+      runId: 'run-thinking',
+      sessionId: 'synthetic-session-1',
+      prompt: 'first turn',
+      provider: 'synthetic-local',
+      modelId: 'local-1',
+      thinkingLevel: 'high',
+      epoch: 1,
+    });
+    const deadline = Date.now() + 2_000;
+    while (Date.now() < deadline) {
+      const state = (await proc
+        .sessionCommand!('synthetic-session-1', { type: 'get_state' })
+        .catch(() => null)) as { thinkingLevel?: string } | null;
+      if (state?.thinkingLevel === 'high') break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    await expect(
+      proc.sessionCommand!('synthetic-session-1', { type: 'get_state' }),
+    ).resolves.toMatchObject({ thinkingLevel: 'high' });
   });
 
   it('newSession returns the verified active id for the first turn', async () => {
@@ -283,12 +320,11 @@ describe('PiRpcProcess single turn and deltas (04.9b3)', () => {
     );
     await first;
     await new Promise((resolve) => setTimeout(resolve, 200));
-    const deltas = events.filter((e) => e.type === 'run.delta');
-    expect(deltas.every((e) => e.type !== 'run.delta' || !e.text.includes('secret thought'))).toBe(
-      true,
-    );
+    const deltas = events.filter((e) => e.type === 'run.delta' && e.phase === 'delta');
+    expect(deltas.every((e) => !e.text?.includes('secret thought'))).toBe(true);
+    expect(deltas.some((e) => e.text?.includes('line-one'))).toBe(true);
     // Thinking streams live as run.thinking, never as task output.
-    expect(events.some((e) => e.type === 'run.thinking' && e.text.includes('secret thought'))).toBe(
+    expect(events.some((e) => e.type === 'run.thinking' && e.text?.includes('secret thought'))).toBe(
       true,
     );
     expect(events.at(-1)?.type).toBe('run.done');

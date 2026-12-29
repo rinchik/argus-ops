@@ -185,7 +185,10 @@ export class PiRpcProcess implements PiProcess {
   private readonly cursors = new Map<string, number>();
   private stderrTail = '';
   private readyPromise: Promise<void> | null = null;
-  private readonly activeRun = new Map<string, { sessionId: string; epoch: number }>(); // runId -> mapping
+  private readonly activeRun = new Map<
+    string,
+    { sessionId: string; epoch: number; cancelling?: boolean }
+  >(); // runId -> mapping
   private readonly runSessions = new Map<string, string>(); // runId -> last resolved session id
   private gateServer: Server | null = null;
   private readonly gateToken = randomUUID();
@@ -366,6 +369,7 @@ export class PiRpcProcess implements PiProcess {
             while (Date.now() < deadline) {
               if (this.options.ownershipCheck && !this.options.ownershipCheck()) break;
               await new Promise((resolve) => setTimeout(resolve, 250));
+              if (!this.activeRun.get(runId) || this.activeRun.get(runId)?.cancelling) break;
               const decision = this.options.toolGate!.evaluate(toolCall, runId, epoch);
               if (decision.verdict === 'allow') {
                 res.writeHead(200, { 'content-type': 'application/json' });
@@ -641,9 +645,6 @@ export class PiRpcProcess implements PiProcess {
         if (data.cancelled) throw new Error('new session cancelled');
         await this.refreshActiveSession();
       }
-      if (turn.thinkingLevel) {
-        await this.request({ type: 'set_thinking_level', thinkingLevel: turn.thinkingLevel });
-      }
       if (turn.modelId) {
         const resolved = this.resolveModel(turn.provider, turn.modelId);
         if (!resolved) throw new Error('model cannot be resolved to a provider and model id');
@@ -652,6 +653,13 @@ export class PiRpcProcess implements PiProcess {
           provider: resolved.provider,
           modelId: resolved.modelId,
         });
+      }
+      // Pi can reset the thinking level when changing model, and its
+      // RPC command takes `level` (the stored entry uses
+      // `thinkingLevel`). Apply the level after the model so the
+      // requested pair is what Pi actually runs.
+      if (turn.thinkingLevel) {
+        await this.request({ type: 'set_thinking_level', level: turn.thinkingLevel });
       }
       // Verify the session's actual model before any prompt:
       // saved-session models must be allowlisted too.
@@ -744,12 +752,18 @@ export class PiRpcProcess implements PiProcess {
   }
 
   abort(runId: string): void {
-    if (!this.activeRun.has(runId)) return;
+    const run = this.activeRun.get(runId);
+    if (!run || run.cancelling) return;
+    run.cancelling = true;
     // Clear queued steering/follow-up first so nothing starts
-    // after the abort, then abort the run itself.
+    // after the abort, then abort the run itself. If this run was
+    // already superseded while clear_queue was in flight, do not
+    // abort the newer run sharing the Pi process.
     void this.request({ type: 'clear_queue' }, 2_000)
       .catch(() => undefined)
-      .then(() => this.send({ type: 'abort' }));
+      .then(() => {
+        if (this.activeRun.has(runId)) this.send({ type: 'abort' });
+      });
   }
 
   /** Clear Pi's pending queue for a run (04.9e4). */
@@ -1111,7 +1125,9 @@ export class PiRpcProcess implements PiProcess {
         id?: string;
         toolName?: string;
         args?: unknown;
+        content?: string;
         contentIndex?: number;
+        toolCall?: { id?: string; name?: string; arguments?: unknown };
       };
       toolCallId?: string;
       toolName?: string;
@@ -1196,19 +1212,31 @@ export class PiRpcProcess implements PiProcess {
     const runId = [...this.activeRun.keys()].at(-1);
     if (!runId) return;
     const ame = value.assistantMessageEvent;
-    if (value.type === 'message_update' && ame?.type === 'thinking_delta' && ame.delta) {
+    const indexField =
+      typeof ame?.contentIndex === 'number' ? { contentIndex: ame.contentIndex } : {};
+    if (value.type === 'message_update' && ame?.type === 'thinking_start') {
       // Thinking is a live stream for the browser only: it is
       // emitted as run.thinking, never as run.delta/task output.
+      this.emit({ type: 'run.thinking', phase: 'start', ...indexField }, runId);
+    } else if (value.type === 'message_update' && ame?.type === 'thinking_delta' && ame.delta) {
       this.emit(
-        {
-          type: 'run.thinking',
-          text: ame.delta,
-          ...(typeof ame.contentIndex === 'number' ? { contentIndex: ame.contentIndex } : {}),
-        },
+        { type: 'run.thinking', phase: 'delta', text: ame.delta, ...indexField },
         runId,
       );
+    } else if (value.type === 'message_update' && ame?.type === 'thinking_end') {
+      this.emit(
+        { type: 'run.thinking', phase: 'end', text: ame.content ?? '', ...indexField },
+        runId,
+      );
+    } else if (value.type === 'message_update' && ame?.type === 'text_start') {
+      this.emit({ type: 'run.delta', phase: 'start', ...indexField }, runId);
     } else if (value.type === 'message_update' && ame?.type === 'text_delta' && ame.delta) {
-      this.emit({ type: 'run.delta', text: ame.delta }, runId);
+      this.emit({ type: 'run.delta', phase: 'delta', text: ame.delta, ...indexField }, runId);
+    } else if (value.type === 'message_update' && ame?.type === 'text_end') {
+      this.emit(
+        { type: 'run.delta', phase: 'end', text: ame.content ?? '', ...indexField },
+        runId,
+      );
     } else if (value.type === 'message_update' && ame?.type === 'toolcall_delta' && ame.delta) {
       this.emit(
         {
@@ -1217,19 +1245,22 @@ export class PiRpcProcess implements PiProcess {
           toolName: ame.toolName ?? '',
           phase: 'delta',
           delta: ame.delta,
-          ...(typeof ame.contentIndex === 'number' ? { contentIndex: ame.contentIndex } : {}),
+          ...indexField,
         },
         runId,
       );
     } else if (value.type === 'message_update' && ame?.type === 'toolcall_end') {
+      // Pi 1.12 carries the completed call on `toolCall`, not
+      // flat id/args fields; fall back to those only for fixtures
+      // that still emit them.
       this.emit(
         {
           type: 'run.toolcall',
-          toolCallId: ame.id ?? '',
-          toolName: ame.toolName ?? '',
+          toolCallId: ame.toolCall?.id ?? ame.id ?? '',
+          toolName: ame.toolCall?.name ?? ame.toolName ?? '',
           phase: 'end',
-          args: ame.args,
-          ...(typeof ame.contentIndex === 'number' ? { contentIndex: ame.contentIndex } : {}),
+          args: ame.toolCall?.arguments ?? ame.args ?? {},
+          ...indexField,
         },
         runId,
       );
@@ -1240,7 +1271,7 @@ export class PiRpcProcess implements PiProcess {
           toolCallId: ame.id ?? '',
           toolName: ame.toolName ?? '',
           phase: 'start',
-          ...(typeof ame.contentIndex === 'number' ? { contentIndex: ame.contentIndex } : {}),
+          ...indexField,
         },
         runId,
       );

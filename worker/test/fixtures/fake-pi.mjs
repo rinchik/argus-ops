@@ -7,6 +7,7 @@
 import { createInterface } from 'node:readline';
 
 const rl = createInterface({ input: process.stdin, terminal: false });
+let thinkingLevel = 'off';
 
 function respond(cmd, data, success = true) {
   process.stdout.write(
@@ -31,6 +32,7 @@ rl.on('line', (line) => {
     case 'get_state':
       respond(cmd, {
         sessionId: 'synthetic-session-1',
+        thinkingLevel,
         sessionFile: '/fake/session.jsonl',
         model: { provider: 'synthetic-local', id: 'local-1', baseUrl: 'http://127.0.0.1:11434/v1' },
       });
@@ -42,6 +44,8 @@ rl.on('line', (line) => {
       respond(cmd, { cancelled: false });
       break;
     case 'set_model':
+      // Changing model resets the thinking level in real Pi.
+      thinkingLevel = 'off';
       respond(cmd, { provider: cmd.provider, id: cmd.modelId });
       break;
     case 'clear_queue':
@@ -67,22 +71,30 @@ rl.on('line', (line) => {
           }) + '\n',
         );
       }
+      const emitUpdate = (assistantMessageEvent) =>
+        process.stdout.write(
+          JSON.stringify({ type: 'message_update', assistantMessageEvent }) + '\n',
+        );
+      // Ordered blocks like real Pi: thinking at 0, then text at 1.
+      // A thinking delta must never surface as run.delta.
+      emitUpdate({ type: 'thinking_start', contentIndex: 0 });
+      emitUpdate({ type: 'thinking_delta', contentIndex: 0, delta: 'secret thought' });
+      emitUpdate({ type: 'thinking_end', contentIndex: 0, content: 'secret thought' });
       const delta = JSON.stringify({
         type: 'message_update',
-        assistantMessageEvent: { type: 'text_delta', delta: 'line-one\u2028line-two' },
+        assistantMessageEvent: {
+          type: 'text_delta',
+          contentIndex: 1,
+          delta: 'line-one\u2028line-two',
+        },
       });
+      emitUpdate({ type: 'text_start', contentIndex: 1 });
       // Split the record across two writes: LF-only framing must
       // reassemble it, and U+2028 must survive intact.
       process.stdout.write(delta.slice(0, 20));
       setTimeout(() => {
         process.stdout.write(delta.slice(20) + '\n');
-        // A thinking delta must never surface as run.delta.
-        process.stdout.write(
-          JSON.stringify({
-            type: 'message_update',
-            assistantMessageEvent: { type: 'thinking_delta', delta: 'secret thought' },
-          }) + '\n',
-        );
+        emitUpdate({ type: 'text_end', contentIndex: 1, content: 'line-one\u2028line-two' });
         respond(cmd, { disposition: 'started' });
         process.stdout.write(JSON.stringify({ type: 'agent_settled' }) + '\n');
       }, 10);
@@ -93,7 +105,9 @@ rl.on('line', (line) => {
       process.stdout.write(JSON.stringify({ type: 'agent_settled' }) + '\n');
       break;
     case 'set_thinking_level':
-      respond(cmd, {});
+      // Pi 1.12 RPC takes `level`; success only for a real level.
+      thinkingLevel = cmd.level;
+      respond(cmd, {}, typeof cmd.level === 'string');
       break;
     case 'get_commands':
       respond(cmd, {
