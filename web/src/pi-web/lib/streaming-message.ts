@@ -59,7 +59,7 @@ function applyDelta(state: StreamingState, event: ClientAssistantMessageEvent): 
       return updateContentBlock(state, event.contentIndex, () => ({ type: 'text', text: '' }));
     case 'text_delta':
       return updateContentBlock(state, event.contentIndex, (current) =>
-        current?.type === 'text' ? { ...current, text: current.text + event.delta } : { type: 'text', text: event.delta },
+        current?.type === 'text' ? { ...current, text: current.text + (event.delta ?? '') } : { type: 'text', text: event.delta ?? '' },
       );
     case 'text_end':
       return updateContentBlock(state, event.contentIndex, (current) => ({
@@ -77,8 +77,8 @@ function applyDelta(state: StreamingState, event: ClientAssistantMessageEvent): 
     case 'thinking_delta':
       return updateContentBlock(state, event.contentIndex, (current) =>
         current?.type === 'thinking'
-          ? { ...current, thinking: current.thinking + event.delta }
-          : { type: 'thinking', thinking: event.delta },
+          ? { ...current, thinking: current.thinking + (event.delta ?? '') }
+          : { type: 'thinking', thinking: event.delta ?? '' },
       );
     case 'thinking_end':
       return updateContentBlock(state, event.contentIndex, (current) => ({
@@ -112,24 +112,26 @@ function applyDelta(state: StreamingState, event: ClientAssistantMessageEvent): 
               ...current,
               toolCallId: event.id || current.toolCallId,
               toolName: event.toolName || current.toolName,
-              rawInput: (current.rawInput ?? '') + event.delta,
+              rawInput: (current.rawInput ?? '') + (event.delta ?? ''),
             }
           : {
               type: 'toolCall',
               toolCallId: event.id ?? '',
               toolName: event.toolName ?? '',
               input: {},
-              rawInput: event.delta,
+              rawInput: event.delta ?? '',
             },
       );
-    case 'toolcall_end':
-      if (!event.toolCall) return state;
+    case 'toolcall_end': {
+      const toolCall = event.toolCall;
+      if (!toolCall) return state;
       return updateContentBlock(state, event.contentIndex, () => ({
         type: 'toolCall',
-        toolCallId: event.toolCall.id,
-        toolName: event.toolCall.name,
-        input: event.toolCall.arguments,
+        toolCallId: toolCall.id,
+        toolName: toolCall.name,
+        input: toolCall.arguments,
       }));
+    }
     default:
       return state;
   }

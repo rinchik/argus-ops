@@ -9,7 +9,7 @@ function start() {
   const started = streamReducer(INITIAL_STREAMING_STATE, { type: 'start' });
   return streamReducer(started, {
     type: 'snapshot',
-    message: { role: 'assistant', content: [] },
+    message: { role: 'assistant', content: [], model: '', provider: 'local' },
   });
 }
 
@@ -82,7 +82,7 @@ describe('streamReducer sparse content indices', () => {
       event: {
         type: 'toolcall_end',
         contentIndex: 0,
-        toolCall: { type: 'toolCall', id: 'tc-a', name: 'read', arguments: { path: 'a' } },
+        toolCall: { id: 'tc-a', name: 'read', arguments: { path: 'a' } },
       },
     });
     state = streamReducer(state, {
