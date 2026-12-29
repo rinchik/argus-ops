@@ -309,7 +309,9 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
           id: request.id,
           epoch: request.epoch,
           op: 'list_memory',
-          records: new MemoryService(config.memoryDir).list(),
+          // Bounded: the bridge ack caps response bodies, so the
+          // list carries excerpts; recall returns one full file.
+          records: new MemoryService(config.memoryDir).list({ limit: 12, excerptChars: 1200 }),
         });
         return;
       }

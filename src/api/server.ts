@@ -395,9 +395,8 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     reply.header(
       'Content-Security-Policy',
       // style-src 'unsafe-inline' is required by the React UI's inline
-      // style props; script-src allows only the hashed theme bootstrap
-      // in web/index.html (no other inline scripts).
-      "default-src 'self'; script-src 'self' 'sha256-8JoCpNLPyTvF3MI+VH9kqQ6wDnO1omGIFVLb+fVhhf0='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+      // style props; no inline scripts are served.
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
     );
     // DNS-rebinding guard: a browser resolving a hostile name to 127.0.0.1
     // would send that name as Host. Only loopback/allowlisted names pass.

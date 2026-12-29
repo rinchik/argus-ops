@@ -53,22 +53,25 @@ export class MemoryService {
     return ids;
   }
 
-  private toRecord(id: string): MemoryRecord | null {
+  private toRecord(id: string, excerptChars: number = MAX_TEXT_CHARS): MemoryRecord | null {
     const file = join(this.dir, id);
     if (!existsSync(file)) return null;
     const content = readFileSync(file, 'utf8');
     return {
       id,
-      text: content.slice(0, MAX_TEXT_CHARS),
+      text: content.slice(0, excerptChars),
       revision: content.split('\n').length,
       updatedAt: statSync(file).mtime.toISOString(),
     };
   }
 
-  list(): MemoryRecord[] {
+  list(options: { limit?: number; excerptChars?: number } = {}): MemoryRecord[] {
+    const limit = options.limit ?? Number.POSITIVE_INFINITY;
+    const excerpt = options.excerptChars ?? MAX_TEXT_CHARS;
     return this.readIds()
-      .map((id) => this.toRecord(id))
-      .filter((r): r is MemoryRecord => r !== null);
+      .map((id) => this.toRecord(id, excerpt))
+      .filter((r): r is MemoryRecord => r !== null)
+      .slice(0, limit);
   }
 
   search(query: string): MemoryRecord[] {
