@@ -4,8 +4,8 @@
 > operator's real shared Pi profile with no browser login. Discord has been retired; historical
 > Discord records remain readable. The [2.0 roadmap](application_roadmap/2026/12/02-argus_ops_2_0/plans/ARGUS_OPS_2_0_MASTER_PLAN.md)
 > and [ADR-0025](docs/decisions/ADR-0025-compose-shared-pi-profile-and-cli-handoff.md)
-> describe the architecture. The active [Pi Web UI port](application_roadmap/2026/12/03-pi_web_ui_port/plans/PI_WEB_UI_PORT_MASTER_PLAN.md)
-> adopts the actual upstream frontend over this working backend.
+> describe the architecture. [Chat reliability recovery](application_roadmap/2026/12/04-chat_reliability_recovery/backlog/START_HERE.md)
+> is the current priority for the deployed Pi Web interface.
 
 Self-hosted AI agent orchestration platform for infrastructure monitoring,
 diagnostics, and autonomous maintenance.
@@ -136,6 +136,5 @@ docs/          documentation + ADRs
 
 ## Status
 
-Native shared-profile application is deployed. The Pi Web frontend port is the active development
-track; see [docs/roadmap.md](docs/roadmap.md) for implementation and evidence. Known limitations are
-documented there and in [docs/security.md](docs/security.md).
+The native shared-profile application is deployed. Chat, model selection and session recovery
+remain unreliable. See [the roadmap](docs/roadmap.md) for the recovery plan and verification status.

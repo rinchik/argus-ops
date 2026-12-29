@@ -129,8 +129,9 @@ development contained in Docker Compose, subject to the security boundaries belo
 
 ## Roadmap and implementation workflow
 
-- Active work is the actual Pi Web UI port under
-  `application_roadmap/2026/12/03-pi_web_ui_port/`. Start with its `backlog/START_HERE.md` and execute
+- Active work is chat reliability recovery under
+  `application_roadmap/2026/12/04-chat_reliability_recovery/`. Defer remaining Pi Web parity work
+  until deployed chat passes R.5. Start with this track's `backlog/START_HERE.md` and execute
   the first unblocked task and continue through subsequent tasks in small commits. Verify the
   affected behavior, update the relevant phase note and reuse existing acceptance evidence.
   Read linked plan sections and ADRs only when needed to implement the current task.

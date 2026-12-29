@@ -7,6 +7,9 @@ The previous Argus Ops 1.x roadmap is preserved as a
 [historical status snapshot](../application_roadmap/2026/12/01-interaction_visibility_and_capability_parity/progress/BASELINE_STATUS_2026-12-25.md).
 Refer to the active track for planned changes and phase evidence for implemented work.
 
-The active [Pi Web UI port](../application_roadmap/2026/12/03-pi_web_ui_port/plans/PI_WEB_UI_PORT_MASTER_PLAN.md)
-replaces the old dashboard presentation using the pinned upstream frontend and the existing working
-Argus native backend. Start implementation with its [task cards](../application_roadmap/2026/12/03-pi_web_ui_port/backlog/PI_WEB_UI_PORT_BACKLOG.md).
+Start with [track 04, chat reliability recovery](../application_roadmap/2026/12/04-chat_reliability_recovery/backlog/START_HERE.md).
+The [R.1–R.5 backlog](../application_roadmap/2026/12/04-chat_reliability_recovery/backlog/CHAT_RELIABILITY_RECOVERY_BACKLOG.md)
+covers chat, model switching, session recovery and deployed browser acceptance. Follow the
+[phase evidence](../application_roadmap/2026/12/04-chat_reliability_recovery/progress/phases/README.md)
+for verified results. Remaining [Pi Web parity work](../application_roadmap/2026/12/03-pi_web_ui_port/backlog/START_HERE.md)
+is deferred until deployed chat passes.

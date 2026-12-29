@@ -47,7 +47,7 @@ Track numbering starts at `01` in each month. Historical tracks retain their ori
 ### 04 · Chat reliability recovery (active, immediate priority)
 
 - [Start here](2026/12/04-chat_reliability_recovery/backlog/START_HERE.md)
-- [Master development plan and diagnosed failures](2026/12/04-chat_reliability_recovery/plans/CHAT_RELIABILITY_RECOVERY_MASTER_PLAN.md)
+- [Master plan and source review of chat failures](2026/12/04-chat_reliability_recovery/plans/CHAT_RELIABILITY_RECOVERY_MASTER_PLAN.md)
 - [Implementation backlog and acceptance scenarios](2026/12/04-chat_reliability_recovery/backlog/CHAT_RELIABILITY_RECOVERY_BACKLOG.md)
 - [Copy-ready Glimmer prompt](2026/12/04-chat_reliability_recovery/backlog/GLIMMER_PROMPT.md)
 - [Phase progress](2026/12/04-chat_reliability_recovery/progress/phases/README.md)
