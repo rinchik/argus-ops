@@ -12,15 +12,15 @@ Do not spend time on secondary parity until the ordinary chat workflows in the [
 
 The owner supplied `/?session=ns_abxZll1PqgrVlF0JGEG8HUyb` and observed missing history, model-switch rejection, model-less submission, difficulty starting a chat and `git_denied`. Read-only HTTP requests to the running application reproduced the following on December 29.
 
-| Request | Observed result |
-| --- | --- |
-| `/v1/health` | 200, Argus 0.1.0, Pi 1.12.0, status ok |
-| Reported session metadata | 200, busy false, message count null, cwd null, stored project scope `/Volumes/Projects/workspace/argus-ops` |
-| Reported session active-run | 200, busy false, a run identifier exists |
-| Reported session history (`limit=1`) | 404, `session_file_missing` |
-| Native model catalog | 200, 10 entries, a configured default, `ollama` entry for `hf.co/LiquidAI/LFM2.5-2.6B-GGUF:Q4_K_M` marked available |
-| Git status for `/Volumes/Projects/workspace/argus-ops` | 200 |
-| Git status for `/Volumes/Projects/workspace` | 403, `git_denied` |
+| Request                                                | Observed result                                                                                                     |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `/v1/health`                                           | 200, Argus 0.1.0, Pi 1.12.0, status ok                                                                              |
+| Reported session metadata                              | 200, busy false, message count null, cwd null, stored project scope `/Volumes/Projects/workspace/argus-ops`         |
+| Reported session active-run                            | 200, busy false, a run identifier exists                                                                            |
+| Reported session history (`limit=1`)                   | 404, `session_file_missing`                                                                                         |
+| Native model catalog                                   | 200, 10 entries, a configured default, `ollama` entry for `hf.co/LiquidAI/LFM2.5-2.6B-GGUF:Q4_K_M` marked available |
+| Git status for `/Volumes/Projects/workspace/argus-ops` | 200                                                                                                                 |
+| Git status for `/Volumes/Projects/workspace`           | 403, `git_denied`                                                                                                   |
 
 The metadata, history and model catalog requests were read-only. No live prompt, model switch, session creation or profile mutation was performed during this planning investigation. The live API confirms the failure state but does not prove how this specific reference became orphaned, why the workspace-root Git command failed internally, or whether the running images exactly match `88f5f12`. Those must be established during implementation where relevant.
 
@@ -52,12 +52,32 @@ The first new-chat prompt path has an independent defect. `ensureNewSession` rea
 
 The worker mock (`worker/test/fixtures/fake-pi.mjs`) always reports the same session ID/model and accepts arbitrary model strings. `native-smoke.sh` uses one simple model ID, and its missing-ref check uses a ref with no database row. Neither reproduces the present slash-ID, stale mapped ref, two drafts, changed model, worker restart, or non-repository scope. A large passing suite and healthy API therefore coexist with unusable normal chat. The earlier fixes and evidence remain useful only for the tested paths.
 
-## Implementation priorities
+## Additional failure paths found in source review
 
-1. Reproduce the reported flows in synthetic Compose and make the real diagnostics distinguish actual outcomes.
-2. Make drafts and persisted sessions coherent end to end, including stale deep links, restart and navigation. Provide an obvious recovery/new-chat action from every state.
-3. Make model selection authoritative at the worker and transmit the exact selected pair and thinking value through first and later prompts. Keep the send button and Enter behavior aligned with model/session availability; retain drafts on refusal.
-4. Separate Git state from chat and return actionable Git outcomes consistent with the actual path and authorization.
-5. Exercise the entire browser workflow, verify the corresponding distinct tasks and real synthetic Pi session files, deploy the reviewed build and privately repeat harmless owner-profile workflows. Leave the app running.
+These are code observations at the baseline. Reproduce the user-visible effects in isolated Compose. The previous track's checked boxes do not establish that these paths work.
 
-The detailed [backlog](../backlog/CHAT_RELIABILITY_RECOVERY_BACKLOG.md) defines concrete acceptance, with compact notes under [progress](../progress/phases/README.md). Only after chat works should the existing Pi Web backlog resume.
+### R.1 — A second send can observe the first run
+
+- `web/src/pi-web/hooks/useAgentSession.ts` discards the task ID returned by `lib/agent-client.ts`. `src/db/store.ts` looks for a matching session in only the latest 50 global submits. A queued task can have no bridge run yet. `src/api/routes/native-stream.ts` can attach to an old run, reset a reconnect cursor on first binding, and advance even an explicitly selected run. Frames omit run identity. `lib/argus-event-source.ts` opens by ref alone. Carry the accepted task through dispatch to its own run and cursor. Reuse `GET /v1/tasks/:id` for terminal reconciliation, including failure before a stream exists.
+- `argus-api.ts:fetchAgentState` returns idle for both a one-entry history read and a failed read. The hook reconciles every 15 seconds and on visibility/online changes. This can end a slow turn and clear its model. The session busy column is set by resume and does not track task transitions. Restore queued/running state on reload from actual tasks. An unavailable observation leaves the outcome unresolved.
+- `src/api/server.ts` sends `dispatch_rejected`. The adapter converts API errors to `command_failed` and only recognizes `prompt_rejected` with `accepted: false`. Upload failure can also enter the ambiguous-send path. The client supplies no idempotency key. `src/ingest/native-dispatch.ts` checks a key before awaiting submission and records it afterwards, without checking request identity. Exercise concurrent duplicate requests and lost acknowledgments.
+- `worker/src/pi-rpc.ts` maps `agent_settled` to `run.done`. `src/pi/native-engine.ts` constructs final text from deltas and `src/tasks/manager.ts` can complete on nonempty output. Check the pinned Pi terminal message and retry semantics, especially after partial output, provider failure or Stop. The hook's current session-command abort clears the shared queue without proving the target. Route Stop through the accepted task's cancel path and verify worker effects.
+
+### R.2 — Filtering the catalog can break recovery
+
+- `components/SessionSidebar.tsx` skips initial restore on an empty list and searches only loaded rows. `listNativeSessions` defaults to the first 200. Removing stale rows alone can bypass the error view entirely. Resolve explicit links independently of sidebar pagination and remembered workspace state. Detail currently uses a discovery cache populated by list. Test direct entry before list completion and a slow old response arriving after New chat.
+- `worker/src/session-discovery.ts` stops at file/depth limits and skips unreadable directories. `worker/src/session-history.ts` returns null on read errors too. Distinguish incomplete evidence from confirmed absence. During a first turn the task can already exist while the native file is still pending.
+- `lib/draft-store.ts` stores only text and images in a memory Map. `components/AppShell.tsx` parks drafts by cwd and restores a new key on reload. Preserve independent draft identity, including two drafts in the same project. Keep recoverable content bounded and private to the tab, clear it on successful consumption or explicit discard, and never put prompt or image bytes in URLs, logs or evidence.
+- `newSession` can respawn Pi for a different cwd. `submitTurn` validates a saved header but does not itself change process cwd, and `switchToSession` takes a different path. Verify actual tool cwd after A → B → A and avoid switching sessions for background reads. Never assume a successful switch or an allowed model proves the requested session was opened.
+
+### R.3 — Selection must survive history, protocol and execution
+
+- `historyToSessionData` derives model and thinking from changes inside the returned page. Worker history defaults to file order unless a leaf is given, drops assistant model/stop metadata and reads only `level` on thinking changes. Recover effective state for the selected Pi branch independently of pagination. Keep per-reply attribution separate from a subsequent explicit model change. Preserve full history export.
+- The hook builds thinking choices by bare ID while `ChatWindow.tsx` looks up provider and ID. The API advertises and accepts `max` but `shared/runner-protocol/src/envelope.ts` submit stops at `xhigh`. Check actual Pi support per model, apply model before thinking and verify the effective pair and level. Align the HTTP, runner, relay and worker shapes, including applicable strict key lists in `validation.ts`. Exercise the real transport. Keep unsupported options out of the picker.
+- Native `getState()` in `src/pi/native-engine.ts` supplies no model and can report a run ID as a session ID. TaskManager uses that state to write model fields on transition and execution creation. Preserve requested identity and record confirmed execution identity from the worker. Test correlation across task, execution, worker, gateway request and saved reply. Return only sanitized fields needed by the UI.
+
+## Delivery order
+
+Start the rendered regression in R.1, extend it with each fix and run the core R.5 workflow as soon as R.1–R.3 work. Deploy the verified chat increment promptly. Finish R.4 and the rest of R.5 in the same assignment. A Git-only issue or an unrelated parity item must never delay restoring chat. Recheck changed behavior on the final deployed build.
+
+The [backlog](../backlog/CHAT_RELIABILITY_RECOVERY_BACKLOG.md) defines acceptance and the [phase notes](../progress/phases/README.md) track evidence. End this assignment at R.5 with the app running.
