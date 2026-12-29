@@ -136,7 +136,7 @@ function configuredPackages(globalDir: string): DiscoveredResource[] {
     // Git checkouts live at git/<host>/<owner>/<repo>.
     let gitPath = '';
     const gitMatch = /^(?:git:|ssh:\/\/)?(?:[^/@]+@)?([^/:]+)(?::\d+)?\/(.+)$/.exec(bare);
-    if (gitMatch) gitPath = join('git', gitMatch[1]!, gitMatch[2]!);
+    if (gitMatch) gitPath = join('git', gitMatch[1]!, gitMatch[2]!.replace(/\.git$/, ''));
     const installed =
       existsSync(join(globalDir, 'npm', 'node_modules', bare)) ||
       existsSync(join(globalDir, 'npm', bare)) ||
