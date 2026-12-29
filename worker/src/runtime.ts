@@ -267,6 +267,9 @@ export function createWorkerRuntime(
     ownershipCheck: () => leaseCheck(),
   });
   const supervisor = new RunnerSupervisor(pi);
+  // A Pi child exit must move the supervisor out of 'running',
+  // or the ownership watch loop never respawns it (P.4a/P.4f).
+  pi.onExit(() => supervisor.markCrashed());
   const serverConfig: ExecutionServerConfig = {
     ...config,
     certFile: config.executionCertFile,
