@@ -112,6 +112,16 @@ export function MarkdownBody({
         const filePath = onOpenFile ? resolveLocalFileHref(href, cwd) : null;
         const openFile = onOpenFile;
         if (!filePath || !openFile) {
+          // A file:// (or drive-path) link that does not resolve to
+          // an approved root must never reach the browser as a
+          // navigation target: render it as inert text instead.
+          if (href && (/^file:/i.test(href) || /^[a-zA-Z]:[\\/]/.test(href))) {
+            return (
+              <MarkdownLinkContext.Provider value={true}>
+                <span>{children}</span>
+              </MarkdownLinkContext.Provider>
+            );
+          }
           return (
             <MarkdownLinkContext.Provider value={true}>
               <a href={href} {...props} target="_blank" rel="noopener noreferrer">

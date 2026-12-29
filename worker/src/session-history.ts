@@ -134,8 +134,11 @@ export function readSessionHistory(
     window = path;
   }
   if (options.before) {
-    const index = all.findIndex((entry) => entry.id === options.before);
-    if (index >= 0) window = all.slice(0, index);
+    // Page within the selected window (ancestor path when a
+    // leaf is given), not the raw file order, so older pages
+    // stay on the same branch.
+    const index = window.findIndex((entry) => entry.id === options.before);
+    if (index >= 0) window = window.slice(0, index);
   }
   const hasMore = window.length > limit;
   return {

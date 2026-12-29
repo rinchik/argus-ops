@@ -117,6 +117,29 @@ export async function fetchSessionHistory(
   return argusFetch<HistoryDto>(`/v1/native-sessions/${encodeURIComponent(ref)}/history${query}`);
 }
 
+/** Fetch every history entry by paging backwards from the
+ *  newest page (200-entry server cap per request). The result
+ *  preserves file order and the first page's leaf/cwd, so
+ *  long sessions export completely instead of stopping at
+ *  the first 200 entries. */
+export async function fetchFullSessionHistory(
+  ref: string,
+  options: { leafId?: string } = {},
+): Promise<HistoryDto> {
+  const first = await fetchSessionHistory(ref, { limit: 200, ...options });
+  const entries: HistoryEntryDto[] = [...first.entries];
+  let before = first.entries[0]?.id;
+  let hasMore = first.hasMore;
+  while (hasMore && before) {
+    const page = await fetchSessionHistory(ref, { limit: 200, before, ...options });
+    if (page.entries.length === 0) break;
+    entries.unshift(...page.entries);
+    hasMore = page.hasMore;
+    before = page.entries[0]?.id;
+  }
+  return { ...first, entries, hasMore: false };
+}
+
 function projectBlock(block: Record<string, unknown>): AssistantContentBlock | null {
   if (block['type'] === 'text' && typeof block['text'] === 'string') {
     return { type: 'text', text: block['text'] };

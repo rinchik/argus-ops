@@ -79,7 +79,7 @@ import type { FileViewerState } from '@/lib/file-viewer-state';
 import type { ToolEntry } from '@/lib/tool-presets';
 import { getSessionFamily } from '@/lib/session-family';
 import {
-  fetchSessionHistory,
+  fetchFullSessionHistory,
   generateNativeTitle,
   listNativeModels,
   listNativeSessions,
@@ -345,6 +345,7 @@ export function AppShell() {
   // Session stats (tokens + cost) — populated by ChatWindow, displayed in top bar
   const [sessionStats, setSessionStats] = useState<SessionStatsInfo | null>(null);
   const [autoNameStatus, setAutoNameStatus] = useState<AutoNameStatus>({ kind: 'idle' });
+  const [historyExportError, setHistoryExportError] = useState<string | null>(null);
   const autoNameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeSessionIdRef = useRef<string | null>(selectedSession?.id ?? null);
   activeSessionIdRef.current = selectedSession?.id ?? null;
@@ -1295,14 +1296,25 @@ export function AppShell() {
 
   const handleViewFullHistory = useCallback(async () => {
     if (!selectedSession) return;
+    setHistoryExportError(null);
     try {
-      const history = await fetchSessionHistory(selectedSession.id, { limit: 200 });
+      // Page through the complete native history (not just the
+      // first 200 entries) and offer it as an explicit download;
+      // the browser never opens a blob URL or host path.
+      const history = await fetchFullSessionHistory(selectedSession.id);
       const blob = new Blob([JSON.stringify(history, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
-      window.open(url, '_blank', 'noopener,noreferrer');
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `argus-history-${selectedSession.id}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (error) {
-      console.error('[argus] history export failed:', error);
+      setHistoryExportError(
+        error instanceof Error ? error.message : 'History export failed',
+      );
     }
   }, [selectedSession]);
 
@@ -3207,6 +3219,36 @@ export function AppShell() {
 
           {/* Chat content */}
           <div style={{ flex: 1, overflow: 'hidden', position: 'relative' }}>
+            {historyExportError && (
+              <div
+                role="alert"
+                style={{
+                  position: 'absolute',
+                  top: 12,
+                  left: 12,
+                  right: 12,
+                  zIndex: 30,
+                  padding: '8px 12px',
+                  background: 'var(--bg-panel)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 8,
+                  fontSize: 13,
+                  display: 'flex',
+                  gap: 12,
+                  alignItems: 'center',
+                }}
+              >
+                <span style={{ flex: 1 }}>{historyExportError}</span>
+                <button
+                  type="button"
+                  onClick={() => setHistoryExportError(null)}
+                  aria-label="Dismiss history error"
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}
+                >
+                  ×
+                </button>
+              </div>
+            )}
             {showChat ? (
               <ChatWindow
                 key={sessionKey}

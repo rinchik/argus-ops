@@ -66,6 +66,42 @@ describe('session history projection (UI.2a)', () => {
     });
   });
 
+  it('pages within the selected branch when leafId and before are combined', () => {
+    seed();
+    writeFileSync(
+      join(dir, '2026-12-28', 's1.jsonl'),
+      [
+        JSON.stringify({ type: 'session', version: 3, id: 's1', cwd: '/projects/synth' }),
+        JSON.stringify({
+          type: 'message',
+          id: 'e1',
+          parentId: null,
+          message: { role: 'user', content: [{ type: 'text', text: 'root' }] },
+        }),
+        JSON.stringify({
+          type: 'message',
+          id: 'e2',
+          parentId: 'e1',
+          message: { role: 'assistant', content: [{ type: 'text', text: 'branch a' }] },
+        }),
+        JSON.stringify({
+          type: 'message',
+          id: 'e3',
+          parentId: 'e1',
+          message: { role: 'assistant', content: [{ type: 'text', text: 'branch b' }] },
+        }),
+      ].join('\n') + '\n',
+    );
+    // Leaf e2's branch is e1 -> e2; paging before e2 stays on it.
+    expect(readSessionHistory(dir, 's1', { leafId: 'e2' })?.entries.map((e) => e.id)).toEqual([
+      'e1',
+      'e2',
+    ]);
+    expect(
+      readSessionHistory(dir, 's1', { leafId: 'e2', before: 'e2' })?.entries.map((e) => e.id),
+    ).toEqual(['e1']);
+  });
+
   it('preserves tool results, model/thinking changes, usage and compaction (P.4e)', () => {
     seed();
     writeFileSync(
