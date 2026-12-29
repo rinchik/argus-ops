@@ -65,4 +65,60 @@ describe('session history projection (UI.2a)', () => {
       updatedAt: '2026-12-28T10:02:00.000Z',
     });
   });
+
+  it('preserves tool results, model/thinking changes, usage and compaction (P.4e)', () => {
+    seed();
+    writeFileSync(
+      join(dir, '2026-12-28', 's1.jsonl'),
+      [
+        JSON.stringify({ type: 'session', version: 3, id: 's1', cwd: '/projects/synth' }),
+        JSON.stringify({
+          type: 'model_change',
+          id: 'm1',
+          parentId: null,
+          provider: 'ollama',
+          modelId: 'alpha:1',
+        }),
+        JSON.stringify({ type: 'thinking_level_change', id: 'm2', parentId: 'm1', level: 'high' }),
+        JSON.stringify({
+          type: 'message',
+          id: 'm3',
+          parentId: 'm2',
+          message: {
+            role: 'assistant',
+            content: [{ type: 'text', text: 'ran a tool' }],
+            usage: { input: 12, output: 3, total: 15 },
+          },
+        }),
+        JSON.stringify({
+          type: 'message',
+          id: 'm4',
+          parentId: 'm3',
+          message: { role: 'toolResult', name: 'bash', content: [{ type: 'text', text: 'ok' }] },
+        }),
+        JSON.stringify({
+          type: 'compaction',
+          id: 'm5',
+          parentId: 'm4',
+          summary: 'compacted context',
+        }),
+      ].join('\n') + '\n',
+    );
+    const history = readSessionHistory(dir, 's1');
+    expect(history?.entries.find((e) => e.id === 'm1')).toMatchObject({
+      provider: 'ollama',
+      modelId: 'alpha:1',
+    });
+    expect(history?.entries.find((e) => e.id === 'm2')).toMatchObject({ level: 'high' });
+    expect(history?.entries.find((e) => e.id === 'm3')?.usage).toEqual({
+      input: 12,
+      output: 3,
+      total: 15,
+    });
+    expect(history?.entries.find((e) => e.id === 'm4')).toMatchObject({
+      role: 'tool',
+      name: 'bash',
+    });
+    expect(history?.entries.find((e) => e.id === 'm5')?.details).toBe('compacted context');
+  });
 });

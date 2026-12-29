@@ -331,6 +331,11 @@ const HistoryEntrySchema = z.object({
     .max(50)
     .optional(),
   name: z.string().max(256).optional(),
+  provider: z.string().max(256).optional(),
+  modelId: z.string().max(512).optional(),
+  level: z.string().max(32).optional(),
+  usage: z.record(z.string(), z.number()).optional(),
+  details: z.string().max(4000).optional(),
 });
 
 export const GenerateTitleResponseSchema = z.object({

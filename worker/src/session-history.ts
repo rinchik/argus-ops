@@ -18,7 +18,12 @@ export interface HistoryEntry {
   readonly timestamp?: string;
   role?: 'user' | 'assistant' | 'system' | 'tool';
   content?: Record<string, unknown>[];
-  readonly name?: string;
+  name?: string;
+  provider?: string;
+  modelId?: string;
+  level?: string;
+  usage?: Record<string, number>;
+  details?: string;
 }
 
 export interface SessionHistory {
@@ -83,11 +88,30 @@ export function readSessionHistory(
       };
       if (entry.type === 'message' && typeof parsed['message'] === 'object' && parsed['message']) {
         const message = parsed['message'] as Record<string, unknown>;
-        if (['user', 'assistant', 'system', 'tool'].includes(String(message['role']))) {
-          entry.role = message['role'] as HistoryEntry['role'];
+        const rawRole = String(message['role'] ?? '');
+        if (['user', 'assistant', 'system', 'tool', 'toolResult'].includes(rawRole)) {
+          entry.role = (rawRole === 'toolResult' ? 'tool' : rawRole) as HistoryEntry['role'];
           const content = projectContent(message['content']);
           if (content) entry.content = content;
+          if (typeof message['name'] === 'string') entry.name = message['name'];
+          if (message['usage'] && typeof message['usage'] === 'object') {
+            const usage: Record<string, number> = {};
+            for (const [key, value] of Object.entries(
+              message['usage'] as Record<string, unknown>,
+            )) {
+              if (typeof value === 'number' && Number.isFinite(value)) usage[key] = value;
+            }
+            if (Object.keys(usage).length > 0) entry.usage = usage;
+          }
         }
+      } else if (entry.type === 'model_change') {
+        if (typeof parsed['provider'] === 'string') entry.provider = parsed['provider'];
+        if (typeof parsed['modelId'] === 'string') entry.modelId = parsed['modelId'];
+      } else if (entry.type === 'thinking_level_change') {
+        if (typeof parsed['level'] === 'string') entry.level = parsed['level'];
+      } else if (entry.type === 'compaction') {
+        const summary = parsed['summary'] ?? parsed['details'];
+        if (typeof summary === 'string') entry.details = summary.slice(0, 4000);
       }
       all.push(entry);
     }
