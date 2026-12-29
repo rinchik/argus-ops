@@ -50,7 +50,7 @@ export default tseslint.config(
     // container images; they are not part of the TS project.
     files: ['scripts/**/*.mjs'],
     languageOptions: {
-      globals: { process: 'readonly', console: 'readonly', fetch: 'readonly' },
+      globals: { process: 'readonly', console: 'readonly', fetch: 'readonly', URL: 'readonly' },
     },
     extends: [tseslint.configs.disableTypeChecked],
     rules: { 'no-console': 'off' },

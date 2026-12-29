@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 
 /**
  * Native git routes (task 06.4). Read operations return
@@ -111,7 +111,7 @@ export function registerNativeGitRoutes(app: FastifyInstance, options: NativeGit
   });
 }
 
-function gitErrorReply(reply: import('fastify').FastifyReply, error: unknown) {
+function gitErrorReply(reply: FastifyReply, error: unknown) {
   const message = messageOf(error);
   if (/denied/i.test(message))
     return reply.code(403).send({ error: { code: 'git_denied', message } });

@@ -23,7 +23,8 @@ import { loadProfileModelCatalog, modelInCatalog } from './profile-models.js';
 import { generateSessionTitle } from './title-generation.js';
 import { MemoryService } from './memory-service.js';
 import type { FileService } from './file-service.js';
-import { GitService, GitServiceError } from './git-service.js';
+import { GitServiceError } from './git-service.js';
+import type { GitService } from './git-service.js';
 import type { TerminalManager } from './terminal.js';
 import type { MediaStaging } from './media-staging.js';
 
