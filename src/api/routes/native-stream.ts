@@ -29,6 +29,13 @@ export function registerNativeStreamRoutes(
     const query = req.query as { run?: string; after?: string };
     let cursor = Number(query.after ?? '0');
     if (!Number.isInteger(cursor) || cursor < 0) cursor = 0;
+    // EventSource resends the last seen id as Last-Event-ID on
+    // reconnect; resume from it so a dropped connection does not
+    // replay (and duplicate) an already-delivered run.
+    if (query.after === undefined) {
+      const lastEventId = Number(req.headers['last-event-id']);
+      if (Number.isInteger(lastEventId) && lastEventId > cursor) cursor = lastEventId;
+    }
     // With an explicit run, bind it to this ref: a bridge command
     // for the run must name this session; a foreign run is rejected.
     // Without one, the stream waits and attaches to the session's
@@ -60,19 +67,29 @@ export function registerNativeStreamRoutes(
       Connection: 'keep-alive',
       'X-Accel-Buffering': 'no',
     });
-    const write = (event: string, data: unknown): void => {
-      raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    const write = (event: string, data: unknown, id?: number): void => {
+      raw.write(`event: ${event}\n${id !== undefined ? `id: ${id}\n` : ''}data: ${JSON.stringify(data)}\n\n`);
     };
     let closed = false;
+    let settled = false;
     write('snapshot', { ref, busy: session.busy, after: cursor });
     const poll = (): void => {
       if (closed) return;
       try {
-        if (!runId) {
-          runId = options.store.latestSubmitRunForSession(session.native_id) ?? '';
-          if (!runId) return;
+        // Bind to the session's latest submit run; once the
+        // current run settles, transition to a newer run
+        // instead of replaying the settled one forever.
+        const latest = options.store.latestSubmitRunForSession(session.native_id);
+        if (latest && (!runId || (settled && latest !== runId))) {
+          if (latest !== runId) {
+            runId = latest;
+            cursor = 0;
+            settled = false;
+          }
+        } else if (!runId) {
+          return;
         }
-        const { events, nextCursor } = pollEvents(options.store, runId, cursor);
+        const { events } = pollEvents(options.store, runId, cursor);
         // Merge transient (thinking) events, which never reach
         // the durable journal, by cursor; transient wins.
         const byCursor = new Map<number, (typeof events)[number]>();
@@ -82,14 +99,18 @@ export function registerNativeStreamRoutes(
         for (const event of merged) {
           if (event.cursor > cursor + 1) write('gap', { from: cursor, to: event.cursor });
           const parsedPayload: unknown = JSON.parse(event.payload_json);
-          write('event', {
-            cursor: event.cursor,
-            type: event.type,
-            payload: parsedPayload,
-          });
+          if (event.type === 'run.done' || event.type === 'run.error') settled = true;
+          write(
+            'event',
+            {
+              cursor: event.cursor,
+              type: event.type,
+              payload: parsedPayload,
+            },
+            event.cursor,
+          );
           cursor = event.cursor;
         }
-        void nextCursor;
       } catch {
         closed = true;
         raw.end();

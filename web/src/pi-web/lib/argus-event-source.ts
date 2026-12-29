@@ -182,6 +182,14 @@ export function createArgusEventSource(sessionRef: string): AgentEventSourceLike
         // Malformed frames are dropped; history reconciles on settle.
       }
     });
+    // A cursor gap means events were lost (e.g. reconnect past a
+    // pruned window): drop the partial accumulation so the next
+    // delta starts a fresh message instead of corrupting the
+    // previous one; settle reconciles from native history.
+    source.addEventListener('gap', () => {
+      accumulated = '';
+      started = false;
+    });
     source.addEventListener('error', () => errorHandler?.(new Event('error')));
   };
   connect();

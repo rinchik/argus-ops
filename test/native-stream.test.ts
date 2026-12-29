@@ -107,6 +107,62 @@ describe('native session stream (05.3)', () => {
     expect(text).toContain('"type":"done"');
   });
 
+  it('transitions to a newer run after the current run settles', async () => {
+    const a = await makeApp();
+    enqueueCommand(store, {
+      id: 'cmd-r1',
+      runId: 'r1',
+      op: 'submit',
+      payloadJson: JSON.stringify({ sessionId: 'native-1' }),
+      epoch: 1,
+      ttlMs: 60_000,
+    });
+    appendEvent(store, { runId: 'r1', cursor: 1, type: 'run.started', payloadJson: '{}', epoch: 1 });
+    appendEvent(store, { runId: 'r1', cursor: 2, type: 'run.done', payloadJson: '{}', epoch: 1 });
+    await a.listen({ host: '127.0.0.1', port: 0 });
+    const address = a.server.address();
+    if (!address || typeof address === 'string') throw new Error('no address');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2000);
+    const res = await fetch(
+      `http://127.0.0.1:${address.port}/v1/native-sessions/${refForNativeId('native-1')}/stream`,
+      { signal: controller.signal },
+    );
+    expect(res.status).toBe(200);
+    const reader = res.body?.getReader();
+    if (!reader) throw new Error('no body');
+    const decoder = new TextDecoder();
+    let text = '';
+    // Second run arrives while the stream is open.
+    setTimeout(() => {
+      enqueueCommand(store, {
+        id: 'cmd-r2',
+        runId: 'r2',
+        op: 'submit',
+        payloadJson: JSON.stringify({ sessionId: 'native-1' }),
+        epoch: 1,
+        ttlMs: 60_000,
+      });
+      appendEvent(store, {
+        runId: 'r2',
+        cursor: 1,
+        type: 'run.delta',
+        payloadJson: JSON.stringify({ text: 'second turn' }),
+        epoch: 1,
+      });
+    }, 300);
+    while (!text.includes('second turn')) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value, { stream: true });
+      if (text.length > 8000) break;
+    }
+    clearTimeout(timer);
+    controller.abort();
+    expect(text).toContain('"type":"run.done"');
+    expect(text).toContain('second turn');
+  });
+
   it('transient thinking is delivered live but never journaled (P.4f)', async () => {
     await makeApp();
     // Unique run id: transient store is module-level.
