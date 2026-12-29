@@ -176,7 +176,11 @@ export class NativeEngine implements PiEngine {
       | 'media_stage'
       | 'media_read'
       | 'session_history'
-      | 'session_command',
+      | 'session_command'
+      | 'git_status'
+      | 'git_diff'
+      | 'git_branches'
+      | 'git_checkout',
     fields: Record<string, unknown>,
     timeoutMs = 15_000,
     requireOwnership = true,
@@ -291,6 +295,27 @@ export class NativeEngine implements PiEngine {
     return response['record'] as { id: string; text: string; revision: number; updatedAt: string };
   }
 
+  /** Worker git reads; mutations are approval-gated in the worker. */
+  async gitStatus(repo: string): Promise<string> {
+    const response = await this.dispatchAndAwait('git_status', { repo }, 15_000, false);
+    return typeof response['status'] === 'string' ? response['status'] : '';
+  }
+
+  async gitDiff(repo: string): Promise<string> {
+    const response = await this.dispatchAndAwait('git_diff', { repo }, 15_000, false);
+    return typeof response['diff'] === 'string' ? response['diff'] : '';
+  }
+
+  async gitBranches(repo: string): Promise<string> {
+    const response = await this.dispatchAndAwait('git_branches', { repo }, 15_000, false);
+    return typeof response['branches'] === 'string' ? response['branches'] : '';
+  }
+
+  async gitCheckout(repo: string, branch: string): Promise<string> {
+    const response = await this.dispatchAndAwait('git_checkout', { repo, branch }, 15_000, true);
+    return typeof response['result'] === 'string' ? response['result'] : '';
+  }
+
   /** Bounded native JSONL history for one session (UI.2a). */
   async sessionHistory(
     sessionId: string,
@@ -316,11 +341,7 @@ export class NativeEngine implements PiEngine {
   /** Fork a session in the worker; returns the fork's new id.
    *  With entryId, only the ancestor path up to that entry (or
    *  including it when includeEntry) is copied. */
-  async forkSession(
-    sessionId: string,
-    entryId?: string,
-    includeEntry = false,
-  ): Promise<string> {
+  async forkSession(sessionId: string, entryId?: string, includeEntry = false): Promise<string> {
     const response = await this.dispatchAndAwait('fork_session', {
       sessionId,
       ...(entryId ? { entryId } : {}),

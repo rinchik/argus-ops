@@ -241,6 +241,28 @@ export const SessionCommandRequestSchema = z.object({
   command: z.record(z.string(), z.unknown()),
 });
 
+export const GitStatusRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('git_status'),
+  repo: z.string().min(1).max(1024),
+});
+export const GitDiffRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('git_diff'),
+  repo: z.string().min(1).max(1024),
+});
+export const GitBranchesRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('git_branches'),
+  repo: z.string().min(1).max(1024),
+});
+export const GitCheckoutRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('git_checkout'),
+  repo: z.string().min(1).max(1024),
+  branch: z.string().min(1).max(256),
+});
+
 export const RunnerRequestSchema = z.discriminatedUnion('op', [
   RegisterRequestSchema,
   DiscoverRequestSchema,
@@ -273,6 +295,10 @@ export const RunnerRequestSchema = z.discriminatedUnion('op', [
   MediaReadRequestSchema,
   SessionHistoryRequestSchema,
   SessionCommandRequestSchema,
+  GitStatusRequestSchema,
+  GitDiffRequestSchema,
+  GitBranchesRequestSchema,
+  GitCheckoutRequestSchema,
 ]);
 
 export type RunnerRequest = z.infer<typeof RunnerRequestSchema>;
@@ -314,6 +340,31 @@ export const SessionCommandResponseSchema = z.object({
   op: z.literal('session_command'),
   sessionId: idSchema,
   result: z.unknown(),
+});
+
+export const GitStatusResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('git_status'),
+  repo: z.string().max(1024),
+  status: z.string().max(64_000),
+});
+export const GitDiffResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('git_diff'),
+  repo: z.string().max(1024),
+  diff: z.string().max(64_000),
+});
+export const GitBranchesResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('git_branches'),
+  repo: z.string().max(1024),
+  branches: z.string().max(16_000),
+});
+export const GitCheckoutResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('git_checkout'),
+  repo: z.string().max(1024),
+  result: z.string().max(16_000),
 });
 
 export const RegisterResponseSchema = z.object({
@@ -570,6 +621,10 @@ export const RunnerResponseSchema = z.discriminatedUnion('op', [
   MediaReadResponseSchema,
   SessionHistoryResponseSchema,
   SessionCommandResponseSchema,
+  GitStatusResponseSchema,
+  GitDiffResponseSchema,
+  GitBranchesResponseSchema,
+  GitCheckoutResponseSchema,
 ]);
 
 export type RunnerResponse = z.infer<typeof RunnerResponseSchema>;

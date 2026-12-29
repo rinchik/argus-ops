@@ -326,9 +326,7 @@ export function registerNativeSessionRoutes(
         error: { code: 'sessions_unavailable', message: 'session commands need the worker' },
       });
     }
-    const parsed = z
-      .object({ command: z.record(z.string(), z.unknown()) })
-      .safeParse(req.body);
+    const parsed = z.object({ command: z.record(z.string(), z.unknown()) }).safeParse(req.body);
     if (!parsed.success || typeof parsed.data.command['type'] !== 'string') {
       return reply
         .code(400)

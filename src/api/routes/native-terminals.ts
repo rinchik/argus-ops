@@ -59,7 +59,9 @@ export function registerNativeTerminalRoutes(
       .object({ cols: z.number().int().min(10).max(500), rows: z.number().int().min(3).max(200) })
       .safeParse(req.body);
     if (!parsed.success) {
-      return reply.code(400).send({ error: { code: 'invalid_body', message: 'cols and rows are required' } });
+      return reply
+        .code(400)
+        .send({ error: { code: 'invalid_body', message: 'cols and rows are required' } });
     }
     try {
       await options.provider().resize(id, parsed.data.cols, parsed.data.rows);

@@ -35,7 +35,7 @@ deployed. The redesigned application is running at
   loopback sshd): resume, SSH health + approved command, denials,
   missing-session 404, network probes.
 - Live deploy: `docker compose --env-file docker/native.env -f
-  compose.yaml -f compose.native.yaml --profile bridge up -d --build`;
+compose.yaml -f compose.native.yaml --profile bridge up -d --build`;
   health/UI/chat/overview all 200; `native-sessions` returns real
   sessions, `native-resources/models` returns the local model,
   `native-files/roots` returns approved roots.

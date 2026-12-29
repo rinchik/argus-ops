@@ -545,6 +545,36 @@ function toExecutionInput(
     };
   }
   if (
+    (request['op'] === 'git_status' ||
+      request['op'] === 'git_diff' ||
+      request['op'] === 'git_branches') &&
+    typeof request['repo'] === 'string'
+  ) {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: request['op'],
+      repo: request['repo'],
+    };
+  }
+  if (
+    request['op'] === 'git_checkout' &&
+    typeof request['repo'] === 'string' &&
+    typeof request['branch'] === 'string'
+  ) {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'git_checkout',
+      repo: request['repo'],
+      branch: request['branch'],
+    };
+  }
+  if (
     request['op'] === 'media_stage' &&
     typeof request['taskId'] === 'string' &&
     typeof request['dataBase64'] === 'string'
@@ -574,10 +604,7 @@ function toExecutionInput(
       mediaId: request['mediaId'],
     };
   }
-  if (
-    request['op'] === 'session_history' &&
-    typeof request['sessionId'] === 'string'
-  ) {
+  if (request['op'] === 'session_history' && typeof request['sessionId'] === 'string') {
     return {
       protocolVersion: 1,
       kind: 'request',

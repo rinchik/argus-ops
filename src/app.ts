@@ -229,6 +229,8 @@ export async function createApp(
           terminalProvider: () => ({
             open: (id: string, cwd: string) => nativeEngine.terminalOpen(id, cwd),
             input: (id: string, data: string) => nativeEngine.terminalInput(id, data),
+            resize: (id: string, cols: number, rows: number) =>
+              nativeEngine.terminalResize(id, cols, rows),
             close: (id: string) => nativeEngine.terminalClose(id),
             active: () => nativeEngine.terminalActive(),
             output: (id: string, after = 0) => nativeEngine.terminalOutput(id, after),
@@ -236,6 +238,16 @@ export async function createApp(
           mediaProvider: () => ({
             stage: (taskId: string, data: Buffer) => nativeEngine.mediaStage(taskId, data),
             read: (taskId: string, id: string) => nativeEngine.mediaRead(taskId, id),
+          }),
+          gitProvider: () => ({
+            status: (repo: string) => nativeEngine.gitStatus(repo),
+            diff: (repo: string) => nativeEngine.gitDiff(repo),
+            branches: (repo: string) => nativeEngine.gitBranches(repo),
+            checkout: (repo: string, branch: string) => nativeEngine.gitCheckout(repo, branch),
+            addWorktree: () =>
+              Promise.reject(new Error('worktrees are not wired in this deployment')),
+            removeWorktree: () =>
+              Promise.reject(new Error('worktrees are not wired in this deployment')),
           }),
         }
       : {}),

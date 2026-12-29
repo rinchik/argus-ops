@@ -143,7 +143,12 @@ export class FakePiProcess implements PiProcess {
           ],
         };
       case 'set_tools':
-        return { ok: true, persisted: true, appliedOnNextStart: true, toolNames: command['toolNames'] };
+        return {
+          ok: true,
+          persisted: true,
+          appliedOnNextStart: true,
+          toolNames: command['toolNames'],
+        };
       case 'new_session':
         return { sessionId: 'session-synthetic-new' };
       default:

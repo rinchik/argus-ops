@@ -32,7 +32,10 @@ describe('TerminalManager lease (06.3)', () => {
     let text = '';
     for (let i = 0; i < 40 && !text.includes('30 100'); i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 50));
-      text = manager.output('t-pty').events.map((e) => (e.type === 'output' ? e.data : '')).join('');
+      text = manager
+        .output('t-pty')
+        .events.map((e) => (e.type === 'output' ? e.data : ''))
+        .join('');
     }
     expect(text).toContain('30 100');
     manager.close('t-pty');

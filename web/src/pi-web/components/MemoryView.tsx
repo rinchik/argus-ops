@@ -87,8 +87,12 @@ export function MemoryView() {
       ) : (
         <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
           {records.map((record) => (
-            <li key={record.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
-              <strong>{record.id}</strong> <span style={{ opacity: 0.7 }}>rev {record.revision}</span>
+            <li
+              key={record.id}
+              style={{ padding: '8px 0', borderBottom: '1px solid var(--border)' }}
+            >
+              <strong>{record.id}</strong>{' '}
+              <span style={{ opacity: 0.7 }}>rev {record.revision}</span>
               <div style={{ whiteSpace: 'pre-wrap' }}>{record.text}</div>
               <button
                 type="button"

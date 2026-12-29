@@ -45,7 +45,12 @@ export function OpsView() {
     void load();
   }, [load]);
 
-  if (error) return <div style={{ padding: 16 }}>{t('ops.unavailable')}: {error}</div>;
+  if (error)
+    return (
+      <div style={{ padding: 16 }}>
+        {t('ops.unavailable')}: {error}
+      </div>
+    );
   if (!overview) return <div style={{ padding: 16 }}>…</div>;
   return (
     <div style={{ padding: 16, overflowY: 'auto', height: '100%' }}>

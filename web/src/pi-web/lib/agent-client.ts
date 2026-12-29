@@ -65,7 +65,11 @@ export async function sendAgentCommand<T = unknown>(
               body: bytes,
             });
             if (!response.ok) {
-              throw new AgentCommandError(`Attachment upload failed (${response.status})`, 502, 'upload_failed');
+              throw new AgentCommandError(
+                `Attachment upload failed (${response.status})`,
+                502,
+                'upload_failed',
+              );
             }
             const uploaded = (await response.json()) as { attachment?: { id?: string } };
             if (!uploaded.attachment?.id)
@@ -95,7 +99,8 @@ export async function sendAgentCommand<T = unknown>(
       }
       case 'fork_branch': {
         const entryId = typeof command['entryId'] === 'string' ? command['entryId'] : undefined;
-        if (!entryId) throw new AgentCommandError('fork_branch requires entryId', 400, 'invalid_body');
+        if (!entryId)
+          throw new AgentCommandError('fork_branch requires entryId', 400, 'invalid_body');
         const newSessionId = await forkNativeSession(sessionId, { entryId, includeEntry: true });
         return { newSessionId, cancelled: false } as T;
       }

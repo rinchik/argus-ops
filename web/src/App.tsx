@@ -33,27 +33,27 @@ export function App() {
   return (
     <BrowserRouter>
       <I18nProvider>
-      <Routes>
-        <Route index element={<AppShell />} />
-        <Route path="chat" element={<AppShell />} />
-        <Route element={<OperationsLayout />}>
-          <Route path="overview" element={<Overview />} />
-          <Route path="tasks" element={<Tasks />} />
-          <Route path="tasks/:id" element={<TaskDetail />} />
-          <Route path="conversations" element={<Conversations />} />
-          <Route path="conversations/:id" element={<ConversationDetail />} />
-          <Route path="executions" element={<Executions />} />
-          <Route path="executions/:id" element={<ExecutionDetail />} />
-          <Route path="audit" element={<Audit />} />
-          <Route path="analytics" element={<Analytics />} />
-          <Route path="resources" element={<Resources />} />
-          <Route path="native" element={<Overview />} />
-        </Route>
-        <Route
-          path="*"
-          element={<EmptyState title="Page not found.">Use the sidebar to navigate.</EmptyState>}
-        />
-      </Routes>
+        <Routes>
+          <Route index element={<AppShell />} />
+          <Route path="chat" element={<AppShell />} />
+          <Route element={<OperationsLayout />}>
+            <Route path="overview" element={<Overview />} />
+            <Route path="tasks" element={<Tasks />} />
+            <Route path="tasks/:id" element={<TaskDetail />} />
+            <Route path="conversations" element={<Conversations />} />
+            <Route path="conversations/:id" element={<ConversationDetail />} />
+            <Route path="executions" element={<Executions />} />
+            <Route path="executions/:id" element={<ExecutionDetail />} />
+            <Route path="audit" element={<Audit />} />
+            <Route path="analytics" element={<Analytics />} />
+            <Route path="resources" element={<Resources />} />
+            <Route path="native" element={<Overview />} />
+          </Route>
+          <Route
+            path="*"
+            element={<EmptyState title="Page not found.">Use the sidebar to navigate.</EmptyState>}
+          />
+        </Routes>
       </I18nProvider>
     </BrowserRouter>
   );

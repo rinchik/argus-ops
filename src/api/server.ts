@@ -394,7 +394,10 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     reply.header('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
     reply.header(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+      // style-src 'unsafe-inline' is required by the React UI's inline
+      // style props; script-src allows only the hashed theme bootstrap
+      // in web/index.html (no other inline scripts).
+      "default-src 'self'; script-src 'self' 'sha256-8JoCpNLPyTvF3MI+VH9kqQ6wDnO1omGIFVLb+fVhhf0='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
     );
     // DNS-rebinding guard: a browser resolving a hostile name to 127.0.0.1
     // would send that name as Host. Only loopback/allowlisted names pass.
@@ -851,8 +854,7 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     // or missing ids fail the request before any task is created.
     // Shared by the native and legacy dispatch paths.
     const resolveAttachments = ():
-      | { id: string; filename: string; mimeType: string; sizeBytes: number }[]
-      | undefined => {
+      { id: string; filename: string; mimeType: string; sizeBytes: number }[] | undefined => {
       if (!parsed.data.attachmentIds?.length) return undefined;
       if (!options.mediaStore) return undefined; // caller maps to 503
       const resolved: { id: string; filename: string; mimeType: string; sizeBytes: number }[] = [];
@@ -877,7 +879,10 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     } catch (error) {
       if (error instanceof Error && error.message.startsWith('unknown_attachment:')) {
         return reply.code(400).send({
-          error: { code: 'unknown_attachment', message: `attachment ${error.message.slice(18)} not found` },
+          error: {
+            code: 'unknown_attachment',
+            message: `attachment ${error.message.slice(18)} not found`,
+          },
         });
       }
       throw error;

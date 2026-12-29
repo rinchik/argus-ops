@@ -173,15 +173,11 @@ export function createArgusEventSource(sessionRef: string): AgentEventSourceLike
 
   const connect = (): void => {
     if (closed) return;
-    source = new EventSource(
-      `/v1/native-sessions/${encodeURIComponent(sessionRef)}/stream`,
-    );
+    source = new EventSource(`/v1/native-sessions/${encodeURIComponent(sessionRef)}/stream`);
     source.onopen = () => emit({ type: 'connected' });
     source.addEventListener('event', (event: MessageEvent<string>) => {
       try {
-        handleFrame(
-          JSON.parse(event.data) as { type?: string; payload?: Record<string, unknown> },
-        );
+        handleFrame(JSON.parse(event.data) as { type?: string; payload?: Record<string, unknown> });
       } catch {
         // Malformed frames are dropped; history reconciles on settle.
       }

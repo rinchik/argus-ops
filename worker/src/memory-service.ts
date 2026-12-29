@@ -1,14 +1,21 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+} from 'node:fs';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
 
 /**
- * Shared Pi memory service (task 05.6, synthetic fixture).
- * Reads and writes the shared memory file directly — there
- * is deliberately no parallel Argus memory database. The
- * real store engine is unproven (00.2/04.9), so this
- * fixture layer is JSONL and live owner parity is recorded
- * for 09.3. Updates are append-only with a revision so a
- * restart re-reads the same records.
+ * Shared Pi memory (pi-memory extension store): plain markdown
+ * files under <agentDir>/memory — MEMORY.md, SCRATCHPAD.md and
+ * daily/YYYY-MM-DD.md. The browser reads and appends through
+ * named worker operations; it never touches the raw store.
+ * Updates append in the extension's own entry format so both
+ * the CLI and the worker see the same records.
  */
 export interface MemoryRecord {
   readonly id: string;
@@ -17,28 +24,51 @@ export interface MemoryRecord {
   readonly updatedAt: string;
 }
 
-export class MemoryService {
-  constructor(private readonly file: string) {}
+const MAX_TEXT_CHARS = 4000;
 
-  private readAll(): MemoryRecord[] {
-    if (!existsSync(this.file)) return [];
-    const records: MemoryRecord[] = [];
-    for (const line of readFileSync(this.file, 'utf8').split('\n')) {
-      if (!line.trim()) continue;
-      try {
-        const parsed = JSON.parse(line) as MemoryRecord;
-        if (parsed.id && typeof parsed.text === 'string') records.push(parsed);
-      } catch {
-        // Corrupt lines are skipped, never trusted.
+function isWritableId(id: string): boolean {
+  return id === 'MEMORY.md' || id === 'SCRATCHPAD.md' || /^daily\/\d{4}-\d{2}-\d{2}\.md$/.test(id);
+}
+
+export class MemoryService {
+  constructor(private readonly dir: string) {}
+
+  private fileFor(id: string): string {
+    if (!isWritableId(id)) throw new Error('invalid memory file id');
+    return join(this.dir, id);
+  }
+
+  private readIds(): string[] {
+    if (!existsSync(this.dir)) return [];
+    const ids = ['MEMORY.md', 'SCRATCHPAD.md'].filter((id) => existsSync(join(this.dir, id)));
+    const daily = join(this.dir, 'daily');
+    if (existsSync(daily)) {
+      for (const name of readdirSync(daily)
+        .filter((n) => /^\d{4}-\d{2}-\d{2}\.md$/.test(n))
+        .sort()
+        .reverse()) {
+        ids.push(`daily/${name}`);
       }
     }
-    return records;
+    return ids;
+  }
+
+  private toRecord(id: string): MemoryRecord | null {
+    const file = join(this.dir, id);
+    if (!existsSync(file)) return null;
+    const content = readFileSync(file, 'utf8');
+    return {
+      id,
+      text: content.slice(0, MAX_TEXT_CHARS),
+      revision: content.split('\n').length,
+      updatedAt: statSync(file).mtime.toISOString(),
+    };
   }
 
   list(): MemoryRecord[] {
-    const byId = new Map<string, MemoryRecord>();
-    for (const record of this.readAll()) byId.set(record.id, record);
-    return [...byId.values()];
+    return this.readIds()
+      .map((id) => this.toRecord(id))
+      .filter((r): r is MemoryRecord => r !== null);
   }
 
   search(query: string): MemoryRecord[] {
@@ -47,19 +77,24 @@ export class MemoryService {
   }
 
   recall(id: string): MemoryRecord | null {
-    return this.list().find((record) => record.id === id) ?? null;
+    return isWritableId(id) ? this.toRecord(id) : null;
   }
 
+  /** Append a new entry to a named memory file. */
   update(id: string, text: string): MemoryRecord {
-    const existing = this.recall(id);
-    const record: MemoryRecord = {
-      id,
-      text,
-      revision: (existing?.revision ?? 0) + 1,
-      updatedAt: new Date().toISOString(),
-    };
-    mkdirSync(dirname(this.file), { recursive: true });
-    writeFileSync(this.file, `${JSON.stringify(record)}\n`, { flag: 'a' });
+    const file = this.fileFor(id);
+    mkdirSync(join(file, '..'), { recursive: true });
+    const now = new Date();
+    const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate(),
+    ).padStart(
+      2,
+      '0',
+    )} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+    const entry = `<!-- ${stamp} [${randomBytes(4).toString('hex')}] -->\n${text.trim()}\n\n`;
+    appendFileSync(file, entry, 'utf8');
+    const record = this.toRecord(id);
+    if (!record) throw new Error('memory write did not persist');
     return record;
   }
 }

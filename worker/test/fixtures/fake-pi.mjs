@@ -96,7 +96,9 @@ rl.on('line', (line) => {
       respond(cmd, {});
       break;
     case 'get_commands':
-      respond(cmd, { commands: [{ name: 'synthetic', description: 'fixture', source: 'extension' }] });
+      respond(cmd, {
+        commands: [{ name: 'synthetic', description: 'fixture', source: 'extension' }],
+      });
       break;
     case 'get_tree':
       respond(cmd, { tree: [{ id: 'e1', children: [] }], leafId: 'e1' });

@@ -3404,7 +3404,15 @@ export function AppShell() {
               onClick={() => openPanelView('git')}
               title="Git"
               aria-label="Git"
-              style={{ padding: '0 10px', height: '100%', background: 'none', border: 'none', borderLeft: '1px solid var(--border)', cursor: 'pointer', color: 'var(--text)' }}
+              style={{
+                padding: '0 10px',
+                height: '100%',
+                background: 'none',
+                border: 'none',
+                borderLeft: '1px solid var(--border)',
+                cursor: 'pointer',
+                color: 'var(--text)',
+              }}
             >
               Git
             </button>
@@ -3413,7 +3421,15 @@ export function AppShell() {
               onClick={() => openPanelView('ops')}
               title="Ops"
               aria-label="Ops"
-              style={{ padding: '0 10px', height: '100%', background: 'none', border: 'none', borderLeft: '1px solid var(--border)', cursor: 'pointer', color: 'var(--text)' }}
+              style={{
+                padding: '0 10px',
+                height: '100%',
+                background: 'none',
+                border: 'none',
+                borderLeft: '1px solid var(--border)',
+                cursor: 'pointer',
+                color: 'var(--text)',
+              }}
             >
               Ops
             </button>

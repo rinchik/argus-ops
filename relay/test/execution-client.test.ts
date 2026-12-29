@@ -96,7 +96,10 @@ describe('execution client + projection (03.5)', () => {
       }),
     ).toHaveLength(1);
     expect(
-      projector.push('run-1', { type: 'run.extension_ui', request: { id: 'd1', method: 'confirm' } }),
+      projector.push('run-1', {
+        type: 'run.extension_ui',
+        request: { id: 'd1', method: 'confirm' },
+      }),
     ).toHaveLength(1);
     expect(projector.push('run-1', { type: 'unknown.event' })).toEqual([]);
   });

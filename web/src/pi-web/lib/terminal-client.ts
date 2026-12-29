@@ -26,7 +26,10 @@ export async function terminalRequest(
       init.body = JSON.stringify({ data: String(body['data'] ?? '') });
     } else if (body['type'] === 'resize') {
       url = `/v1/native-terminals/${encodeURIComponent(idMatch[1]!)}/resize`;
-      init.body = JSON.stringify({ cols: Number(body['cols'] ?? 80), rows: Number(body['rows'] ?? 24) });
+      init.body = JSON.stringify({
+        cols: Number(body['cols'] ?? 80),
+        rows: Number(body['rows'] ?? 24),
+      });
     } else {
       throw new Error(`unsupported terminal request: ${method} ${path}`);
     }

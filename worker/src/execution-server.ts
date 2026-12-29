@@ -19,6 +19,7 @@ import { readSessionHistory } from './session-history.js';
 import { discoverResources } from './resource-service.js';
 import { MemoryService } from './memory-service.js';
 import type { FileService } from './file-service.js';
+import type { GitService } from './git-service.js';
 import type { TerminalManager } from './terminal.js';
 import type { MediaStaging } from './media-staging.js';
 
@@ -43,8 +44,8 @@ export interface ExecutionServerConfig extends WorkerConfig {
     lines?: number;
     command?: string;
   }) => Promise<{ output: string }>;
-  /** Shared memory file for list/update_memory (09.1a3). */
-  readonly memoryFile?: string;
+  /** Shared pi-memory markdown directory (<agentDir>/memory). */
+  readonly memoryDir?: string;
   /** Browser file browsing over allowed roots (06.1); mutations
    *  are approval-gated inside the service. */
   readonly fileService?: FileService;
@@ -52,6 +53,9 @@ export interface ExecutionServerConfig extends WorkerConfig {
   readonly terminalManager?: TerminalManager;
   /** Staged media store (06.2). */
   readonly mediaStaging?: MediaStaging;
+  /** Worker git service (06.4); reads are free, mutations
+   *  approval-gated inside the service. */
+  readonly gitService?: GitService;
   /** One-use tool grants installed by grant commands (04.9e4). */
   readonly grants?: {
     add(input: {
@@ -193,6 +197,10 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         request.op !== 'terminal_active' &&
         request.op !== 'terminal_output' &&
         request.op !== 'terminal_resize' &&
+        request.op !== 'git_status' &&
+        request.op !== 'git_diff' &&
+        request.op !== 'git_branches' &&
+        request.op !== 'git_checkout' &&
         request.op !== 'media_stage' &&
         request.op !== 'media_read' &&
         request.op !== 'session_history' &&
@@ -290,7 +298,7 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         return;
       }
       if (request.op === 'list_memory') {
-        if (!config.memoryFile) {
+        if (!config.memoryDir) {
           sendJson(res, 501, { error: 'memory store is not configured' });
           return;
         }
@@ -301,16 +309,16 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
           id: request.id,
           epoch: request.epoch,
           op: 'list_memory',
-          records: new MemoryService(config.memoryFile).list(),
+          records: new MemoryService(config.memoryDir).list(),
         });
         return;
       }
       if (request.op === 'update_memory') {
-        if (!config.memoryFile || !request.memoryId || !request.text) {
+        if (!config.memoryDir || !request.memoryId || !request.text) {
           sendJson(res, 400, { error: 'update_memory requires memoryId and text' });
           return;
         }
-        const record = new MemoryService(config.memoryFile).update(request.memoryId, request.text);
+        const record = new MemoryService(config.memoryDir).update(request.memoryId, request.text);
         journal.markDone(request.id, sha256Hex(raw));
         sendJson(res, 200, {
           protocolVersion: PROTOCOL_VERSION,
@@ -411,6 +419,44 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
           });
         } catch {
           sendJson(res, 403, { error: 'terminal operation denied' });
+        }
+        return;
+      }
+      if (
+        request.op === 'git_status' ||
+        request.op === 'git_diff' ||
+        request.op === 'git_branches' ||
+        request.op === 'git_checkout'
+      ) {
+        if (!config.gitService) {
+          sendJson(res, 501, { error: 'git service is not configured' });
+          return;
+        }
+        try {
+          let body: Record<string, unknown>;
+          if (request.op === 'git_status') {
+            body = { repo: request.repo, status: await config.gitService.status(request.repo) };
+          } else if (request.op === 'git_diff') {
+            body = { repo: request.repo, diff: await config.gitService.diff(request.repo) };
+          } else if (request.op === 'git_branches') {
+            body = { repo: request.repo, branches: await config.gitService.branches(request.repo) };
+          } else {
+            body = {
+              repo: request.repo,
+              result: await config.gitService.checkout(request.repo, request.branch),
+            };
+          }
+          journal.markDone(request.id, sha256Hex(raw));
+          sendJson(res, 200, {
+            protocolVersion: PROTOCOL_VERSION,
+            kind: 'response',
+            id: request.id,
+            epoch: request.epoch,
+            op: request.op,
+            ...body,
+          });
+        } catch {
+          sendJson(res, 403, { error: 'git operation denied' });
         }
         return;
       }

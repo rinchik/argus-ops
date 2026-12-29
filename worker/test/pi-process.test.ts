@@ -138,7 +138,12 @@ describe('PiRpcProcess sessionCommand', () => {
       sessionId?: string;
     };
     expect(state.sessionId).toBe('synthetic-session-1');
-    expect(await proc.sessionCommand!('synthetic-session-1', { type: 'set_thinking_level', level: 'high' })).toEqual({
+    expect(
+      await proc.sessionCommand!('synthetic-session-1', {
+        type: 'set_thinking_level',
+        level: 'high',
+      }),
+    ).toEqual({
       ok: true,
       level: 'high',
     });
@@ -152,9 +157,9 @@ describe('PiRpcProcess sessionCommand', () => {
     await expect(proc.sessionCommand!('synthetic-session-1', { type: 'bogus' })).rejects.toThrow(
       /unknown session command/,
     );
-    await expect(proc.sessionCommand!('synthetic-session-1', { type: 'extension_ui_input' })).rejects.toThrow(
-      /not supported/,
-    );
+    await expect(
+      proc.sessionCommand!('synthetic-session-1', { type: 'extension_ui_input' }),
+    ).rejects.toThrow(/not supported/);
   });
 });
 

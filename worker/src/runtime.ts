@@ -14,6 +14,7 @@ import { validateSessionCwd } from './cwd-policy.js';
 import { assertMountManifest, loadMountManifest } from './mount-policy.js';
 import { createSshProbeHandler } from './ssh/execution.js';
 import { FileService } from './file-service.js';
+import { GitService } from './git-service.js';
 import { TerminalManager } from './terminal.js';
 import { MediaStaging } from './media-staging.js';
 import { randomUUID } from 'node:crypto';
@@ -267,7 +268,7 @@ export function createWorkerRuntime(
     certFile: config.executionCertFile,
     keyFile: config.executionKeyFile,
     journalDir: config.journalDir,
-    memoryFile: process.env['ARGUS_MEMORY_FILE'] || undefined,
+    memoryDir: join(config.piAgentDir, 'memory'),
     // Browser file/terminal/media parity over the allowed
     // project roots (06.1-06.3). File mutations are denied
     // until an approval channel exists (approve: () => false).
@@ -281,6 +282,10 @@ export function createWorkerRuntime(
       authenticatedRecently: true,
     }),
     mediaStaging: new MediaStaging(join(config.journalDir, 'media')),
+    gitService: new GitService({
+      roots: config.piAllowedCwds?.length ? [...config.piAllowedCwds] : [spawnCwd],
+      approve: () => false,
+    }),
     leaseCheck,
     modelAllowlist: policy.allowedModels,
     onShutdown: async () => {

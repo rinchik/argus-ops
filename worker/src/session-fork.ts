@@ -50,7 +50,7 @@ export function forkSessionFileAt(
     }
     const target = byId.get(entryId);
     if (!target) throw new Error(`entry ${entryId} not found in session ${sourceId}`);
-    let stopId: string | null | undefined = includeEntry
+    const stopId: string | null | undefined = includeEntry
       ? entryId
       : typeof target['parentId'] === 'string'
         ? target['parentId']

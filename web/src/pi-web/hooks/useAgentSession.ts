@@ -839,12 +839,12 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const loadTools = useCallback(
     async (sid: string) => {
       try {
-        const tools = await sendAgentCommand<ToolEntry[] | { tools?: ToolEntry[] }>(
-          sid,
-          { type: 'get_tools' },
-        );
+        const tools = await sendAgentCommand<ToolEntry[] | { tools?: ToolEntry[] }>(sid, {
+          type: 'get_tools',
+        });
         const toolList = Array.isArray(tools) ? tools : (tools?.tools ?? []);
-        if (!toolList || !sessionHookMountedRef.current || sessionIdRef.current !== sid) return null;
+        if (!toolList || !sessionHookMountedRef.current || sessionIdRef.current !== sid)
+          return null;
         const { getPresetFromTools } = await import('@/lib/tool-presets');
         setToolPresetState(
           sessionToolsPinnedRef.current ? getPresetFromTools(toolList) : CONFIGURED_TOOL_PRESET,

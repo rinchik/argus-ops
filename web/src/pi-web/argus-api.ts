@@ -356,10 +356,13 @@ export async function sessionCommand<T = unknown>(
   ref: string,
   command: Record<string, unknown>,
 ): Promise<T> {
-  const row = await argusFetch<{ result?: T }>(`/v1/native-sessions/${encodeURIComponent(ref)}/command`, {
-    method: 'POST',
-    body: JSON.stringify({ command }),
-  });
+  const row = await argusFetch<{ result?: T }>(
+    `/v1/native-sessions/${encodeURIComponent(ref)}/command`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ command }),
+    },
+  );
   return row.result as T;
 }
 

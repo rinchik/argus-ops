@@ -42,7 +42,11 @@ export interface ExecutionClient {
       | 'media_stage'
       | 'media_read'
       | 'session_history'
-      | 'session_command';
+      | 'session_command'
+      | 'git_status'
+      | 'git_diff'
+      | 'git_branches'
+      | 'git_checkout';
     sessionId?: string;
     prompt?: string;
     modelId?: string;
@@ -76,6 +80,8 @@ export interface ExecutionClient {
     taskId?: string;
     dataBase64?: string;
     mediaId?: string;
+    repo?: string;
+    branch?: string;
   }): Promise<{ status: number; body: string }>;
   fetchEvents(
     runId: string,

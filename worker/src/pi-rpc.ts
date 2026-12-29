@@ -93,7 +93,10 @@ function readDefaultTools(agentDir: string): string[] | undefined {
     const parsed = JSON.parse(readFileSync(settingsPath(agentDir), 'utf8')) as {
       defaultTools?: unknown;
     };
-    if (Array.isArray(parsed.defaultTools) && parsed.defaultTools.every((t) => typeof t === 'string')) {
+    if (
+      Array.isArray(parsed.defaultTools) &&
+      parsed.defaultTools.every((t) => typeof t === 'string')
+    ) {
       return parsed.defaultTools as string[];
     }
   } catch {
@@ -109,7 +112,10 @@ function writeDefaultTools(agentDir: string, toolNames: string[]): void {
   } catch {
     // No settings file yet; create one with only the selection.
   }
-  writeFileSync(settingsPath(agentDir), JSON.stringify({ ...current, defaultTools: toolNames }, null, 2));
+  writeFileSync(
+    settingsPath(agentDir),
+    JSON.stringify({ ...current, defaultTools: toolNames }, null, 2),
+  );
 }
 
 function clearDefaultTools(agentDir: string): void {
@@ -703,7 +709,9 @@ export class PiRpcProcess implements PiProcess {
         await this.switchToSession(sessionId);
         const modelId = str('modelId') ?? '';
         const [provider, ...rest] = modelId.split('/');
-        const resolvedProvider = rest.length ? provider : str('provider') ?? this.options.defaultProvider;
+        const resolvedProvider = rest.length
+          ? provider
+          : (str('provider') ?? this.options.defaultProvider);
         if (!resolvedProvider || !modelId) throw new Error('set_model requires provider/model');
         const id = rest.length ? rest.join('/') : modelId;
         return this.request({ type: 'set_model', provider: resolvedProvider, modelId: id });
@@ -1041,11 +1049,7 @@ export class PiRpcProcess implements PiProcess {
         },
         runId,
       );
-    } else if (
-      value.type === 'message_update' &&
-      ame?.type === 'text_delta' &&
-      ame.delta
-    ) {
+    } else if (value.type === 'message_update' && ame?.type === 'text_delta' && ame.delta) {
       this.emit({ type: 'run.delta', text: ame.delta }, runId);
     } else if (value.type === 'message_update' && ame?.type === 'toolcall_delta' && ame.delta) {
       this.emit(

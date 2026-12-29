@@ -60,8 +60,8 @@ describe('worker resource/memory ops (09.1a3)', () => {
 
   it('list_memory and update_memory use the shared store; update needs a lease', async () => {
     dir = mkdtempSync(join(tmpdir(), 'argus-list-resources-'));
-    const memoryFile = join(dir, 'memory.jsonl');
-    const { server, port } = await startServer({ memoryFile });
+    const memoryDir = join(dir, 'memory');
+    const { server, port } = await startServer({ memoryDir });
     try {
       expect((await call(port, { id: 'm-1', op: 'list_memory' })).body).toMatchObject({
         records: [],
@@ -69,7 +69,7 @@ describe('worker resource/memory ops (09.1a3)', () => {
       const denied = await call(port, {
         id: 'm-2',
         op: 'update_memory',
-        memoryId: 'k1',
+        memoryId: 'MEMORY.md',
         text: 'value',
       });
       expect(denied.status).toBe(403);
@@ -80,19 +80,22 @@ describe('worker resource/memory ops (09.1a3)', () => {
 
   it('update_memory appends and list_memory re-reads the same file', async () => {
     dir = mkdtempSync(join(tmpdir(), 'argus-list-resources-'));
-    const memoryFile = join(dir, 'memory.jsonl');
-    const { server, port } = await startServer({ memoryFile, leaseCheck: () => true });
+    const memoryDir = join(dir, 'memory');
+    const { server, port } = await startServer({ memoryDir, leaseCheck: () => true });
     try {
       const updated = await call(port, {
         id: 'm-3',
         op: 'update_memory',
-        memoryId: 'k1',
+        memoryId: 'MEMORY.md',
         text: 'value',
       });
       expect(updated.status).toBe(200);
-      expect(updated.body).toMatchObject({ record: { id: 'k1', text: 'value', revision: 1 } });
+      expect(updated.body).toMatchObject({ record: { id: 'MEMORY.md' } });
       const listed = await call(port, { id: 'm-4', op: 'list_memory' });
-      expect(listed.body).toMatchObject({ records: [{ id: 'k1', text: 'value' }] });
+      const records = listed.body['records'] as { id: string; text: string }[];
+      expect(records).toHaveLength(1);
+      expect(records[0]?.id).toBe('MEMORY.md');
+      expect(records[0]?.text).toContain('value');
     } finally {
       server.close();
     }
