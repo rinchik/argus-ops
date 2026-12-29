@@ -208,7 +208,9 @@ export function resolveModelReference(
   const slash = modelId.indexOf('/');
   if (slash > 0) {
     const candidate = { provider: modelId.slice(0, slash), modelId: modelId.slice(slash + 1) };
-    if (catalog.models.some((m) => m.provider === candidate.provider && m.id === candidate.modelId)) {
+    if (
+      catalog.models.some((m) => m.provider === candidate.provider && m.id === candidate.modelId)
+    ) {
       return candidate;
     }
   }

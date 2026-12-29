@@ -83,7 +83,13 @@ export function registerNativeStreamRoutes(
     };
     let closed = false;
     let settled = false;
-    write('snapshot', { ref, busy: session.busy, after: cursor, runId: runId || null, taskId: query.task ?? null });
+    write('snapshot', {
+      ref,
+      busy: session.busy,
+      after: cursor,
+      runId: runId || null,
+      taskId: query.task ?? null,
+    });
     const poll = (): void => {
       if (closed) return;
       try {
@@ -92,7 +98,8 @@ export function registerNativeStreamRoutes(
           // attach to another run.
           runId = options.store.submitRunForTask(query.task) ?? '';
           if (!runId) return;
-          if (query.after === undefined && Number(req.headers['last-event-id']) > cursor) cursor = Number(req.headers['last-event-id']);
+          if (query.after === undefined && Number(req.headers['last-event-id']) > cursor)
+            cursor = Number(req.headers['last-event-id']);
         } else if (!pinned) {
           const latest = options.store.latestSubmitRunForSession(session.native_id);
           if (latest && (!runId || (settled && latest !== runId))) {

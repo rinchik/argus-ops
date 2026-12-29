@@ -35,7 +35,9 @@ describe('GitService (06.4)', () => {
     execFileSync('mkdir', ['-p', plain]);
     const service = new GitService({ roots: [dir], approve: () => false });
     await expect(service.status(plain)).rejects.toMatchObject({ code: 'git_not_a_repository' });
-    await expect(service.status(join(dir, 'missing'))).rejects.toMatchObject({ code: 'git_not_found' });
+    await expect(service.status(join(dir, 'missing'))).rejects.toMatchObject({
+      code: 'git_not_found',
+    });
     await expect(service.status('/etc')).rejects.toMatchObject({ code: 'git_denied' });
   });
 

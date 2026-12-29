@@ -36,7 +36,10 @@ export class NativeDispatch {
    *  the durable-key check before either records it. */
   private readonly inflight = new Map<
     string,
-    { fingerprint: string; promise: Promise<{ taskId: string; idempotent: boolean; nativeSessionId: string }> }
+    {
+      fingerprint: string;
+      promise: Promise<{ taskId: string; idempotent: boolean; nativeSessionId: string }>;
+    }
   >();
 
   constructor(
@@ -88,40 +91,42 @@ export class NativeDispatch {
       }
     }
     const work = (async () => {
-    // One durable Argus conversation per native ref, so turns in
-    // different native sessions never merge into web-default.
-    const conversation =
-      this.ops.findConversation('web', `native:${input.nativeSessionRef}`) ??
-      this.ops.createConversation({
+      // One durable Argus conversation per native ref, so turns in
+      // different native sessions never merge into web-default.
+      const conversation =
+        this.ops.findConversation('web', `native:${input.nativeSessionRef}`) ??
+        this.ops.createConversation({
+          source: 'web',
+          channelId: `native:${input.nativeSessionRef}`,
+          guildId: null,
+        });
+      const result = await this.ops.submit({
+        conversationId: conversation.id,
         source: 'web',
-        channelId: `native:${input.nativeSessionRef}`,
-        guildId: null,
+        prompt: input.prompt,
+        notifyKey: conversation.id,
+        piSessionId: session.native_id,
+        model: input.model ?? null,
+        provider: input.provider ?? null,
+        thinkingLevel: input.thinking ?? null,
+        ...(input.attachments ? { attachments: input.attachments } : {}),
       });
-    const result = await this.ops.submit({
-      conversationId: conversation.id,
-      source: 'web',
-      prompt: input.prompt,
-      notifyKey: conversation.id,
-      piSessionId: session.native_id,
-      model: input.model ?? null,
-      provider: input.provider ?? null,
-      thinkingLevel: input.thinking ?? null,
-      ...(input.attachments ? { attachments: input.attachments } : {}),
-    });
-    if (!result.task || result.rejection) {
-      throw new DispatchError(503, result.rejection ?? 'submission rejected');
-    }
-    if (input.idempotencyKey) this.store.recordIdempotency(input.idempotencyKey, result.task.id);
+      if (!result.task || result.rejection) {
+        throw new DispatchError(503, result.rejection ?? 'submission rejected');
+      }
+      if (input.idempotencyKey) this.store.recordIdempotency(input.idempotencyKey, result.task.id);
       return { taskId: result.task.id, idempotent: false, nativeSessionId: session.native_id };
     })();
     if (input.idempotencyKey) {
       const key = input.idempotencyKey;
       this.inflight.set(key, { fingerprint, promise: work });
-      work.finally(() => {
-        if (this.inflight.get(key)?.promise === work) {
-          this.inflight.delete(key);
-        }
-      }).catch(() => undefined);
+      work
+        .finally(() => {
+          if (this.inflight.get(key)?.promise === work) {
+            this.inflight.delete(key);
+          }
+        })
+        .catch(() => undefined);
     }
     return work;
   }

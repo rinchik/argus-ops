@@ -209,7 +209,14 @@ export interface UseAgentSessionOptions {
 }
 
 export type ThinkingLevelOption =
-  'auto' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  | 'auto'
+  | 'off'
+  | 'minimal'
+  | 'low'
+  | 'medium'
+  | 'high'
+  | 'xhigh'
+  | 'max';
 type ConcreteThinkingLevel = Exclude<ThinkingLevelOption, 'auto'>;
 
 function asConcreteThinkingLevel(value?: string | null): ConcreteThinkingLevel | null {
@@ -663,8 +670,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           const cached = getSessionViewSnapshot(sid);
           const revisionUnchanged = Boolean(
             d.snapshotRevision &&
-            cached?.revision === d.snapshotRevision &&
-            cached.entryIds.length >= (d.context.entryIds ?? []).length,
+              cached?.revision === d.snapshotRevision &&
+              cached.entryIds.length >= (d.context.entryIds ?? []).length,
           );
           const persistedMessages = revisionUnchanged ? messagesRef.current : d.context.messages;
           setData(
@@ -1718,11 +1725,17 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       const trimmedMessage = message.trim();
       if (!trimmedMessage && !images?.length) return;
       if (sessionUnavailable) {
-        addNotice({ type: 'error', message: 'This session is unavailable. Start a New chat to send.' });
+        addNotice({
+          type: 'error',
+          message: 'This session is unavailable. Start a New chat to send.',
+        });
         return;
       }
       if (modelSwitchPendingRef.current) {
-        addNotice({ type: 'error', message: 'Wait for the model switch to finish, then send again.' });
+        addNotice({
+          type: 'error',
+          message: 'Wait for the model switch to finish, then send again.',
+        });
         return;
       }
       const effectiveNewModel = newSessionModel ?? newSessionDefaultModel;
@@ -1812,7 +1825,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           const submitted = await sendAgentCommand<{ taskId?: string }>(session.id, {
             type: 'prompt',
             message,
-            ...(currentModel ? { provider: currentModel.provider, modelId: currentModel.modelId } : {}),
+            ...(currentModel
+              ? { provider: currentModel.provider, modelId: currentModel.modelId }
+              : {}),
             ...(currentThinkingLevel ? { thinkingLevel: currentThinkingLevel } : {}),
             ...(piImages?.length ? { images: piImages } : {}),
           });

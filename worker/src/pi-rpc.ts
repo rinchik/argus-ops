@@ -9,7 +9,11 @@ import type { PiProcess, SubmitOutcome, WorkerTurn } from './pi-process.js';
 import type { ToolGate } from './pi-extension/gate.js';
 import { readSessionHeader, resolveSessionFile } from './session-discovery.js';
 import { validateSessionCwd } from './cwd-policy.js';
-import { loadProfileModelCatalog, modelInCatalog, resolveModelReference } from './profile-models.js';
+import {
+  loadProfileModelCatalog,
+  modelInCatalog,
+  resolveModelReference,
+} from './profile-models.js';
 
 /**
  * Real Pi RPC adapter (task 04.1). Spawns the pinned Linux Pi
@@ -564,7 +568,10 @@ export class PiRpcProcess implements PiProcess {
     modelId: string,
   ): { provider: string; modelId: string } | null {
     if (provider) return { provider, modelId };
-    const catalog = loadProfileModelCatalog(this.options.agentDir, this.options.endpointAllowlist ?? []);
+    const catalog = loadProfileModelCatalog(
+      this.options.agentDir,
+      this.options.endpointAllowlist ?? [],
+    );
     if (catalog.fromProfile && catalog.models.length > 0) {
       const resolved = resolveModelReference(catalog, undefined, modelId);
       if (resolved) return resolved;
@@ -576,7 +583,9 @@ export class PiRpcProcess implements PiProcess {
       }
       return null;
     }
-    return this.options.defaultProvider ? { provider: this.options.defaultProvider, modelId } : null;
+    return this.options.defaultProvider
+      ? { provider: this.options.defaultProvider, modelId }
+      : null;
   }
 
   async submitTurn(turn: WorkerTurn): Promise<SubmitOutcome> {
@@ -631,9 +640,12 @@ export class PiRpcProcess implements PiProcess {
       }
       if (turn.modelId) {
         const resolved = this.resolveModel(turn.provider, turn.modelId);
-        if (!resolved)
-          throw new Error('model cannot be resolved to a provider and model id');
-        await this.request({ type: 'set_model', provider: resolved.provider, modelId: resolved.modelId });
+        if (!resolved) throw new Error('model cannot be resolved to a provider and model id');
+        await this.request({
+          type: 'set_model',
+          provider: resolved.provider,
+          modelId: resolved.modelId,
+        });
       }
       // Verify the session's actual model before any prompt:
       // saved-session models must be allowlisted too.
@@ -821,7 +833,11 @@ export class PiRpcProcess implements PiProcess {
         if (!modelId) throw new Error('set_model requires modelId');
         const resolved = this.resolveModel(str('provider'), modelId);
         if (!resolved) throw new Error('set_model requires a resolvable provider/model');
-        return this.request({ type: 'set_model', provider: resolved.provider, modelId: resolved.modelId });
+        return this.request({
+          type: 'set_model',
+          provider: resolved.provider,
+          modelId: resolved.modelId,
+        });
       }
       case 'cycle_model':
         await this.switchToSession(sessionId);

@@ -154,10 +154,17 @@ if (process.env.ARGUS_BROWSER_CHAT_EXPECTED && process.env.ARGUS_BROWSER_CHAT_PR
   await page.waitForSelector('.chat-input-textarea', { timeout: 10_000 });
   // Explicitly select the catalog model: a fresh New chat must not
   // depend on an unloaded default.
-  const modelButton = page.locator('button').filter({ hasText: model.name ?? model.id }).first();
+  const modelButton = page
+    .locator('button')
+    .filter({ hasText: model.name ?? model.id })
+    .first();
   await modelButton.click();
   await page.waitForTimeout(800);
-  await page.locator('button').filter({ hasText: model.name ?? model.id }).nth(1).click();
+  await page
+    .locator('button')
+    .filter({ hasText: model.name ?? model.id })
+    .nth(1)
+    .click();
   await page.waitForTimeout(800);
   const token1 = `RECOVERY-${Date.now()}-ONE`;
   const token2 = `RECOVERY-${Date.now()}-TWO`;
@@ -171,7 +178,10 @@ if (process.env.ARGUS_BROWSER_CHAT_EXPECTED && process.env.ARGUS_BROWSER_CHAT_PR
     return res.json();
   }, ref);
   const texts = JSON.stringify(history.entries ?? []);
-  check('chat: both replies persisted in native history', texts.includes(token1) && texts.includes(token2));
+  check(
+    'chat: both replies persisted in native history',
+    texts.includes(token1) && texts.includes(token2),
+  );
   check(
     'chat: model_change records exact provider/id',
     (history.entries ?? []).some(
@@ -188,7 +198,9 @@ if (process.env.ARGUS_BROWSER_CHAT_EXPECTED && process.env.ARGUS_BROWSER_CHAT_PR
       (await page.getByText(token2, { exact: false }).count()) >= 1,
   );
 } else {
-  console.log('SKIP chat workflow (set ARGUS_BROWSER_CHAT_EXPECTED/PROMPT for synthetic model, or ARGUS_BROWSER_CHAT=1)');
+  console.log(
+    'SKIP chat workflow (set ARGUS_BROWSER_CHAT_EXPECTED/PROMPT for synthetic model, or ARGUS_BROWSER_CHAT=1)',
+  );
 }
 
 // Mobile viewport: New chat is enabled and the composer renders.
@@ -197,7 +209,10 @@ if (process.env.ARGUS_BROWSER_CHAT_EXPECTED && process.env.ARGUS_BROWSER_CHAT_PR
   await mobile.goto(BASE, { waitUntil: 'load' });
   await mobile.waitForTimeout(3000);
   const newChat = mobile.getByRole('button', { name: 'New chat' }).first();
-  check('mobile: New chat button present and enabled', (await newChat.count()) === 1 && (await newChat.isEnabled()));
+  check(
+    'mobile: New chat button present and enabled',
+    (await newChat.count()) === 1 && (await newChat.isEnabled()),
+  );
   // On narrow viewports the sidebar is an off-canvas drawer; open it.
   const toggle = mobile.getByRole('button', { name: /show sidebar/i }).first();
   if ((await toggle.count()) === 1) await toggle.click();

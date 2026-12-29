@@ -183,7 +183,11 @@ describe('store: tasks and conversations', () => {
 
   it('stores provider separately from a slash-containing model id', () => {
     const s = openTmp();
-    const conversation = s.createConversation({ source: 'web', channelId: 'native:ns_test', guildId: null });
+    const conversation = s.createConversation({
+      source: 'web',
+      channelId: 'native:ns_test',
+      guildId: null,
+    });
     const task = s.createTask({
       conversationId: conversation.id,
       source: 'web',
@@ -196,8 +200,12 @@ describe('store: tasks and conversations', () => {
     expect(s.activeNativeTask('ns_test')?.id).toBe(task.id);
     expect(s.submitRunForTask(task.id)).toBeNull();
     s.insertBridgeCommand({
-      id: 'cmd-1', runId: 'run-cmd-1', op: 'submit', payloadDigest: 'd',
-      payloadJson: JSON.stringify({ taskId: task.id, sessionId: 'native-1' }), epoch: 1,
+      id: 'cmd-1',
+      runId: 'run-cmd-1',
+      op: 'submit',
+      payloadDigest: 'd',
+      payloadJson: JSON.stringify({ taskId: task.id, sessionId: 'native-1' }),
+      epoch: 1,
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
     });
     expect(s.submitRunForTask(task.id)).toBe('run-cmd-1');

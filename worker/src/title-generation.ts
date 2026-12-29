@@ -108,7 +108,8 @@ export async function generateSessionTitle(input: {
           const slash = input.model.indexOf('/');
           if (slash <= 0) return undefined;
           return catalog.models.find(
-            (m) => m.provider === input.model.slice(0, slash) && m.id === input.model.slice(slash + 1),
+            (m) =>
+              m.provider === input.model.slice(0, slash) && m.id === input.model.slice(slash + 1),
           );
         })();
   if (!entry) throw new Error('title model is not in the local profile catalog');

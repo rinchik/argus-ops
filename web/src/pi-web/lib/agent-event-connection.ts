@@ -52,7 +52,11 @@ const EVENT_SOURCE_OPEN = 1;
 /** Owns the EventSource, agent-readiness handshake, and passive reconnect. */
 export class AgentEventConnection {
   private current: Connection | null = null;
-  private retry: { sessionId: string; taskId?: string; timer: ReturnType<typeof setTimeout> } | null = null;
+  private retry: {
+    sessionId: string;
+    taskId?: string;
+    timer: ReturnType<typeof setTimeout>;
+  } | null = null;
   private retryGeneration = 0;
 
   constructor(private readonly options: AgentEventConnectionOptions) {}

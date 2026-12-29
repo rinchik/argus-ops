@@ -2,7 +2,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { loadProfileModelCatalog, modelInCatalog, resolveModelReference } from '../src/profile-models.js';
+import {
+  loadProfileModelCatalog,
+  modelInCatalog,
+  resolveModelReference,
+} from '../src/profile-models.js';
 
 let dir: string;
 afterEach(() => {
@@ -95,13 +99,20 @@ describe('profile model catalog (P.1a)', () => {
       },
     });
     const catalog = loadProfileModelCatalog(d, ['http://host.docker.internal:11434/v1']);
-    expect(resolveModelReference(catalog, 'ollama', 'hf.co/LiquidAI/LFM2.5-2.6B-GGUF:Q4_K_M')).toEqual({
+    expect(
+      resolveModelReference(catalog, 'ollama', 'hf.co/LiquidAI/LFM2.5-2.6B-GGUF:Q4_K_M'),
+    ).toEqual({
       provider: 'ollama',
       modelId: 'hf.co/LiquidAI/LFM2.5-2.6B-GGUF:Q4_K_M',
     });
     // Without a provider the exact catalog ID still resolves.
-    expect(resolveModelReference(catalog, undefined, 'hf.co/LiquidAI/LFM2.5-2.6B-GGUF:Q4_K_M')?.provider).toBe('ollama');
-    expect(resolveModelReference(catalog, undefined, 'ollama/plain')).toEqual({ provider: 'ollama', modelId: 'plain' });
+    expect(
+      resolveModelReference(catalog, undefined, 'hf.co/LiquidAI/LFM2.5-2.6B-GGUF:Q4_K_M')?.provider,
+    ).toBe('ollama');
+    expect(resolveModelReference(catalog, undefined, 'ollama/plain')).toEqual({
+      provider: 'ollama',
+      modelId: 'plain',
+    });
     expect(resolveModelReference(catalog, undefined, 'missing')).toBeNull();
   });
 

@@ -587,7 +587,11 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
             // not a denial; other failures keep their class.
             if (error.code === 'git_not_a_repository' && request.op !== 'git_checkout') {
               const field =
-                request.op === 'git_status' ? 'status' : request.op === 'git_diff' ? 'diff' : 'branches';
+                request.op === 'git_status'
+                  ? 'status'
+                  : request.op === 'git_diff'
+                    ? 'diff'
+                    : 'branches';
               journal.markDone(request.id, sha256Hex(raw));
               sendJson(res, 200, {
                 protocolVersion: PROTOCOL_VERSION,
@@ -602,7 +606,8 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
               return;
             }
             if (error.code === 'git_not_found') sendJson(res, 404, { error: 'git path not found' });
-            else if (error.code === 'git_denied') sendJson(res, 403, { error: 'git operation denied' });
+            else if (error.code === 'git_denied')
+              sendJson(res, 403, { error: 'git operation denied' });
             else sendJson(res, 502, { error: 'git operation failed' });
             return;
           }

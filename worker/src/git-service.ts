@@ -21,7 +21,11 @@ export interface GitServiceOptions {
 export class GitServiceError extends Error {
   constructor(
     message: string,
-    public readonly code: 'git_denied' | 'git_not_found' | 'git_not_a_repository' | 'git_failed' = 'git_failed',
+    public readonly code:
+      | 'git_denied'
+      | 'git_not_found'
+      | 'git_not_a_repository'
+      | 'git_failed' = 'git_failed',
   ) {
     super(message);
     this.name = 'GitServiceError';
