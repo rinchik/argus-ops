@@ -131,6 +131,62 @@ export class FileService {
     return { handle, content: bytes.toString('utf8'), sizeBytes: bytes.length };
   }
 
+  /** Byte-exact read for downloads/previews: no text or
+   *  NUL-byte rejection. Bounded by maxReadBytes. */
+  readBytes(handle: string): { handle: string; bytes: Buffer; sizeBytes: number } {
+    const path = this.canonical(this.resolveHandle(handle));
+    const stat = statSync(path);
+    if (!stat.isFile()) throw new FileServiceError('not_file', 'handle is not a file');
+    if (stat.size > (this.options.maxReadBytes ?? 1_000_000)) {
+      throw new FileServiceError('too_large', 'file exceeds read bound');
+    }
+    const bytes = readFileSync(path);
+    return { handle, bytes, sizeBytes: bytes.length };
+  }
+
+  /** Byte-exact write of an existing handle. Refuses to
+   *  overwrite an existing file unless overwrite is set. */
+  writeBytes(handle: string, bytes: Buffer, opts: { overwrite?: boolean } = {}): void {
+    this.requireApproval('write', handle);
+    const path = this.canonical(this.resolveHandle(handle));
+    if (existsSync(path) && statSync(path).isFile() && !opts.overwrite) {
+      throw new FileServiceError('exists', 'file already exists');
+    }
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, bytes);
+  }
+
+  /** Create a new file under an existing directory handle.
+   *  The name must be a single path segment. Returns the new
+   *  file's handle for immediate listing/download. */
+  createIn(
+    parentHandle: string,
+    name: string,
+    bytes: Buffer,
+    opts: { overwrite?: boolean } = {},
+  ): { handle: string; name: string } {
+    if (
+      !name ||
+      name === '.' ||
+      name === '..' ||
+      name.includes('/') ||
+      name.includes(sep) ||
+      name.includes('\0')
+    ) {
+      throw new FileServiceError('invalid_name', 'file name must be a single path segment');
+    }
+    this.requireApproval('write', parentHandle);
+    const parent = this.canonical(this.resolveHandle(parentHandle));
+    if (!statSync(parent).isDirectory())
+      throw new FileServiceError('not_directory', 'parent handle is not a directory');
+    const target = join(parent, name);
+    if (existsSync(target) && !opts.overwrite) {
+      throw new FileServiceError('exists', 'file already exists');
+    }
+    writeFileSync(target, bytes);
+    return { handle: this.handleFor(target), name };
+  }
+
   private requireApproval(action: string, handle: string): void {
     if (!this.options.approve?.(action, handle)) {
       throw new FileServiceError('approval_required', `${action} requires approval`);

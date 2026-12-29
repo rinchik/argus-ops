@@ -194,6 +194,9 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         request.op !== 'file_list' &&
         request.op !== 'file_read' &&
         request.op !== 'file_write' &&
+        request.op !== 'file_read_bytes' &&
+        request.op !== 'file_write_bytes' &&
+        request.op !== 'file_create' &&
         request.op !== 'file_move' &&
         request.op !== 'file_remove' &&
         request.op !== 'terminal_open' &&
@@ -389,6 +392,9 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         request.op === 'file_list' ||
         request.op === 'file_read' ||
         request.op === 'file_write' ||
+        request.op === 'file_read_bytes' ||
+        request.op === 'file_write_bytes' ||
+        request.op === 'file_create' ||
         request.op === 'file_move' ||
         request.op === 'file_remove'
       ) {
@@ -406,6 +412,28 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
           else if (request.op === 'file_write') {
             config.fileService.write(request.handle, request.content);
             body = { ok: true };
+          } else if (request.op === 'file_read_bytes') {
+            const result = config.fileService.readBytes(request.handle);
+            body = {
+              handle: result.handle,
+              data: result.bytes.toString('base64'),
+              sizeBytes: result.sizeBytes,
+            };
+          } else if (request.op === 'file_write_bytes') {
+            config.fileService.writeBytes(
+              request.handle,
+              Buffer.from(request.data, 'base64'),
+              { overwrite: request.overwrite },
+            );
+            body = { ok: true };
+          } else if (request.op === 'file_create') {
+            const created = config.fileService.createIn(
+              request.handle,
+              request.name,
+              Buffer.from(request.data, 'base64'),
+              { overwrite: request.overwrite },
+            );
+            body = { ok: true, ...created };
           } else if (request.op === 'file_move') {
             config.fileService.move(request.handle, request.toHandle);
             body = { ok: true };

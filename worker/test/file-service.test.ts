@@ -32,6 +32,32 @@ describe('FileService (06.1)', () => {
     expect(svc.read(file.handle).content).toBe('hello world');
   });
 
+  it('round-trips binary bytes, refuses overwrite without the flag, and creates under a parent', () => {
+    const svc = setup();
+    const root = svc.rootHandles()[0];
+    if (!root) throw new Error('no root');
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0xfe, 0x41]);
+    const created = svc.createIn(root.handle, 'img.png', bytes);
+    expect(created.name).toBe('img.png');
+    expect(svc.readBytes(created.handle).bytes).toEqual(bytes);
+    expect(() => svc.read(created.handle)).toThrow(/binary/);
+    expect(() => svc.createIn(root.handle, 'img.png', bytes)).toThrow(/already exists/);
+    expect(() => svc.createIn(root.handle, '../evil.png', bytes)).toThrow(/single path segment/);
+    svc.createIn(root.handle, 'img.png', Buffer.from([1, 2, 3]), { overwrite: true });
+    expect(svc.readBytes(created.handle).bytes).toEqual(Buffer.from([1, 2, 3]));
+    expect(() => svc.writeBytes(created.handle, bytes)).toThrow(/already exists/);
+    svc.writeBytes(created.handle, bytes, { overwrite: true });
+    expect(svc.readBytes(created.handle).bytes).toEqual(bytes);
+    const denied = new FileService({
+      roots: [join(dir, 'project')],
+      secret: 'test-secret',
+      approve: () => false,
+    });
+    expect(() => denied.createIn(denied.rootHandles()[0]!.handle, 'x.bin', bytes)).toThrow(
+      /approval/,
+    );
+  });
+
   it('denies forged handles, outside roots, symlinks escaping roots, and unapproved writes', () => {
     const svc = setup();
     const root = svc.rootHandles()[0];

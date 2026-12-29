@@ -457,6 +457,7 @@ function toExecutionInput(
   if (
     (request['op'] === 'file_list' ||
       request['op'] === 'file_read' ||
+      request['op'] === 'file_read_bytes' ||
       request['op'] === 'file_remove') &&
     typeof request['handle'] === 'string'
   ) {
@@ -467,6 +468,26 @@ function toExecutionInput(
       epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
       op: request['op'],
       handle: request['handle'],
+    };
+  }
+  if (
+    (request['op'] === 'file_write_bytes' || request['op'] === 'file_create') &&
+    typeof request['handle'] === 'string' &&
+    typeof request['data'] === 'string' &&
+    (request['op'] !== 'file_create' || typeof request['name'] === 'string')
+  ) {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: request['op'],
+      handle: request['handle'],
+      ...(request['op'] === 'file_create' ? { name: request['name'] as string } : {}),
+      data: request['data'],
+      ...(typeof request['overwrite'] === 'boolean'
+        ? { overwrite: request['overwrite'] }
+        : {}),
     };
   }
   if (

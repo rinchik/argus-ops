@@ -39,6 +39,16 @@ describe('native files routes (06.1)', () => {
         list: () => [{ name: 'hello.txt', handle: 'opaque-2', kind: 'file', sizeBytes: 5 }],
         read: () => ({ handle: 'opaque-2', content: 'hello', sizeBytes: 5 }),
         write: () => undefined,
+        readBytes: () => ({
+          handle: 'opaque-2',
+          bytes: Buffer.from([0x89, 0x50, 0x00, 0xff]),
+          sizeBytes: 4,
+        }),
+        writeBytes: () => undefined,
+        create: (_parentHandle: string, name: string) => {
+          if (name === 'exists.bin') throw new Error('file already exists');
+          return { handle: `opaque-${name}`, name };
+        },
         move: () => undefined,
         remove: () => undefined,
       }),
@@ -49,5 +59,28 @@ describe('native files routes (06.1)', () => {
     const listed = await app.inject({ method: 'GET', url: '/v1/native-files/opaque-1' });
     expect(listed.statusCode).toBe(200);
     expect(listed.json().entries[0].name).toBe('hello.txt');
+    // Byte-exact download preserves NUL/high bytes and sets a
+    // safe content type (P.3d).
+    const downloaded = await app.inject({
+      method: 'GET',
+      url: '/v1/native-files/opaque-2/download',
+    });
+    expect(downloaded.statusCode).toBe(200);
+    expect(downloaded.headers['x-content-type-options']).toBe('nosniff');
+    expect(downloaded.rawPayload).toEqual(Buffer.from([0x89, 0x50, 0x00, 0xff]));
+    // Upload creates under the parent handle; duplicates 409.
+    const uploaded = await app.inject({
+      method: 'POST',
+      url: '/v1/native-files/opaque-1/upload',
+      payload: { name: 'new.bin', data: Buffer.from([1, 2]).toString('base64') },
+    });
+    expect(uploaded.statusCode).toBe(200);
+    expect(uploaded.json()).toMatchObject({ ok: true, name: 'new.bin' });
+    const duplicate = await app.inject({
+      method: 'POST',
+      url: '/v1/native-files/opaque-1/upload',
+      payload: { name: 'exists.bin', data: Buffer.from([1]).toString('base64') },
+    });
+    expect(duplicate.statusCode).toBe(409);
   });
 });

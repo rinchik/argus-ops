@@ -164,6 +164,26 @@ export const FileWriteRequestSchema = z.object({
   handle: z.string().min(1).max(512),
   content: z.string().max(1_000_000),
 });
+export const FileReadBytesRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('file_read_bytes'),
+  handle: z.string().min(1).max(512),
+});
+export const FileWriteBytesRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('file_write_bytes'),
+  handle: z.string().min(1).max(512),
+  data: z.string().max(1_400_000),
+  overwrite: z.boolean().optional(),
+});
+export const FileCreateRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('file_create'),
+  handle: z.string().min(1).max(512),
+  name: z.string().min(1).max(256),
+  data: z.string().max(1_400_000),
+  overwrite: z.boolean().optional(),
+});
 export const FileMoveRequestSchema = z.object({
   ...baseRequest,
   op: z.literal('file_move'),
@@ -290,6 +310,9 @@ export const RunnerRequestSchema = z.discriminatedUnion('op', [
   FileListRequestSchema,
   FileReadRequestSchema,
   FileWriteRequestSchema,
+  FileReadBytesRequestSchema,
+  FileWriteBytesRequestSchema,
+  FileCreateRequestSchema,
   FileMoveRequestSchema,
   FileRemoveRequestSchema,
   TerminalOpenRequestSchema,
@@ -567,6 +590,25 @@ export const FileWriteResponseSchema = z.object({
   op: z.literal('file_write'),
   ok: z.boolean(),
 });
+export const FileReadBytesResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('file_read_bytes'),
+  handle: z.string().min(1).max(512),
+  data: z.string().max(1_400_000),
+  sizeBytes: z.number().int().nonnegative(),
+});
+export const FileWriteBytesResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('file_write_bytes'),
+  ok: z.boolean(),
+});
+export const FileCreateResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('file_create'),
+  ok: z.boolean(),
+  handle: z.string().min(1).max(512),
+  name: z.string().min(1).max(256),
+});
 export const FileMoveResponseSchema = z.object({
   ...baseResponse,
   op: z.literal('file_move'),
@@ -653,6 +695,9 @@ export const RunnerResponseSchema = z.discriminatedUnion('op', [
   FileListResponseSchema,
   FileReadResponseSchema,
   FileWriteResponseSchema,
+  FileReadBytesResponseSchema,
+  FileWriteBytesResponseSchema,
+  FileCreateResponseSchema,
   FileMoveResponseSchema,
   FileRemoveResponseSchema,
   TerminalOpenResponseSchema,

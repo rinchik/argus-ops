@@ -222,6 +222,15 @@ export async function createApp(
             list: (handle: string) => nativeEngine.fileList(handle),
             read: (handle: string) => nativeEngine.fileRead(handle),
             write: (handle: string, content: string) => nativeEngine.fileWrite(handle, content),
+            readBytes: (handle: string) => nativeEngine.fileReadBytes(handle),
+            writeBytes: (handle: string, bytes: Buffer, opts?: { overwrite?: boolean }) =>
+              nativeEngine.fileWriteBytes(handle, bytes, opts),
+            create: (
+              parentHandle: string,
+              name: string,
+              bytes: Buffer,
+              opts?: { overwrite?: boolean },
+            ) => nativeEngine.fileCreate(parentHandle, name, bytes, opts),
             move: (fromHandle: string, toHandle: string) =>
               nativeEngine.fileMove(fromHandle, toHandle),
             remove: (handle: string) => nativeEngine.fileRemove(handle),

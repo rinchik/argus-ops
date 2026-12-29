@@ -192,6 +192,9 @@ export class NativeEngine implements PiEngine {
       | 'file_list'
       | 'file_read'
       | 'file_write'
+      | 'file_read_bytes'
+      | 'file_write_bytes'
+      | 'file_create'
       | 'file_move'
       | 'file_remove'
       | 'terminal_open'
@@ -502,6 +505,39 @@ export class NativeEngine implements PiEngine {
   }
   async fileWrite(handle: string, content: string): Promise<void> {
     await this.dispatchAndAwait('file_write', { handle, content });
+  }
+  async fileReadBytes(handle: string): Promise<{ handle: string; bytes: Buffer; sizeBytes: number }> {
+    const response = await this.dispatchAndAwait('file_read_bytes', { handle });
+    return {
+      handle: response['handle'] as string,
+      bytes: Buffer.from(response['data'] as string, 'base64'),
+      sizeBytes: response['sizeBytes'] as number,
+    };
+  }
+  async fileWriteBytes(
+    handle: string,
+    bytes: Buffer,
+    opts: { overwrite?: boolean } = {},
+  ): Promise<void> {
+    await this.dispatchAndAwait('file_write_bytes', {
+      handle,
+      data: bytes.toString('base64'),
+      ...(opts.overwrite !== undefined ? { overwrite: opts.overwrite } : {}),
+    });
+  }
+  async fileCreate(
+    parentHandle: string,
+    name: string,
+    bytes: Buffer,
+    opts: { overwrite?: boolean } = {},
+  ): Promise<{ handle: string; name: string }> {
+    const response = await this.dispatchAndAwait('file_create', {
+      handle: parentHandle,
+      name,
+      data: bytes.toString('base64'),
+      ...(opts.overwrite !== undefined ? { overwrite: opts.overwrite } : {}),
+    });
+    return { handle: response['handle'] as string, name: response['name'] as string };
   }
   async fileMove(handle: string, toHandle: string): Promise<void> {
     await this.dispatchAndAwait('file_move', { handle, toHandle });

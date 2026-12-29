@@ -25,7 +25,7 @@ import {
   nativeGitStatus,
   resolveNativeHandle,
   searchFileIndex,
-  writeNativeFile,
+  uploadNativeFile,
 } from '@/argus-api';
 import type { FileIndexEntry } from '@/lib/file-fuzzy';
 import { buildSearchTree, type SearchTreeNode } from '@/lib/search-tree';
@@ -175,21 +175,34 @@ function GitStatusBadge({ status, t }: { status: GitFileStatus; t: Translate }) 
 async function uploadFiles(
   targetDirectory: string,
   files: File[],
-  _strategy: UploadConflictStrategy,
+  strategy: UploadConflictStrategy,
   onProgress: (progress: number) => void,
 ): Promise<{ status: number; data: UploadResponse }> {
   const uploaded: string[] = [];
   const errors: UploadError[] = [];
+  const parent = await resolveNativeHandle(targetDirectory);
+  if (!parent) {
+    return {
+      status: 404,
+      data: {
+        uploaded,
+        errors: files.map((file) => ({ name: file.name, error: 'target directory not found' })),
+      },
+    };
+  }
   for (const [index, file] of files.entries()) {
     try {
-      const content = await file.text();
-      await writeNativeFile(joinFilePath(targetDirectory, file.name), content);
+      await uploadNativeFile(parent.handle, file, {
+        overwrite: strategy === 'overwrite',
+      });
       uploaded.push(file.name);
     } catch (cause) {
-      errors.push({
-        name: file.name,
-        error: cause instanceof Error ? cause.message : String(cause),
-      });
+      const message = cause instanceof Error ? cause.message : String(cause);
+      if (strategy === 'skip' && message.startsWith('file_exists:')) {
+        // Skipped by conflict strategy: not an error.
+      } else {
+        errors.push({ name: file.name, error: message });
+      }
     }
     onProgress(Math.round(((index + 1) / files.length) * 100));
   }

@@ -586,6 +586,74 @@ export async function resolveNativeHandle(path: string): Promise<FileHandle | nu
   return handle;
 }
 
+/** Byte-exact download of a native file handle (P.3d).
+ *  Fetches raw bytes, not a text round-trip, and triggers a
+ *  browser save as `fileName`. */
+export async function downloadNativeFile(handle: string, fileName: string): Promise<void> {
+  const response = await fetch(`/v1/native-files/${encodeURIComponent(handle)}/download`);
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null) as { error?: { message?: string } } | null;
+    throw new Error(detail?.error?.message ?? `download failed (${response.status})`);
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  try {
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = fileName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** Create a new file under a directory handle from the raw
+ *  bytes of a File (P.3d). Resolves with the new handle;
+ *  rejects with a 409-style error when the name exists and
+ *  overwrite is not set. */
+export async function uploadNativeFile(
+  parentHandle: string,
+  file: File,
+  opts: { overwrite?: boolean } = {},
+): Promise<{ handle: string; name: string }> {
+  const buffer = await file.arrayBuffer();
+  let binary = '';
+  const bytes = new Uint8Array(buffer);
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  const data = btoa(binary);
+  try {
+    return await argusFetch<{ handle: string; name: string }>(
+      `/v1/native-files/${encodeURIComponent(parentHandle)}/upload`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ name: file.name, data, ...(opts.overwrite ? { overwrite: true } : {}) }),
+      },
+    );
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : 'upload failed';
+    if (/already exists/i.test(message)) {
+      throw new Error(`file_exists: ${file.name} already exists`);
+    }
+    throw cause;
+  }
+}
+
+/** Fetch raw file bytes through the byte-exact download
+ *  endpoint (P.3d) for previews that must not go through
+ *  the text read path. */
+export async function fetchFileBytes(handle: string): Promise<{ bytes: Uint8Array; mime: string }> {
+  const response = await fetch(`/v1/native-files/${encodeURIComponent(handle)}/download`);
+  if (!response.ok) throw new Error(`file read failed (${response.status})`);
+  return {
+    bytes: new Uint8Array(await response.arrayBuffer()),
+    mime: response.headers.get('content-type') ?? 'application/octet-stream',
+  };
+}
+
 export async function writeNativeFile(path: string, content: string): Promise<void> {
   const handle = await resolveNativeHandle(path);
   if (!handle) throw new Error('file not found');
@@ -709,19 +777,12 @@ export async function browseNativeDirectories(path?: string): Promise<{
 export async function readLocalFileDataUrl(filePath: string): Promise<string | null> {
   const file = await resolveNativeHandle(filePath);
   if (!file || file.kind === 'dir' || file.kind === 'directory') return null;
-  const { text } = await fetchFileContent(file.handle);
-  const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
-  const mime =
-    ext === 'png'
-      ? 'image/png'
-      : ext === 'jpg' || ext === 'jpeg'
-        ? 'image/jpeg'
-        : ext === 'gif'
-          ? 'image/gif'
-          : ext === 'svg'
-            ? 'image/svg+xml'
-            : 'text/plain';
-  return `data:${mime};base64,${btoa(unescape(encodeURIComponent(text)))}`;
+  const { bytes, mime } = await fetchFileBytes(file.handle);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return `data:${mime};base64,${btoa(binary)}`;
 }
 
 const fileIndexCache = new Map<

@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  downloadNativeFile,
   fetchFileContent,
   nativeGitDiff,
   readLocalFileDataUrl,
@@ -327,13 +328,7 @@ function DownloadLink({ filePath }: { filePath: string; sourceSessionId?: string
           try {
             const handle = await resolveNativeHandle(filePath);
             if (!handle) return;
-            const { text } = await fetchFileContent(handle.handle);
-            const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = getFileName(filePath);
-            link.click();
-            URL.revokeObjectURL(url);
+            await downloadNativeFile(handle.handle, getFileName(filePath));
           } catch {
             /* best-effort */
           }
