@@ -2052,19 +2052,47 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     async (signal?: AbortSignal) => {
       signal?.throwIfAborted();
       try {
-        const { models, thinkingLevels } = await listNativeModels();
+        const {
+          models: rawModels,
+          thinkingLevels,
+          defaultProvider,
+          defaultModel,
+          defaultThinkingLevel,
+          enabledModels,
+        } = await listNativeModels();
+        // Scope by the profile's enabledModels patterns
+        // (settings.json), never browser-local state (P.1c).
+        const models =
+          enabledModels && enabledModels.length > 0
+            ? rawModels.filter((m) =>
+                enabledModels.some((pattern) => {
+                  const key = `${m.provider}/${m.id}`;
+                  return pattern.endsWith('*')
+                    ? key.startsWith(pattern.slice(0, -1)) || m.id.startsWith(pattern.slice(0, -1))
+                    : pattern === key || pattern === m.id;
+                }),
+              )
+            : rawModels;
         const modelList = models.map((m) => ({
           id: m.id,
           name: m.name ?? m.id,
           provider: m.provider,
         }));
+        // Profile-authoritative default (settings.json), not
+        // the first catalog entry (P.1c).
+        const profileDefault =
+          defaultProvider && defaultModel
+            ? modelList.find((m) => m.provider === defaultProvider && m.id === defaultModel)
+            : undefined;
         const d: ModelsResponse = {
           models: Object.fromEntries(models.map((m) => [m.id, m.name ?? m.id])),
           modelList,
-          defaultModel: modelList[0]
-            ? { provider: modelList[0].provider, modelId: modelList[0].id }
-            : null,
-          defaultThinkingLevel: 'medium',
+          defaultModel: profileDefault
+            ? { provider: profileDefault.provider, modelId: profileDefault.id }
+            : modelList[0]
+              ? { provider: modelList[0].provider, modelId: modelList[0].id }
+              : null,
+          defaultThinkingLevel: defaultThinkingLevel ?? 'medium',
           thinkingLevels: Object.fromEntries(models.map((m) => [m.id, thinkingLevels])),
           thinkingLevelMaps: {},
           thinkingLevelPins: {},

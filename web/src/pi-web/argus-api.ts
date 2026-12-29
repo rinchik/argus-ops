@@ -272,7 +272,23 @@ export interface NativeModelDto {
   id: string;
   provider: string;
   name?: string;
+  baseUrl?: string;
+  api?: string;
+  reasoning?: boolean;
+  contextWindow?: number;
+  maxTokens?: number;
+  input?: readonly string[];
   available?: boolean;
+}
+
+export interface NativeModelCatalogResponse {
+  models: NativeModelDto[];
+  thinkingLevels: string[];
+  defaultProvider?: string;
+  defaultModel?: string;
+  defaultThinkingLevel?: string;
+  enabledModels?: string[];
+  packages?: string[];
 }
 
 export async function listNativeInventory(): Promise<Record<string, unknown>[]> {
@@ -294,17 +310,24 @@ export async function listNativeSkills(): Promise<
   }));
 }
 
-export async function listNativeModels(): Promise<{
-  models: NativeModelDto[];
-  thinkingLevels: string[];
-}> {
+export async function listNativeModels(): Promise<NativeModelCatalogResponse> {
   const data = await argusFetch<{
-    models: { id: string; provider: string; available?: boolean }[];
+    models: NativeModelDto[];
     thinkingLevels?: string[];
+    defaultProvider?: string;
+    defaultModel?: string;
+    defaultThinkingLevel?: string;
+    enabledModels?: string[];
+    packages?: string[];
   }>('/v1/native-resources/models');
   return {
-    models: data.models.map((m) => ({ ...m, name: m.id })),
+    models: data.models.map((m) => ({ ...m, name: m.name ?? m.id })),
     thinkingLevels: data.thinkingLevels ?? ['off', 'minimal', 'low', 'medium', 'high', 'xhigh'],
+    ...(data.defaultProvider ? { defaultProvider: data.defaultProvider } : {}),
+    ...(data.defaultModel ? { defaultModel: data.defaultModel } : {}),
+    ...(data.defaultThinkingLevel ? { defaultThinkingLevel: data.defaultThinkingLevel } : {}),
+    ...(data.enabledModels ? { enabledModels: data.enabledModels } : {}),
+    ...(data.packages ? { packages: data.packages } : {}),
   };
 }
 

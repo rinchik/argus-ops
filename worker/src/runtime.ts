@@ -170,9 +170,13 @@ export function createWorkerRuntime(
     assertMountManifest(loadMountManifest(config.profileManifest));
   }
   const policy = loadProviderPolicy(process.env);
-  if (policy.allowedEndpoints.length === 0 || policy.allowedModels.length === 0) {
-    throw new Error('worker runtime requires non-empty provider endpoint and model allowlists');
+  if (policy.allowedEndpoints.length === 0) {
+    throw new Error('worker runtime requires a non-empty provider endpoint allowlist');
   }
+  // Models are no longer duplicated in an env list: the profile
+  // models.json catalog, filtered by these endpoints, is
+  // authoritative (P.1b). WORKER_PROVIDER_MODELS, when set, is
+  // only a legacy fallback for profiles without models.json.
   const homeDir = options.homeDir ?? '/var/lib/argus/home';
   mkdirSync(config.piSessionDir, { recursive: true });
   mkdirSync(homeDir, { recursive: true });
@@ -288,6 +292,7 @@ export function createWorkerRuntime(
     }),
     leaseCheck,
     modelAllowlist: policy.allowedModels,
+    allowedEndpoints: policy.allowedEndpoints,
     onShutdown: async () => {
       if (!(await supervisor.stop(2_000))) {
         throw new Error('pi child did not confirm exit; ownership release blocked');

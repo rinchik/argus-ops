@@ -131,7 +131,9 @@ services:
       WORKER_PI_CWD: ${ARGUS_PI_CONTAINER_CWD:-${ARGUS_WORKSPACE_CONTAINER:-/workspace}}
       WORKER_PI_ALLOWED_CWDS: ${ARGUS_PI_ALLOWED_CWDS:-${ARGUS_WORKSPACE_CONTAINER:-/workspace},/pi-profile}
       WORKER_PROVIDER_ENDPOINTS: ${ARGUS_OLLAMA_ENDPOINT:?Ollama endpoint required}
-      WORKER_PROVIDER_MODELS: ${ARGUS_PI_ALLOWED_MODELS:?allowlisted models required}
+      # Optional legacy fallback only: the profile models.json
+      # catalog filtered by the endpoint above is authoritative.
+      WORKER_PROVIDER_MODELS: ${ARGUS_PI_ALLOWED_MODELS:-}
       WORKER_TRUST_PROJECT: 'true'
       WORKER_PI_PROVIDER: ${ARGUS_PI_PROVIDER:-ollama}
       WORKER_JOURNAL_DIR: /pi-journal
@@ -228,7 +230,9 @@ services:
     environment:
       EGRESS_ENABLED: 'true'
       EGRESS_ALLOWED_HOSTS: ${ARGUS_OLLAMA_HOST:-host.docker.internal}
-      EGRESS_ALLOWED_MODELS: ${ARGUS_PI_ALLOWED_MODELS:?allowlisted models required}
+      # Empty = host/path boundary only; the worker validates
+      # the model against the authoritative profile catalog.
+      EGRESS_ALLOWED_MODELS: ${ARGUS_PI_ALLOWED_MODELS:-}
       EGRESS_ALLOWED_PATHS: /v1/chat/completions
       # Full host:port CSV for CONNECT mediation: the local
       # model endpoint plus approved SSH target addresses.

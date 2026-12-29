@@ -547,6 +547,7 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     allowedEndpoints: options.allowedEndpoints ?? [],
     ...(options.nativeEngine
       ? {
+          modelCatalogProvider: () => options.nativeEngine!.listModelCatalog(),
           modelProvider: () => options.nativeEngine!.listModels(),
           resourceProviderAsync: () => options.nativeEngine!.listResources(),
         }

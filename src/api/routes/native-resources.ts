@@ -1,12 +1,39 @@
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 
+export interface NativeModelEntry {
+  readonly id: string;
+  readonly provider: string;
+  readonly name?: string;
+  readonly baseUrl?: string;
+  readonly api?: string;
+  readonly reasoning?: boolean;
+  readonly contextWindow?: number;
+  readonly maxTokens?: number;
+  readonly input?: readonly string[];
+  readonly available?: boolean;
+}
+
+export interface NativeModelCatalogResponse {
+  readonly models: readonly NativeModelEntry[];
+  readonly defaultProvider?: string;
+  readonly defaultModel?: string;
+  readonly defaultThinkingLevel?: string;
+  readonly enabledModels?: readonly string[];
+  readonly packages?: readonly string[];
+}
+
 export interface NativeResourceOptions {
   readonly allowedModels: readonly string[];
   readonly allowedEndpoints: readonly string[];
-  /** Authoritative worker model query (09.1a3); falls back
-   *  to `allowedModels` when the worker is unreachable. */
+  /** Authoritative worker model catalog (P.1); preferred
+   *  over the legacy allowedModels mirror. */
+  readonly modelCatalogProvider?: () => Promise<NativeModelCatalogResponse>;
+  /** Legacy ids-only worker query (09.1a3). */
   readonly modelProvider?: () => Promise<readonly string[]>;
+  readonly defaultProvider?: string;
+  readonly defaultModel?: string;
+  readonly defaultThinkingLevel?: string;
   readonly skills: readonly { name: string; description: string }[];
   /** Worker discovery rows (task 05.5); empty until wired. */
   readonly resourceProvider?: () => readonly Record<string, unknown>[];
@@ -41,24 +68,53 @@ export function registerNativeResourceRoutes(
     return reply.send({ resources: await resolveResources() });
   });
 
-  async function resolveModels(): Promise<readonly string[]> {
-    if (options.modelProvider) {
+  async function resolveCatalog(): Promise<NativeModelCatalogResponse> {
+    if (options.modelCatalogProvider) {
       try {
-        const fromWorker = await options.modelProvider();
-        if (fromWorker.length > 0) return fromWorker;
+        const catalog = await options.modelCatalogProvider();
+        if (catalog.models.length > 0) return catalog;
       } catch {
-        // Worker unreachable: fall back to the configured mirror.
+        // Worker unreachable: fall back below.
       }
     }
-    return options.allowedModels;
+    if (options.modelProvider) {
+      try {
+        const ids = await options.modelProvider();
+        if (ids.length > 0) {
+          return {
+            models: ids.map((id) => ({
+              id,
+              provider: options.defaultProvider ?? '',
+              available: true,
+            })),
+            ...(options.defaultProvider ? { defaultProvider: options.defaultProvider } : {}),
+            ...(options.defaultModel ? { defaultModel: options.defaultModel } : {}),
+            ...(options.defaultThinkingLevel
+              ? { defaultThinkingLevel: options.defaultThinkingLevel }
+              : {}),
+          };
+        }
+      } catch {
+        // fall through to the configured mirror
+      }
+    }
+    return {
+      models: options.allowedModels.map((id) => ({
+        id,
+        provider: options.defaultProvider ?? '',
+        available: true,
+      })),
+      ...(options.defaultProvider ? { defaultProvider: options.defaultProvider } : {}),
+      ...(options.defaultModel ? { defaultModel: options.defaultModel } : {}),
+      ...(options.defaultThinkingLevel
+        ? { defaultThinkingLevel: options.defaultThinkingLevel }
+        : {}),
+    };
   }
 
   app.get('/v1/native-resources/models', async (_req, reply) => {
-    const models = await resolveModels();
-    return reply.send({
-      models: models.map((id) => ({ id, provider: 'local', available: true })),
-      thinkingLevels: THINKING_LEVELS,
-    });
+    const catalog = await resolveCatalog();
+    return reply.send({ ...catalog, thinkingLevels: THINKING_LEVELS });
   });
 
   app.get('/v1/native-resources/skills', async (_req, reply) => {
@@ -91,11 +147,16 @@ export function registerNativeResourceRoutes(
         .code(400)
         .send({ error: { code: 'invalid_body', message: 'model is required' } });
     }
-    const models = await resolveModels();
-    if (!models.includes(parsed.data.model)) {
+    const catalog = await resolveCatalog();
+    const known = catalog.models.some(
+      (m) => m.id === parsed.data.model || `${m.provider}/${m.id}` === parsed.data.model,
+    );
+    if (!known) {
       return reply
         .code(403)
-        .send({ error: { code: 'model_denied', message: 'model is not in the local allowlist' } });
+        .send({
+          error: { code: 'model_denied', message: 'model is not in the local profile catalog' },
+        });
     }
     options.audit?.({ op: 'select-model', detail: parsed.data.model });
     return reply.send({ ok: true, model: parsed.data.model });

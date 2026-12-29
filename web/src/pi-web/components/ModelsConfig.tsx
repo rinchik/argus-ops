@@ -123,15 +123,25 @@ interface ModelsJson {
 }
 
 async function localModelsConfig(): Promise<ModelsJson> {
+  // Group the authoritative profile catalog by its real
+  // provider identity; no synthetic 'local' provider (P.1c).
   const { models } = await listNativeModels();
-  return {
-    providers: {
-      local: {
-        baseUrl: '',
-        models: models.map((model) => ({ id: model.id, name: model.name ?? model.id })),
-      },
-    },
-  };
+  const providers: Record<string, ProviderEntry> = {};
+  for (const model of models) {
+    const entry = (providers[model.provider] ??= {});
+    if (model.baseUrl && !entry.baseUrl) entry.baseUrl = model.baseUrl;
+    if (model.api && !entry.api) entry.api = model.api;
+    entry.models = entry.models ?? [];
+    entry.models.push({
+      id: model.id,
+      name: model.name ?? model.id,
+      ...(model.contextWindow ? { contextWindow: model.contextWindow } : {}),
+      ...(model.maxTokens ? { maxTokens: model.maxTokens } : {}),
+      ...(model.input ? { input: [...model.input] } : {}),
+      ...(model.reasoning !== undefined ? { reasoning: model.reasoning } : {}),
+    });
+  }
+  return { providers };
 }
 
 type ModelTestState =

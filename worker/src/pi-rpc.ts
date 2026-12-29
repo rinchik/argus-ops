@@ -9,6 +9,7 @@ import type { PiProcess, SubmitOutcome, WorkerTurn } from './pi-process.js';
 import type { ToolGate } from './pi-extension/gate.js';
 import { readSessionHeader, resolveSessionFile } from './session-discovery.js';
 import { validateSessionCwd } from './cwd-policy.js';
+import { loadProfileModelCatalog, modelInCatalog } from './profile-models.js';
 
 /**
  * Real Pi RPC adapter (task 04.1). Spawns the pinned Linux Pi
@@ -70,19 +71,6 @@ const BUILTIN_TOOLS = [
   { name: 'find', description: 'Find files by name' },
   { name: 'ls', description: 'List a directory' },
 ];
-
-function collectTreeIds(nodes: unknown[]): string[] {
-  const ids: string[] = [];
-  for (const node of nodes) {
-    if (typeof node !== 'object' || node === null) continue;
-    const record = node as Record<string, unknown>;
-    if (typeof record['id'] === 'string') ids.push(record['id']);
-    const entry = record['entry'] as Record<string, unknown> | undefined;
-    if (entry && typeof entry['id'] === 'string') ids.push(entry['id']);
-    if (Array.isArray(record['children'])) ids.push(...collectTreeIds(record['children']));
-  }
-  return ids;
-}
 
 function settingsPath(agentDir: string): string {
   return join(agentDir, 'settings.json');
@@ -563,18 +551,30 @@ export class PiRpcProcess implements PiProcess {
         this.runSessions.set(turn.runId, state.sessionId);
         this.activeRun.set(turn.runId, { sessionId: state.sessionId, epoch: turn.epoch });
       }
-      // Fail closed: with an allowlist configured, a missing or
-      // unrecognized session model is a rejection, not a pass.
-      if (this.options.modelAllowlist && !state.model) {
-        throw new Error('session model is unknown; refusing to prompt');
-      }
-      if (state.model && this.options.modelAllowlist) {
-        const candidates = [
-          `${state.model.provider ?? ''}/${state.model.id ?? ''}`,
-          state.model.id ?? '',
-        ];
-        if (!candidates.some((c) => c && this.options.modelAllowlist!.includes(c))) {
-          throw new Error('session model is not in the local allowlist');
+      // Fail closed: the profile catalog (when readable) is
+      // authoritative; the legacy env allowlist applies only
+      // without a catalog. A missing session model is never a pass.
+      const catalog = loadProfileModelCatalog(
+        this.options.agentDir,
+        this.options.endpointAllowlist ?? [],
+      );
+      if (catalog.fromProfile && catalog.models.length > 0) {
+        if (!state.model) throw new Error('session model is unknown; refusing to prompt');
+        if (!modelInCatalog(catalog, state.model.provider, state.model.id)) {
+          throw new Error('session model is not in the local profile catalog');
+        }
+      } else if (this.options.modelAllowlist) {
+        if (!state.model) {
+          throw new Error('session model is unknown; refusing to prompt');
+        }
+        if (state.model) {
+          const candidates = [
+            `${state.model.provider ?? ''}/${state.model.id ?? ''}`,
+            state.model.id ?? '',
+          ];
+          if (!candidates.some((c) => c && this.options.modelAllowlist!.includes(c))) {
+            throw new Error('session model is not in the local allowlist');
+          }
         }
       }
       if (this.options.endpointAllowlist && state.model) {
@@ -798,12 +798,19 @@ export class PiRpcProcess implements PiProcess {
         const entryId = str('entryId') ?? str('targetId');
         if (!entryId) throw new Error('navigate_tree requires entryId');
         await this.switchToSession(sessionId);
-        const tree = await this.request<{ tree?: unknown[]; leafId?: string | null }>({
-          type: 'get_tree',
-        });
-        const found = collectTreeIds(tree.tree ?? []).includes(entryId);
-        if (!found) throw new Error(`entry not found in session tree: ${entryId}`);
-        return { leafId: entryId, entryId, validated: true };
+        // Actually move Pi's leaf: a membership check alone
+        // leaves the next prompt on the old branch (P.4b).
+        const data = await this.request<{
+          leafId?: string | null;
+          cancelled?: boolean;
+        }>({ type: 'navigate_tree', targetId: entryId });
+        if (data.cancelled) throw new Error('navigate_tree cancelled');
+        if (typeof data.leafId === 'string' && data.leafId !== entryId) {
+          // Pi resolved to a different leaf (e.g. a childless
+          // target with no entry); report what actually happened.
+          return { leafId: data.leafId, entryId, navigated: true };
+        }
+        return { leafId: data.leafId ?? entryId, entryId, navigated: true };
       }
       case 'get_tools': {
         const defaultTools = readDefaultTools(this.options.agentDir);
@@ -837,7 +844,8 @@ export class PiRpcProcess implements PiProcess {
         await this.switchToSession(sessionId);
         const state = await this.request<{ isCompacting?: boolean }>({ type: 'get_state' });
         if (!state.isCompacting) return { aborted: false };
-        await this.request({ type: 'abort' }, 2_000).catch(() => undefined);
+        // Surface RPC failure instead of claiming an abort.
+        await this.request({ type: 'abort' }, 2_000);
         return { aborted: true };
       }
       case 'reload': {

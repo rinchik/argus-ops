@@ -1,0 +1,187 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+/**
+ * Authoritative Pi profile model catalog (P.1a).
+ *
+ * The shared profile's `models.json` + `settings.json` are the
+ * single source of truth for which local models exist. This
+ * module reads them (never the host Ollama or a hardcoded
+ * list), keeps only providers whose base URL is a configured
+ * local endpoint (loopback equivalents map through the Docker
+ * gateway host), and strips credentials / command-valued
+ * fields before anything leaves the worker. Pi's own
+ * `get_available_models` remains the execution-time check;
+ * this catalog is what the browser selector, gateway scope
+ * derivation, and prompt-time validation share.
+ */
+
+export interface ProfileModel {
+  readonly id: string;
+  readonly provider: string;
+  readonly name?: string;
+  readonly baseUrl?: string;
+  readonly api?: string;
+  readonly reasoning?: boolean;
+  readonly contextWindow?: number;
+  readonly maxTokens?: number;
+  readonly input?: readonly string[];
+  readonly available: true;
+}
+
+export interface ProfileModelCatalog {
+  readonly models: readonly ProfileModel[];
+  readonly defaultProvider?: string;
+  readonly defaultModel?: string;
+  readonly defaultThinkingLevel?: string;
+  readonly enabledModels?: readonly string[];
+  readonly packages: readonly string[];
+  /** True when models.json existed and parsed; false means
+   *  callers must fall back to the legacy env allowlist. */
+  readonly fromProfile: boolean;
+}
+
+function normalizeEndpoint(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') {
+      parsed.hostname = 'host.docker.internal';
+    }
+    return parsed.toString().replace(/\/+$/, '');
+  } catch {
+    return url.replace(/\/+$/, '');
+  }
+}
+
+function isPrivateHost(hostname: string): boolean {
+  if (hostname === 'localhost' || hostname === 'host.docker.internal' || hostname === '::1') {
+    return true;
+  }
+  if (hostname.startsWith('127.')) return true;
+  const parts = hostname.split('.');
+  if (parts.length === 4 && parts.every((p) => /^\d+$/.test(p))) {
+    const a = Number(parts[0]);
+    const b = Number(parts[1]);
+    if (a === 10) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+  }
+  return false;
+}
+
+function endpointAllowed(
+  baseUrl: string | undefined,
+  allowedEndpoints: readonly string[],
+): boolean {
+  if (!baseUrl) return false;
+  if (allowedEndpoints.length > 0) {
+    const wanted = new Set(allowedEndpoints.map(normalizeEndpoint));
+    return wanted.has(normalizeEndpoint(baseUrl));
+  }
+  try {
+    return isPrivateHost(new URL(baseUrl).hostname);
+  } catch {
+    return false;
+  }
+}
+
+function num(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function str(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+export function loadProfileModelCatalog(
+  agentDir: string,
+  allowedEndpoints: readonly string[] = [],
+): ProfileModelCatalog {
+  const empty: ProfileModelCatalog = { models: [], packages: [], fromProfile: false };
+  const modelsPath = join(agentDir, 'models.json');
+  if (!existsSync(modelsPath)) return empty;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(modelsPath, 'utf8')) as unknown;
+  } catch {
+    return empty;
+  }
+  const providers = (parsed as { providers?: unknown }).providers;
+  if (!providers || typeof providers !== 'object' || Array.isArray(providers)) return empty;
+
+  const models: ProfileModel[] = [];
+  for (const [providerName, entry] of Object.entries(providers as Record<string, unknown>)) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const provider = entry as Record<string, unknown>;
+    const baseUrl = str(provider['baseUrl']);
+    if (!endpointAllowed(baseUrl, allowedEndpoints)) continue;
+    const api = str(provider['api']);
+    const rawModels = provider['models'];
+    if (!Array.isArray(rawModels)) continue;
+    for (const raw of rawModels) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+      const model = raw as Record<string, unknown>;
+      const id = str(model['id']);
+      if (!id) continue;
+      const input = Array.isArray(model['input'])
+        ? model['input'].filter((v): v is string => typeof v === 'string')
+        : undefined;
+      models.push({
+        id,
+        provider: providerName,
+        ...(str(model['name']) ? { name: str(model['name'])! } : {}),
+        ...(baseUrl ? { baseUrl } : {}),
+        ...(api ? { api } : {}),
+        ...(typeof model['reasoning'] === 'boolean' ? { reasoning: model['reasoning'] } : {}),
+        ...(num(model['contextWindow']) !== undefined
+          ? { contextWindow: num(model['contextWindow'])! }
+          : {}),
+        ...(num(model['maxTokens']) !== undefined ? { maxTokens: num(model['maxTokens'])! } : {}),
+        ...(input && input.length > 0 ? { input } : {}),
+        available: true,
+      });
+    }
+  }
+
+  let defaults: Partial<ProfileModelCatalog> = {};
+  const settingsPath = join(agentDir, 'settings.json');
+  if (existsSync(settingsPath)) {
+    try {
+      const settings = JSON.parse(readFileSync(settingsPath, 'utf8')) as Record<string, unknown>;
+      defaults = {
+        ...(str(settings['defaultProvider'])
+          ? { defaultProvider: str(settings['defaultProvider'])! }
+          : {}),
+        ...(str(settings['defaultModel']) ? { defaultModel: str(settings['defaultModel'])! } : {}),
+        ...(str(settings['defaultThinkingLevel'])
+          ? { defaultThinkingLevel: str(settings['defaultThinkingLevel'])! }
+          : {}),
+        ...(Array.isArray(settings['enabledModels'])
+          ? {
+              enabledModels: settings['enabledModels'].filter(
+                (v): v is string => typeof v === 'string',
+              ),
+            }
+          : {}),
+        ...(Array.isArray(settings['packages'])
+          ? { packages: settings['packages'].filter((v): v is string => typeof v === 'string') }
+          : {}),
+      };
+    } catch {
+      // Defaults are best-effort metadata; the model list stands.
+    }
+  }
+  return { models, fromProfile: true, packages: [], ...defaults };
+}
+
+export function modelInCatalog(
+  catalog: ProfileModelCatalog,
+  provider: string | undefined,
+  modelId: string | undefined,
+): boolean {
+  if (!modelId) return false;
+  return catalog.models.some(
+    (m) =>
+      m.id === modelId && (provider === undefined || provider === '' || m.provider === provider),
+  );
+}

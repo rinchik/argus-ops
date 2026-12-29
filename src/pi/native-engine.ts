@@ -32,6 +32,28 @@ export interface NativeEngineOptions {
   readonly canDispatch?: () => boolean;
 }
 
+export interface NativeModelCatalogEntry {
+  readonly id: string;
+  readonly provider: string;
+  readonly name?: string;
+  readonly baseUrl?: string;
+  readonly api?: string;
+  readonly reasoning?: boolean;
+  readonly contextWindow?: number;
+  readonly maxTokens?: number;
+  readonly input?: readonly string[];
+  readonly available?: boolean;
+}
+
+export interface NativeModelCatalog {
+  readonly models: readonly NativeModelCatalogEntry[];
+  readonly defaultProvider?: string;
+  readonly defaultModel?: string;
+  readonly defaultThinkingLevel?: string;
+  readonly enabledModels?: readonly string[];
+  readonly packages?: readonly string[];
+}
+
 export class NativeEngine implements PiEngine {
   private readonly store: Store;
   private readonly runnerConnected: () => boolean;
@@ -255,13 +277,62 @@ export class NativeEngine implements PiEngine {
     );
   }
 
-  /** Worker-authoritative allowlisted model ids (09.1a3).
-   *  Read-only metadata: no ownership lease is required, so
-   *  the browser selector works before acquire. */
-  async listModels(): Promise<string[]> {
+  /** Worker-authoritative profile model catalog (P.1). Rich
+   *  entries come from the worker; legacy string lists are
+   *  adapted only when the worker has no profile catalog. */
+  async listModelCatalog(): Promise<NativeModelCatalog> {
     const response = await this.dispatchAndAwait('list_models', {}, 15_000, false);
-    const models = response['models'];
-    return Array.isArray(models) ? models.filter((m): m is string => typeof m === 'string') : [];
+    const raw = response['models'];
+    if (Array.isArray(raw) && raw.length > 0 && typeof raw[0] === 'object') {
+      const models = (raw as Record<string, unknown>[])
+        .filter((m) => typeof m['id'] === 'string' && typeof m['provider'] === 'string')
+        .map((m) => ({
+          id: m['id'] as string,
+          provider: m['provider'] as string,
+          ...(typeof m['name'] === 'string' ? { name: m['name'] } : {}),
+          ...(typeof m['baseUrl'] === 'string' ? { baseUrl: m['baseUrl'] } : {}),
+          ...(typeof m['api'] === 'string' ? { api: m['api'] } : {}),
+          ...(typeof m['reasoning'] === 'boolean' ? { reasoning: m['reasoning'] } : {}),
+          ...(typeof m['contextWindow'] === 'number' ? { contextWindow: m['contextWindow'] } : {}),
+          ...(typeof m['maxTokens'] === 'number' ? { maxTokens: m['maxTokens'] } : {}),
+          ...(Array.isArray(m['input'])
+            ? { input: m['input'].filter((v): v is string => typeof v === 'string') }
+            : {}),
+          available: m['available'] !== false,
+        }));
+      return {
+        models,
+        ...(typeof response['defaultProvider'] === 'string'
+          ? { defaultProvider: response['defaultProvider'] }
+          : {}),
+        ...(typeof response['defaultModel'] === 'string'
+          ? { defaultModel: response['defaultModel'] }
+          : {}),
+        ...(typeof response['defaultThinkingLevel'] === 'string'
+          ? { defaultThinkingLevel: response['defaultThinkingLevel'] }
+          : {}),
+        ...(Array.isArray(response['enabledModels'])
+          ? {
+              enabledModels: response['enabledModels'].filter(
+                (v): v is string => typeof v === 'string',
+              ),
+            }
+          : {}),
+        ...(Array.isArray(response['packages'])
+          ? { packages: response['packages'].filter((v): v is string => typeof v === 'string') }
+          : {}),
+      };
+    }
+    return {
+      models: Array.isArray(raw)
+        ? raw.filter((m): m is string => typeof m === 'string').map((id) => ({ id, provider: '' }))
+        : [],
+    };
+  }
+
+  /** Legacy ids-only view over listModelCatalog(). */
+  async listModels(): Promise<string[]> {
+    return (await this.listModelCatalog()).models.map((m) => m.id);
   }
 
   /** Worker-authoritative resource inventory (09.1a3).

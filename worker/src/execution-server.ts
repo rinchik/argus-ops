@@ -17,6 +17,7 @@ import { forkSessionFileAt } from './session-fork.js';
 import { discoverSessionRows } from './session-discovery.js';
 import { readSessionHistory } from './session-history.js';
 import { discoverResources } from './resource-service.js';
+import { loadProfileModelCatalog, modelInCatalog } from './profile-models.js';
 import { MemoryService } from './memory-service.js';
 import type { FileService } from './file-service.js';
 import type { GitService } from './git-service.js';
@@ -31,8 +32,11 @@ export interface ExecutionServerConfig extends WorkerConfig {
   readonly artifactDir?: string;
   /** Verified ownership lease, re-checked at effect time with the request epoch. */
   readonly leaseCheck?: (expectedEpoch?: number) => boolean;
-  /** Local model allowlist; a submit naming another model is denied. */
+  /** Legacy local model allowlist; used only when the profile
+   *  has no readable models.json catalog (P.1). */
   readonly modelAllowlist?: readonly string[];
+  /** Local provider endpoints; filters the profile model catalog. */
+  readonly allowedEndpoints?: readonly string[];
   /** Drain and fully close Pi on a shutdown command (04.9e2).
    *  The control plane waits for this acknowledgment before
    *  releasing profile ownership. */
@@ -224,13 +228,25 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
       }
       if (request.op === 'list_models') {
         journal.markDone(request.id, sha256Hex(raw));
+        const catalog = loadProfileModelCatalog(config.piAgentDir, config.allowedEndpoints ?? []);
         sendJson(res, 200, {
           protocolVersion: PROTOCOL_VERSION,
           kind: 'response',
           id: request.id,
           epoch: request.epoch,
           op: 'list_models',
-          models: config.modelAllowlist ?? [],
+          // Authoritative profile catalog when present; the
+          // legacy env list only as a no-profile fallback.
+          ...(catalog.fromProfile
+            ? {
+                models: catalog.models,
+                defaultProvider: catalog.defaultProvider,
+                defaultModel: catalog.defaultModel,
+                defaultThinkingLevel: catalog.defaultThinkingLevel,
+                enabledModels: catalog.enabledModels,
+                packages: catalog.packages,
+              }
+            : { models: config.modelAllowlist ?? [] }),
         });
         return;
       }
@@ -494,21 +510,35 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         }
         return;
       }
-      if (request.op === 'submit' && config.modelAllowlist) {
-        if (config.modelAllowlist.length === 0) {
-          sendJson(res, 403, { error: 'no models are allowlisted' });
-          return;
-        }
-        if (request.modelId) {
-          const suffix = request.modelId.includes('/')
-            ? request.modelId.split('/').slice(1).join('/')
-            : request.modelId;
-          if (
-            !config.modelAllowlist.includes(request.modelId) &&
-            !config.modelAllowlist.includes(suffix)
-          ) {
-            sendJson(res, 403, { error: 'model is not in the local allowlist' });
+      if (request.op === 'submit') {
+        const catalog = loadProfileModelCatalog(config.piAgentDir, config.allowedEndpoints ?? []);
+        if (catalog.fromProfile && catalog.models.length > 0) {
+          // Profile-authoritative: only models declared for an
+          // allowed local endpoint may run.
+          if (request.modelId) {
+            const [provider, ...rest] = request.modelId.split('/');
+            const id = rest.length ? rest.join('/') : request.modelId;
+            if (!modelInCatalog(catalog, rest.length ? provider : undefined, id)) {
+              sendJson(res, 403, { error: 'model is not in the local profile catalog' });
+              return;
+            }
+          }
+        } else if (config.modelAllowlist) {
+          if (config.modelAllowlist.length === 0) {
+            sendJson(res, 403, { error: 'no models are allowlisted' });
             return;
+          }
+          if (request.modelId) {
+            const suffix = request.modelId.includes('/')
+              ? request.modelId.split('/').slice(1).join('/')
+              : request.modelId;
+            if (
+              !config.modelAllowlist.includes(request.modelId) &&
+              !config.modelAllowlist.includes(suffix)
+            ) {
+              sendJson(res, 403, { error: 'model is not in the local allowlist' });
+              return;
+            }
           }
         }
       }
