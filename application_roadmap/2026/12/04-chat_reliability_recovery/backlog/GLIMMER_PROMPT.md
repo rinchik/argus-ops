@@ -1,21 +1,13 @@
-# Glimmer implementation prompt
+# Implementation prompt for local Muse Glimmer
 
-Fix the deployed Argus Ops chat at http://127.0.0.1:8090. Implement, test and deploy all of track 04, R.1–R.5. The previous repair left ordinary chat unusable. Defer track 03 and all unrelated parity work.
+Your last handoff at `c5c0d42` overstated chat recovery. The owner still cannot reliably use the deployed app at http://127.0.0.1:8090. Implement and deploy the fixes in this assignment. Begin with the crash.
 
-Read `AGENTS.md`, then [START_HERE.md](START_HERE.md). Work from the [backlog](CHAT_RELIABILITY_RECOVERY_BACKLOG.md) and the relevant [diagnosis](../plans/CHAT_RELIABILITY_RECOVERY_MASTER_PLAN.md) for each slice. Start coding in this turn. Continue through recoverable failures without routine handoffs.
+Read `AGENTS.md` and `application_roadmap/2026/12/04-chat_reliability_recovery/backlog/START_HERE.md`. Execute **R.6–R.10** in [the backlog](CHAT_RELIABILITY_RECOVERY_BACKLOG.md). Read the [current incident diagnosis](../plans/CHAT_RELIABILITY_RECOVERY_MASTER_PLAN.md) for source locations. Preserve the earlier fixes. Ignore historical instructions to stop after R.5.
 
-## Start with the owner's path
+1. **Fix refresh and startup.** The owner gets redirected back to a crashing session. The deployed bundle `index-DC9PAn7P.js` throws on undefined `block.type` in `isEmptyThinkingBlock` from `AssistantMessageView`. That chat has real history with repeated thinking and tool calls. Reproduce sparse blocks and replay after refresh. Fix their source and keep a bad block from taking down the shell. Make the bare URL a reliable way back into chat. Preserve explicit links, historical sessions and unsent drafts. Distinguish missing files from first turns still being written.
+2. **Fix Stop.** The browser POST returned 500. Check the empty JSON header/body mismatch. The owner's original task was separately cancelled successfully. Do not retry it. Test actual Stop and Esc on new work, including after refresh and while awaiting approval. Verify only the intended task cancels and the next turn succeeds.
+3. **Restore live thinking.** Check Pi's actual level fields, assistant snapshot, thinking block start, ordered deltas and task-pinned reconnect. Prove visible updates before the answer completes. Never log or persist raw reasoning in Argus.
+4. **Fix Firefox's file URL error.** Identify the actual source of the attempted `file:///` load and keep local previews inside the approved API.
+5. **Prove the result.** Reproduce with synthetic Compose fixtures, then verify the deployed UI. Exercise desktop, mobile, Firefox and Chromium. Test a tool-heavy refresh, a slow stream, Stop and a subsequent successful send. Assert assistant replies, matching task outcomes and saved history. Do not count prompt echoes or skipped cases.
 
-1. Reproduce the broken deep link in isolated Compose with a mapped session whose native file is absent. The live [reported link](http://127.0.0.1:8090/?session=ns_abxZll1PqgrVlF0JGEG8HUyb) returned `session_file_missing` despite an existing mapping. Resolve links even with an empty or paginated sidebar. Show a clear recovery action. Make New chat work from there, a cold start and mobile. Preserve unsent text, attachments, project and model across navigation and reload.
-2. Select provider `ollama` and exact ID `hf.co/LiquidAI/LFM2.5-2.6B-GGUF:Q4_K_M`. The picker lists it but switching fails. Preserve the entire ID through set, submit, execution and saved history. Use the displayed choice and supported thinking level on the first turn and subsequent turns. Without a valid model or while switching, keep typing available and prevent prompt dispatch.
-3. Follow each send from the rendered composer to its own task, run, stream and native reply. The browser currently drops the task ID, follows the latest run and reports idle even on a failed state read. Prove two distinct turns, a slow reply crossing the 15-second poll, reload while streaming, targeted Stop, failure recovery and no duplicate effects. Never replay an uncertain prompt.
-
-## Deliver working chat
-
-Start browser coverage in R.1. Run the R.5 desktop and mobile matrix using pinned Pi, synthetic fixtures and the isolated Compose wrappers. Fix the runner if it skips chat or depends on live inventory. Commit each tested slice locally with actual model/harness metadata and keep compact phase notes. Deploy the verified core chat increment promptly. Finish R.4 Git isolation and R.5 without delaying usable chat for Git or secondary parity.
-
-Use the existing native Compose project, real profile and ownership handoff. Never have the worker and a host Pi CLI, including this coding session, own the same mutable profile concurrently. Keep inference local, preserve all history and avoid configuration changes, new auth, readiness screens, VPN work or broad approvals.
-
-Privately exercise the deployed UI from the reported link and bare URL. Use New chat in the browser. In new test chats verify the default, select the reported model before first send, get two distinct replies, reload, switch to another allowed model and send, then switch back to the reported model in the saved chat, send and reopen. Check real task outcomes and persisted identity. Inspect an existing CLI chat read-only. Check both Git scopes.
-
-Leave the application running. Report the tested build and per-scenario synthetic and live outcomes with only redacted evidence. A missing, skipped or failed case stays open. Fix recoverable problems before finishing. Stop after R.5. Do not push.
+Work continuously through recoverable failures. Use the existing Compose wrappers, local models, ownership handoff and profile restrictions. Keep the original crash link read-only. Make live writes only in new test chats. Never reset profile or browser data to pass. Commit small verified changes and redacted evidence. Report exact synthetic and live outcomes and any unresolved case. Leave the app running. Do not push or resume unrelated parity work.

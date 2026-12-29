@@ -1,6 +1,38 @@
 # Argus Ops chat reliability recovery
 
-**Status:** implementation required. Baseline `88f5f12` (2026-12-29). This track takes immediate priority over outstanding UI parity work.
+**Reopened after deployment.** Runtime baseline `c5c0d42`. Start with [R.6–R.10](../backlog/CHAT_RELIABILITY_RECOVERY_BACKLOG.md). The [R.1–R.5 handoff](../progress/phases/PHASE_R_IMPLEMENTATION.md) records partial coverage. Its completion claim is superseded by the owner's refresh crash, redirect loop, missing live thinking, failed Stop and local-file security error.
+
+## Current incident and source findings
+
+The failing production asset was `index-DC9PAn7P.js`. Two different session conditions matter. The original orphan returned missing history. The newly reported crash link returned **valid history with repeated thinking and tool-call blocks** and an active task during diagnosis. Preserve both records. The specific task the owner tried to stop subsequently reached `cancelled` via a bodyless API request. Do not retry it. Use the owner-supplied crash link privately for read-only validation. Recreate all failures with synthetic data.
+
+### R.6 — Refresh crash and stale navigation
+
+- The deployed stack maps `x9` at line 14 to `lib/message-display.ts:isEmptyThinkingBlock` and `lce` at line 337 to `components/MessageView.tsx:AssistantMessageView` under `web/src/pi-web/`. The renderer reads `block.type` from an undefined slot. In `lib/streaming-message.ts`, writing a later content index into an empty array leaves holes. Spreading the array on the next update materializes undefined entries. Reproduce with a tool at index 1 after a missing thinking block, plus reconnect and repeated tool rounds. Verify the actual producer before declaring the cause resolved.
+- `useAgentSession.ts` opens an unpinned stream for a selected session even while idle. Promotion can replace a pinned connection. Mount reads active state but loses the task ID. Inspect `lib/agent-event-connection.ts`, `argus-api.ts` and `src/api/routes/native-stream.ts`. Restore the exact active task and cursor. Never replay a finished run into an idle history view.
+- `AppShell.tsx` can restore from both tab storage and workspace memory. `SessionSidebar.tsx` searches the first page only. Give the operator a reliable escape at `/` even with both stores populated. Explicit saved links still open their own history. A first-turn 404 while the corresponding task is queued/running can mean Pi has not flushed the file. Distinguish this from an orphan and from network, discovery or ownership failures.
+
+### R.7 — Stop returns HTTP 500
+
+- `argusFetch` sets JSON content type even without a body. `cancelNativeTask` posts no body. Fastify rejects empty JSON before the handler and `src/api/server.ts` maps errors to 500. The service logged an empty JSON body error. The same task's bodyless POST without that header returned 200 and eventually cancelled. Exercise the exact browser request through Fastify and check the terminal task state.
+- Check `handleAbort` during submit, after reload and while waiting for tool approval. The current fallback can abort the shared Pi process's active work without a matching task. Follow task cancellation through TaskManager, NativeEngine, relay, worker queue clearing and Pi settlement. Guard delayed aborts and pending grant waits against a run change. A cancelled task must never start queued work or consume a later run's grant.
+
+### R.8 — Live thinking disappears
+
+- Installed Pi 1.12 reads `command.level` for `set_thinking_level` and writes `thinkingLevel` on native history entries. `worker/src/pi-rpc.ts:submitTurn` sends `thinkingLevel` before changing model. `worker/src/session-history.ts` reads only `level`. Verify supported levels after model selection and keep legacy records readable.
+- `lib/argus-event-source.ts` marks `run.started` as started without emitting the assistant snapshot the reducer needs. It sends thinking deltas without a block start and routes all answer text to index zero. Preserve distinct ordered blocks through tool rounds. Check the adapter's terminal events against the hook's pending-prompt flag. Prove visible streaming before history reload, including after a cursor gap. Only display actual provider-supplied thinking through the existing private UI. Never synthesize or durably log reasoning.
+
+### R.9 — Browser attempts to load file URLs
+
+The owner observed a Firefox security error for `file:///`. Its exact origin remains unconfirmed. Inspect actual rendered links, images, previews and asset requests. `lib/markdown.ts` allows file links and `components/MarkdownBody.tsx` can retain the raw href even with a click handler. Resolve approved local paths through the scoped file API only. Keep unsupported targets inert. Do not loosen browser or server protections.
+
+### R.10 — Why earlier tests missed these failures
+
+`scripts/browser-verify.mjs` can count a marker echoed in the user's own prompt as persisted output. It waits for Stop to disappear without pressing it. Its mobile path only opens the composer. Replace these assertions with assistant-role, task and native-history checks. Include actual refresh during tool use, a live thinking observation, a real Stop click, a successful next turn and Firefox file handling. Use the [current acceptance checklist](../backlog/CHAT_RELIABILITY_RECOVERY_BACKLOG.md).
+
+## Original R.1–R.5 plan and evidence
+
+The sections below describe the earlier `88f5f12` baseline. Reuse relevant design constraints and tests. Current priorities and completion criteria above supersede older ordering and handoff instructions.
 
 ## Outcome
 
@@ -76,8 +108,4 @@ These are code observations at the baseline. Reproduce the user-visible effects 
 - The hook builds thinking choices by bare ID while `ChatWindow.tsx` looks up provider and ID. The API advertises and accepts `max` but `shared/runner-protocol/src/envelope.ts` submit stops at `xhigh`. Check actual Pi support per model, apply model before thinking and verify the effective pair and level. Align the HTTP, runner, relay and worker shapes, including applicable strict key lists in `validation.ts`. Exercise the real transport. Keep unsupported options out of the picker.
 - Native `getState()` in `src/pi/native-engine.ts` supplies no model and can report a run ID as a session ID. TaskManager uses that state to write model fields on transition and execution creation. Preserve requested identity and record confirmed execution identity from the worker. Test correlation across task, execution, worker, gateway request and saved reply. Return only sanitized fields needed by the UI.
 
-## Delivery order
-
-Start the rendered regression in R.1, extend it with each fix and run the core R.5 workflow as soon as R.1–R.3 work. Deploy the verified chat increment promptly. Finish R.4 and the rest of R.5 in the same assignment. A Git-only issue or an unrelated parity item must never delay restoring chat. Recheck changed behavior on the final deployed build.
-
-The [backlog](../backlog/CHAT_RELIABILITY_RECOVERY_BACKLOG.md) defines acceptance and the [phase notes](../progress/phases/README.md) track evidence. End this assignment at R.5 with the app running.
+The [current backlog](../backlog/CHAT_RELIABILITY_RECOVERY_BACKLOG.md) defines R.6–R.10 acceptance and the [phase notes](../progress/phases/README.md) track evidence.

@@ -44,7 +44,7 @@ Track numbering starts at `01` in each month. Historical tracks retain their ori
 - [Profile parity and functional completion](2026/12/03-pi_web_ui_port/backlog/PROFILE_PARITY_AND_FUNCTIONAL_COMPLETION.md)
 - [Progress](2026/12/03-pi_web_ui_port/progress/phases/README.md)
 
-### 04 · Chat reliability recovery (active, immediate priority)
+### 04 · Chat reliability recovery (reopened, R.6–R.10)
 
 - [Start here](2026/12/04-chat_reliability_recovery/backlog/START_HERE.md)
 - [Master plan and source review of chat failures](2026/12/04-chat_reliability_recovery/plans/CHAT_RELIABILITY_RECOVERY_MASTER_PLAN.md)
