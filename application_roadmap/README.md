@@ -40,5 +40,6 @@ Track numbering starts at `01` in each month. Historical tracks retain their ori
 - [Implementation guide](2026/12/03-pi_web_ui_port/plans/PI_WEB_IMPLEMENTATION_GUIDE.md)
 - [Donor source import manifest](2026/12/03-pi_web_ui_port/plans/PI_WEB_DONOR_IMPORTS.tsv)
 - [Implementation cards](2026/12/03-pi_web_ui_port/backlog/PI_WEB_UI_PORT_BACKLOG.md)
+- [Chat core repair](2026/12/03-pi_web_ui_port/backlog/CHAT_CORE_REPAIR.md)
 - [Profile parity and functional completion](2026/12/03-pi_web_ui_port/backlog/PROFILE_PARITY_AND_FUNCTIONAL_COMPLETION.md)
 - [Progress](2026/12/03-pi_web_ui_port/progress/phases/README.md)

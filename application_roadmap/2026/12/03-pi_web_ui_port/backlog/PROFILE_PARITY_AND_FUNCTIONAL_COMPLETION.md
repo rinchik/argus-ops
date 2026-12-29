@@ -1,5 +1,7 @@
 # Pi profile parity and real functional completion
 
+**Current priority:** [Chat core repair](CHAT_CORE_REPAIR.md). Complete C.1–C.4 before secondary parity work.
+
 Continue from 1aaa931. The original upstream UI port exists and the live workspace renders, but the previous handoff overstated functional parity. Implement the following slices continuously. Use the original 23-card plan and feature map for existing behavior; this file lists the remaining concrete work. No additional readiness service, login, VPN configuration, preflight, or per-slice handoff. Use existing Compose and native typed transport. Keep all real profile data private.
 
 ## Independent verification findings
