@@ -61,8 +61,8 @@ describe('MemoryService (pi-memory markdown store)', () => {
     // Recall returns the full record, not the 4000-char list
     // excerpt (P.4d).
     const long = 'x'.repeat(9000);
-    service.update('LONG.md', long);
-    expect(service.recall('LONG.md')?.text).toContain(long);
-    expect(service.list().find((r) => r.id === 'LONG.md')?.text.length).toBeLessThanOrEqual(4000);
+    service.update('daily/2026-12-29.md', long);
+    expect(service.recall('daily/2026-12-29.md')?.text).toContain(long);
+    expect(service.list().find((r) => r.id === 'daily/2026-12-29.md')?.text.length).toBeLessThanOrEqual(4000);
   });
 });
