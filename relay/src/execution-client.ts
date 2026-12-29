@@ -37,6 +37,7 @@ export interface ExecutionClient {
       | 'terminal_input'
       | 'terminal_close'
       | 'terminal_active'
+      | 'terminal_output'
       | 'media_stage'
       | 'media_read';
     sessionId?: string;
@@ -59,6 +60,7 @@ export interface ExecutionClient {
     terminalId?: string;
     cwd?: string;
     data?: string;
+    after?: number;
     taskId?: string;
     dataBase64?: string;
     mediaId?: string;

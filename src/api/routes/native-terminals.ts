@@ -12,6 +12,7 @@ export interface NativeTerminalOptions {
     input(id: string, data: string): void | Promise<void>;
     close(id: string): boolean | Promise<boolean>;
     active(): readonly string[] | Promise<readonly string[]>;
+    output(id: string, after?: number): unknown;
   };
 }
 
@@ -54,6 +55,18 @@ export function registerNativeTerminalRoutes(
   app.post('/v1/native-terminals/:id/close', async (req, reply) => {
     const { id } = req.params as { id: string };
     return reply.send({ closed: await options.provider().close(id) });
+  });
+
+  app.get('/v1/native-terminals/:id/output', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const after = Number((req.query as { after?: string }).after ?? '0');
+    try {
+      return reply.send(await options.provider().output(id, Number.isFinite(after) ? after : 0));
+    } catch (error) {
+      return reply
+        .code(403)
+        .send({ error: { code: 'terminal_denied', message: messageOf(error) } });
+    }
   });
 
   app.get('/v1/native-terminals', async (_req, reply) => {

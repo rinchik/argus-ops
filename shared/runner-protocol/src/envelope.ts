@@ -181,6 +181,12 @@ export const TerminalActiveRequestSchema = z.object({
   ...baseRequest,
   op: z.literal('terminal_active'),
 });
+export const TerminalOutputRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('terminal_output'),
+  terminalId: idSchema,
+  after: z.number().int().nonnegative().optional(),
+});
 export const MediaStageRequestSchema = z.object({
   ...baseRequest,
   op: z.literal('media_stage'),
@@ -228,6 +234,7 @@ export const RunnerRequestSchema = z.discriminatedUnion('op', [
   TerminalInputRequestSchema,
   TerminalCloseRequestSchema,
   TerminalActiveRequestSchema,
+  TerminalOutputRequestSchema,
   MediaStageRequestSchema,
   MediaReadRequestSchema,
   SessionHistoryRequestSchema,
@@ -454,6 +461,17 @@ export const TerminalActiveResponseSchema = z.object({
   op: z.literal('terminal_active'),
   active: z.array(idSchema).max(20),
 });
+const TerminalOutputEventSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('output'), data: z.string().max(65_536), offset: z.number().int().nonnegative() }),
+  z.object({ type: z.literal('exit'), exitCode: z.number().int() }),
+]);
+export const TerminalOutputResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('terminal_output'),
+  events: z.array(TerminalOutputEventSchema).max(100),
+  nextOffset: z.number().int().nonnegative(),
+  exited: z.boolean(),
+});
 export const MediaStageResponseSchema = z.object({
   ...baseResponse,
   op: z.literal('media_stage'),
@@ -496,6 +514,7 @@ export const RunnerResponseSchema = z.discriminatedUnion('op', [
   TerminalInputResponseSchema,
   TerminalCloseResponseSchema,
   TerminalActiveResponseSchema,
+  TerminalOutputResponseSchema,
   MediaStageResponseSchema,
   MediaReadResponseSchema,
   SessionHistoryResponseSchema,

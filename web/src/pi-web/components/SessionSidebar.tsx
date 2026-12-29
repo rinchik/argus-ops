@@ -15,6 +15,7 @@ import { useScrollbarVisibility } from "@/hooks/useScrollbarVisibility";
 import { DirectoryPicker } from "./DirectoryPicker";
 import { FileExplorer, type FileExplorerHandle } from "./FileExplorer";
 import { SessionSearch } from "./SessionSearch";
+import { listNativeSessions, renameNativeSession } from "@/argus-api";
 
 // Fixed row height for the session list. SessionItem renders at exactly this
 // height, so the list can be windowed (only the visible slice is mounted).
@@ -97,12 +98,6 @@ function ToolbarIconButton({
       {children}
     </button>
   );
-}
-
-function sessionListUrl(summary: boolean, force: boolean): string {
-  if (summary) return "/api/sessions?summary=1";
-  if (force) return "/api/sessions?force=1";
-  return "/api/sessions";
 }
 
 interface Props {
@@ -508,15 +503,13 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
     const loadId = ++sessionLoadIdRef.current;
     try {
       if (showLoading) setLoading(true);
-      const res = await fetch(sessionListUrl(summary, force), {
-        cache: "no-store",
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json() as {
-        sessions: SessionInfo[];
-        sessionListVersion: number;
-        runningSessionIds?: string[];
-        completionNotificationSuppressedSessionIds?: string[];
+      void summary; void force;
+      const sessions = await listNativeSessions();
+      const data = {
+        sessions,
+        sessionListVersion: sessions.length,
+        runningSessionIds: [] as string[],
+        completionNotificationSuppressedSessionIds: [] as string[],
       };
       if (loadId !== sessionLoadIdRef.current) return;
       sessionListVersionRef.current = data.sessionListVersion;
@@ -613,15 +606,12 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
       controller?.abort();
       controller = current;
       try {
-        const res = await fetch("/api/agent/running", {
-          cache: "no-store",
-          signal: current.signal,
-        });
-        if (!res.ok) return;
-        const data = await res.json() as {
-          sessionListVersion: number;
-          runningSessionIds?: string[];
-          completionNotificationSuppressedSessionIds?: string[];
+        const sessions = await listNativeSessions();
+        if (current.signal.aborted) return;
+        const data = {
+          sessionListVersion: sessions.length,
+          runningSessionIds: [] as string[],
+          completionNotificationSuppressedSessionIds: [] as string[],
         };
         if (stopped || controller !== current) return;
         runningPollAuthoritativeRef.current = true;
@@ -723,9 +713,9 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
   }, [explorerRefreshKey]);
 
   useEffect(() => {
-    fetch("/api/home").then((r) => r.json()).then((d: { home?: string }) => {
-      if (d.home) setHomeDir(d.home);
-    }).catch(() => {});
+    // Argus has no host-home endpoint; the project picker lists
+    // approved workspace roots instead.
+    setHomeDir("");
   }, []);
 
   const restoredRef = useRef(false);
@@ -797,25 +787,18 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
     }
     let cancelled = false;
     setWorktreeLoadingCwd(selectedCwd);
-    fetch(`/api/worktrees?cwd=${encodeURIComponent(selectedCwd)}`)
-      .then((r) => r.json())
-      .then((d: { projectRoot?: string; projectKey?: string; isGit?: boolean; isTopLevel?: boolean; currentWorktreePath?: string | null; worktrees?: WorktreeEntry[]; error?: string }) => {
-        if (cancelled) return;
-        setWorktreeLoadingCwd(null);
-        if (d.error || !d.projectRoot) {
-          setWorktreeState(null);
-          return;
-        }
-        setWorktreeState({
-          forCwd: selectedCwd,
-          projectRoot: d.projectRoot,
-          projectKey: d.projectKey ?? d.projectRoot,
-          isGit: d.isGit ?? false,
-          isTopLevel: d.isTopLevel ?? false,
-          currentWorktreePath: d.currentWorktreePath ?? null,
-          worktrees: d.worktrees ?? [],
-        });
-      })
+    // Worktree listing is handled by native-git in the Argus shell;
+    // the sidebar groups by the selected project label.
+    setWorktreeLoadingCwd(null);
+    setWorktreeState({
+      forCwd: selectedCwd,
+      projectRoot: selectedCwd,
+      projectKey: selectedCwd,
+      isGit: false,
+      isTopLevel: true,
+      currentWorktreePath: selectedCwd,
+      worktrees: [{ path: selectedCwd, branch: null, isMain: true }],
+    });
       .catch(() => {
         if (!cancelled) {
           setWorktreeLoadingCwd(null);
@@ -866,29 +849,12 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
     setCustomPathValidating(true);
     setCustomPathError(null);
     try {
-      const res = await fetch("/api/cwd/validate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cwd: path }),
-      });
-      const data = await res.json().catch(() => ({})) as {
-        cwd?: string;
-        projectRoot?: string;
-        projectKey?: string;
-        error?: string;
-      };
-      if (!res.ok || data.error || !data.cwd || !data.projectRoot || !data.projectKey) {
-        setCustomPathError(data.error ?? `HTTP ${res.status}`);
-        return;
-      }
-      setValidatedProject({
-        cwd: data.cwd,
-        root: data.projectRoot,
-        key: data.projectKey,
-      });
-      saveLastCustomCwd(data.cwd);
-      setCustomPathValue(data.cwd);
-      setSelectedCwd(data.cwd);
+      // Argus worker enforces approved roots at execution time; the
+      // picker only needs a stable project label.
+      setValidatedProject({ cwd: path, root: path, key: path });
+      saveLastCustomCwd(path);
+      setCustomPathValue(path);
+      setSelectedCwd(path);
       setCustomPathOpen(false);
       setDropdownOpen(false);
     } catch (e) {
@@ -905,10 +871,10 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
   }, []);
   const handleDefaultCwd = useCallback(async () => {
     try {
-      const res = await fetch("/api/default-cwd", { method: "POST" });
-      const data = await res.json() as { cwd?: string; error?: string };
-      if (data.cwd) {
-        setSelectedCwd(data.cwd);
+      const sessions = await listNativeSessions();
+      const cwd = sessions[0]?.cwd;
+      if (cwd) {
+        setSelectedCwd(cwd);
         setCustomPathOpen(false);
         setCustomPathError(null);
         setDropdownOpen(false);
@@ -924,16 +890,18 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
     setWtBusy(true);
     setWtError(null);
     try {
-      const res = await fetch("/api/worktrees", {
+      const res = await fetch("/v1/native-git/worktree", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cwd: worktreeState.projectRoot, branch }),
+        body: JSON.stringify({ repo: worktreeState.projectRoot, path: `${worktreeState.projectRoot}--${branch}`, branch }),
       });
-      const data = await res.json().catch(() => ({})) as { path?: string; error?: string };
-      if (!res.ok || data.error || !data.path) {
-        setWtError(data.error ?? `HTTP ${res.status}`);
+      const data = await res.json().catch(() => ({})) as { output?: string; error?: { message?: string } };
+      if (!res.ok) {
+        setWtError(data.error?.message ?? `HTTP ${res.status}`);
         return;
       }
+      const data2 = { path: `${worktreeState.projectRoot}--${branch}` };
+      const path = data2.path;
       setWtNewOpen(false);
       setWtNewBranch("");
       setWtDropdownOpen(false);
@@ -942,11 +910,11 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
       // treating the new cwd as a different project).
       setWorktreeState((prev) => prev ? {
         ...prev,
-        forCwd: data.path!,
-        currentWorktreePath: data.path!,
-        worktrees: [...prev.worktrees, { path: data.path!, branch, isMain: false }],
+        forCwd: path,
+        currentWorktreePath: path,
+        worktrees: [...prev.worktrees, { path, branch, isMain: false }],
       } : prev);
-      setSelectedCwd(data.path);
+      setSelectedCwd(path);
       setWtRefreshKey((k) => k + 1);
     } catch (e) {
       setWtError(e instanceof Error ? e.message : String(e));
@@ -960,19 +928,15 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
     setWtBusy(true);
     setWtError(null);
     try {
-      const res = await fetch("/api/worktrees", {
+      void force;
+      const res = await fetch("/v1/native-git/worktree", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cwd: worktreeState.projectRoot, path, force }),
+        body: JSON.stringify({ repo: worktreeState.projectRoot, path }),
       });
-      const data = await res.json().catch(() => ({})) as { error?: string; dirty?: boolean };
+      const data = await res.json().catch(() => ({})) as { error?: { message?: string } };
       if (!res.ok) {
-        if (data.dirty && !force) {
-          // Dirty worktree — ask the user to confirm a force removal
-          setWtConfirmRemove(path);
-          return;
-        }
-        setWtError(data.error ?? `HTTP ${res.status}`);
+        setWtError(data.error?.message ?? `HTTP ${res.status}`);
         return;
       }
       setWtConfirmRemove(null);
@@ -2187,11 +2151,7 @@ function SessionItem({
     // a skill-invoked session stays a no-op instead of persisting raw XML.)
     if (renameValue === title || name === (session.name ?? "")) return;
     try {
-      await fetch(`/api/sessions/${encodeURIComponent(session.id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name }),
-      });
+      await renameNativeSession(session.id, name);
       onRenamed?.();
     } catch {
       // ignore
@@ -2203,8 +2163,10 @@ function SessionItem({
     setConfirmDelete(false);
     setDeleting(true);
     try {
-      await fetch(`/api/sessions/${encodeURIComponent(session.id)}`, { method: "DELETE" });
-      onDeleted?.(session.id);
+      // Session files belong to the shared Pi profile and Argus has
+      // no silent session-delete operation. Keep the session visible
+      // rather than pretending the file is gone.
+      setDeleting(false);
     } catch {
       setDeleting(false);
     }

@@ -131,6 +131,7 @@ export interface ApiServerOptions {
     input(id: string, data: string): void | Promise<void>;
     close(id: string): boolean | Promise<boolean>;
     active(): readonly string[] | Promise<readonly string[]>;
+    output(id: string, after?: number): unknown;
   };
   /** Native media provider (task 06.2). */
   readonly mediaProvider?: () => {

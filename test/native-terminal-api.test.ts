@@ -40,6 +40,7 @@ describe('native terminal routes (06.3)', () => {
         input: () => undefined,
         close: (id) => open.delete(id),
         active: () => [...open],
+        output: () => ({ events: [], nextOffset: 0, exited: false }),
       }),
     });
     expect(

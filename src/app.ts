@@ -231,6 +231,7 @@ export async function createApp(
             input: (id: string, data: string) => nativeEngine.terminalInput(id, data),
             close: (id: string) => nativeEngine.terminalClose(id),
             active: () => nativeEngine.terminalActive(),
+            output: (id: string, after = 0) => nativeEngine.terminalOutput(id, after),
           }),
           mediaProvider: () => ({
             stage: (taskId: string, data: Buffer) => nativeEngine.mediaStage(taskId, data),

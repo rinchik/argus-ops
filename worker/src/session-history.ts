@@ -42,8 +42,9 @@ function projectContent(value: unknown): Record<string, unknown>[] | undefined {
     if (typeof block !== 'object' || block === null) continue;
     const copy: Record<string, unknown> = { ...(block as Record<string, unknown>) };
     if (typeof copy['text'] === 'string' && used < MAX_HISTORY_CONTENT_CHARS) {
-      copy['text'] = copy['text'].slice(0, MAX_HISTORY_CONTENT_CHARS - used);
-      used += copy['text'].length;
+      const text = copy['text'] as string;
+      copy['text'] = text.slice(0, MAX_HISTORY_CONTENT_CHARS - used);
+      used += (copy['text'] as string).length;
     }
     blocks.push(copy);
     if (blocks.length >= 50) break;

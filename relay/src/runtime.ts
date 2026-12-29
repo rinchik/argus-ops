@@ -496,6 +496,21 @@ function toExecutionInput(
       data: request['data'],
     };
   }
+  if (
+    request['op'] === 'terminal_output' &&
+    typeof request['terminalId'] === 'string' &&
+    (request['after'] === undefined || typeof request['after'] === 'number')
+  ) {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'terminal_output',
+      terminalId: request['terminalId'],
+      ...(typeof request['after'] === 'number' ? { after: request['after'] } : {}),
+    };
+  }
   if (request['op'] === 'terminal_close' && typeof request['terminalId'] === 'string') {
     return {
       protocolVersion: 1,

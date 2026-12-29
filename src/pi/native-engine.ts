@@ -170,6 +170,7 @@ export class NativeEngine implements PiEngine {
       | 'terminal_input'
       | 'terminal_close'
       | 'terminal_active'
+      | 'terminal_output'
       | 'media_stage'
       | 'media_read'
       | 'session_history',
@@ -377,6 +378,13 @@ export class NativeEngine implements PiEngine {
   async terminalActive(): Promise<string[]> {
     const response = await this.dispatchAndAwait('terminal_active', {});
     return Array.isArray(response['active']) ? (response['active'] as string[]) : [];
+  }
+  async terminalOutput(
+    id: string,
+    after = 0,
+  ): Promise<{ events: unknown[]; nextOffset: number; exited: boolean }> {
+    const response = await this.dispatchAndAwait('terminal_output', { terminalId: id, after });
+    return response as unknown as { events: unknown[]; nextOffset: number; exited: boolean };
   }
   async mediaStage(
     taskId: string,

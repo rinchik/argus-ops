@@ -25,11 +25,18 @@ export class TerminalError extends Error {
   }
 }
 
+interface OutputChunk {
+  data: string;
+  offset: number;
+}
 interface Session {
   readonly child: ChildProcess;
   bytes: number;
   readonly expiresAt: number;
-  readonly timer: ReturnType<typeof setTimeout>;
+  timer: ReturnType<typeof setTimeout>;
+  chunks: OutputChunk[];
+  nextOffset: number;
+  exitCode: number | null;
 }
 
 export class TerminalManager {
@@ -49,14 +56,58 @@ export class TerminalManager {
     });
     if (!inside) throw new TerminalError('cwd outside allowed roots');
     const child = spawn('/bin/sh', ['-i'], { cwd: canonical, stdio: ['pipe', 'pipe', 'pipe'] });
-    const expiresAt = Date.now() + (this.options.maxDurationMs ?? 15 * 60 * 1000);
-    const timer = setTimeout(() => this.close(id), this.options.maxDurationMs ?? 15 * 60 * 1000);
-    timer.unref?.();
-    child.on('exit', () => {
-      clearTimeout(timer);
-      this.sessions.delete(id);
+    const session: Session = {
+      child,
+      bytes: 0,
+      expiresAt: Date.now() + (this.options.maxDurationMs ?? 15 * 60 * 1000),
+      timer: setTimeout(() => this.close(id), this.options.maxDurationMs ?? 15 * 60 * 1000),
+      chunks: [],
+      nextOffset: 0,
+      exitCode: null,
+    };
+    session.timer.unref?.();
+    const record = (data: Buffer): void => {
+      const text = data.toString('utf8');
+      session.chunks.push({ data: text, offset: session.nextOffset });
+      session.nextOffset += text.length;
+      while (session.chunks.length > 200) session.chunks.shift();
+    };
+    child.stdout?.on('data', record);
+    child.stderr?.on('data', record);
+    child.on('exit', (code) => {
+      session.exitCode = code ?? -1;
+      clearTimeout(session.timer);
+      // Keep the session briefly so output/exit can be read after exit;
+      // expiry cleanup happens on close or next lease check.
+      session.timer = setTimeout(() => this.sessions.delete(id), 60_000);
+      session.timer.unref?.();
     });
-    this.sessions.set(id, { child, bytes: 0, expiresAt, timer });
+    this.sessions.set(id, session);
+  }
+
+  output(
+    id: string,
+    after = 0,
+  ): {
+    events: Array<
+      | { type: 'output'; data: string; offset: number }
+      | { type: 'exit'; exitCode: number }
+    >;
+    nextOffset: number;
+    exited: boolean;
+  } {
+    const session = this.sessions.get(id);
+    if (!session) return { events: [], nextOffset: after, exited: true };
+    const events: Array<
+      | { type: 'output'; data: string; offset: number }
+      | { type: 'exit'; exitCode: number }
+    > = session.chunks
+      .filter((chunk) => chunk.offset > after)
+      .map((chunk) => ({ type: 'output' as const, data: chunk.data, offset: chunk.offset }));
+    if (session.exitCode !== null) {
+      events.push({ type: 'exit' as const, exitCode: session.exitCode });
+    }
+    return { events, nextOffset: session.nextOffset, exited: session.exitCode !== null };
   }
 
   input(id: string, data: string): void {
