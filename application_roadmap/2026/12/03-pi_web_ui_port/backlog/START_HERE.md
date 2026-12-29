@@ -1,4 +1,6 @@
-# Start here — implement the actual Pi Web interface
+# Start here — finish the actual Pi Web interface
+
+**Current implementation:** [Profile parity and functional completion](PROFILE_PARITY_AND_FUNCTIONAL_COMPLETION.md), starting at P.1a. The initial UI port is deployed, but independent verification found missing native profile and interaction parity. Execute every unchecked slice in the new continuation backlog before marking the port complete.
 
 Read [AGENTS.md](../../../../../AGENTS.md), then the first unchecked slice in the [implementation cards](PI_WEB_UI_PORT_BACKLOG.md).
 The [implementation guide](../plans/PI_WEB_IMPLEMENTATION_GUIDE.md) provides exact extraction commands, actual Argus API gaps and Pi 1.12 command mappings.
