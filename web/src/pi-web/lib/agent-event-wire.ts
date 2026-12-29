@@ -12,7 +12,7 @@ export interface ClientAssistantMessageEvent {
   content?: string;
   id?: string;
   toolName?: string;
-  toolCall: { id: string; name: string; arguments: Record<string, unknown> };
+  toolCall?: { id: string; name: string; arguments: Record<string, unknown> };
   [key: string]: unknown;
 }
 export type ClientMessageUpdateEvent = AgentEventLike & {

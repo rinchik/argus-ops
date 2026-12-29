@@ -65,8 +65,9 @@ interface TokenEstimateCacheEntry {
 }
 
 export function getTokenEstimateText(block: AssistantContentBlock): string | null {
-  if (block.type === 'text') return block.text;
-  if (block.type === 'thinking') return block.thinking;
+  if (!block || typeof block !== 'object') return null;
+  if (block.type === 'text') return typeof block.text === 'string' ? block.text : '';
+  if (block.type === 'thinking') return typeof block.thinking === 'string' ? block.thinking : '';
   if (block.type === 'toolCall') return block.rawInput ?? JSON.stringify(block.input ?? {}) ?? '';
   return null;
 }
@@ -308,6 +309,8 @@ function haveSameRelevantToolResults(
   if (previous === next || message.role !== 'assistant') return true;
   for (const block of (message as AssistantMessage).content ?? []) {
     if (
+      block &&
+      typeof block === 'object' &&
       block.type === 'toolCall' &&
       previous?.get(block.toolCallId) !== next?.get(block.toolCallId)
     ) {
@@ -437,15 +440,17 @@ function UserMessageView({
   const content =
     typeof message.content === 'string'
       ? message.content
-      : message.content
-          .filter((b): b is TextContent => b.type === 'text')
+      : (Array.isArray(message.content) ? message.content : [])
+          .filter((b): b is TextContent => Boolean(b) && typeof b === 'object' && b.type === 'text')
           .map((b) => b.text)
           .join('\n');
 
   const imageBlocks: ImageContent[] =
     typeof message.content === 'string'
       ? []
-      : message.content.filter((b): b is ImageContent => b.type === 'image');
+      : (Array.isArray(message.content) ? message.content : []).filter(
+          (b): b is ImageContent => Boolean(b) && typeof b === 'object' && b.type === 'image',
+        );
 
   const commandText = skillExpansionToCommand(content);
   const commandSeparator = commandText?.search(/\s/) ?? -1;
@@ -837,9 +842,15 @@ function AssistantMessageView({
   const time = showTimestamp ? formatTime(message.timestamp) : null;
   const blockItems = useMemo(
     () =>
-      (message.content ?? [])
+      (Array.isArray(message.content) ? message.content : [])
         .map((block, originalIndex) => ({ block, originalIndex }))
-        .filter(({ block }) => !isEmptyThinkingBlock(block, { isStreaming })),
+        .filter(
+          ({ block }): boolean =>
+            Boolean(block) &&
+            typeof block === 'object' &&
+            typeof (block as { type?: unknown }).type === 'string' &&
+            !isEmptyThinkingBlock(block, { isStreaming }),
+        ),
     [message.content, isStreaming],
   );
   const blocks = useMemo(() => blockItems.map(({ block }) => block), [blockItems]);
@@ -2341,8 +2352,8 @@ function CustomMessageView({
 
 function getMessageText(content: CustomMessage['content'] | UserMessage['content']): string {
   if (typeof content === 'string') return content;
-  return content
-    .filter((b): b is TextContent => b.type === 'text')
+  return (Array.isArray(content) ? content : [])
+    .filter((b): b is TextContent => Boolean(b) && typeof b === 'object' && b.type === 'text')
     .map((b) => b.text)
     .join('\n');
 }
@@ -2351,7 +2362,9 @@ function getMessageImages(
   content: CustomMessage['content'] | UserMessage['content'],
 ): ImageContent[] {
   if (typeof content === 'string') return [];
-  return content.filter((b): b is ImageContent => b.type === 'image');
+  return (Array.isArray(content) ? content : []).filter(
+    (b): b is ImageContent => Boolean(b) && typeof b === 'object' && b.type === 'image',
+  );
 }
 
 function imageSource(img: ImageContent): string {

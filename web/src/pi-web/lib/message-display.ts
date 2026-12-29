@@ -34,14 +34,18 @@ export function isMessageGroupAnchor(message: {
 }
 
 export function isEmptyThinkingBlock(
-  block: AssistantContentBlock,
+  block: AssistantContentBlock | unknown,
   options: DisplayOptions = {},
 ): block is ThinkingContent {
+  // Malformed / hole entries are filtered out here so a single bad
+  // block can never crash the shell via `block.type`.
+  if (!block || typeof block !== 'object') return true;
+  const candidate = block as Partial<ThinkingContent>;
+  if (candidate.type !== 'thinking') return false;
   return (
-    block.type === 'thinking' &&
-    !block.deferred &&
+    !candidate.deferred &&
     !options.isStreaming &&
-    block.thinking.trim() === ''
+    (typeof candidate.thinking !== 'string' || candidate.thinking.trim() === '')
   );
 }
 
@@ -49,7 +53,11 @@ export function getDisplayableAssistantBlocks(
   message: AssistantMessage,
   options: DisplayOptions = {},
 ): AssistantContentBlock[] {
-  return (message.content ?? []).filter((block) => !isEmptyThinkingBlock(block, options));
+  if (!Array.isArray(message?.content)) return [];
+  return message.content.filter(
+    (block): block is AssistantContentBlock =>
+      Boolean(block) && typeof block === 'object' && !isEmptyThinkingBlock(block, options),
+  );
 }
 
 export function getAssistantErrorMessage(
@@ -73,7 +81,7 @@ export function isAssistantTruncated(
 }
 
 function isFinalAnswerBlock(block: AssistantContentBlock): boolean {
-  return block.type === 'text' || block.type === 'image';
+  return Boolean(block) && typeof block === 'object' && (block.type === 'text' || block.type === 'image');
 }
 
 export function splitFinalAssistantBlocks(
@@ -92,5 +100,8 @@ export function splitFinalAssistantBlocks(
 }
 
 export function countToolCallBlocks(blocks: AssistantContentBlock[]): number {
-  return blocks.filter((block): block is ToolCallContent => block.type === 'toolCall').length;
+  return blocks.filter(
+    (block): block is ToolCallContent =>
+      Boolean(block) && typeof block === 'object' && block.type === 'toolCall',
+  ).length;
 }

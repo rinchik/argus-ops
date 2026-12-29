@@ -30,6 +30,14 @@ function updateContentBlock(
   if (!message || !Number.isInteger(contentIndex) || contentIndex < 0) return state;
 
   const content = [...message.content];
+  // Writing a later contentIndex into a shorter array creates holes;
+  // a later spread would materialize them as `undefined` entries and
+  // crash renderers reading `block.type`. Fill gaps densely with an
+  // empty text placeholder (invisible) so indices stay stable and a
+  // later *_start for a gap index can overwrite it.
+  while (content.length <= contentIndex) {
+    content.push({ type: 'text', text: '' });
+  }
   const nextBlock = update(content[contentIndex]);
   if (!nextBlock) return state;
   content[contentIndex] = nextBlock;
@@ -51,7 +59,7 @@ function applyDelta(state: StreamingState, event: ClientAssistantMessageEvent): 
       return updateContentBlock(state, event.contentIndex, () => ({ type: 'text', text: '' }));
     case 'text_delta':
       return updateContentBlock(state, event.contentIndex, (current) =>
-        current?.type === 'text' ? { ...current, text: current.text + event.delta } : null,
+        current?.type === 'text' ? { ...current, text: current.text + event.delta } : { type: 'text', text: event.delta },
       );
     case 'text_end':
       return updateContentBlock(state, event.contentIndex, (current) => ({
@@ -70,7 +78,7 @@ function applyDelta(state: StreamingState, event: ClientAssistantMessageEvent): 
       return updateContentBlock(state, event.contentIndex, (current) =>
         current?.type === 'thinking'
           ? { ...current, thinking: current.thinking + event.delta }
-          : null,
+          : { type: 'thinking', thinking: event.delta },
       );
     case 'thinking_end':
       return updateContentBlock(state, event.contentIndex, (current) => ({
@@ -89,11 +97,10 @@ function applyDelta(state: StreamingState, event: ClientAssistantMessageEvent): 
             rawInput: '',
           };
         }
-        if (typeof event.toolName !== 'string') return null;
         return {
           type: 'toolCall',
           toolCallId: event.id ?? '',
-          toolName: event.toolName,
+          toolName: event.toolName ?? '',
           input: {},
           rawInput: '',
         };
@@ -107,9 +114,16 @@ function applyDelta(state: StreamingState, event: ClientAssistantMessageEvent): 
               toolName: event.toolName || current.toolName,
               rawInput: (current.rawInput ?? '') + event.delta,
             }
-          : null,
+          : {
+              type: 'toolCall',
+              toolCallId: event.id ?? '',
+              toolName: event.toolName ?? '',
+              input: {},
+              rawInput: event.delta,
+            },
       );
     case 'toolcall_end':
+      if (!event.toolCall) return state;
       return updateContentBlock(state, event.contentIndex, () => ({
         type: 'toolCall',
         toolCallId: event.toolCall.id,
@@ -128,6 +142,7 @@ export function streamReducer(state: StreamingState, action: StreamAction): Stre
     case 'resume':
       return { ...state, isStreaming: true };
     case 'snapshot': {
+      if (!action.message || typeof action.message !== 'object') return state;
       const message = normalizeStreamingToolCalls(action.message);
       return message.role === 'assistant'
         ? { isStreaming: true, streamingMessage: message }

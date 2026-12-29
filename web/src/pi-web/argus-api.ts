@@ -141,6 +141,7 @@ export async function fetchFullSessionHistory(
 }
 
 function projectBlock(block: Record<string, unknown>): AssistantContentBlock | null {
+  if (!block || typeof block !== 'object') return null;
   if (block['type'] === 'text' && typeof block['text'] === 'string') {
     return { type: 'text', text: block['text'] };
   }
