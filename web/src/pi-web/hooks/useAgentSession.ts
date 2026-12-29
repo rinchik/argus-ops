@@ -779,7 +779,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       void toolNames; void selectedModel; void selectedThinkingLevel;
       // Argus creates a real Pi session via the worker; cwd is the
       // approved project scope carried on the session row.
-      const realId = await createNativeSession();
+      const realId = await createNativeSession(newSessionCwd);
       sessionIdRef.current = realId;
       return realId;
     })();

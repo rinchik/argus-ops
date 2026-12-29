@@ -258,10 +258,10 @@ export async function getSessionData(
   return historyToSessionData(ref, history);
 }
 
-export async function createNativeSession(): Promise<string> {
+export async function createNativeSession(projectScope?: string): Promise<string> {
   const row = await argusFetch<{ ref: string }>('/v1/native-sessions', {
     method: 'POST',
-    body: JSON.stringify({}),
+    body: JSON.stringify(projectScope ? { projectScope } : {}),
   });
   return row.ref;
 }
