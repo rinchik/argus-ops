@@ -247,6 +247,7 @@ export function createBridgeListener(store: Store, config: BridgeConfig, logger:
             type: body['type'],
             payloadJson: body['payloadJson'],
             epoch: typeof body['epoch'] === 'number' ? body['epoch'] : identity.epoch,
+            transient: body['transient'] === true,
           });
           sendJson(res, result === 'conflict' ? 409 : 200, { result });
         });

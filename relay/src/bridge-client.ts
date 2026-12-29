@@ -45,6 +45,7 @@ export interface BridgeClient {
     type: string;
     payloadJson: string;
     epoch: number;
+    transient?: boolean;
   }): Promise<{ status: number; body: string }>;
   startReconnect(onFailure: () => void): void;
   stop(): void;

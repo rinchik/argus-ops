@@ -241,12 +241,25 @@ export class RelayRuntime {
     for (const event of result.events) {
       const ev = event as { type?: string; cursor?: number };
       if (typeof ev.cursor !== 'number') continue;
+      // Thinking deltas are live-only: transient in-memory
+      // delivery, never the durable journal (P.4f). Oversized
+      // payloads are journaled as metadata only.
+      const serialized = JSON.stringify(event);
       const appended = await this.options.bridge.appendEvent({
         runId,
         cursor: ev.cursor,
         type: ev.type ?? 'run.event',
-        payloadJson: JSON.stringify(event),
+        payloadJson:
+          serialized.length > 16_384
+            ? JSON.stringify({
+                type: ev.type ?? 'run.event',
+                runId,
+                cursor: ev.cursor,
+                truncated: true,
+              })
+            : serialized,
         epoch: this.currentEpoch,
+        ...(ev.type === 'run.thinking' ? { transient: true } : {}),
       });
       if (appended.status === 200 || appended.status === 409) {
         // 409 is a duplicate (same cursor already appended): the

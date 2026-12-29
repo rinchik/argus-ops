@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { Store } from '../../db/store.js';
-import { pollEvents } from '../../bridge/events.js';
+import { pollEvents, pollTransientEvents } from '../../bridge/events.js';
 
 export interface NativeStreamOptions {
   readonly store: Store;
@@ -73,7 +73,13 @@ export function registerNativeStreamRoutes(
           if (!runId) return;
         }
         const { events, nextCursor } = pollEvents(options.store, runId, cursor);
-        for (const event of events) {
+        // Merge transient (thinking) events, which never reach
+        // the durable journal, by cursor; transient wins.
+        const byCursor = new Map<number, (typeof events)[number]>();
+        for (const event of events) byCursor.set(event.cursor, event);
+        for (const event of pollTransientEvents(runId, cursor)) byCursor.set(event.cursor, event);
+        const merged = [...byCursor.values()].sort((a, b) => a.cursor - b.cursor);
+        for (const event of merged) {
           if (event.cursor > cursor + 1) write('gap', { from: cursor, to: event.cursor });
           const parsedPayload: unknown = JSON.parse(event.payload_json);
           write('event', {

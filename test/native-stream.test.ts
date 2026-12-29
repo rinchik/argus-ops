@@ -106,4 +106,24 @@ describe('native session stream (05.3)', () => {
     expect(text).toContain('"type":"message"');
     expect(text).toContain('"type":"done"');
   });
+
+  it('transient thinking is delivered live but never journaled (P.4f)', () => {
+    // Unique run id: transient store is module-level.
+    const runId = `run-transient-${Date.now()}`;
+    appendEvent(store, {
+      runId,
+      cursor: 1,
+      type: 'run.thinking',
+      payloadJson: JSON.stringify({
+        type: 'run.thinking',
+        runId,
+        cursor: 1,
+        text: 'SECRET-THINKING',
+      }),
+      epoch: 1,
+      transient: true,
+    });
+    expect(store.getBridgeEvent(runId, 1)).toBeNull();
+    expect(store.pollBridgeEvents(runId, 0)).toHaveLength(0);
+  });
 });
