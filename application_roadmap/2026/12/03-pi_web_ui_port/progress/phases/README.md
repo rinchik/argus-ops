@@ -1,6 +1,6 @@
 # Pi Web UI port — progress
 
-**Current action:** [Profile parity and functional completion](../../backlog/PROFILE_PARITY_AND_FUNCTIONAL_COMPLETION.md), P.1a. Independent verification at 1aaa931 confirmed incomplete profile-backed model/resource settings and broken project explorer; runtime UI renders, but prior completion is superseded by the remaining behavior tasks.
+**Current action:** [Profile parity and functional completion](../../backlog/PROFILE_PARITY_AND_FUNCTIONAL_COMPLETION.md), P.1a. Independent verification at 1aaa931 confirmed incomplete profile-backed model/resource settings and broken project explorer; runtime UI renders, but prior completion is superseded by the remaining behavior tasks. See the [independent full feature audit](FUNCTIONAL_AUDIT.md) for browser checks, synthetic verification, and the source defects covering all original 23 slices.
 
 Baseline `c89cd2d`: native Argus application reported running with the actual shared profile, no browser login, and Discord retired. The existing UI still uses Argus-authored `Layout`, `Chat`, and mock preview panels. The local donor object store was verified at commit `0876cf4eecdc345da3a58f4418d5af96e45b33e7`; no donor code ran during planning. See [feature map](../../plans/PI_WEB_FEATURE_MAP.md) for the exact source and API mapping.
 
