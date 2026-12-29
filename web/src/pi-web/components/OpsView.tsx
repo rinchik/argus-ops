@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { argusFetch } from '@/argus-api';
 import { useI18n } from '@/hooks/useI18n';
 
@@ -60,6 +61,24 @@ export function OpsView() {
           {t('ops.refresh')}
         </button>
       </div>
+      <nav
+        aria-label="Operations pages"
+        style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}
+      >
+        {[
+          ['/overview', 'Overview'],
+          ['/tasks', 'Tasks'],
+          ['/conversations', 'Conversations'],
+          ['/executions', 'Executions'],
+          ['/audit', 'Audit'],
+          ['/analytics', 'Analytics'],
+          ['/resources', 'Resources'],
+        ].map(([href, label]) => (
+          <Link key={href} to={href}>
+            {label}
+          </Link>
+        ))}
+      </nav>
       <p>
         Uptime {overview.uptime_seconds}s · Tasks {overview.total_tasks} · Executions{' '}
         {overview.total_executions} · Conversations {overview.total_conversations} · Messages{' '}

@@ -504,6 +504,8 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
   app.get('/v1/health', () => ({
     status: 'ok',
     uptime_seconds: Math.round((Date.now() - options.startedAtMs) / 1000),
+    appVersion: process.env['ARGUS_APP_VERSION'] ?? '0.1.0',
+    piVersion: process.env['ARGUS_PI_VERSION'] ?? null,
   }));
 
   // Runner status (task 03.6). Only present when a runner

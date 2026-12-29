@@ -9,8 +9,9 @@ export function PwaRegistration() {
     }
 
     const register = () => {
-      const appVersion = process.env.NEXT_PUBLIC_APP_VERSION ?? 'dev';
-      const scriptUrl = `/sw.js?v=${encodeURIComponent(appVersion)}`;
+      // Argus serves a single-origin build; use a fixed cache
+      // buster instead of the donor's Next.js env version.
+      const scriptUrl = '/sw.js?v=argus';
 
       void navigator.serviceWorker
         .register(scriptUrl, {

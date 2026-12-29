@@ -40,6 +40,7 @@ import { ChatInput, type ChatInputHandle } from './ChatInput';
 import { ChatMinimap, useMessageRefs } from './ChatMinimap';
 import { ExtensionStatusBar } from './ExtensionStatusBar';
 import { AnsiText } from './AnsiText';
+import { fetchAppVersions } from '@/argus-api';
 import { useI18n } from '@/hooks/useI18n';
 import { useAgentSession, type AgentPhase, type NoticeItem } from '@/hooks/useAgentSession';
 import { useDragDrop } from '@/hooks/useDragDrop';
@@ -350,6 +351,13 @@ export function ChatWindow({
   playDoneSound = () => {},
   unlockAudio,
 }: Props) {
+  const [appVersions, setAppVersions] = useState<{
+    appVersion: string;
+    piVersion: string | null;
+  } | null>(null);
+  useEffect(() => {
+    void fetchAppVersions().then(setAppVersions);
+  }, []);
   const { t } = useI18n();
   const isMobile = useIsMobile();
   const completionNotificationsEnabled = session?.relation?.kind !== 'subagent';
@@ -1922,15 +1930,10 @@ export function ChatWindow({
               >
                 <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                   web{' '}
-                  <span style={{ color: 'var(--text)' }}>
-                    v{process.env.NEXT_PUBLIC_APP_VERSION ?? '0.0.0'}
-                  </span>
+                  <span style={{ color: 'var(--text)' }}>v{appVersions?.appVersion ?? '…'}</span>
                 </span>
                 <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                  pi{' '}
-                  <span style={{ color: 'var(--text)' }}>
-                    v{process.env.NEXT_PUBLIC_PI_VERSION ?? '0.0.0'}
-                  </span>
+                  pi <span style={{ color: 'var(--text)' }}>v{appVersions?.piVersion ?? '…'}</span>
                 </span>
               </div>
             </div>

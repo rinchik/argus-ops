@@ -124,6 +124,6 @@ describe('native session stream (05.3)', () => {
       transient: true,
     });
     expect(store.getBridgeEvent(runId, 1)).toBeNull();
-    expect(store.pollBridgeEvents(runId, 0)).toHaveLength(0);
+    expect(store.pollBridgeEvents(runId, 0, 10)).toHaveLength(0);
   });
 });

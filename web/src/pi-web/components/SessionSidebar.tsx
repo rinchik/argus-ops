@@ -10,6 +10,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
+import { fetchAppVersions } from '@/argus-api';
 import type { SessionInfo } from '@/lib/types';
 import { listSessionFamilies } from '@/lib/session-family';
 import { loadExplorerOpen, saveExplorerOpen } from '@/lib/file-explorer-state';
@@ -377,10 +378,16 @@ function useScramble(target: string, running: boolean): string {
 function PiWebTitle() {
   const [showVersion, setShowVersion] = useState(false);
   const [scrambling, setScrambling] = useState(false);
+  const [versions, setVersions] = useState<{ appVersion: string; piVersion: string | null } | null>(
+    null,
+  );
   const revertTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    void fetchAppVersions().then(setVersions);
+  }, []);
 
   const target = showVersion
-    ? `${process.env.NEXT_PUBLIC_APP_VERSION ?? '0.0.0'}p${process.env.NEXT_PUBLIC_PI_VERSION ?? '0.0.0'}`
+    ? `${versions?.appVersion ?? '…'}p${versions?.piVersion ?? '…'}`
     : 'Pi Web';
   const display = useScramble(target, scrambling);
 

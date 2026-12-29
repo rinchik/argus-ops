@@ -39,6 +39,27 @@ export async function argusFetch<T>(path: string, init?: RequestInit): Promise<T
   return body;
 }
 
+let versionsCache: { appVersion: string; piVersion: string | null } | null = null;
+
+export async function fetchAppVersions(): Promise<{
+  appVersion: string;
+  piVersion: string | null;
+}> {
+  if (versionsCache) return versionsCache;
+  try {
+    const health = await argusFetch<{ appVersion?: string; piVersion?: string | null }>(
+      '/v1/health',
+    );
+    versionsCache = {
+      appVersion: health.appVersion ?? '0.1.0',
+      piVersion: health.piVersion ?? null,
+    };
+  } catch {
+    versionsCache = { appVersion: '0.1.0', piVersion: null };
+  }
+  return versionsCache;
+}
+
 interface NativeSessionRow {
   ref: string;
   title: string | null;

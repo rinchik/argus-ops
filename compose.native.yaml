@@ -51,6 +51,9 @@ services:
       ARGUS_BRIDGE_IDENTITIES_FILE: /run/certs/bridge/identities.json
       ARGUS_FENCE_DIR: /var/lib/argus/fence
       ARGUS_AUTH_MODE: legacy
+      # Pinned Pi version (matches Dockerfile pi pin); reported
+      # in /v1/health instead of placeholder 0.0.0.
+      ARGUS_PI_VERSION: '1.12.0'
     volumes: !override
       - argus-data:/var/lib/argus
       - argus-pi-config:/var/lib/argus/pi-config
