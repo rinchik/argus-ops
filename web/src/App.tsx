@@ -1,5 +1,6 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AppShell } from './pi-web/components/AppShell.js';
+import { I18nProvider } from './pi-web/hooks/useI18n.js';
 import { Layout } from './components/Layout.js';
 import { createApiWorkspacePort } from './features/workspace/api-port.js';
 import { Overview } from './pages/Overview.js';
@@ -31,6 +32,7 @@ function OperationsLayout() {
 export function App() {
   return (
     <BrowserRouter>
+      <I18nProvider>
       <Routes>
         <Route index element={<AppShell />} />
         <Route path="chat" element={<AppShell />} />
@@ -52,6 +54,7 @@ export function App() {
           element={<EmptyState title="Page not found.">Use the sidebar to navigate.</EmptyState>}
         />
       </Routes>
+      </I18nProvider>
     </BrowserRouter>
   );
 }
