@@ -311,7 +311,9 @@ interface ErrorBody {
 }
 
 export async function createApiServer(options: ApiServerOptions): Promise<FastifyInstance> {
-  const app = Fastify({ logger: false });
+  // File handles are base64url(path) + '.' + 64-char HMAC (101+
+  // chars); the find-my-way default maxParamLength is 100.
+  const app = Fastify({ logger: false, maxParamLength: 512 });
 
   // Raw-byte upload transport for POST /v1/attachments (Phase 10): no
   // multipart plugin dependency — the body is the file bytes, the
