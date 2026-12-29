@@ -438,6 +438,8 @@ export async function fetchAgentState(ref: string): Promise<AgentStateDto> {
 
 export interface FileHandle {
   name: string;
+  /** Canonical display path for allowed roots. */
+  path?: string;
   handle: string;
   kind: 'file' | 'dir' | 'directory';
   sizeBytes?: number | null;
@@ -467,17 +469,45 @@ export async function fetchFileContent(
   return { text: data.content, sizeBytes: data.sizeBytes };
 }
 
-/** Resolve a root-name-relative path to a file handle. */
+/** Longest-prefix root match: canonical display path first
+ *  (e.g. /Volumes/Projects/workspace), then the root name.
+ *  Same-name roots are disambiguated by the full path. */
+function matchRoot(roots: FileHandle[], path: string): { root: FileHandle; rest: string[] } | null {
+  const normalized = path.replace(/\/+$/, '');
+  let best: { root: FileHandle; rest: string[]; len: number } | null = null;
+  for (const root of roots) {
+    for (const prefix of [root.path, root.name].filter((p): p is string => !!p)) {
+      const clean = prefix.replace(/\/+$/, '');
+      if (normalized === clean) {
+        if (!best || clean.length > best.len) best = { root, rest: [], len: clean.length };
+      } else if (normalized.startsWith(clean + '/')) {
+        if (!best || clean.length > best.len)
+          best = {
+            root,
+            rest: normalized
+              .slice(clean.length + 1)
+              .split('/')
+              .filter(Boolean),
+            len: clean.length,
+          };
+      }
+    }
+  }
+  return best;
+}
+
+/** Resolve a project/display path to a file handle. */
 export async function resolveNativeHandle(path: string): Promise<FileHandle | null> {
-  const segments = path.split('/').filter(Boolean);
-  if (segments.length === 0) return null;
+  if (!path) return null;
   const roots = await nativeFileRoots();
-  let handle: FileHandle | undefined = roots.find((root) => root.name === segments[0]);
-  if (!handle) return null;
-  for (const segment of segments.slice(1)) {
+  const matched = matchRoot(roots, path);
+  if (!matched) return null;
+  let handle: FileHandle = matched.root;
+  for (const segment of matched.rest) {
     const children = await listFileHandles(handle.handle);
-    handle = children.find((child) => child.name === segment);
-    if (!handle) return null;
+    const next = children.find((child) => child.name === segment);
+    if (!next) return null;
+    handle = next;
   }
   return handle;
 }
@@ -573,47 +603,38 @@ export async function browseNativeDirectories(path?: string): Promise<{
 }> {
   const roots = await nativeFileRoots();
   if (!path) {
-    return { directories: roots.map((root) => ({ name: root.name, path: root.name })) };
+    return {
+      directories: roots.map((root) => ({ name: root.name, path: root.path ?? root.name })),
+    };
   }
-  const segments = path.split('/').filter(Boolean);
-  let handle: FileHandle | undefined = roots.find((root) => root.name === segments[0]);
-  if (!handle) return { directories: [] };
-  for (const segment of segments.slice(1)) {
+  const matched = matchRoot(roots, path);
+  if (!matched) return { directories: [] };
+  let handle: FileHandle = matched.root;
+  for (const segment of matched.rest) {
     const children = await listFileHandles(handle.handle);
-    handle = children.find(
+    const next = children.find(
       (child) => child.name === segment && (child.kind === 'dir' || child.kind === 'directory'),
     );
-    if (!handle) return { directories: [] };
+    if (!next) return { directories: [] };
+    handle = next;
   }
   const children = await listFileHandles(handle.handle);
-  const parentPath = segments.length > 1 ? segments.slice(0, -1).join('/') : null;
+  const displayBase = matched.root.path ?? matched.root.name;
+  const currentDisplay =
+    matched.rest.length > 0 ? `${displayBase}/${matched.rest.join('/')}` : displayBase;
   return {
-    path,
-    parentPath,
+    path: currentDisplay,
+    parentPath:
+      matched.rest.length > 1 ? `${displayBase}/${matched.rest.slice(0, -1).join('/')}` : null,
     directories: children
       .filter((child) => child.kind === 'dir' || child.kind === 'directory')
-      .map((child) => ({ name: child.name, path: [...segments, child.name].join('/') })),
+      .map((child) => ({ name: child.name, path: `${currentDisplay}/${child.name}` })),
   };
 }
 
 export async function readLocalFileDataUrl(filePath: string): Promise<string | null> {
-  const segments = filePath.split('/').filter(Boolean);
-  if (segments.length < 2) return null;
-  const roots = await nativeFileRoots();
-  let handle: FileHandle | undefined = roots.find((root) => root.name === segments[0]);
-  if (!handle) return null;
-  for (const segment of segments.slice(1, -1)) {
-    const children = await listFileHandles(handle.handle);
-    handle = children.find(
-      (child) => child.name === segment && (child.kind === 'dir' || child.kind === 'directory'),
-    );
-    if (!handle) return null;
-  }
-  const children = await listFileHandles(handle.handle);
-  const file = children.find(
-    (child) => child.name === segments[segments.length - 1] && child.kind === 'file',
-  );
-  if (!file) return null;
+  const file = await resolveNativeHandle(filePath);
+  if (!file || file.kind === 'dir' || file.kind === 'directory') return null;
   const { text } = await fetchFileContent(file.handle);
   const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
   const mime =
@@ -670,8 +691,28 @@ export async function fetchFileIndex(
     }
   };
   const roots = await nativeFileRoots();
-  for (const root of roots) {
-    await visit(root, root.name, 0);
+  // Scope the index to the root containing cwd when known;
+  // results are display-path-prefixed so resolveNativeHandle
+  // can open them. Falls back to all roots for unknown cwds.
+  const matched = matchRoot(roots, cwd);
+  const scoped: { root: FileHandle; rest: string[] }[] = matched
+    ? [matched]
+    : roots.map((root) => ({ root, rest: [] as string[] }));
+  for (const { root, rest } of scoped) {
+    let start: FileHandle = root;
+    let ok = true;
+    for (const segment of rest) {
+      const children = await listFileHandles(start.handle);
+      const next = children.find((c) => c.name === segment);
+      if (!next) {
+        ok = false;
+        break;
+      }
+      start = next;
+    }
+    if (!ok) continue;
+    const prefix = [root.path ?? root.name, ...rest].join('/');
+    await visit(start, prefix, 0);
     if (truncated) break;
   }
   fileIndexCache.set(cwd, { files, truncated, fetchedAt: Date.now() });

@@ -9,7 +9,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 
 /**
  * Worker file service (task 06.1). Access is limited to
@@ -38,6 +38,8 @@ export interface FileServiceOptions {
 
 export interface FileEntry {
   readonly name: string;
+  /** Canonical display path of an allowed root (roots only). */
+  readonly path?: string;
   readonly handle: string;
   readonly kind: 'file' | 'directory';
   readonly sizeBytes: number | null;
@@ -161,7 +163,8 @@ export class FileService {
 
   rootHandles(): FileEntry[] {
     return this.options.roots.map((root) => ({
-      name: relative(sep, root) || root,
+      name: root.split(sep).filter(Boolean).pop() ?? root,
+      path: resolve(root),
       handle: this.handleFor(resolve(root)),
       kind: 'directory' as const,
       sizeBytes: null,

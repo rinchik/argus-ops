@@ -445,11 +445,12 @@ export class NativeEngine implements PiEngine {
   // require browser ownership; the worker enforces roots,
   // lease and (for file mutations) approval.
   async fileRoots(): Promise<
-    { name: string; handle: string; kind: string; sizeBytes: number | null }[]
+    { name: string; path?: string; handle: string; kind: string; sizeBytes: number | null }[]
   > {
     const response = await this.dispatchAndAwait('file_roots', {});
     return (response['roots'] ?? []) as {
       name: string;
+      path?: string;
       handle: string;
       kind: string;
       sizeBytes: number | null;
