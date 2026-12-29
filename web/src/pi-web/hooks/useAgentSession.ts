@@ -209,14 +209,7 @@ export interface UseAgentSessionOptions {
 }
 
 export type ThinkingLevelOption =
-  | 'auto'
-  | 'off'
-  | 'minimal'
-  | 'low'
-  | 'medium'
-  | 'high'
-  | 'xhigh'
-  | 'max';
+  'auto' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 type ConcreteThinkingLevel = Exclude<ThinkingLevelOption, 'auto'>;
 
 function asConcreteThinkingLevel(value?: string | null): ConcreteThinkingLevel | null {
@@ -670,8 +663,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           const cached = getSessionViewSnapshot(sid);
           const revisionUnchanged = Boolean(
             d.snapshotRevision &&
-              cached?.revision === d.snapshotRevision &&
-              cached.entryIds.length >= (d.context.entryIds ?? []).length,
+            cached?.revision === d.snapshotRevision &&
+            cached.entryIds.length >= (d.context.entryIds ?? []).length,
           );
           const persistedMessages = revisionUnchanged ? messagesRef.current : d.context.messages;
           setData(
