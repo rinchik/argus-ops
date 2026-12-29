@@ -35,9 +35,9 @@ import {
 } from '@/lib/file-types';
 import { getFileDirectory, getFileName, getRelativeFilePath } from '@/lib/file-paths';
 import {
+  isDirectLocalFileHref,
   parsePdfPageFragment,
   resolveLocalFileHref,
-  shouldOpenLocalFileInApp,
 } from '@/lib/file-links';
 import { parseFrontmatter } from '@/lib/frontmatter';
 import {
@@ -1983,6 +1983,13 @@ function TextFileViewer({
                     ? resolveLocalFileHref(href, markdownDirectory, cwd ?? markdownDirectory)
                     : null;
                   if (!linkedFile || !onOpenFile) {
+                    // A direct file:/drive href the scoped resolver
+                    // could not map is inert: emitting it would let
+                    // the browser attempt a file:/// load (Firefox
+                    // security error). Ordinary web links render as-is.
+                    if (href && isDirectLocalFileHref(href)) {
+                      return <span {...props}>{children}</span>;
+                    }
                     return (
                       <a href={href} {...props}>
                         {children}
@@ -1990,26 +1997,35 @@ function TextFileViewer({
                     );
                   }
 
-                  const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
-                    if (!shouldOpenLocalFileInApp(event)) return;
+                  // Placeholder href + open for every click kind, so
+                  // modifier/middle clicks cannot escape to a
+                  // file:/// navigation.
+                  const open = (event: MouseEvent<HTMLAnchorElement>) => {
                     event.preventDefault();
                     onOpenFile(linkedFile, parsePdfPageFragment(href) ?? undefined);
                   };
 
                   return (
-                    <a href={href} {...props} onClick={handleClick}>
+                    <a href="#" {...props} onClick={open} onAuxClick={open}>
                       {children}
                     </a>
                   );
                 },
                 img({ src, alt, ...props }) {
                   delete props.node;
-                  // Local preview images resolve through the Argus
-                  // file adapter in MarkdownBody; here keep the
-                  // original href so remote images still render.
-                  const imageSrc = src;
-                  // Dynamic local paths are served directly by the file API.
-                  return <img src={imageSrc} alt={alt ?? ''} loading="lazy" {...props} />;
+                  // Never emit a raw file:/drive src. Local preview
+                  // images resolve through the Argus file adapter in
+                  // MarkdownBody; remote images render as-is.
+                  const imageSrc =
+                    typeof src === 'string' && isDirectLocalFileHref(src) ? undefined : src;
+                  return (
+                    <img
+                      {...(imageSrc ? { src: imageSrc } : {})}
+                      alt={alt ?? ''}
+                      loading="lazy"
+                      {...props}
+                    />
+                  );
                 },
               }}
             >

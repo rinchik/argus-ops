@@ -12,9 +12,9 @@ import {
 } from 'react';
 import ReactMarkdown, { type Components, type ExtraProps } from 'react-markdown';
 import {
+  isDirectLocalFileHref,
   parsePdfPageFragment,
   resolveLocalFileHref,
-  shouldOpenLocalFileInApp,
 } from '@/lib/file-links';
 import {
   markdownRehypePlugins,
@@ -59,7 +59,11 @@ function MarkdownImage({
       cancelled = true;
     };
   }, [filePath]);
-  const imageSrc = filePath ? (resolvedLocal ?? undefined) : href;
+  const imageSrc = filePath
+    ? (resolvedLocal ?? undefined)
+    : href && isDirectLocalFileHref(href)
+      ? undefined
+      : href;
   // Dynamic local paths are served directly by the file API.
   const image = <img src={imageSrc} alt={alt ?? ''} loading="lazy" {...props} />;
   if (!imageSrc || insideLink) return image;
@@ -115,7 +119,7 @@ export function MarkdownBody({
           // A file:// (or drive-path) link that does not resolve to
           // an approved root must never reach the browser as a
           // navigation target: render it as inert text instead.
-          if (href && (/^file:/i.test(href) || /^[a-zA-Z]:[\\/]/.test(href))) {
+          if (href && isDirectLocalFileHref(href)) {
             return (
               <MarkdownLinkContext.Provider value={true}>
                 <span>{children}</span>
@@ -131,17 +135,19 @@ export function MarkdownBody({
           );
         }
 
-        const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
-          if (!shouldOpenLocalFileInApp(event)) return;
-          const target = event.currentTarget.getAttribute('target');
-          if (target && target !== '_self') return;
+        // Never render the raw file:/drive href: a modifier or
+        // middle click would bypass preventDefault and the browser
+        // would attempt a file:/// load (Firefox security error).
+        // Use a harmless placeholder and open through the scoped
+        // file API for every click kind.
+        const open = (event: MouseEvent<HTMLAnchorElement>) => {
           event.preventDefault();
           openFile(filePath, parsePdfPageFragment(href) ?? undefined);
         };
 
         return (
           <MarkdownLinkContext.Provider value={true}>
-            <a href={href} {...props} onClick={handleClick}>
+            <a href="#" {...props} onClick={open} onAuxClick={open}>
               {children}
             </a>
           </MarkdownLinkContext.Provider>

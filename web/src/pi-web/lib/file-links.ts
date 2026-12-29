@@ -7,6 +7,10 @@ interface LocalFileClickEvent {
   altKey: boolean;
 }
 
+export function isDirectLocalFileHref(href: string | undefined): boolean {
+  return Boolean(href && (/^file:/i.test(href) || /^[a-zA-Z]:[\\/]/.test(href)));
+}
+
 export function shouldOpenLocalFileInApp(event: LocalFileClickEvent): boolean {
   // Browsers block file:// navigation from the Argus Ops HTTP origin, so the
   // platform primary modifier must use the same in-app preview as a plain click.
