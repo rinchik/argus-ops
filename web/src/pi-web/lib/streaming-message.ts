@@ -66,7 +66,7 @@ function applyDelta(
       return updateContentBlock(state, event.contentIndex, (current) => ({
         ...(current?.type === "text" ? current : {}),
         type: "text",
-        text: event.content,
+        text: event.content ?? "",
       }));
     case "thinking_start":
       // Same snapshot leak as text_start: reset, or the first thinking chunk
@@ -82,7 +82,7 @@ function applyDelta(
       return updateContentBlock(state, event.contentIndex, (current) => ({
         ...(current?.type === "thinking" ? current : {}),
         type: "thinking",
-        thinking: event.content,
+        thinking: event.content ?? "",
       }));
     case "toolcall_start":
       return updateContentBlock(state, event.contentIndex, (current) => {
