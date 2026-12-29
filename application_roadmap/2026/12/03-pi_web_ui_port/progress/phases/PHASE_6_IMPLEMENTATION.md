@@ -49,7 +49,34 @@ compose.yaml -f compose.native.yaml --profile bridge up -d --build`;
   file previews are limited by the worker's 1 MB text read bound.
 - Settings panels are read-only for profile resources (CLI-managed);
   subagent profile/settings edits show an explicit message.
-- Worker terminal is a pipe-based `/bin/sh`, not a PTY; resize is
-  accepted but has no window-size semantics.
-- No browser-interaction screenshot comparison was captured in this
-  run; the shell renders upstream CSS verbatim against the pinned donor.
+
+## Codex verification defects — fixed 2026-12-29
+
+- Blank screen: the route tree now renders under one `I18nProvider`
+  (`web/src/App.tsx`).
+- First-prompt deadlock: `handleSend` submits before attaching the
+  event stream; the native stream resolves the latest submit run
+  lazily. Live `run.thinking`/`run.toolcall`/`run.tool_update` events
+  stream to the browser without entering durable task output.
+- Commands: a typed `session_command` bridge op forwards real Pi RPC
+  commands (state/tree/stats, models, thinking, modes, compact,
+  steer/follow-up, abort/clear_queue, naming, navigation, presets,
+  reload, operator `!bash`, `new_session`); unknown commands reject.
+  The ack-only operations route was removed.
+- Attachments: composer images upload to the media store and native
+  turns forward them; small text files are inlined.
+- Terminal: real PTY via util-linux `script` with `terminal_resize`
+  window-size handling.
+- Git and memory: `git_*` bridge ops through `GitService` (checkout
+  approval-denied); memory reads/writes the real pi-memory markdown
+  store (bounded list excerpts, append-only updates). Git/Memory/Ops
+  panels render in the workspace.
+- CSP: no inline scripts; `style-src 'unsafe-inline'` for React
+  style props.
+
+Validation: `./scripts/verify.sh` exit 0 (314 root, 51 web, 120
+worker, 17 relay, 14 egress). Rendered-browser tests (Playwright,
+disposable container against the live deployment) pass with zero
+page/console errors and zero failed requests: chat first prompt,
+Memory, Ops, Git and Settings subpanels. App left running via
+`compose.native.yaml` with `docker/native.env`.
