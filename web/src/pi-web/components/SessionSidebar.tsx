@@ -785,7 +785,6 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
       setWorktreeLoadingCwd(null);
       return;
     }
-    let cancelled = false;
     setWorktreeLoadingCwd(selectedCwd);
     // Worktree listing is handled by native-git in the Argus shell;
     // the sidebar groups by the selected project label.
@@ -799,13 +798,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
       currentWorktreePath: selectedCwd,
       worktrees: [{ path: selectedCwd, branch: null, isMain: true }],
     });
-      .catch(() => {
-        if (!cancelled) {
-          setWorktreeLoadingCwd(null);
-          setWorktreeState(null);
-        }
-      });
-    return () => { cancelled = true; };
+    return () => {};
   }, [selectedCwd, wtRefreshKey, refreshKey]);
 
   // Auto-select cwd and restore session from URL on first load

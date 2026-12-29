@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { useI18n } from "@/hooks/useI18n";
-import { createTerminalWriter, terminalRequest } from "@/lib/terminal-client";
+import { createTerminalEventSource, createTerminalWriter, terminalRequest } from "@/lib/terminal-client";
 import type { TerminalEvent } from "@/lib/terminal-manager";
 import type { TerminalTab } from "./terminal-tab-state";
 
@@ -34,7 +34,7 @@ export function TerminalPanel({ tab, active, onRestart, onClosed, onCloseError }
     const container = containerRef.current;
     if (!container) return;
     let disposed = false;
-    let events: EventSource | null = null;
+    let events: ReturnType<typeof createTerminalEventSource> | null = null;
     let offset: number | undefined;
     let connected = false;
     let exited = false;
@@ -97,7 +97,7 @@ export function TerminalPanel({ tab, active, onRestart, onClosed, onCloseError }
     const connect = () => {
       if (disposed || exited || !navigator.onLine) return;
       events?.close();
-      events = new EventSource(`/api/terminal/${encodeURIComponent(id)}/events${offset === undefined ? "" : `?after=${offset}`}`);
+      events = createTerminalEventSource(id, offset);
       events.onmessage = (message) => {
         const event = JSON.parse(message.data) as TerminalEvent;
         if (event.type === "output") {
@@ -127,7 +127,7 @@ export function TerminalPanel({ tab, active, onRestart, onClosed, onCloseError }
         if (disposed || exited) return;
         connected = false;
         terminal.options.disableStdin = true;
-        setStatus(events?.readyState === EventSource.CLOSED ? "error" : "connecting");
+        setStatus(events?.readyState === 2 ? "error" : "connecting");
       };
     };
 

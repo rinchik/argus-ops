@@ -273,6 +273,18 @@ export interface NativeModelDto {
   available?: boolean;
 }
 
+export async function listNativeInventory(): Promise<Record<string, unknown>[]> {
+  const data = await argusFetch<{ resources?: Record<string, unknown>[] }>('/v1/native-resources/inventory');
+  return data.resources ?? [];
+}
+
+export async function listNativeSkills(): Promise<{ name: string; description: string; disableModelInvocation: boolean }[]> {
+  const data = await argusFetch<{ skills?: Array<{ name: string; description: string; disableModelInvocation?: boolean }> }>(
+    '/v1/native-resources/skills',
+  );
+  return (data.skills ?? []).map((skill) => ({ ...skill, disableModelInvocation: skill.disableModelInvocation ?? false }));
+}
+
 export async function listNativeModels(): Promise<{
   models: NativeModelDto[];
   thinkingLevels: string[];
@@ -373,4 +385,207 @@ export async function fetchAgentState(ref: string): Promise<AgentStateDto> {
   } catch {
     return { running: false };
   }
+}
+
+// ---------- native file handles ----------
+
+export interface FileHandle {
+  name: string;
+  handle: string;
+  kind: 'file' | 'dir' | 'directory';
+  sizeBytes?: number | null;
+}
+
+export async function nativeFileRoots(): Promise<FileHandle[]> {
+  const data = await argusFetch<{ roots: FileHandle[] }>('/v1/native-files/roots');
+  return (data.roots ?? []).map((root) => ({ ...root, kind: 'dir' as const }));
+}
+
+export async function listFileHandles(handle: string): Promise<FileHandle[]> {
+  const data = await argusFetch<{ entries: FileHandle[] }>(`/v1/native-files/${encodeURIComponent(handle)}`);
+  return (data.entries ?? []).map((entry) => ({
+    ...entry,
+    kind: entry.kind === 'directory' ? ('dir' as const) : entry.kind,
+  }));
+}
+
+export async function fetchFileContent(handle: string): Promise<{ text: string; sizeBytes: number }> {
+  const data = await argusFetch<{ content: string; sizeBytes: number }>(
+    `/v1/native-files/${encodeURIComponent(handle)}/read`,
+  );
+  return { text: data.content, sizeBytes: data.sizeBytes };
+}
+
+/** Resolve a root-name-relative path to a file handle. */
+export async function resolveNativeHandle(path: string): Promise<FileHandle | null> {
+  const segments = path.split('/').filter(Boolean);
+  if (segments.length === 0) return null;
+  const roots = await nativeFileRoots();
+  let handle: FileHandle | undefined = roots.find((root) => root.name === segments[0]);
+  if (!handle) return null;
+  for (const segment of segments.slice(1)) {
+    const children = await listFileHandles(handle.handle);
+    handle = children.find((child) => child.name === segment);
+    if (!handle) return null;
+  }
+  return handle;
+}
+
+export async function writeNativeFile(path: string, content: string): Promise<void> {
+  const handle = await resolveNativeHandle(path);
+  if (!handle) throw new Error('file not found');
+  await argusFetch(`/v1/native-files/${encodeURIComponent(handle.handle)}/write`, {
+    method: 'POST',
+    body: JSON.stringify({ content }),
+  });
+}
+
+export async function nativeGitStatus(repo: string): Promise<{ status: string }> {
+  return argusFetch<{ status: string }>(`/v1/native-git/status?repo=${encodeURIComponent(repo)}`);
+}
+
+export async function nativeGitDiff(repo: string): Promise<{ diff: string }> {
+  return argusFetch<{ diff: string }>(`/v1/native-git/diff?repo=${encodeURIComponent(repo)}`);
+}
+
+function historyEntryText(entry: HistoryEntryDto): string {
+  return (entry.content ?? [])
+    .map((block) => (typeof block['text'] === 'string' ? block['text'] : typeof block['thinking'] === 'string' ? block['thinking'] : ''))
+    .filter(Boolean)
+    .join('\n');
+}
+
+export async function fetchSessionEntryThinking(ref: string, entryId: string): Promise<string> {
+  const { entries } = await fetchSessionHistory(ref, { limit: 200 });
+  const entry = entries.find((item) => item.id === entryId);
+  if (!entry) throw new Error('entry not found');
+  return historyEntryText(entry);
+}
+
+export async function searchNativeSessions(q: string): Promise<{
+  results: Array<{
+    session: SessionInfo;
+    entryId?: string;
+    blockIndex: number;
+    before: string;
+    match: string;
+    after: string;
+  }>;
+  truncated: boolean;
+}> {
+  const needle = q.toLowerCase();
+  const sessions = await listNativeSessions();
+  const results: Awaited<ReturnType<typeof searchNativeSessions>>['results'] = [];
+  let truncated = false;
+  for (const session of sessions.slice(0, 20)) {
+    if (results.length >= 30) { truncated = true; break; }
+    let history: HistoryEntryDto[];
+    try { history = (await fetchSessionHistory(session.id)).entries; } catch { continue; }
+    for (const entry of history) {
+      const text = historyEntryText(entry);
+      const idx = text.toLowerCase().indexOf(needle);
+      if (idx < 0) continue;
+      results.push({
+        session,
+        entryId: entry.id,
+        blockIndex: 0,
+        before: text.slice(Math.max(0, idx - 60)),
+        match: text.slice(idx, idx + q.length),
+        after: text.slice(idx + q.length, idx + q.length + 60),
+      });
+      if (results.length >= 30) { truncated = true; break; }
+    }
+  }
+  return { results, truncated };
+}
+
+export async function browseNativeDirectories(
+  path?: string,
+): Promise<{ path?: string; parentPath?: string | null; directories?: { name: string; path: string }[] }> {
+  const roots = await nativeFileRoots();
+  if (!path) {
+    return { directories: roots.map((root) => ({ name: root.name, path: root.name })) };
+  }
+  const segments = path.split('/').filter(Boolean);
+  let handle: FileHandle | undefined = roots.find((root) => root.name === segments[0]);
+  if (!handle) return { directories: [] };
+  for (const segment of segments.slice(1)) {
+    const children = await listFileHandles(handle.handle);
+    handle = children.find((child) => child.name === segment && (child.kind === 'dir' || child.kind === 'directory'));
+    if (!handle) return { directories: [] };
+  }
+  const children = await listFileHandles(handle.handle);
+  const parentPath = segments.length > 1 ? segments.slice(0, -1).join('/') : null;
+  return {
+    path,
+    parentPath,
+    directories: children
+      .filter((child) => child.kind === 'dir' || child.kind === 'directory')
+      .map((child) => ({ name: child.name, path: [...segments, child.name].join('/') })),
+  };
+}
+
+export async function readLocalFileDataUrl(filePath: string): Promise<string | null> {
+  const segments = filePath.split('/').filter(Boolean);
+  if (segments.length < 2) return null;
+  const roots = await nativeFileRoots();
+  let handle: FileHandle | undefined = roots.find((root) => root.name === segments[0]);
+  if (!handle) return null;
+  for (const segment of segments.slice(1, -1)) {
+    const children = await listFileHandles(handle.handle);
+    handle = children.find((child) => child.name === segment && (child.kind === 'dir' || child.kind === 'directory'));
+    if (!handle) return null;
+  }
+  const children = await listFileHandles(handle.handle);
+  const file = children.find((child) => child.name === segments[segments.length - 1] && child.kind === 'file');
+  if (!file) return null;
+  const { text } = await fetchFileContent(file.handle);
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+  const mime = ext === 'png' ? 'image/png' : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'gif' ? 'image/gif' : ext === 'svg' ? 'image/svg+xml' : 'text/plain';
+  return `data:${mime};base64,${btoa(unescape(encodeURIComponent(text)))}`;
+}
+
+const fileIndexCache = new Map<string, { files: string[]; truncated: boolean; fetchedAt: number }>();
+
+export async function fetchFileIndex(cwd: string): Promise<{ files: string[]; truncated: boolean }> {
+  const cached = fileIndexCache.get(cwd);
+  if (cached && Date.now() - cached.fetchedAt < 10_000) return { files: cached.files, truncated: cached.truncated };
+  const files: string[] = [];
+  let truncated = false;
+  const visit = async (handle: FileHandle, prefix: string, depth: number): Promise<void> => {
+    if (truncated || depth > 3 || files.length > 3000) { truncated = true; return; }
+    let children: FileHandle[] = [];
+    try { children = await listFileHandles(handle.handle); } catch { return; }
+    for (const child of children) {
+      if (files.length > 3000) { truncated = true; return; }
+      const rel = prefix ? `${prefix}/${child.name}` : child.name;
+      if (child.kind === 'file') files.push(rel);
+      else if ((child.kind === 'dir' || child.kind === 'directory') && child.name !== 'node_modules' && !child.name.startsWith('.')) {
+        await visit(child, rel, depth + 1);
+      }
+    }
+  };
+  const roots = await nativeFileRoots();
+  for (const root of roots) {
+    await visit(root, root.name, 0);
+    if (truncated) break;
+  }
+  fileIndexCache.set(cwd, { files, truncated, fetchedAt: Date.now() });
+  return { files, truncated };
+}
+
+export async function searchFileIndex(
+  cwd: string,
+  q: string,
+): Promise<{ matches: { path: string; name: string; dir: string; isDir: boolean }[] }> {
+  const { files } = await fetchFileIndex(cwd);
+  const needle = q.toLowerCase();
+  const matches = files
+    .filter((path) => path.toLowerCase().includes(needle))
+    .slice(0, 50)
+    .map((path) => {
+      const parts = path.split('/');
+      return { path, name: parts[parts.length - 1] ?? path, dir: parts.slice(0, -1).join('/'), isDir: false };
+    });
+  return { matches };
 }

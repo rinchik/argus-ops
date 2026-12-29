@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sendAgentCommand } from "@/lib/agent-client";
+import { listNativeInventory } from "@/argus-api";
 import type { PluginPackageInfo, PluginStandaloneExtensionInfo, PluginUpdateResult, PluginsResponse } from "@/lib/api-types";
 import { useI18n } from "@/hooks/useI18n";
 import {
@@ -76,7 +77,7 @@ function installLocation(scope: PluginScope, cwd: string): string {
     : "~/.pi/agent/{npm,git}";
 }
 
-function findInstalledPackage(
+function _findInstalledPackage(
   packages: PluginPackageInfo[],
   source: string,
   scope: PluginScope,
@@ -705,9 +706,23 @@ export function PluginsConfig({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/plugins?cwd=${encodeURIComponent(cwd)}`);
-      const next = (await res.json()) as PluginsResponse & { error?: string };
-      if (!res.ok || next.error) throw new Error(next.error ?? `HTTP ${res.status}`);
+      const resources = await listNativeInventory();
+      const next: PluginsResponse = {
+        packages: [],
+        standaloneExtensions: resources
+          .filter((resource) => resource['kind'] === 'extension')
+          .map((resource) => ({
+            kind: 'extension' as const,
+            name: String(resource['name'] ?? ''),
+            path: String(resource['path'] ?? ''),
+            relativePath: String(resource['path'] ?? ''),
+            scope: 'global' as const,
+            enabled: true,
+          })),
+        totals: { extensions: 0, skills: 0, prompts: 0, themes: 0 },
+        diagnostics: [],
+        projectResourcesLoaded: true,
+      };
       setData(next);
       setAddMode((current) => (next.packages.length === 0 && next.standaloneExtensions.length === 0) || current);
       setSelected((current) => {
@@ -747,27 +762,7 @@ export function PluginsConfig({
     setCheckingUpdates((current) => new Set([...current, ...keys]));
     if (!pkg) setCheckingAll(true);
     try {
-      const res = await fetch("/api/plugins/check", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          cwd,
-          source: pkg?.source,
-          scope: pkg?.scope,
-        }),
-      });
-      const data = (await res.json()) as {
-        updates?: PluginUpdateResult[];
-        error?: string;
-      };
-      if (!res.ok || data.error) throw new Error(data.error ?? `HTTP ${res.status}`);
-      setUpdateStatuses((current) => {
-        const next = { ...current };
-        for (const update of data.updates ?? []) {
-          next[packageKey(update)] = update;
-        }
-        return next;
-      });
+      throw new Error("Plugin updates are managed with the Pi CLI");
     } catch (err) {
       setUpdateError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -786,19 +781,7 @@ export function PluginsConfig({
     setActionMessage(null);
     setUpdateError(null);
     try {
-      const res = await fetch("/api/plugins", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "update", cwd }),
-      });
-      const next = (await res.json()) as PluginsResponse & { error?: string };
-      if (!res.ok || next.error) throw new Error(next.error ?? `HTTP ${res.status}`);
-      setData(next);
-      setUpdateStatuses({});
-      setActionMessage(t("i18n.packagesUpdated"));
-      if (sessionId) {
-        setActionMessage(`${t("i18n.packagesUpdated")} ${t("agents.reloadRequired")}`);
-      }
+      throw new Error("Plugin updates are managed with the Pi CLI");
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -812,43 +795,7 @@ export function PluginsConfig({
     setActionError(null);
     setActionMessage(null);
     try {
-      const res = await fetch("/api/plugins", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, source: pkg.source, scope: pkg.scope, cwd }),
-      });
-      const next = (await res.json()) as PluginsResponse & { error?: string };
-      if (!res.ok || next.error) throw new Error(next.error ?? `HTTP ${res.status}`);
-      setData(next);
-      if (action === "remove") {
-        setSelected(next.packages[0]
-          ? packageKey(next.packages[0])
-          : next.standaloneExtensions[0]
-            ? extensionKey(next.standaloneExtensions[0])
-            : null);
-        if (next.packages.length === 0 && next.standaloneExtensions.length === 0) setAddMode(true);
-        setActionMessage("Package removed.");
-        setUpdateStatuses((current) => {
-          const nextStatuses = { ...current };
-          delete nextStatuses[key];
-          return nextStatuses;
-        });
-      } else {
-        const messages: Record<Exclude<PluginAction, "remove">, string> = {
-          install: "Package installed.",
-          update: "Package updated.",
-          disable: "Package disabled.",
-          enable: "Package enabled.",
-        };
-        setActionMessage(messages[action]);
-        if (action === "update") {
-          setUpdateStatuses((current) => {
-            const nextStatuses = { ...current };
-            delete nextStatuses[key];
-            return nextStatuses;
-          });
-        }
-      }
+      throw new Error("Plugin changes are managed with the Pi CLI");
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -865,19 +812,7 @@ export function PluginsConfig({
     setActionError(null);
     setActionMessage(null);
     try {
-      const res = await fetch("/api/plugins", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "install", source, scope: installScope, cwd }),
-      });
-      const next = (await res.json()) as PluginsResponse & { error?: string };
-      if (!res.ok || next.error) throw new Error(next.error ?? `HTTP ${res.status}`);
-      setData(next);
-      const installed = findInstalledPackage(next.packages, source, installScope);
-      setSelected(installed ? packageKey(installed) : key);
-      setAddMode(false);
-      setInstallSource("");
-      setActionMessage("Package installed.");
+      throw new Error("Plugin installs are managed with the Pi CLI");
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err));
     } finally {

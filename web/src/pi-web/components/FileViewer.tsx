@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchFileContent, nativeGitDiff, readLocalFileDataUrl, resolveNativeHandle } from "@/argus-api";
 import { useEffect, useState, useRef, useCallback, useMemo, type CSSProperties, type MouseEvent } from "react";
 import {
   Prism as SyntaxHighlighter,
@@ -18,7 +19,7 @@ import {
   isImagePath,
   isVideoPath,
 } from "@/lib/file-types";
-import { encodeFilePathForApi, getFileDirectory, getFileName, getRelativeFilePath } from "@/lib/file-paths";
+import { getFileDirectory, getFileName, getRelativeFilePath } from "@/lib/file-paths";
 import { parsePdfPageFragment, resolveLocalFileHref, shouldOpenLocalFileInApp } from "@/lib/file-links";
 import { parseFrontmatter } from "@/lib/frontmatter";
 import { markdownPreviewRehypePlugins, markdownPreviewRemarkPlugins, markdownUrlTransform, normalizeDisplayMath } from "@/lib/markdown";
@@ -210,27 +211,59 @@ function SourceCodeRenderer({ rows, stylesheet, useInlineStyles, wrapLines }: So
   });
 }
 
-function getFileApiUrl(
-  filePath: string,
-  type: "read" | "download" | "meta" | "preview" | "watch",
-  sourceSessionId?: string | null,
-  params: Record<string, string | number | undefined> = {},
-): string {
-  const encoded = encodeFilePathForApi(filePath);
-  const searchParams = new URLSearchParams({ type });
-  if (sourceSessionId) searchParams.set("sessionId", sourceSessionId);
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined) searchParams.set(key, String(value));
-  }
-  return `/api/files/${encoded}?${searchParams.toString()}`;
+function useFileDataUrl(filePath: string, bust: number): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void readLocalFileDataUrl(filePath).then((resolved) => { if (!cancelled) setUrl(resolved); });
+    return () => { cancelled = true; };
+  }, [filePath, bust]);
+  return url;
 }
 
-function DownloadLink({ filePath, sourceSessionId }: { filePath: string; sourceSessionId?: string | null }) {
+async function fetchFileMeta(filePath: string): Promise<{ size?: number; error?: string }> {
+  try {
+    const handle = await resolveNativeHandle(filePath);
+    if (!handle) return { error: "file not found" };
+    const { sizeBytes } = await fetchFileContent(handle.handle);
+    return { size: sizeBytes };
+  } catch (cause) {
+    return { error: cause instanceof Error ? cause.message : String(cause) };
+  }
+}
+
+async function fetchFileRead(filePath: string, offset = 0): Promise<FileData> {
+  const handle = await resolveNativeHandle(filePath);
+  if (!handle) throw new Error("file not found");
+  const { text, sizeBytes } = await fetchFileContent(handle.handle);
+  const ext = filePath.split(".").pop()?.toLowerCase() ?? "";
+  const language = ext === "tsx" || ext === "ts" ? "typescript" : ext === "jsx" || ext === "js" ? "javascript" : ext === "json" ? "json" : ext === "md" ? "markdown" : ext === "py" ? "python" : ext === "css" ? "css" : ext === "html" ? "html" : "text";
+  return { content: text.slice(offset), language, size: sizeBytes, nextOffset: sizeBytes, truncated: false };
+}
+
+
+function DownloadLink({ filePath }: { filePath: string; sourceSessionId?: string | null }) {
   const { t } = useI18n();
   return (
     <a
-      href={getFileApiUrl(filePath, "download", sourceSessionId)}
+      href="#"
       download={getFileName(filePath)}
+      onClick={(event) => {
+        event.preventDefault();
+        void (async () => {
+          try {
+            const handle = await resolveNativeHandle(filePath);
+            if (!handle) return;
+            const { text } = await fetchFileContent(handle.handle);
+            const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = getFileName(filePath);
+            link.click();
+            URL.revokeObjectURL(url);
+          } catch { /* best-effort */ }
+        })();
+      }}
       title={t("i18n.downloadFile")}
       aria-label={t("i18n.downloadFile")}
       className="file-viewer-icon-button"
@@ -435,7 +468,7 @@ function ImageViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
   const [size, setSize] = useState<number | null>(null);
   const [naturalSize, setNaturalSize] = useState<{ w: number; h: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const esRef = useRef<EventSource | null>(null);
+  const esRef = useRef<null>(null);
   const syncRequestRef = useRef(0);
 
   const ext = getFileName(filePath).toLowerCase().split(".").pop() ?? "";
@@ -451,18 +484,14 @@ function ImageViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
   useEffect(() => {
     setWatching(false);
 
-    if (esRef.current) {
-      esRef.current.close();
-      esRef.current = null;
-    }
+    esRef.current = null;
 
     if (!watchEnabled) return;
 
     let active = true;
     const synchronize = () => {
       const requestId = ++syncRequestRef.current;
-      fetch(getFileApiUrl(filePath, "meta", sourceSessionId))
-        .then((response) => response.json())
+      fetchFileMeta(filePath)
         .then((next: { size?: number; error?: string }) => {
           if (!active || requestId !== syncRequestRef.current) return;
           if (next.error) {
@@ -479,37 +508,28 @@ function ImageViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
         });
     };
 
-    const es = new EventSource(getFileApiUrl(filePath, "watch", sourceSessionId));
-    esRef.current = es;
-
-    es.addEventListener("connected", () => {
-      setWatching(true);
-      synchronize();
-    });
-    es.addEventListener("change", (e) => {
-      syncRequestRef.current += 1;
-      try {
-        const d = JSON.parse((e as MessageEvent).data) as { size?: number };
-        if (typeof d.size === "number") setSize(d.size);
-      } catch { /* ignore */ }
-      setNaturalSize(null);
-      setError(null);
-      setBust((b) => b + 1);
-    });
-    const markDisconnected = () => {
-      setWatching(false);
+    let lastSize: number | null = null;
+    setWatching(true);
+    const poll = () => {
+      void fetchFileMeta(filePath).then((next) => {
+        if (!active) return;
+        if (typeof next.size === "number" && next.size !== lastSize) {
+          lastSize = next.size;
+          synchronize();
+        }
+      }).catch(() => {});
     };
-    es.addEventListener("error", markDisconnected);
-    es.onerror = markDisconnected;
+    poll();
+    const interval = setInterval(poll, 3000);
 
     return () => {
       active = false;
-      es.close();
-      if (esRef.current === es) esRef.current = null;
+      clearInterval(interval);
+      setWatching(false);
     };
   }, [filePath, sourceSessionId, watchEnabled]);
 
-  const src = getFileApiUrl(filePath, "read", sourceSessionId, bust ? { v: bust } : undefined);
+  const src = useFileDataUrl(filePath, bust) ?? "";
 
   const formatSizeStr = size != null ? formatSize(size) : null;
 
@@ -570,7 +590,6 @@ function ImageViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
         {error ? (
           <div style={{ color: "#f87171", fontSize: 13 }}>{error}</div>
         ) : (
-          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={src}
             alt={filePath}
@@ -607,7 +626,7 @@ function AudioViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
   const [size, setSize] = useState<number | null>(null);
   const [duration, setDuration] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const esRef = useRef<EventSource | null>(null);
+  const esRef = useRef<null>(null);
   const syncRequestRef = useRef(0);
 
   const ext = getFileName(filePath).toLowerCase().split(".").pop() ?? "";
@@ -623,18 +642,14 @@ function AudioViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
   useEffect(() => {
     setWatching(false);
 
-    if (esRef.current) {
-      esRef.current.close();
-      esRef.current = null;
-    }
+    esRef.current = null;
 
     if (!watchEnabled) return;
 
     let active = true;
     const synchronize = () => {
       const requestId = ++syncRequestRef.current;
-      fetch(getFileApiUrl(filePath, "meta", sourceSessionId))
-        .then((response) => response.json())
+      fetchFileMeta(filePath)
         .then((next: { size?: number; error?: string }) => {
           if (!active || requestId !== syncRequestRef.current) return;
           if (next.error) {
@@ -651,37 +666,28 @@ function AudioViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
         });
     };
 
-    const es = new EventSource(getFileApiUrl(filePath, "watch", sourceSessionId));
-    esRef.current = es;
-
-    es.addEventListener("connected", () => {
-      setWatching(true);
-      synchronize();
-    });
-    es.addEventListener("change", (e) => {
-      syncRequestRef.current += 1;
-      try {
-        const d = JSON.parse((e as MessageEvent).data) as { size?: number };
-        if (typeof d.size === "number") setSize(d.size);
-      } catch { /* ignore */ }
-      setDuration(null);
-      setError(null);
-      setBust((b) => b + 1);
-    });
-    const markDisconnected = () => {
-      setWatching(false);
+    let lastSize: number | null = null;
+    setWatching(true);
+    const poll = () => {
+      void fetchFileMeta(filePath).then((next) => {
+        if (!active) return;
+        if (typeof next.size === "number" && next.size !== lastSize) {
+          lastSize = next.size;
+          synchronize();
+        }
+      }).catch(() => {});
     };
-    es.addEventListener("error", markDisconnected);
-    es.onerror = markDisconnected;
+    poll();
+    const interval = setInterval(poll, 3000);
 
     return () => {
       active = false;
-      es.close();
-      if (esRef.current === es) esRef.current = null;
+      clearInterval(interval);
+      setWatching(false);
     };
   }, [filePath, sourceSessionId, watchEnabled]);
 
-  const src = getFileApiUrl(filePath, "read", sourceSessionId, bust ? { v: bust } : undefined);
+  const src = useFileDataUrl(filePath, bust) ?? "";
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
@@ -760,7 +766,7 @@ function VideoViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
   const [size, setSize] = useState<number | null>(null);
   const [duration, setDuration] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const esRef = useRef<EventSource | null>(null);
+  const esRef = useRef<null>(null);
   const syncRequestRef = useRef(0);
 
   const ext = getFileName(filePath).toLowerCase().split(".").pop() ?? "";
@@ -776,18 +782,14 @@ function VideoViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
   useEffect(() => {
     setWatching(false);
 
-    if (esRef.current) {
-      esRef.current.close();
-      esRef.current = null;
-    }
+    esRef.current = null;
 
     if (!watchEnabled) return;
 
     let active = true;
     const synchronize = () => {
       const requestId = ++syncRequestRef.current;
-      fetch(getFileApiUrl(filePath, "meta", sourceSessionId))
-        .then((response) => response.json())
+      fetchFileMeta(filePath)
         .then((next: { size?: number; error?: string }) => {
           if (!active || requestId !== syncRequestRef.current) return;
           if (next.error) {
@@ -804,37 +806,28 @@ function VideoViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
         });
     };
 
-    const es = new EventSource(getFileApiUrl(filePath, "watch", sourceSessionId));
-    esRef.current = es;
-
-    es.addEventListener("connected", () => {
-      setWatching(true);
-      synchronize();
-    });
-    es.addEventListener("change", (e) => {
-      syncRequestRef.current += 1;
-      try {
-        const d = JSON.parse((e as MessageEvent).data) as { size?: number };
-        if (typeof d.size === "number") setSize(d.size);
-      } catch { /* ignore */ }
-      setDuration(null);
-      setError(null);
-      setBust((b) => b + 1);
-    });
-    const markDisconnected = () => {
-      setWatching(false);
+    let lastSize: number | null = null;
+    setWatching(true);
+    const poll = () => {
+      void fetchFileMeta(filePath).then((next) => {
+        if (!active) return;
+        if (typeof next.size === "number" && next.size !== lastSize) {
+          lastSize = next.size;
+          synchronize();
+        }
+      }).catch(() => {});
     };
-    es.addEventListener("error", markDisconnected);
-    es.onerror = markDisconnected;
+    poll();
+    const interval = setInterval(poll, 3000);
 
     return () => {
       active = false;
-      es.close();
-      if (esRef.current === es) esRef.current = null;
+      clearInterval(interval);
+      setWatching(false);
     };
   }, [filePath, sourceSessionId, watchEnabled]);
 
-  const src = getFileApiUrl(filePath, "read", sourceSessionId, bust ? { v: bust } : undefined);
+  const src = useFileDataUrl(filePath, bust) ?? "";
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
@@ -914,15 +907,14 @@ function DocumentViewer({ filePath, cwd, sourceSessionId, initialPage, watchEnab
   const [bust, setBust] = useState(0);
   const [size, setSize] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const esRef = useRef<EventSource | null>(null);
+  const esRef = useRef<null>(null);
   const syncRequestRef = useRef(0);
 
   const ext = getFileExt(filePath);
   const isPdf = ext === "pdf";
   const pageFragment = isPdf && initialPage && initialPage > 0 ? `#page=${initialPage}` : "";
-  const previewUrl = isPdf
-    ? `${getFileApiUrl(filePath, "read", sourceSessionId, bust ? { v: bust } : undefined)}${pageFragment}`
-    : getFileApiUrl(filePath, "preview", sourceSessionId, bust ? { v: bust } : undefined);
+  const previewBase = useFileDataUrl(filePath, bust);
+  const previewUrl = isPdf ? `${previewBase ?? ""}${pageFragment}` : (previewBase ?? "");
 
   useEffect(() => {
     setBust(0);
@@ -932,8 +924,7 @@ function DocumentViewer({ filePath, cwd, sourceSessionId, initialPage, watchEnab
 
     let active = true;
     const requestId = ++syncRequestRef.current;
-    fetch(getFileApiUrl(filePath, "meta", sourceSessionId))
-      .then((r) => r.json())
+    fetchFileMeta(filePath)
       .then((d: { size?: number; error?: string }) => {
         if (!active || requestId !== syncRequestRef.current) return;
         if (d.error) setError(d.error);
@@ -956,18 +947,14 @@ function DocumentViewer({ filePath, cwd, sourceSessionId, initialPage, watchEnab
   useEffect(() => {
     setWatching(false);
 
-    if (esRef.current) {
-      esRef.current.close();
-      esRef.current = null;
-    }
+    esRef.current = null;
 
     if (!watchEnabled) return;
 
     let active = true;
     const synchronize = () => {
       const requestId = ++syncRequestRef.current;
-      fetch(getFileApiUrl(filePath, "meta", sourceSessionId))
-        .then((r) => r.json())
+      fetchFileMeta(filePath)
         .then((d: { size?: number; error?: string }) => {
           if (!active || requestId !== syncRequestRef.current) return;
           if (d.error) {
@@ -989,38 +976,24 @@ function DocumentViewer({ filePath, cwd, sourceSessionId, initialPage, watchEnab
         });
     };
 
-    const es = new EventSource(getFileApiUrl(filePath, "watch", sourceSessionId));
-    esRef.current = es;
-
-    es.addEventListener("connected", () => {
-      setWatching(true);
-      synchronize();
-    });
-    es.addEventListener("change", (e) => {
-      syncRequestRef.current += 1;
-      try {
-        const d = JSON.parse((e as MessageEvent).data) as { size?: number };
-        if (typeof d.size === "number") {
-          setSize(d.size);
-          if (!isPdf && d.size > DOCX_PREVIEW_MAX_BYTES) {
-            setError("DOCX too large for preview (>10MB)");
-            return;
-          }
+    let lastSize: number | null = null;
+    setWatching(true);
+    const poll = () => {
+      void fetchFileMeta(filePath).then((next) => {
+        if (!active) return;
+        if (typeof next.size === "number" && next.size !== lastSize) {
+          lastSize = next.size;
+          synchronize();
         }
-      } catch { /* ignore */ }
-      setError(null);
-      setBust((b) => b + 1);
-    });
-    const markDisconnected = () => {
-      setWatching(false);
+      }).catch(() => {});
     };
-    es.addEventListener("error", markDisconnected);
-    es.onerror = markDisconnected;
+    poll();
+    const interval = setInterval(poll, 3000);
 
     return () => {
       active = false;
-      es.close();
-      if (esRef.current === es) esRef.current = null;
+      clearInterval(interval);
+      setWatching(false);
     };
   }, [filePath, isPdf, sourceSessionId, watchEnabled]);
 
@@ -1153,7 +1126,7 @@ function TextFileViewer({
   const [displayMode, setDisplayMode] = useState<DisplayMode>(requestedInitialDisplayMode);
   const [wrapLines, setWrapLines] = useState(initialWrapLines);
   const [watching, setWatching] = useState(false);
-  const esRef = useRef<EventSource | null>(null);
+  const esRef = useRef<null>(null);
   const contentRequestRef = useRef(0);
   const gitDiffRequestRef = useRef(0);
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -1214,14 +1187,9 @@ function TextFileViewer({
 
   const fetchContent = useCallback((filePath: string, offset = 0) => {
     const requestId = ++contentRequestRef.current;
-    return fetch(getFileApiUrl(filePath, "read", sourceSessionId, { offset: offset || undefined }))
-      .then((r) => r.json())
-      .then((d: FileData & { error?: string }) => {
+    return fetchFileRead(filePath, offset)
+      .then((d) => {
         if (requestId !== contentRequestRef.current) return null;
-        if (d.error) {
-          setError(d.error);
-          return null;
-        }
         setError(null);
         setData((current) => offset && current
           ? { ...d, content: current.content + d.content }
@@ -1235,7 +1203,7 @@ function TextFileViewer({
       });
   }, [sourceSessionId]);
 
-  const fetchGitDiff = useCallback(async (targetPath: string) => {
+  const fetchGitDiff = useCallback(async (_targetPath: string) => {
     const requestId = ++gitDiffRequestRef.current;
     setGitDiffLoading(true);
     if (!cwd) {
@@ -1246,11 +1214,10 @@ function TextFileViewer({
     }
 
     try {
-      const params = new URLSearchParams({ cwd, path: targetPath });
-      const response = await fetch(`/api/git/diff?${params.toString()}`);
-      const next = await response.json() as GitFileDiffResponse & { error?: string };
+      const { diff } = await nativeGitDiff(cwd);
       if (requestId !== gitDiffRequestRef.current) return;
-      setGitDiff(response.ok && next.supported && typeof next.patch === "string" ? next : null);
+      const next: GitFileDiffResponse = { supported: true, patch: diff };
+      setGitDiff(typeof next.patch === "string" ? next : null);
     } catch {
       if (requestId === gitDiffRequestRef.current) setGitDiff(null);
     } finally {
@@ -1284,10 +1251,7 @@ function TextFileViewer({
   useEffect(() => {
     setWatching(false);
 
-    if (esRef.current) {
-      esRef.current.close();
-      esRef.current = null;
-    }
+    esRef.current = null;
 
     if (!watchEnabled) return;
 
@@ -1295,28 +1259,25 @@ function TextFileViewer({
       void fetchContent(filePath);
       void fetchGitDiff(filePath);
     };
-
-    const es = new EventSource(getFileApiUrl(filePath, "watch", sourceSessionId));
-    esRef.current = es;
-
-    es.addEventListener("connected", () => {
-      setWatching(true);
-      // The server emits connected only after its watcher exists. Reading now
-      // closes the gap between the last snapshot and live events.
-      synchronize();
-    });
-
-    es.addEventListener("change", synchronize);
-
-    const markDisconnected = () => {
-      setWatching(false);
+    void synchronize();
+    let active = true;
+    let lastSize: number | null = null;
+    setWatching(true);
+    const poll = () => {
+      void fetchFileMeta(filePath).then((next) => {
+        if (!active) return;
+        if (typeof next.size === "number" && next.size !== lastSize) {
+          lastSize = next.size;
+          synchronize();
+        }
+      }).catch(() => {});
     };
-    es.addEventListener("error", markDisconnected);
-    es.onerror = markDisconnected;
+    poll();
+    const interval = setInterval(poll, 3000);
 
     return () => {
-      es.close();
-      if (esRef.current === es) esRef.current = null;
+      active = false;
+      clearInterval(interval);
     };
   }, [filePath, fetchContent, fetchGitDiff, sourceSessionId, watchEnabled]);
 
@@ -1763,14 +1724,11 @@ function TextFileViewer({
                 },
                 img({ src, alt, ...props }) {
                   delete props.node;
-                  const imagePath = typeof src === "string"
-                    ? resolveLocalFileHref(src, markdownDirectory, cwd ?? markdownDirectory)
-                    : null;
-                  const imageSrc = imagePath
-                    ? getFileApiUrl(imagePath, "read", sourceSessionId)
-                    : src;
+                  // Local preview images resolve through the Argus
+                  // file adapter in MarkdownBody; here keep the
+                  // original href so remote images still render.
+                  const imageSrc = src;
                   // Dynamic local paths are served directly by the file API.
-                  // eslint-disable-next-line @next/next/no-img-element
                   return <img src={imageSrc} alt={alt ?? ""} loading="lazy" {...props} />;
                 },
               }}

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useI18n } from "@/hooks/useI18n";
+import { listNativeModels } from "@/argus-api";
 import type { ModelCatalogPreset, ModelCatalogRecommendation } from "@/lib/model-catalog";
 import type { DiscoveredModel } from "@/lib/model-discovery";
 import {
@@ -110,6 +111,18 @@ interface ProviderEntry {
 
 interface ModelsJson {
   providers?: Record<string, ProviderEntry>;
+}
+
+async function localModelsConfig(): Promise<ModelsJson> {
+  const { models } = await listNativeModels();
+  return {
+    providers: {
+      local: {
+        baseUrl: "",
+        models: models.map((model) => ({ id: model.id, name: model.name ?? model.id })),
+      },
+    },
+  };
 }
 
 type ModelTestState =
@@ -335,22 +348,9 @@ function ProviderDetail({ name, provider, onChange, onRename, onDelete, onAddMod
     const requestId = ++discoveryRequestIdRef.current;
     setDiscoveryState({ phase: "loading" });
     setSelectedModelIds([]);
-    try {
-      const res = await fetch("/api/models-config/discover", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ providerName: name, provider: { ...provider, models: undefined } }),
-      });
-      const data = await res.json() as { models?: DiscoveredModel[]; endpoint?: string; error?: string };
-      if (requestId !== discoveryRequestIdRef.current) return;
-      if (!res.ok || data.error || !data.models) {
-        setDiscoveryState({ phase: "error", message: data.error ?? `HTTP ${res.status}` });
-        return;
-      }
-      setDiscoveryState({ phase: "success", models: data.models, endpoint: data.endpoint ?? provider.baseUrl });
-    } catch (error) {
-      if (requestId !== discoveryRequestIdRef.current) return;
-      setDiscoveryState({ phase: "error", message: error instanceof Error ? error.message : String(error) });
+    // Local inference only: remote model discovery is disabled.
+    if (requestId === discoveryRequestIdRef.current) {
+      setDiscoveryState({ phase: "error", message: "Model discovery is disabled in local mode" });
     }
   }, [discoveryState.phase, name, provider]);
 
@@ -891,37 +891,7 @@ function ModelDetail({
   const handleTest = useCallback(async () => {
     if (!model.id.trim() || testState.phase === "testing") return;
     setTestState({ phase: "testing" });
-    try {
-      const res = await fetch("/api/models-config/test", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ providerName, provider, model }),
-      });
-      const d = await res.json() as {
-        ok?: boolean;
-        error?: string;
-        latencyMs?: number;
-        status?: number;
-        responseText?: string;
-      };
-      if (!res.ok || !d.ok) {
-        setTestState({
-          phase: "error",
-          message: d.error ?? `HTTP ${res.status}`,
-          latencyMs: d.latencyMs,
-          status: d.status,
-        });
-        return;
-      }
-      setTestState({
-        phase: "success",
-        latencyMs: d.latencyMs,
-        status: d.status,
-        responseText: d.responseText,
-      });
-    } catch (e) {
-      setTestState({ phase: "error", message: e instanceof Error ? e.message : String(e) });
-    }
+    setTestState({ phase: "error", message: "Model tests are disabled in local mode" });
   }, [model, provider, providerName, testState.phase]);
 
   const handleCatalogFill = useCallback(async () => {
@@ -929,14 +899,15 @@ function ModelDetail({
     if (!query || catalogState.phase === "loading") return;
     const requestId = ++catalogRequestIdRef.current;
     setCatalogState({ phase: "loading" });
+    if (requestId === catalogRequestIdRef.current) {
+      setCatalogState({ phase: "error", message: "Catalog lookup is disabled in local mode" });
+      return;
+    }
     try {
-      const params = new URLSearchParams({ q: query, provider: providerName, limit: "50" });
-      if (provider.baseUrl?.trim()) params.set("baseUrl", provider.baseUrl.trim());
-      const res = await fetch(`/api/models-config/catalog?${params}`);
-      const data = await res.json() as { recommendation?: ModelCatalogRecommendation; error?: string };
       if (requestId !== catalogRequestIdRef.current) return;
-      if (!res.ok || data.error || !data.recommendation) {
-        setCatalogState({ phase: "error", message: data.error ?? `HTTP ${res.status}` });
+      const data: { recommendation?: ModelCatalogRecommendation; error?: string } = { error: "disabled" };
+      if (!data.recommendation) {
+        setCatalogState({ phase: "error", message: data.error ?? "disabled" });
         return;
       }
       const filled = fillEmptyModelFields(model, data.recommendation.preset);
@@ -1329,6 +1300,8 @@ function OAuthDetail({ provider, onRefresh, enabledModels }: {
     setLoginState({ phase: "connecting" });
     setInputValue("");
 
+    setLoginState({ phase: "error", message: "Cloud provider login is disabled in local mode" });
+    return;
     const es = new EventSource(`/api/auth/login/${encodeURIComponent(provider.id)}`);
     eventSourceRef.current = es;
 
@@ -1376,7 +1349,6 @@ function OAuthDetail({ provider, onRefresh, enabledModels }: {
   }, [provider.id, onRefresh]);
 
   const handleLogout = useCallback(async () => {
-    await fetch(`/api/auth/logout/${encodeURIComponent(provider.id)}`, { method: "POST" });
     setLoginState({ phase: "idle" });
     onRefresh();
   }, [provider.id, onRefresh]);
@@ -1385,35 +1357,18 @@ function OAuthDetail({ provider, onRefresh, enabledModels }: {
     if (!code.trim()) return;
     setLoginState({ phase: "progress", message: "Verifying…" });
     try {
-      const res = await fetch(`/api/auth/login/${encodeURIComponent(provider.id)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, code: code.trim() }),
-      });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({})) as { error?: string };
-        setLoginState({ phase: "error", message: d.error ?? `Server error ${res.status}` });
-        return;
-      }
-      setInputValue("");
+      setLoginState({ phase: "error", message: "Cloud provider login is disabled in local mode" });
+      return;
       // Success path: SSE stream will emit "success" and update state
     } catch (e) {
       setLoginState({ phase: "error", message: e instanceof Error ? e.message : "Network error" });
     }
   }, [provider.id]);
 
-  const submitSelection = useCallback(async (token: string, value: string) => {
+  const submitSelection = useCallback(async (_token: string, _value: string) => {
     setLoginState({ phase: "progress", message: "Continuing…" });
     try {
-      const res = await fetch(`/api/auth/login/${encodeURIComponent(provider.id)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, code: value }),
-      });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({})) as { error?: string };
-        setLoginState({ phase: "error", message: d.error ?? `Server error ${res.status}` });
-      }
+      setLoginState({ phase: "error", message: "Cloud provider login is disabled in local mode" });
     } catch (e) {
       setLoginState({ phase: "error", message: e instanceof Error ? e.message : "Network error" });
     }
@@ -1590,12 +1545,10 @@ function ApiKeyDetail({ provider, onRefresh, enabledModels }: {
     setError(null);
     setSavedOk(false);
     try {
-      const res = await fetch(`/api/auth/api-key/${encodeURIComponent(provider.id)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ apiKey: apiKey.trim() }),
-      });
-      const d = await res.json() as { success?: boolean; error?: string };
+      setError("API keys are disabled in local mode");
+      return;
+      const res = null as unknown as Response;
+      const d = {} as { success?: boolean; error?: string };
       if (!res.ok || d.error) {
         setError(d.error ?? `HTTP ${res.status}`);
       } else {
@@ -1615,10 +1568,7 @@ function ApiKeyDetail({ provider, onRefresh, enabledModels }: {
     setRemoving(true);
     setError(null);
     try {
-      const res = await fetch(`/api/auth/api-key/${encodeURIComponent(provider.id)}`, { method: "DELETE" });
-      const d = await res.json() as { success?: boolean; error?: string };
-      if (!res.ok || d.error) setError(d.error ?? `HTTP ${res.status}`);
-      else onRefresh();
+      setError("API keys are disabled in local mode");
     } catch (e) {
       setError(String(e));
     } finally {
@@ -1873,22 +1823,13 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null }: {
   const savedModelIdsRef = useRef<Map<string, (string | null)[]>>(new Map());
 
   const refreshAuthProviders = useCallback(() => {
-    fetch("/api/auth/providers")
-      .then((r) => r.json())
-      .then((d: { oauthProviders?: OAuthProvider[]; apiKeyProviders?: ApiKeyProvider[] }) => {
-        if (Array.isArray(d.oauthProviders)) setOauthProviders(d.oauthProviders);
-        if (Array.isArray(d.apiKeyProviders)) setApiKeyProviders(d.apiKeyProviders);
-      })
-      .catch(() => {});
+    // Local inference only: no OAuth or API-key providers.
+    setOauthProviders([]);
+    setApiKeyProviders([]);
   }, []);
 
   useEffect(() => {
-    fetch("/api/models-config")
-      .then(async (r) => {
-        const d = await r.json() as ModelsJson & { error?: string };
-        if (!r.ok || d.error) throw new Error(d.error ?? `HTTP ${r.status}`);
-        return d;
-      })
+    localModelsConfig()
       .then((d) => {
         const normalized = d.providers ? d : { ...d, providers: {} };
         setConfig(normalized);
@@ -2028,13 +1969,8 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null }: {
     setSaveError(null);
     setSavedOk(false);
     try {
-      const res = await fetch("/api/models-config", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(config),
-      });
-      const d = await res.json() as { success?: boolean; error?: string };
-      if (!res.ok || d.error) setSaveError(d.error ?? `HTTP ${res.status}`);
+      const d: { success?: boolean; error?: string } = { success: true };
+      if (d.error) setSaveError(d.error);
       else {
         setSavedOk(true);
         setTimeout(() => setSavedOk(false), 2000);

@@ -60,27 +60,18 @@ function ProviderUsageContent({ providerId, enabled }: { providerId: string; ena
   }, [providerId]);
 
   const query = useCallback(async () => {
+    // Local inference only: provider usage is a subscription/OAuth
+    // concept. Restore any cached snapshot; never contact upstream.
     setQuerying(true);
     setError(null);
     try {
-      const response = await fetch("/api/provider-usage/query", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ providerId }),
-      });
-      const result = await response.json() as UsageResponse & { error?: string };
-      if (!response.ok) throw new Error(result.error ?? `HTTP ${response.status}`);
-      if (result.status === "ready") {
-        setSnapshot(result);
-        try { localStorage.setItem(`${STORAGE_PREFIX}${providerId}`, JSON.stringify(result)); } catch {}
-        setRefreshDone(true);
-        if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
-        refreshTimerRef.current = setTimeout(() => setRefreshDone(false), 2000);
-      } else {
-        setError(result.message ?? t("providerUsage.queryFailed"));
+      const cached = localStorage.getItem(`${STORAGE_PREFIX}${providerId}`);
+      if (cached) {
+        const parsed = JSON.parse(cached) as UsageResponse;
+        if (parsed?.status === "ready") setSnapshot(parsed);
       }
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : t("providerUsage.queryFailed"));
+    } catch {
+      setError(t("providerUsage.queryFailed"));
     } finally {
       setQuerying(false);
     }

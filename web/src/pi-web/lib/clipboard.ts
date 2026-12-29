@@ -13,6 +13,6 @@ export function copyText(text: string): Promise<void> {
     document.body.removeChild(ta);
     return Promise.resolve();
   } catch {
-    return Promise.reject();
+    return Promise.reject(new Error('clipboard unavailable'));
   }
 }

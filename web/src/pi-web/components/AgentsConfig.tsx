@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { useIsMobile } from "@/hooks/useIsMobile";
-import type { SubagentProfilesResponse, SubagentSettingsResponse } from "@/lib/api-types";
+import { listNativeModels } from "@/argus-api";
 import { sendAgentCommand } from "@/lib/agent-client";
 import type { ModelsData } from "@/lib/models-cache";
 import { isSubagentProfileOverridden } from "@/lib/subagent-profile-precedence";
@@ -195,10 +195,8 @@ export function AgentsConfig({
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch(`/api/subagents/profiles?cwd=${encodeURIComponent(cwd)}`, { cache: "no-store" });
-      const data = await response.json() as Partial<SubagentProfilesResponse> & { error?: string };
-      if (!response.ok || data.error) throw new Error(data.error ?? `HTTP ${response.status}`);
-      const next = data.profiles ?? [];
+      // Subagent profiles are profile files managed with the Pi CLI.
+      const next: SubagentProfile[] = [];
       setProfiles(next);
       const rememberedKey = preferredKey ?? getLastSettingsSelection("agents", cwd);
       const chosen = next.find((profile) => profileKey(profile) === rememberedKey)
@@ -229,16 +227,8 @@ export function AgentsConfig({
     setSettingsError(null);
     void (async () => {
       try {
-        const response = await fetch("/api/subagents/settings", {
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        const data = await response.json() as Partial<SubagentSettingsResponse> & { error?: string };
-        if (!response.ok || data.error || typeof data.enabled !== "boolean") {
-          throw new Error(data.error ?? `HTTP ${response.status}`);
-        }
-        setBuiltInEnabled(data.enabled);
-        if (typeof data.maxConcurrent === "number") setMaxConcurrent(data.maxConcurrent);
+        setBuiltInEnabled(true);
+        setMaxConcurrent(4);
       } catch (cause) {
         if (controller.signal.aborted) return;
         setSettingsError(cause instanceof Error ? cause.message : String(cause));
@@ -259,11 +249,9 @@ export function AgentsConfig({
     setModelsError(null);
     void (async () => {
       try {
-        const response = await fetch(`/api/models?cwd=${encodeURIComponent(cwd)}`, { signal: controller.signal });
-        const data = await response.json() as Partial<ModelsData> & { error?: string };
-        if (!response.ok || data.error) throw new Error(data.error ?? `HTTP ${response.status}`);
-        setModelOptions(data.modelList ?? []);
-        setModelsError(data.modelError ?? null);
+        const data = await listNativeModels();
+        setModelOptions(data.models.map((model) => ({ provider: model.provider, id: model.id, name: model.name ?? model.id })));
+        setModelsError(null);
       } catch (cause) {
         if (controller.signal.aborted) return;
         setModelsError(cause instanceof Error ? cause.message : String(cause));
@@ -312,15 +300,7 @@ export function AgentsConfig({
     setError(null);
     setSavedOk(false);
     try {
-      const response = await fetch("/api/subagents/profiles", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cwd, scope: targetScope, profile: draft }),
-      });
-      const data = await response.json() as { profile?: SubagentProfile; error?: string };
-      if (!response.ok || data.error || !data.profile) throw new Error(data.error ?? `HTTP ${response.status}`);
-      await loadProfiles(profileKey(data.profile));
-      setSavedOk(true);
+      throw new Error("Subagent profiles are managed with the Pi CLI");
       setTimeout(() => setSavedOk(false), 2000);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -335,14 +315,7 @@ export function AgentsConfig({
     setSaving(true);
     setError(null);
     try {
-      const response = await fetch("/api/subagents/profiles", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cwd, scope: selected.scope, name: selected.name }),
-      });
-      const data = await response.json() as { error?: string };
-      if (!response.ok || data.error) throw new Error(data.error ?? `HTTP ${response.status}`);
-      await loadProfiles();
+      throw new Error("Subagent profiles are managed with the Pi CLI");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -387,16 +360,7 @@ export function AgentsConfig({
     setToggling(true);
     setError(null);
     try {
-      const response = await fetch("/api/subagents/profiles", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cwd, scope: selected.scope, name: selected.name, enabled }),
-      });
-      const data = await response.json() as { profile?: SubagentProfile; error?: string };
-      if (!response.ok || data.error || !data.profile) throw new Error(data.error ?? `HTTP ${response.status}`);
-      const saved = data.profile;
-      setProfiles((current) => current.map((profile) => profileKey(profile) === profileKey(saved) ? saved : profile));
-      setDraft((current) => ({ ...current, enabled: saved.enabled }));
+      throw new Error("Subagent profiles are managed with the Pi CLI");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -404,20 +368,11 @@ export function AgentsConfig({
     }
   };
 
-  const toggleBuiltInSubagents = async (enabled: boolean) => {
+  const toggleBuiltInSubagents = async (_enabled: boolean) => {
     setSettingsSaving(true);
     setSettingsError(null);
     try {
-      const response = await fetch("/api/subagents/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled }),
-      });
-      const data = await response.json() as Partial<SubagentSettingsResponse> & { error?: string };
-      if (!response.ok || data.error || typeof data.enabled !== "boolean") {
-        throw new Error(data.error ?? `HTTP ${response.status}`);
-      }
-      setBuiltInEnabled(data.enabled);
+      throw new Error("Subagent settings are managed with the Pi CLI");
       setReloadNeeded(Boolean(sessionId));
     } catch (cause) {
       setSettingsError(cause instanceof Error ? cause.message : String(cause));
@@ -430,14 +385,7 @@ export function AgentsConfig({
     setMaxConcurrent(value);
     setSettingsError(null);
     try {
-      const response = await fetch("/api/subagents/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ maxConcurrent: value }),
-      });
-      const data = await response.json() as Partial<SubagentSettingsResponse> & { error?: string };
-      if (!response.ok || data.error || typeof data.maxConcurrent !== "number") throw new Error(data.error ?? `HTTP ${response.status}`);
-      setMaxConcurrent(data.maxConcurrent);
+      throw new Error("Subagent settings are managed with the Pi CLI");
     } catch (cause) {
       setSettingsError(cause instanceof Error ? cause.message : String(cause));
     }

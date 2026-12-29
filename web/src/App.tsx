@@ -1,4 +1,4 @@
-import { BrowserRouter, Outlet, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AppShell } from './pi-web/components/AppShell.js';
 import { Layout } from './components/Layout.js';
 import { createApiWorkspacePort } from './features/workspace/api-port.js';

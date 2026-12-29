@@ -78,37 +78,25 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
 
   useEffect(() => {
     setThinkingExpanded(isThinkingExpandedByDefault());
-    void fetch("/api/web-auth")
-      .then((response) => response.ok ? response.json() : null)
-      .then((data: { enabled?: boolean } | null) => setWebAuthEnabled(data?.enabled === true))
-      .catch(() => {});
+    // Loopback no-login: web auth is never enabled in Argus.
+    setWebAuthEnabled(false);
   }, []);
 
   const logOut = async () => {
-    setLoggingOut(true);
+    // No browser login exists in loopback mode; nothing to leave.
+    setLoggingOut(false);
     setLogoutError("");
-    try {
-      const response = await fetch("/api/web-auth", { method: "DELETE" });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      window.location.replace("/login");
-    } catch {
-      setLogoutError(t("auth.logoutFailed"));
-    } finally {
-      setLoggingOut(false);
-    }
   };
 
   useEffect(() => {
     let cancelled = false;
-    void fetch("/api/tools/settings")
-      .then(async (response) => {
-        const data = await response.json() as ShellToolSettingsResponse & { error?: string };
-        if (!response.ok || data.error) throw new Error(data.error ?? `HTTP ${response.status}`);
-        if (!cancelled) setShellSettings(data);
-      })
-      .catch((cause) => {
-        if (!cancelled) setShellError(cause instanceof Error ? cause.message : String(cause));
-      });
+    try {
+      const stored = localStorage.getItem("argus:tools-settings");
+      const parsed = stored ? (JSON.parse(stored) as ShellToolSettingsResponse) : null;
+      if (!cancelled) setShellSettings(parsed ?? { isWindows: false, powerShellEnabled: false });
+    } catch {
+      if (!cancelled) setShellError("tools settings unavailable");
+    }
     return () => { cancelled = true; };
   }, []);
 
@@ -116,13 +104,8 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
     setShellSaving(true);
     setShellError(null);
     try {
-      const response = await fetch("/api/tools/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled }),
-      });
-      const data = await response.json() as ShellToolSettingsResponse & { error?: string };
-      if (!response.ok || data.error) throw new Error(data.error ?? `HTTP ${response.status}`);
+      const data: ShellToolSettingsResponse = { isWindows: false, powerShellEnabled: enabled };
+      localStorage.setItem("argus:tools-settings", JSON.stringify(data));
       setShellSettings(data);
       if (sessionId) {
         await sendAgentCommand(sessionId, { type: "reload" });

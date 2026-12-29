@@ -1,9 +1,9 @@
 "use client";
 
-import { createContext, useContext, useMemo, type ComponentProps, type MouseEvent } from "react";
+import { readLocalFileDataUrl } from "@/argus-api";
+import { createContext, useContext, useEffect, useMemo, useState, type ComponentProps, type MouseEvent } from "react";
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import { parsePdfPageFragment, resolveLocalFileHref, shouldOpenLocalFileInApp } from "@/lib/file-links";
-import { encodeFilePathForApi } from "@/lib/file-paths";
 import { markdownRehypePlugins, markdownRemarkPlugins, markdownUrlTransform, normalizeDisplayMath } from "@/lib/markdown";
 import { ImagePreview } from "./ImagePreview";
 import { MermaidBlock, CodeBlock } from "./MermaidBlock";
@@ -28,11 +28,15 @@ function MarkdownImage({
   delete props.node;
   const href = typeof src === "string" ? src : undefined;
   const filePath = href ? resolveLocalFileHref(href, cwd) : null;
-  const imageSrc = filePath
-    ? `/api/files/${encodeFilePathForApi(filePath)}?type=read`
-    : href;
+  const [resolvedLocal, setResolvedLocal] = useState<string | null>(null);
+  useEffect(() => {
+    if (!filePath) { setResolvedLocal(null); return; }
+    let cancelled = false;
+    void readLocalFileDataUrl(filePath).then((url) => { if (!cancelled) setResolvedLocal(url); });
+    return () => { cancelled = true; };
+  }, [filePath]);
+  const imageSrc = filePath ? (resolvedLocal ?? undefined) : href;
   // Dynamic local paths are served directly by the file API.
-  // eslint-disable-next-line @next/next/no-img-element
   const image = <img src={imageSrc} alt={alt ?? ""} loading="lazy" {...props} />;
   if (!imageSrc || insideLink) return image;
   return (

@@ -1,5 +1,7 @@
 "use client";
 
+import { listNativeModels } from "@/argus-api";
+import type { EnabledModelsModelView, EnabledModelsProviderView } from "@/lib/enabled-models";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import type { EnabledModelsView } from "@/lib/enabled-models";
@@ -23,13 +25,6 @@ import { ConfigButton, ConfigSwitch } from "./SettingsUi";
  */
 
 /** Shape of `POST /api/models/refresh`, mirroring `CatalogRefreshResult`. */
-interface CatalogRefreshResponse {
-  completed?: boolean;
-  changed?: boolean;
-  reason?: "offline" | "runtime";
-  error?: string;
-}
-
 interface Failure {
   /** Translation key for a known refusal. */
   messageKey?: string;
@@ -73,6 +68,56 @@ const FAILURE_KEYS: Record<string, string> = {
   "project-scope": "models.enabledProjectScope",
 };
 
+const ENABLED_MODELS_KEY = "argus:enabled-models";
+
+function localEnabledView(models: { id: string; provider: string; name: string }[]): EnabledModelsView {
+  const disabled = new Set<string>(JSON.parse(localStorage.getItem(ENABLED_MODELS_KEY) ?? "[]") as string[]);
+  const byProvider = new Map<string, EnabledModelsModelView[]>();
+  for (const model of models) {
+    const ref = `${model.provider}/${model.id}`;
+    const entry = { ref, id: model.id, name: model.name, enabled: !disabled.has(ref) };
+    byProvider.set(model.provider, [...(byProvider.get(model.provider) ?? []), entry]);
+  }
+  const providers: EnabledModelsProviderView[] = [...byProvider.entries()].map(([id, providerModels]) => ({
+    id, name: id, kind: "builtin" as const,
+    enabledCount: providerModels.filter((model) => model.enabled).length,
+    models: providerModels,
+  }));
+  return {
+    allEnabled: providers.every((provider) => provider.enabledCount === provider.models.length),
+    patterns: null, stalePatterns: [],
+    enabledTotal: providers.reduce((sum, provider) => sum + provider.enabledCount, 0),
+    availableTotal: providers.reduce((sum, provider) => sum + provider.models.length, 0),
+    providers, scope: "global", settingsPath: "local", editable: true,
+  };
+}
+
+function applyEnabledMutation(view: EnabledModelsView, body: MutationBody): EnabledModelsView {
+  const disabled = new Set<string>(JSON.parse(localStorage.getItem(ENABLED_MODELS_KEY) ?? "[]") as string[]);
+  if (body.op === "models") {
+    for (const ref of body.refs) {
+      if (body.enabled) disabled.delete(ref); else disabled.add(ref);
+    }
+  } else if (body.op === "provider") {
+    for (const provider of view.providers) {
+      if (provider.id !== body.provider) continue;
+      for (const model of provider.models) {
+        if (body.enabled) disabled.delete(model.ref); else disabled.add(model.ref);
+      }
+    }
+  } else if (body.op === "clear" || body.op === "prune") {
+    disabled.clear();
+  } else if (body.op === "resync") {
+    // Renames are local-only; nothing persisted to resync.
+  }
+  localStorage.setItem(ENABLED_MODELS_KEY, JSON.stringify([...disabled]));
+  // Rebuild from the current view's models.
+  const models = view.providers.flatMap((provider) => provider.models.map((model) => ({
+    id: model.id, provider: provider.id, name: model.name,
+  })));
+  return localEnabledView(models);
+}
+
 export function useEnabledModels(cwd?: string | null): EnabledModelsController {
   const [view, setView] = useState<EnabledModelsView | null>(null);
   const [loading, setLoading] = useState(true);
@@ -87,12 +132,9 @@ export function useEnabledModels(cwd?: string | null): EnabledModelsController {
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
-    const query = cwd ? `?cwd=${encodeURIComponent(cwd)}` : "";
-    fetch(`/api/models/enabled${query}`, { signal: controller.signal })
-      .then(async (res) => {
-        const data = await res.json() as EnabledModelsView & { error?: string };
-        if (!res.ok || data.error) throw new Error(data.error ?? `HTTP ${res.status}`);
-        setView(data);
+    listNativeModels()
+      .then(({ models }) => {
+        setView(localEnabledView(models.map((model) => ({ ...model, name: model.name ?? model.id }))));
         setFailure(null);
       })
       .catch((error: unknown) => {
@@ -117,18 +159,7 @@ export function useEnabledModels(cwd?: string | null): EnabledModelsController {
     setFailure(null);
     void (async () => {
       try {
-        const res = await fetch("/api/models/enabled", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...body, ...(cwd ? { cwd } : {}) }),
-        });
-        const data = await res.json() as EnabledModelsView & { error?: string; reason?: string };
-        if (!res.ok || data.error) {
-          const messageKey = data.reason ? FAILURE_KEYS[data.reason] : undefined;
-          setFailure(messageKey ? { messageKey } : { message: data.error ?? `HTTP ${res.status}` });
-          return;
-        }
-        setView(data);
+        setView((current) => (current ? applyEnabledMutation(current, body) : current));
       } catch (error) {
         setFailure({ message: error instanceof Error ? error.message : String(error) });
       } finally {
@@ -301,27 +332,9 @@ function useCatalogRefresh(providerId: string, onChanged: () => void) {
   const refresh = useCallback(() => {
     setRefreshing(true);
     setNote(null);
-    void (async () => {
-      try {
-        const res = await fetch("/api/models/refresh", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ provider: providerId }),
-        });
-        const data = await res.json() as CatalogRefreshResponse;
-        if (!res.ok || data.error) throw new Error(data.error ?? `HTTP ${res.status}`);
-        if (data.reason === "offline") setNote("models.catalogOffline");
-        else if (!data.completed) setNote("models.catalogUnreachable");
-        else setNote(data.changed ? "models.catalogUpdated" : "models.catalogUnchanged");
-        // Reload even when nothing moved for this provider: the pass may have
-        // updated another one, and a stale panel is worse than a second read.
-        if (data.changed) onChanged();
-      } catch {
-        setNote("models.catalogUnreachable");
-      } finally {
-        setRefreshing(false);
-      }
-    })();
+    // Local inference only: no upstream catalog refresh.
+    setNote("models.catalogUnchanged");
+    setRefreshing(false);
   }, [providerId, onChanged]);
 
   return { refreshing, note, refresh };

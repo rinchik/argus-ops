@@ -3,7 +3,6 @@
 import { forwardRef, useState, useCallback, useEffect, useImperativeHandle, useMemo, useRef } from "react";
 import { getFileIcon, FolderIcon } from "./FileIcons";
 import {
-  encodeFilePathForApi,
   getFileDirectory,
   getFileName,
   getRelativeFilePath,
@@ -11,17 +10,11 @@ import {
   normalizeFilePathSlashes,
 } from "@/lib/file-paths";
 import type { GitFileStatus, GitFileStatusKind, GitStatusResponse } from "@/lib/git-types";
+import { fetchFileContent, listFileHandles, nativeFileRoots, nativeGitStatus, resolveNativeHandle, searchFileIndex, writeNativeFile } from "@/argus-api";
 import type { FileIndexEntry } from "@/lib/file-fuzzy";
 import { buildSearchTree, type SearchTreeNode } from "@/lib/search-tree";
 import { useI18n } from "@/hooks/useI18n";
 type Translate = ReturnType<typeof useI18n>["t"];
-
-interface FileEntry {
-  name: string;
-  isDir: boolean;
-  size: number;
-  modified: string;
-}
 
 interface FileNode {
   name: string;
@@ -79,34 +72,30 @@ interface PendingConflict {
 }
 
 async function fetchEntries(dirPath: string): Promise<FileNode[]> {
-  const encoded = encodeFilePathForApi(dirPath);
-  const res = await fetch(`/api/files/${encoded}?type=list`);
-  if (!res.ok) {
-    let message = `Failed to load files (HTTP ${res.status})`;
-    try {
-      const data = await res.json() as { error?: string };
-      if (data.error) message = data.error;
-    } catch {
-      // ignore non-JSON error bodies
-    }
-    throw new Error(message);
-  }
-  const data = await res.json() as { entries?: FileEntry[] };
-  return (data.entries ?? []).map((e) => ({
+  const dir = dirPath ? await resolveNativeHandle(dirPath) : (await nativeFileRoots())[0];
+  if (!dir) throw new Error("directory not found");
+  const entries = await listFileHandles(dir.handle);
+  return entries.map((e) => ({
     name: e.name,
     fullPath: joinFilePath(dirPath, e.name),
-    isDir: e.isDir,
-    size: e.size,
-    children: e.isDir ? [] : undefined,
-    loaded: !e.isDir,
+    isDir: e.kind === "dir" || e.kind === "directory",
+    size: e.sizeBytes ?? 0,
+    children: e.kind === "dir" || e.kind === "directory" ? [] : undefined,
+    loaded: e.kind === "file",
   }));
 }
 
 async function fetchGitStatus(cwd: string): Promise<GitStatusResponse> {
-  const params = new URLSearchParams({ cwd });
-  const res = await fetch(`/api/git/status?${params.toString()}`);
-  if (!res.ok) throw new Error(`Failed to load Git status (HTTP ${res.status})`);
-  return res.json() as Promise<GitStatusResponse>;
+  const { status } = await nativeGitStatus(cwd);
+  const files: GitFileStatus[] = [];
+  for (const line of status.split("\n")) {
+    if (line.length < 4) continue;
+    const xy = line.slice(0, 2);
+    const path = line.slice(3);
+    const kind: GitFileStatusKind = xy === "??" ? "untracked" : xy.includes("D") ? "deleted" : xy.includes("R") ? "renamed" : xy.includes("A") ? "added" : xy.includes("U") ? "conflict" : "modified";
+    files.push({ filePath: path, status: kind, code: (xy[0] === "?" ? "U" : xy[0]) as GitFileStatus["code"], indexStatus: xy[0], worktreeStatus: xy[1] });
+  }
+  return { isGitRepository: true, repositoryRoot: cwd, files, additions: 0, deletions: 0 };
 }
 
 const GIT_STATUS_KEYS: Record<GitFileStatusKind, string> = {
@@ -150,39 +139,25 @@ function GitStatusBadge({ status, t }: { status: GitFileStatus; t: Translate }) 
   );
 }
 
-function uploadFiles(
+async function uploadFiles(
   targetDirectory: string,
   files: File[],
-  strategy: UploadConflictStrategy,
+  _strategy: UploadConflictStrategy,
   onProgress: (progress: number) => void,
 ): Promise<{ status: number; data: UploadResponse }> {
-  return new Promise((resolve, reject) => {
-    const formData = new FormData();
-    files.forEach((file) => formData.append("files", file, file.name));
-
-    const xhr = new XMLHttpRequest();
-    xhr.open(
-      "POST",
-      `/api/files/${encodeFilePathForApi(targetDirectory)}?type=upload&conflict=${strategy}`,
-    );
-    xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable && event.total > 0) {
-        onProgress(Math.round((event.loaded / event.total) * 100));
-      }
-    };
-    xhr.onerror = () => reject(new Error("Network error while uploading files"));
-    xhr.onabort = () => reject(new Error("Upload cancelled"));
-    xhr.onload = () => {
-      let data: UploadResponse = {};
-      try {
-        data = JSON.parse(xhr.responseText) as UploadResponse;
-      } catch {
-        if (xhr.responseText) data.error = xhr.responseText;
-      }
-      resolve({ status: xhr.status, data });
-    };
-    xhr.send(formData);
-  });
+  const uploaded: string[] = [];
+  const errors: UploadError[] = [];
+  for (const [index, file] of files.entries()) {
+    try {
+      const content = await file.text();
+      await writeNativeFile(joinFilePath(targetDirectory, file.name), content);
+      uploaded.push(file.name);
+    } catch (cause) {
+      errors.push({ name: file.name, error: cause instanceof Error ? cause.message : String(cause) });
+    }
+    onProgress(Math.round(((index + 1) / files.length) * 100));
+  }
+  return { status: errors.length ? 207 : 200, data: { uploaded, errors } };
 }
 
 function MentionIcon({ size = 11 }: { size?: number }) {
@@ -397,9 +372,24 @@ function TreeNode({
         )}
         {hovered && !node.isDir && (
           <a
-            href={`/api/files/${encodeFilePathForApi(node.fullPath)}?type=download`}
-            download
-            onClick={(e) => e.stopPropagation()}
+            href="#"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              void (async () => {
+                try {
+                  const handle = await resolveNativeHandle(node.fullPath);
+                  if (!handle) return;
+                  const { text } = await fetchFileContent(handle.handle);
+                  const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+                  const link = document.createElement("a");
+                  link.href = url;
+                  link.download = node.name;
+                  link.click();
+                  URL.revokeObjectURL(url);
+                } catch { /* download is best-effort */ }
+              })();
+            }}
             title={t("files.download")}
             style={{
               position: "absolute",
@@ -634,8 +624,8 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
     setSearchLoading(true);
     setSearchError(false);
     const timer = setTimeout(() => {
-      fetch(`/api/file-index?cwd=${encodeURIComponent(cwd)}&q=${encodeURIComponent(query)}`, { signal: controller.signal })
-        .then((response) => response.ok ? response.json() as Promise<{ matches?: FileIndexEntry[] }> : Promise.reject(new Error("Search failed")))
+      searchFileIndex(cwd, query)
+        .then((data) => ({ matches: data.matches as unknown as FileIndexEntry[] }))
         .then((data) => setSearchPaths((data.matches ?? []).filter((entry) => !entry.isDir).map((entry) => entry.path)))
         .catch(() => {
           if (!controller.signal.aborted) {
@@ -769,16 +759,9 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
     setUploadPhase("checking");
 
     try {
-      const res = await fetch(
-        `/api/files/${encodeFilePathForApi(cwd)}?type=upload-check`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fileNames: files.map((file) => file.name) }),
-        },
-      );
-      const data = await res.json().catch(() => ({})) as UploadResponse;
-      if (!res.ok) throw new Error(data.error ?? `Upload check failed (HTTP ${res.status})`);
+      const dir = await resolveNativeHandle(cwd);
+      const existing = dir ? new Set((await listFileHandles(dir.handle)).map((entry) => entry.name)) : new Set<string>();
+      const data: UploadResponse = { conflicts: files.map((file) => file.name).filter((name) => existing.has(name)) };
 
       if (data.conflicts?.length) {
         setPendingConflict({

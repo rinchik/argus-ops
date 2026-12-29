@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { formatRelativeTime } from "@/lib/i18n/format";
 import type { SessionInfo } from "@/lib/types";
+import { searchNativeSessions } from "@/argus-api";
 import type { SessionSearchResponse } from "@/lib/session-search";
 
 export function SessionSearch({ open, query, children, selectedSessionId, onSelectSession }: {
@@ -29,10 +30,8 @@ export function SessionSearch({ open, query, children, selectedSessionId, onSele
     setState({ query: search });
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/sessions/search?${new URLSearchParams({ q: search })}`, { signal: controller.signal });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json() as SessionSearchResponse;
-        if (!controller.signal.aborted) setState({ query: search, response: data });
+        const data = await searchNativeSessions(search);
+        if (!controller.signal.aborted) setState({ query: search, response: data as SessionSearchResponse });
       } catch {
         if (!controller.signal.aborted) setState({ query: search, failed: true });
       }

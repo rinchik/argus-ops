@@ -95,23 +95,8 @@ function NewSessionUpdateLink({
 }) {
   const [update, setUpdate] = useState<AppUpdateResponse | null>(null);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetch("/api/app-update", { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) return null;
-        return response.json() as Promise<AppUpdateResponse>;
-      })
-      .then((result) => {
-        if (result?.updateAvailable && result.latestVersion && result.releaseUrl) {
-          setUpdate(result);
-        }
-      })
-      .catch(() => {
-        // Update checks are best-effort and must not interrupt a new session.
-      });
-    return () => controller.abort();
-  }, []);
+  // Local-only build: no upstream update checks (Argus pins Pi releases).
+  void setUpdate;
 
   if (!update) return null;
   const accessibleLabel = label(update.latestVersion);
