@@ -208,7 +208,7 @@ export const zhCNLocale: LocalePlugin = {
     'layout.resizeSidebarSections': '调整会话列表与文件浏览器高度',
     'layout.resizeHint': '拖动调整宽度。双击或按 Enter 恢复默认值。',
     'layout.resizeHeightHint': '上下拖动调整高度。双击或按 Enter 恢复默认值。',
-    'sidebar.new': '新建',
+    'sidebar.new': '新聊天',
     'sidebar.newSessionTitle': '在 {path} 中新建会话',
     'sidebar.refresh': '刷新',
     'sidebar.selectProject': '选择项目…',

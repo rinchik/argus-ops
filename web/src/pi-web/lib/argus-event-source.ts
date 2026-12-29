@@ -6,7 +6,7 @@
 import type { AgentEventSourceLike } from './agent-event-connection.js';
 import type { AgentEventLike } from './agent-event-wire.js';
 
-export function createArgusEventSource(sessionRef: string): AgentEventSourceLike {
+export function createArgusEventSource(sessionRef: string, taskId?: string): AgentEventSourceLike {
   let source: EventSource | null = null;
   let messageHandler: ((event: MessageEvent<string>) => void) | null = null;
   let errorHandler: ((event: Event) => void) | null = null;
@@ -173,7 +173,9 @@ export function createArgusEventSource(sessionRef: string): AgentEventSourceLike
 
   const connect = (): void => {
     if (closed) return;
-    source = new EventSource(`/v1/native-sessions/${encodeURIComponent(sessionRef)}/stream`);
+    source = new EventSource(
+      `/v1/native-sessions/${encodeURIComponent(sessionRef)}/stream${taskId ? `?task=${encodeURIComponent(taskId)}` : ''}`,
+    );
     source.onopen = () => emit({ type: 'connected' });
     source.addEventListener('event', (event: MessageEvent<string>) => {
       try {

@@ -208,7 +208,7 @@ export const zhTWLocale: LocalePlugin = {
     'layout.resizeSidebarSections': '調整對話列表與檔案瀏覽器高度',
     'layout.resizeHint': '拖曳以調整寬度。按兩下或按 Enter 鍵即可重設。',
     'layout.resizeHeightHint': '上下拖曳以調整高度。按兩下或按 Enter 鍵即可重設。',
-    'sidebar.new': '新增',
+    'sidebar.new': '新聊天',
     'sidebar.newSessionTitle': '在 {path} 中新增工作階段',
     'sidebar.refresh': '重新整理',
     'sidebar.selectProject': '選擇專案…',

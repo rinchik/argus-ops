@@ -45,6 +45,7 @@ import { isSystemMessageEvent } from '@/lib/agent-event-wire';
 import { createArgusEventSource } from '@/lib/argus-event-source';
 import {
   ArgusApiError,
+  cancelNativeTask,
   createNativeSession,
   fetchAgentState,
   getSessionData,
@@ -352,6 +353,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const [data, setData] = useState<SessionData | null>(null);
   const [loading, setLoading] = useState(!isNew);
   const [error, setError] = useState<string | null>(null);
+  /** True when the selected ref's native file is missing:
+   *  the session is not executable and New chat recovery is offered. */
+  const [sessionUnavailable, setSessionUnavailable] = useState(false);
   const [activeLeafId, setActiveLeafId] = useState<string | null>(null);
   const [messages, setMessages] = useState<AgentMessage[]>([]);
   const [activeToolResults, setActiveToolResults] = useState<Map<string, ToolResultMessage>>(
@@ -459,6 +463,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const thinkingLevelPinsRef = useRef<Record<string, string>>({});
   const defaultThinkingLevelRef = useRef<ConcreteThinkingLevel | null>(null);
   const promptRunIdRef = useRef(0);
+  const activeTaskIdRef = useRef<string | null>(null);
   const optimisticUserMessageKeyRef = useRef<string | null>(null);
   const modelSwitchPendingRef = useRef(false);
   const draftKeyAliasesRef = useRef(new Map<string, string>());
@@ -484,7 +489,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
 
   if (!eventConnectionRef.current) {
     eventConnectionRef.current = new AgentEventConnection({
-      createSource: (sid) => createArgusEventSource(sid),
+      createSource: (sid, taskId) => createArgusEventSource(sid, taskId),
       onEvent: (event) => handleAgentEventRef.current?.(event as AgentEvent),
       shouldMaintain: (sid) =>
         sessionHookMountedRef.current &&
@@ -628,6 +633,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
             d = await getSessionData(sid);
           } catch (error) {
             if (error instanceof ArgusApiError && error.status === 404) {
+              // Mapped ref with no native file: show recovery
+              // instead of a silent empty chat that still
+              // accepts model/prompt commands.
               if (showLoading) {
                 setData(null);
                 setActiveLeafId(null);
@@ -635,8 +643,13 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
                 setEntryIds([]);
                 setHistoryCursor(null);
                 setHasEarlierMessages(false);
-                setError(null);
               }
+              setSessionUnavailable(true);
+              setError(
+                'This session is no longer available — its saved file could not be found. Start a New chat to continue; your unsent text is preserved.',
+              );
+              setLoading(false);
+              eventConnectionRef.current?.close();
               deleteSessionViewSnapshot(sid);
               return null;
             }
@@ -696,6 +709,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           // Tool-preset state is independent of the view cache: it must be applied
           // on every read, cached window or not (#700).
           sessionToolsPinnedRef.current = d.toolNames !== undefined;
+          setSessionUnavailable(false);
           setToolPresetState(
             d.toolNames !== undefined
               ? getPresetFromToolNames(d.toolNames)
@@ -974,12 +988,12 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   }, []);
 
   const ensureEventsConnected = useCallback(
-    (sid: string) => eventConnectionRef.current!.ensureConnected(sid),
+    (sid: string, taskId?: string) => eventConnectionRef.current!.ensureConnected(sid, taskId),
     [],
   );
 
-  const maintainEventsConnected = useCallback((sid: string) => {
-    eventConnectionRef.current!.maintain(sid);
+  const maintainEventsConnected = useCallback((sid: string, taskId?: string) => {
+    eventConnectionRef.current!.maintain(sid, taskId);
   }, []);
 
   // Keep the selected session warm even while its agent is idle. The SSE lease
@@ -1255,6 +1269,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         const agentWasActive = sdkAgentActiveRef.current;
         rpcPromptPendingRef.current = false;
         sdkAgentActiveRef.current = false;
+        activeTaskIdRef.current = null;
         optimisticUserMessageKeyRef.current = null;
         const wasRunning = settleUiStage();
         if (promptWasPending) {
@@ -1702,6 +1717,19 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     async (message: string, images?: AttachedImage[]) => {
       const trimmedMessage = message.trim();
       if (!trimmedMessage && !images?.length) return;
+      if (sessionUnavailable) {
+        addNotice({ type: 'error', message: 'This session is unavailable. Start a New chat to send.' });
+        return;
+      }
+      if (modelSwitchPendingRef.current) {
+        addNotice({ type: 'error', message: 'Wait for the model switch to finish, then send again.' });
+        return;
+      }
+      const effectiveNewModel = newSessionModel ?? newSessionDefaultModel;
+      if (isNew && !effectiveNewModel) {
+        addNotice({ type: 'error', message: 'Choose a model before sending.' });
+        return;
+      }
       if (agentRunningRef.current || bashRunningRef.current) {
         restoreSubmission(message, images, composerDraftKey);
         return;
@@ -1755,42 +1783,41 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
 
       try {
         if (isNew && newSessionCwd) {
-          const selectedModel = newSessionModel;
+          const effectiveModel = newSessionModel ?? newSessionDefaultModel;
+          const effectiveThinking = newSessionThinkingLevel ?? newSessionDefaultThinkingLevel;
           const existingSid = sessionIdRef.current ?? (await ensuringNewSessionRef.current);
           const sid = existingSid ?? (await ensureNewSession());
-
           if (!sid) throw new Error('Unable to create a session for the prompt');
+          if (!effectiveModel) throw new Error('Choose a model before sending.');
           sentSessionId = sid;
-          if (selectedModel) {
-            setPendingModel(selectedModel);
-            if (existingSid) {
-              await sendAgentCommand(sid, {
-                type: 'set_model',
-                provider: selectedModel.provider,
-                modelId: selectedModel.modelId,
-              });
-            }
-          }
-          // Submit first, then attach: the stream resolves the
-          // session's run server-side, so a first prompt on a
-          // new session never waits on a pre-existing run.
+          setPendingModel(effectiveModel);
+          // The prompt itself carries the displayed model and
+          // thinking choice; the worker applies and verifies
+          // them before prompting, including on the first turn.
           promptRequestStarted = true;
-          await sendAgentCommand(sid, {
+          const submitted = await sendAgentCommand<{ taskId?: string }>(sid, {
             type: 'prompt',
             message,
+            provider: effectiveModel.provider,
+            modelId: effectiveModel.modelId,
+            ...(effectiveThinking ? { thinkingLevel: effectiveThinking } : {}),
             ...(piImages?.length ? { images: piImages } : {}),
           });
-          maintainEventsConnected(sid);
+          activeTaskIdRef.current = submitted?.taskId ?? null;
+          maintainEventsConnected(sid, submitted?.taskId);
           promoteNewSession(1, message);
         } else if (session) {
           sentSessionId = session.id;
           promptRequestStarted = true;
-          await sendAgentCommand(session.id, {
+          const submitted = await sendAgentCommand<{ taskId?: string }>(session.id, {
             type: 'prompt',
             message,
+            ...(currentModel ? { provider: currentModel.provider, modelId: currentModel.modelId } : {}),
+            ...(currentThinkingLevel ? { thinkingLevel: currentThinkingLevel } : {}),
             ...(piImages?.length ? { images: piImages } : {}),
           });
-          maintainEventsConnected(session.id);
+          activeTaskIdRef.current = submitted?.taskId ?? null;
+          maintainEventsConnected(session.id, submitted?.taskId);
         } else {
           throw new Error('No active session for the prompt');
         }
@@ -1835,6 +1862,12 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       isNew,
       newSessionCwd,
       newSessionModel,
+      newSessionDefaultModel,
+      newSessionThinkingLevel,
+      newSessionDefaultThinkingLevel,
+      currentModel,
+      currentThinkingLevel,
+      sessionUnavailable,
       session,
       ensureNewSession,
       ensureEventsConnected,
@@ -1898,6 +1931,20 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         console.error('Failed to abort bash:', e);
       }
       return;
+    }
+    // Stop is scoped to the accepted task: cancelling it
+    // aborts only that run (queued tasks are dequeued, not
+    // turned into prompts). Session-level abort is only a
+    // fallback when no task was accepted for this send.
+    const taskId = activeTaskIdRef.current;
+    if (taskId) {
+      try {
+        await cancelNativeTask(taskId);
+        return;
+      } catch (e) {
+        console.error('Failed to cancel task:', e);
+        return;
+      }
     }
     try {
       await sendAgentCommand(sid, { type: 'abort' });
@@ -1990,6 +2037,10 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           await sendAgentCommand(sid, { type: 'set_model', provider, modelId });
         } catch (e) {
           console.error('Failed to set model:', e);
+          addNotice({
+            type: 'error',
+            message: `Failed to switch model: ${e instanceof Error ? e.message : String(e)}`,
+          });
         }
         return;
       }
@@ -2781,6 +2832,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     data,
     loading,
     error,
+    sessionUnavailable,
     activeLeafId,
     messages,
     activeToolResults,

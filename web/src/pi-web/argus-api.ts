@@ -391,6 +391,7 @@ export async function submitNativeTask(input: {
   nativeSessionRef: string;
   prompt: string;
   model?: string;
+  provider?: string;
   thinking?: string;
   idempotencyKey?: string;
   attachmentIds?: string[];
@@ -484,28 +485,44 @@ export interface AgentStateDto {
   };
 }
 
-/** Session state from native history; the Argus worker owns liveness. */
+/** Session state: busy comes from actual queued/running tasks;
+ *  history only supplies the last confirmed model/thinking.
+ *  A failed busy read throws so reconciliation leaves the
+ *  outcome unresolved instead of reporting idle. */
 export async function fetchAgentState(ref: string): Promise<AgentStateDto> {
+  const active = await argusFetch<{
+    busy: boolean;
+    task: { model?: string | null; provider?: string | null; thinkingLevel?: string | null } | null;
+  }>(`/v1/native-sessions/${encodeURIComponent(ref)}/active-task`);
+  let model: { provider: string; id: string } | undefined;
+  let thinkingLevel: string | undefined;
   try {
     const data = await getSessionData(ref, { limit: 1 });
-    return {
-      running: false,
-      state: {
-        model: data.context.model
-          ? { provider: data.context.model.provider, id: data.context.model.modelId }
-          : undefined,
-        thinkingLevel: data.context.thinkingLevel,
-        isStreaming: false,
-        isPromptRunning: false,
-        isBashRunning: false,
-        isCompacting: false,
-        autoCompactionEnabled: true,
-        queuedMessages: { steering: [], followUp: [] },
-      },
-    };
+    if (data.context.model) {
+      model = { provider: data.context.model.provider, id: data.context.model.modelId };
+    }
+    thinkingLevel = data.context.thinkingLevel;
   } catch {
-    return { running: false };
+    // History may be pending/unavailable while a turn is
+    // queued; busy state above remains authoritative.
+    if (active.task?.model && active.task.provider) {
+      model = { provider: active.task.provider, id: active.task.model };
+    }
+    thinkingLevel = active.task?.thinkingLevel ?? undefined;
   }
+  return {
+    running: active.busy,
+    state: {
+      ...(model ? { model } : {}),
+      ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
+      isStreaming: active.busy,
+      isPromptRunning: active.busy,
+      isBashRunning: false,
+      isCompacting: false,
+      autoCompactionEnabled: true,
+      queuedMessages: { steering: [], followUp: [] },
+    },
+  };
 }
 
 // ---------- native file handles ----------

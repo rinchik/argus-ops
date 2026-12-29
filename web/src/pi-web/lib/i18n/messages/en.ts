@@ -209,7 +209,7 @@ export const enLocale: LocalePlugin = {
     'layout.resizeSidebarSections': 'Resize conversations and file explorer',
     'layout.resizeHint': 'Drag to resize. Double-click or press Enter to reset.',
     'layout.resizeHeightHint': 'Drag vertically to resize. Double-click or press Enter to reset.',
-    'sidebar.new': 'New',
+    'sidebar.new': 'New chat',
     'sidebar.newSessionTitle': 'New session in {path}',
     'sidebar.refresh': 'Refresh',
     'sidebar.selectProject': 'Select project…',

@@ -80,10 +80,18 @@ export async function sendAgentCommand<T = unknown>(
         const result = await submitNativeTask({
           nativeSessionRef: sessionId,
           prompt: String(command['message'] ?? ''),
+          ...(typeof command['provider'] === 'string' ? { provider: command['provider'] } : {}),
           ...(typeof command['modelId'] === 'string' ? { model: command['modelId'] } : {}),
           ...(typeof command['thinkingLevel'] === 'string'
             ? { thinking: command['thinkingLevel'] }
             : {}),
+          // One key per logical send: retries reuse the same
+          // key so a lost acknowledgment reconciles instead
+          // of creating a second task.
+          idempotencyKey:
+            typeof command['idempotencyKey'] === 'string'
+              ? command['idempotencyKey']
+              : crypto.randomUUID(),
           ...(attachmentIds?.length ? { attachmentIds } : {}),
         });
         return { taskId: result.taskId, idempotent: result.idempotent } as T;

@@ -83,6 +83,7 @@ import {
   generateNativeTitle,
   listNativeModels,
   listNativeSessions,
+  nativeFileRoots,
   setTitleModel,
   TitleModelRequiredError,
 } from '@/argus-api';
@@ -925,6 +926,24 @@ export function AppShell() {
     },
     [invalidateWorkspaceRestore, router, isMobile],
   );
+
+  // New chat must work from a broken/cold state: fall back
+  // from the selected session to the active cwd, then to the
+  // first approved file root, instead of stranding the user.
+  const startNewChat = useCallback(async () => {
+    const cwd = selectedSession?.cwd ?? newSessionCwd ?? activeCwd;
+    if (cwd) {
+      handleNewSession(`new-${Date.now()}`, cwd);
+      return;
+    }
+    try {
+      const roots = await nativeFileRoots();
+      const fallback = roots[0]?.path ?? roots[0]?.name;
+      if (fallback) handleNewSession(`new-${Date.now()}`, fallback);
+    } catch {
+      // No approved root is discoverable; the sidebar picker remains available.
+    }
+  }, [selectedSession?.cwd, newSessionCwd, activeCwd, handleNewSession]);
 
   // Global keyboard shortcuts (handles Esc, Ctrl+Alt+N etc.)
   useGlobalKeyboardShortcuts({
@@ -3285,6 +3304,7 @@ export function AppShell() {
                 onOpenFile={handleOpenLinkedFile}
                 onOpenSession={handleOpenSession}
                 onAskInNewChat={handleAskInNewChat}
+                onNewChat={() => void startNewChat()}
                 quoteSelectionEnabled={quoteSelectionEnabled}
                 initialPrompt={
                   pendingQuotePrompt?.sessionId === selectedSession?.id

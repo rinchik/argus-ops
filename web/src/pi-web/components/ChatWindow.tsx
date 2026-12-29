@@ -93,6 +93,8 @@ interface Props {
     sourceSessionId: string,
     sourceEntryId: string,
   ) => Promise<void>;
+  /** Recovery action for an unavailable (missing-file) session. */
+  onNewChat?: () => void;
   quoteSelectionEnabled?: boolean;
   initialPrompt?: string;
   onInitialPromptConsumed?: () => void;
@@ -281,6 +283,7 @@ export function ChatWindow({
   onOpenFile,
   onOpenSession,
   onAskInNewChat,
+  onNewChat,
   quoteSelectionEnabled = false,
   initialPrompt,
   onInitialPromptConsumed,
@@ -365,6 +368,7 @@ export function ChatWindow({
     sessionStats,
     slashCommands,
     slashCommandsLoading,
+    sessionUnavailable,
     queuedMessages,
     notices,
     extensionDialog,
@@ -1139,7 +1143,20 @@ export function ChatWindow({
   }
 
   if (error) {
-    return <div className="flex h-full items-center justify-center text-red-400">{error}</div>;
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center text-red-400">
+        <p>{error}</p>
+        {sessionUnavailable && onNewChat && (
+          <button
+            type="button"
+            onClick={onNewChat}
+            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500"
+          >
+            New chat
+          </button>
+        )}
+      </div>
+    );
   }
 
   return (

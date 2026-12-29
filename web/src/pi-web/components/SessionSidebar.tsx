@@ -25,7 +25,7 @@ import { useScrollbarVisibility } from '@/hooks/useScrollbarVisibility';
 import { DirectoryPicker } from './DirectoryPicker';
 import { FileExplorer, type FileExplorerHandle } from './FileExplorer';
 import { SessionSearch } from './SessionSearch';
-import { listNativeSessions, renameNativeSession } from '@/argus-api';
+import { listNativeSessions, nativeFileRoots, renameNativeSession } from '@/argus-api';
 
 // Fixed row height for the session list. SessionItem renders at exactly this
 // height, so the list can be windowed (only the visible slice is mounted).
@@ -1098,16 +1098,30 @@ export function SessionSidebar({
     [onSelectSession],
   );
 
-  const handleNewSession = useCallback(() => {
-    if (!selectedCwd) return;
-    // Generate a temporary UUID client-side — no backend call needed.
-    // Pi will be spawned lazily when the user sends the first message.
+  const handleNewSession = useCallback(async () => {
+    // New chat works even with no selected cwd: prefer the
+    // current project, then a recent project, then the first
+    // approved file root. Only the picker is a last resort.
+    let cwd = selectedCwd ?? null;
+    if (!cwd) cwd = getRecentProjects(allSessions)[0]?.root ?? null;
+    if (!cwd) {
+      try {
+        const roots = await nativeFileRoots();
+        cwd = roots[0]?.path ?? roots[0]?.name ?? null;
+      } catch {
+        cwd = null;
+      }
+    }
+    if (!cwd) {
+      setCustomPathOpen(true);
+      return;
+    }
     const tempId =
       typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID()
         : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
-    onNewSession?.(tempId, selectedCwd);
-  }, [selectedCwd, onNewSession]);
+    onNewSession?.(tempId, cwd);
+  }, [selectedCwd, allSessions, onNewSession]);
 
   const recentProjects = useMemo(() => getRecentProjects(allSessions), [allSessions]);
   const showProjectFilter = recentProjects.length > 8;
@@ -1231,8 +1245,8 @@ export function SessionSidebar({
           <ArgusTitle />
           <div style={{ display: 'flex', gap: 6 }}>
             <button
-              onClick={handleNewSession}
-              disabled={!selectedCwd}
+              onClick={() => void handleNewSession()}
+              aria-label="New chat"
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -1240,8 +1254,8 @@ export function SessionSidebar({
                 gap: 5,
                 background: 'var(--bg-hover)',
                 border: '1px solid var(--border)',
-                color: selectedCwd ? 'var(--text-muted)' : 'var(--text-dim)',
-                cursor: selectedCwd ? 'pointer' : 'not-allowed',
+                color: 'var(--text-muted)',
+                cursor: 'pointer',
                 height: 32,
                 paddingLeft: 10,
                 paddingRight: 12,
@@ -1252,20 +1266,14 @@ export function SessionSidebar({
                 flexShrink: 0,
                 transition: 'background 0.12s, color 0.12s, border-color 0.12s',
               }}
-              title={
-                selectedCwd
-                  ? t('sidebar.newSessionTitle', { path: selectedCwd })
-                  : t('sidebar.selectProject')
-              }
+              title={t('sidebar.newSessionTitle', { path: selectedCwd ?? 'project' })}
               onMouseEnter={(e) => {
-                if (!selectedCwd) return;
                 e.currentTarget.style.background = 'var(--bg-selected)';
                 e.currentTarget.style.color = 'var(--accent)';
                 e.currentTarget.style.borderColor = 'rgba(37,99,235,0.35)';
               }}
               onMouseLeave={(e) => {
                 e.currentTarget.style.background = 'var(--bg-hover)';
-                e.currentTarget.style.color = selectedCwd ? 'var(--text-muted)' : 'var(--text-dim)';
                 e.currentTarget.style.borderColor = 'var(--border)';
               }}
             >
