@@ -943,7 +943,10 @@ export class PiRpcProcess implements PiProcess {
         }
         writeEnabledModels(
           this.options.agentDir,
-          (patterns as string[]).slice(0, 200).map((p) => p.trim()).filter(Boolean),
+          (patterns as string[])
+            .slice(0, 200)
+            .map((p) => p.trim())
+            .filter(Boolean),
         );
         return {
           ok: true,

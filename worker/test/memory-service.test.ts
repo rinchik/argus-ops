@@ -63,6 +63,8 @@ describe('MemoryService (pi-memory markdown store)', () => {
     const long = 'x'.repeat(9000);
     service.update('daily/2026-12-29.md', long);
     expect(service.recall('daily/2026-12-29.md')?.text).toContain(long);
-    expect(service.list().find((r) => r.id === 'daily/2026-12-29.md')?.text.length).toBeLessThanOrEqual(4000);
+    expect(
+      service.list().find((r) => r.id === 'daily/2026-12-29.md')?.text.length,
+    ).toBeLessThanOrEqual(4000);
   });
 });

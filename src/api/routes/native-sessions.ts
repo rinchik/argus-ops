@@ -119,16 +119,30 @@ export function registerNativeSessionRoutes(
     }
     try {
       const matches = await options.engine.searchHistory(query);
-      const byNativeId = new Map(options.store.listNativeSessions({ limit: 1000 }).map((r) => [r.native_id, r]));
+      const byNativeId = new Map(
+        options.store.listNativeSessions({ limit: 1000 }).map((r) => [r.native_id, r]),
+      );
       const results = matches.flatMap((match) => {
         const row = byNativeId.get(match.sessionId);
         if (!row) return [];
-        return [{ ref: row.ref, sessionId: match.sessionId, entryId: match.entryId, role: match.role, snippet: match.snippet, ...(match.timestamp ? { timestamp: match.timestamp } : {}) }];
+        return [
+          {
+            ref: row.ref,
+            sessionId: match.sessionId,
+            entryId: match.entryId,
+            role: match.role,
+            snippet: match.snippet,
+            ...(match.timestamp ? { timestamp: match.timestamp } : {}),
+          },
+        ];
       });
       return { results };
     } catch (error) {
       return reply.code(502).send({
-        error: { code: 'search_failed', message: error instanceof Error ? error.message : 'search failed' },
+        error: {
+          code: 'search_failed',
+          message: error instanceof Error ? error.message : 'search failed',
+        },
       });
     }
   });

@@ -150,7 +150,9 @@ export function registerNativeResourceRoutes(
     if (!options.setEnabledModelsProvider) {
       return reply
         .code(503)
-        .send({ error: { code: 'sessions_unavailable', message: 'enabled-models needs the worker' } });
+        .send({
+          error: { code: 'sessions_unavailable', message: 'enabled-models needs the worker' },
+        });
     }
     try {
       const patterns = await options.setEnabledModelsProvider(parsed.data.patterns);
@@ -158,7 +160,10 @@ export function registerNativeResourceRoutes(
       return reply.send({ ok: true, patterns });
     } catch (error) {
       return reply.code(502).send({
-        error: { code: 'enabled_models_failed', message: error instanceof Error ? error.message : 'settings write failed' },
+        error: {
+          code: 'enabled_models_failed',
+          message: error instanceof Error ? error.message : 'settings write failed',
+        },
       });
     }
   });

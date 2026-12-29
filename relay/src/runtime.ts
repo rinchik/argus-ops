@@ -495,9 +495,7 @@ function toExecutionInput(
       handle: request['handle'],
       ...(request['op'] === 'file_create' ? { name: request['name'] as string } : {}),
       data: request['data'],
-      ...(typeof request['overwrite'] === 'boolean'
-        ? { overwrite: request['overwrite'] }
-        : {}),
+      ...(typeof request['overwrite'] === 'boolean' ? { overwrite: request['overwrite'] } : {}),
     };
   }
   if (
@@ -698,7 +696,8 @@ function toExecutionInput(
       ...(typeof request['maxMatches'] === 'number' ? { maxMatches: request['maxMatches'] } : {}),
     };
   }
-  if (request['op'] === 'session_command' &&
+  if (
+    request['op'] === 'session_command' &&
     typeof request['sessionId'] === 'string' &&
     typeof request['command'] === 'object' &&
     request['command'] !== null

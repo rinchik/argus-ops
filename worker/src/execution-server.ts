@@ -302,7 +302,10 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         // Worker-local settings write; no Pi process needed.
         // Empty patterns remove the key (all models enabled).
         try {
-          const patterns = request.patterns.slice(0, 200).map((p) => p.trim()).filter(Boolean);
+          const patterns = request.patterns
+            .slice(0, 200)
+            .map((p) => p.trim())
+            .filter(Boolean);
           writeEnabledModels(config.piAgentDir, patterns);
           journal.markDone(request.id, sha256Hex(raw));
           sendJson(res, 200, {
@@ -468,11 +471,9 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
               sizeBytes: result.sizeBytes,
             };
           } else if (request.op === 'file_write_bytes') {
-            config.fileService.writeBytes(
-              request.handle,
-              Buffer.from(request.data, 'base64'),
-              { overwrite: request.overwrite },
-            );
+            config.fileService.writeBytes(request.handle, Buffer.from(request.data, 'base64'), {
+              overwrite: request.overwrite,
+            });
             body = { ok: true };
           } else if (request.op === 'file_create') {
             const created = config.fileService.createIn(

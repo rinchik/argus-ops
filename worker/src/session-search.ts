@@ -40,7 +40,10 @@ export function searchSessionHistory(
 ): HistorySearchMatch[] {
   const needle = query.trim().toLowerCase();
   if (needle.length < 2) return [];
-  const maxMatches = Math.min(Math.max(options.maxMatches ?? MAX_SEARCH_MATCHES, 1), MAX_SEARCH_MATCHES);
+  const maxMatches = Math.min(
+    Math.max(options.maxMatches ?? MAX_SEARCH_MATCHES, 1),
+    MAX_SEARCH_MATCHES,
+  );
   const matches: HistorySearchMatch[] = [];
   let files = 0;
   for (const file of walkSessionFiles(sessionDir)) {
@@ -71,7 +74,10 @@ export function searchSessionHistory(
       const index = text.toLowerCase().indexOf(needle);
       if (index < 0) continue;
       const start = Math.max(0, index - 40);
-      const snippet = text.slice(start, index + needle.length + 60).replace(/\s+/g, ' ').trim();
+      const snippet = text
+        .slice(start, index + needle.length + 60)
+        .replace(/\s+/g, ' ')
+        .trim();
       matches.push({
         sessionId,
         entryId: parsed['id'],

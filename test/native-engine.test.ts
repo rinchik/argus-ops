@@ -67,8 +67,10 @@ describe('NativeEngine synthetic bridge (03.6)', () => {
       s as unknown as {
         db: { prepare: (sql: string) => { all: () => { id: string }[] } };
       }
-    )
-      .db.prepare("SELECT id FROM bridge_commands WHERE op = 'submit' ORDER BY created_at DESC LIMIT 1")
+    ).db
+      .prepare(
+        "SELECT id FROM bridge_commands WHERE op = 'submit' ORDER BY created_at DESC LIMIT 1",
+      )
       .all();
     expect(rows.length).toBe(1);
     // Reject as the relay would on a worker 502, reason preserved.

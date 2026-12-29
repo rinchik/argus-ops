@@ -186,6 +186,8 @@ EOF
 cat > docker/native.env <<EOF
 ARGUS_AUTH_MODE=legacy
 ARGUS_API_BIND=127.0.0.1
+# Isolated host port: the live app may hold 8090.
+ARGUS_API_HOST_PORT=8091
 ARGUS_API_ALLOWED_HOSTS=localhost,127.0.0.1
 ARGUS_PI_PROVIDER=fake-local
 ARGUS_PI_ALLOWED_MODELS=fake-1
@@ -217,6 +219,7 @@ grep -qx 'docker/native.env' .dockerignore || { echo '.dockerignore lacks docker
 
 export ARGUS_NATIVE_ENV_FILE="$STAGE/docker/native.env"
 export ARGUS_API_BIND=127.0.0.1
+export ARGUS_API_HOST_PORT=8091
 RENDERED=$(mktemp "${TMPDIR:-/tmp}/argus-native-smoke-config.XXXXXXXX")
 "${COMPOSE[@]}" config >"$RENDERED" || { echo 'native compose config failed' >&2; exit 1; }
 fail() { echo "native-smoke preflight: $1" >&2; exit 1; }

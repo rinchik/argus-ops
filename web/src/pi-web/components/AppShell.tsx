@@ -1312,9 +1312,7 @@ export function AppShell() {
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (error) {
-      setHistoryExportError(
-        error instanceof Error ? error.message : 'History export failed',
-      );
+      setHistoryExportError(error instanceof Error ? error.message : 'History export failed');
     }
   }, [selectedSession]);
 
@@ -3243,7 +3241,12 @@ export function AppShell() {
                   type="button"
                   onClick={() => setHistoryExportError(null)}
                   aria-label="Dismiss history error"
-                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    cursor: 'pointer',
+                    color: 'inherit',
+                  }}
                 >
                   ×
                 </button>

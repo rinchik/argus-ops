@@ -68,7 +68,9 @@ export function registerNativeStreamRoutes(
       'X-Accel-Buffering': 'no',
     });
     const write = (event: string, data: unknown, id?: number): void => {
-      raw.write(`event: ${event}\n${id !== undefined ? `id: ${id}\n` : ''}data: ${JSON.stringify(data)}\n\n`);
+      raw.write(
+        `event: ${event}\n${id !== undefined ? `id: ${id}\n` : ''}data: ${JSON.stringify(data)}\n\n`,
+      );
     };
     let closed = false;
     let settled = false;

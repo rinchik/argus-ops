@@ -178,11 +178,7 @@ export interface ApiServerOptions {
     ):
       | { handle: string; bytes: Buffer; sizeBytes: number }
       | Promise<{ handle: string; bytes: Buffer; sizeBytes: number }>;
-    writeBytes(
-      handle: string,
-      bytes: Buffer,
-      opts?: { overwrite?: boolean },
-    ): void | Promise<void>;
+    writeBytes(handle: string, bytes: Buffer, opts?: { overwrite?: boolean }): void | Promise<void>;
     create(
       parentHandle: string,
       name: string,

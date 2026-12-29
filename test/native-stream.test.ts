@@ -117,7 +117,13 @@ describe('native session stream (05.3)', () => {
       epoch: 1,
       ttlMs: 60_000,
     });
-    appendEvent(store, { runId: 'r1', cursor: 1, type: 'run.started', payloadJson: '{}', epoch: 1 });
+    appendEvent(store, {
+      runId: 'r1',
+      cursor: 1,
+      type: 'run.started',
+      payloadJson: '{}',
+      epoch: 1,
+    });
     appendEvent(store, { runId: 'r1', cursor: 2, type: 'run.done', payloadJson: '{}', epoch: 1 });
     await a.listen({ host: '127.0.0.1', port: 0 });
     const address = a.server.address();

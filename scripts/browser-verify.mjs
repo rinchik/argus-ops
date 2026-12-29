@@ -91,7 +91,8 @@ if (process.env.ARGUS_BROWSER_CHAT_EXPECTED && process.env.ARGUS_BROWSER_CHAT_PR
   const prompt = process.env.ARGUS_BROWSER_CHAT_PROMPT;
   const badHistory = [];
   page.on('response', (res) => {
-    if (res.url().includes('/history') && !res.ok()) badHistory.push(`${res.status()} ${res.url()}`);
+    if (res.url().includes('/history') && !res.ok())
+      badHistory.push(`${res.status()} ${res.url()}`);
   });
   const failedRequests = [];
   page.on('requestfailed', (req) => {
@@ -107,11 +108,17 @@ if (process.env.ARGUS_BROWSER_CHAT_EXPECTED && process.env.ARGUS_BROWSER_CHAT_PR
   // the Stop control to disappear first: until the previous
   // run settles (reconcile tick), Enter would steer/queue
   // instead of submitting a new task.
-  await page.getByRole('button', { name: 'Stop', exact: true }).first().waitFor({ state: 'hidden', timeout: 45_000 });
+  await page
+    .getByRole('button', { name: 'Stop', exact: true })
+    .first()
+    .waitFor({ state: 'hidden', timeout: 45_000 });
   await page.locator('.chat-input-textarea').fill(prompt);
   await page.locator('.chat-input-textarea').press('Enter');
   await page.getByText(expected, { exact: false }).first().waitFor({ timeout: 60_000 });
-  check('chat: second prompt accepted without an error notice', !/Run failed|worker rejected/i.test(await page.locator('#root').innerText()));
+  check(
+    'chat: second prompt accepted without an error notice',
+    !/Run failed|worker rejected/i.test(await page.locator('#root').innerText()),
+  );
   // Reload: full history must load from the native session file.
   // (load, not networkidle: the SSE stream stays open.)
   await page.reload({ waitUntil: 'load' });
@@ -119,7 +126,11 @@ if (process.env.ARGUS_BROWSER_CHAT_EXPECTED && process.env.ARGUS_BROWSER_CHAT_PR
   await page.getByText(expected, { exact: false }).first().waitFor({ timeout: 30_000 });
   check('chat: assistant reply persists in history after reload', true);
   check('chat: no failed history requests', badHistory.length === 0, badHistory.join(' | '));
-  check('chat: no failed /v1 requests during chat', failedRequests.length === 0, failedRequests.slice(0, 3).join(' | '));
+  check(
+    'chat: no failed /v1 requests during chat',
+    failedRequests.length === 0,
+    failedRequests.slice(0, 3).join(' | '),
+  );
 } else {
   console.log('SKIP chat workflow (set ARGUS_BROWSER_CHAT_EXPECTED/PROMPT for synthetic model)');
 }

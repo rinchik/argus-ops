@@ -253,11 +253,16 @@ export class NativeEngine implements PiEngine {
         // worker's stored reason; a missing session file is a
         // distinct outcome from a timeout or generic rejection.
         if (row.error?.includes('session not found')) {
-          throw new TaskError('session_not_found', `worker command ${op} rejected: session not found`);
+          throw new TaskError(
+            'session_not_found',
+            `worker command ${op} rejected: session not found`,
+          );
         }
         throw new TaskError(
           'command_rejected',
-          row.error ? `worker command ${op} was rejected: ${row.error}` : `worker command ${op} was rejected`,
+          row.error
+            ? `worker command ${op} was rejected: ${row.error}`
+            : `worker command ${op} was rejected`,
         );
       }
       await new Promise((resolve) => setTimeout(resolve, 100));
@@ -553,7 +558,9 @@ export class NativeEngine implements PiEngine {
   async fileWrite(handle: string, content: string): Promise<void> {
     await this.dispatchAndAwait('file_write', { handle, content });
   }
-  async fileReadBytes(handle: string): Promise<{ handle: string; bytes: Buffer; sizeBytes: number }> {
+  async fileReadBytes(
+    handle: string,
+  ): Promise<{ handle: string; bytes: Buffer; sizeBytes: number }> {
     const response = await this.dispatchAndAwait('file_read_bytes', { handle });
     return {
       handle: response['handle'] as string,
@@ -666,7 +673,9 @@ export class NativeEngine implements PiEngine {
           if (this.activeCommandId === commandId) this.activeCommandId = null;
           throw new TaskError(
             'run_rejected',
-            command.error ? `worker rejected the turn: ${command.error}` : 'worker rejected the turn',
+            command.error
+              ? `worker rejected the turn: ${command.error}`
+              : 'worker rejected the turn',
           );
         }
       }

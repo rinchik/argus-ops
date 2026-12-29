@@ -592,7 +592,9 @@ export async function resolveNativeHandle(path: string): Promise<FileHandle | nu
 export async function downloadNativeFile(handle: string, fileName: string): Promise<void> {
   const response = await fetch(`/v1/native-files/${encodeURIComponent(handle)}/download`);
   if (!response.ok) {
-    const detail = await response.json().catch(() => null) as { error?: { message?: string } } | null;
+    const detail = (await response.json().catch(() => null)) as {
+      error?: { message?: string };
+    } | null;
     throw new Error(detail?.error?.message ?? `download failed (${response.status})`);
   }
   const blob = await response.blob();
@@ -630,7 +632,11 @@ export async function uploadNativeFile(
       `/v1/native-files/${encodeURIComponent(parentHandle)}/upload`,
       {
         method: 'POST',
-        body: JSON.stringify({ name: file.name, data, ...(opts.overwrite ? { overwrite: true } : {}) }),
+        body: JSON.stringify({
+          name: file.name,
+          data,
+          ...(opts.overwrite ? { overwrite: true } : {}),
+        }),
       },
     );
   } catch (cause) {

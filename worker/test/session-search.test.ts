@@ -21,7 +21,10 @@ function seed(): void {
         id: 'e1',
         parentId: null,
         timestamp: '2026-12-29T10:00:00.000Z',
-        message: { role: 'user', content: [{ type: 'text', text: 'Fix the zebra migration please' }] },
+        message: {
+          role: 'user',
+          content: [{ type: 'text', text: 'Fix the zebra migration please' }],
+        },
       }),
       JSON.stringify({
         type: 'message',

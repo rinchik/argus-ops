@@ -32,11 +32,7 @@ export interface NativeFilesOptions {
     ):
       | { handle: string; bytes: Buffer; sizeBytes: number }
       | Promise<{ handle: string; bytes: Buffer; sizeBytes: number }>;
-    writeBytes(
-      handle: string,
-      bytes: Buffer,
-      opts?: { overwrite?: boolean },
-    ): void | Promise<void>;
+    writeBytes(handle: string, bytes: Buffer, opts?: { overwrite?: boolean }): void | Promise<void>;
     create(
       parentHandle: string,
       name: string,
@@ -107,12 +103,11 @@ export function registerNativeFileRoutes(app: FastifyInstance, options: NativeFi
         .send({ error: { code: 'invalid_body', message: 'name and base64 data are required' } });
     }
     try {
-      const created = await options.provider().create(
-        handle,
-        parsed.data.name,
-        Buffer.from(parsed.data.data, 'base64'),
-        { overwrite: parsed.data.overwrite },
-      );
+      const created = await options
+        .provider()
+        .create(handle, parsed.data.name, Buffer.from(parsed.data.data, 'base64'), {
+          overwrite: parsed.data.overwrite,
+        });
       return reply.send({ ok: true, ...created });
     } catch (error) {
       const message = messageOf(error);

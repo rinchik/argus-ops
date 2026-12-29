@@ -15,7 +15,9 @@ export function MemoryView() {
   const [records, setRecords] = useState<MemoryRecord[]>([]);
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState<{ id: string; text: string; fullText: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; text: string; fullText: string } | null>(
+    null,
+  );
 
   const load = useCallback(async (q: string) => {
     setError(null);
@@ -52,7 +54,9 @@ export function MemoryView() {
    *  (P.4d). */
   const openEditor = async (id: string) => {
     try {
-      const data = await argusFetch<{ record: MemoryRecord }>(`/v1/native-memory/${encodeURIComponent(id)}`);
+      const data = await argusFetch<{ record: MemoryRecord }>(
+        `/v1/native-memory/${encodeURIComponent(id)}`,
+      );
       // Append semantics: the draft starts empty; the full
       // record is shown read-only so nothing is duplicated.
       setEditing({ id: data.record.id, text: '', fullText: data.record.text });
