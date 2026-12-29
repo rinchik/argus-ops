@@ -375,7 +375,7 @@ function useScramble(target: string, running: boolean): string {
   return display;
 }
 
-function PiWebTitle() {
+function ArgusTitle() {
   const [showVersion, setShowVersion] = useState(false);
   const [scrambling, setScrambling] = useState(false);
   const [versions, setVersions] = useState<{ appVersion: string; piVersion: string | null } | null>(
@@ -388,7 +388,7 @@ function PiWebTitle() {
 
   const target = showVersion
     ? `${versions?.appVersion ?? '…'}p${versions?.piVersion ?? '…'}`
-    : 'Pi Web';
+    : 'Argus Ops';
   const display = useScramble(target, scrambling);
 
   const triggerScramble = useCallback((toVersion: boolean) => {
@@ -1228,7 +1228,7 @@ export function SessionSidebar({
             marginBottom: 10,
           }}
         >
-          <PiWebTitle />
+          <ArgusTitle />
           <div style={{ display: 'flex', gap: 6 }}>
             <button
               onClick={handleNewSession}
