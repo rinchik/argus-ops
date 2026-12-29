@@ -101,7 +101,14 @@ export function registerNativeStreamRoutes(
           if (query.after === undefined && Number(req.headers['last-event-id']) > cursor)
             cursor = Number(req.headers['last-event-id']);
         } else if (!pinned) {
-          const latest = options.store.latestSubmitRunForSession(session.native_id);
+          // An idle session must not replay its last finished run:
+          // history already shows it, and replaying deltas into a
+          // fresh streaming state was the refresh crash. Only
+          // attach the latest run while a task for this session is
+          // actually queued/running (refresh mid-turn).
+          const latest = options.store.activeNativeTask(ref)
+            ? options.store.latestSubmitRunForSession(session.native_id)
+            : null;
           if (latest && (!runId || (settled && latest !== runId))) {
             if (latest !== runId) {
               runId = latest;

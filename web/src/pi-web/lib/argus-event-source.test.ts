@@ -1,0 +1,140 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createArgusEventSource } from './argus-event-source';
+
+class FakeEventSource {
+  static instances: FakeEventSource[] = [];
+  listeners = new Map<string, ((event: MessageEvent<string>) => void)>();
+  readyState = 1;
+  url: string;
+  closed = false;
+  constructor(url: string) {
+    this.url = url;
+    FakeEventSource.instances.push(this);
+  }
+  onopen: (() => void) | null = null;
+  addEventListener(name: string, handler: (event: MessageEvent<string>) => void) {
+    this.listeners.set(name, handler);
+  }
+  fire(name: string, data?: unknown) {
+    if (name === 'event') {
+      this.listeners.get('event')?.({ data: JSON.stringify(data) } as MessageEvent<string>);
+    } else if (name === 'gap') {
+      this.listeners.get('gap')?.({} as MessageEvent<string>);
+    }
+  }
+  close() {
+    this.closed = true;
+  }
+}
+
+function makeSource(taskId?: string) {
+  FakeEventSource.instances = [];
+  const source = createArgusEventSource('ns_test', taskId);
+  const emitted: Record<string, unknown>[] = [];
+  source.onmessage = (event) => emitted.push(JSON.parse(event.data) as Record<string, unknown>);
+  const es = FakeEventSource.instances[0] as FakeEventSource;
+  return { source, emitted, es };
+}
+
+function frame(type: string, payload: Record<string, unknown> = {}) {
+  return { type, payload };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('argus-event-source', () => {
+  it('emits a snapshot on run.started and ordered thinking/text blocks', () => {
+    vi.stubGlobal('EventSource', FakeEventSource);
+    const { emitted, es } = makeSource('task-1');
+    es.fire('event', frame('run.started'));
+    es.fire('event', frame('run.thinking', { phase: 'start', contentIndex: 0 }));
+    es.fire(
+      'event',
+      frame('run.thinking', { phase: 'delta', contentIndex: 0, text: 'think' }),
+    );
+    es.fire(
+      'event',
+      frame('run.thinking', { phase: 'end', contentIndex: 0, text: 'think' }),
+    );
+    es.fire('event', frame('run.delta', { phase: 'start', contentIndex: 1 }));
+    es.fire('event', frame('run.delta', { phase: 'delta', contentIndex: 1, text: 'answer' }));
+    es.fire('event', frame('run.done'));
+    expect(emitted[0]).toEqual({ type: 'agent_start' });
+    expect(emitted[1]).toMatchObject({ type: 'message_start' });
+    const updates = emitted
+      .filter((e) => e.type === 'message_update')
+      .map((e) => (e['assistantMessageEvent'] as Record<string, unknown>)['type']);
+    expect(updates).toEqual([
+      'thinking_start',
+      'thinking_delta',
+      'thinking_end',
+      'text_start',
+      'text_delta',
+    ]);
+    const end = emitted.find((e) => e.type === 'message_end');
+    expect(end).toMatchObject({
+      message: {
+        content: [
+          { type: 'thinking', thinking: 'think' },
+          { type: 'text', text: 'answer' },
+        ],
+      },
+    });
+  });
+
+  it('synthesizes a start for an orphan delta and preserves a tool at index 1', () => {
+    vi.stubGlobal('EventSource', FakeEventSource);
+    const { emitted, es } = makeSource();
+    es.fire(
+      'event',
+      frame('run.thinking', { phase: 'delta', contentIndex: 0, text: 'live think' }),
+    );
+    es.fire(
+      'event',
+      frame('run.toolcall', {
+        phase: 'start',
+        contentIndex: 1,
+        toolCallId: 'tc-9',
+        toolName: 'bash',
+      }),
+    );
+    const updates = emitted
+      .filter((e) => e.type === 'message_update')
+      .map((e) => (e['assistantMessageEvent'] as Record<string, unknown>)['type']);
+    expect(updates).toEqual(['thinking_start', 'thinking_delta', 'toolcall_start']);
+  });
+
+  it('legacy delta without phase still streams at its contentIndex', () => {
+    vi.stubGlobal('EventSource', FakeEventSource);
+    const { emitted, es } = makeSource();
+    es.fire('event', frame('run.delta', { contentIndex: 1, text: 'second block' }));
+    const updates = emitted.filter((e) => e.type === 'message_update');
+    expect(updates[0]).toMatchObject({
+      assistantMessageEvent: { type: 'text_start', contentIndex: 1 },
+    });
+    expect(updates[1]).toMatchObject({
+      assistantMessageEvent: { type: 'text_delta', contentIndex: 1, delta: 'second block' },
+    });
+  });
+
+  it('gap resets partial blocks so the next delta starts fresh', () => {
+    vi.stubGlobal('EventSource', FakeEventSource);
+    const { emitted, es } = makeSource();
+    es.fire('event', frame('run.delta', { phase: 'delta', contentIndex: 0, text: 'old' }));
+    es.fire('gap');
+    emitted.length = 0;
+    es.fire('event', frame('run.delta', { phase: 'delta', contentIndex: 0, text: 'new' }));
+    const updates = emitted.filter((e) => e.type === 'message_update');
+    expect(updates[0]).toMatchObject({
+      assistantMessageEvent: { type: 'text_start', contentIndex: 0 },
+    });
+  });
+
+  it('pins the stream to the task in the URL', () => {
+    vi.stubGlobal('EventSource', FakeEventSource);
+    const { es } = makeSource('task-42');
+    expect(es.url).toContain('/v1/native-sessions/ns_test/stream?task=task-42');
+  });
+});

@@ -3,107 +3,179 @@
 // resolves the session's latest submit run as soon as one exists
 // and replays its bridge RunEvents. Translating into donor event
 // shapes happens in handleFrame below.
+//
+// Live blocks (thinking, text, tool calls) are tracked densely by
+// contentIndex so a delta that arrives without its *_start (replay,
+// cursor gap, older worker) still produces a valid block instead of
+// a sparse-array hole. Thinking is transient only: it is rendered
+// live and never accumulated into task output, durable Argus
+// events, logs, or exports.
 import type { AgentEventSourceLike } from './agent-event-connection.js';
 import type { AgentEventLike } from './agent-event-wire.js';
+
+type TrackedBlock =
+  | { type: 'text'; text: string }
+  | { type: 'thinking'; thinking: string }
+  | { type: 'toolCall'; toolCallId: string; toolName: string; input: Record<string, unknown> };
 
 export function createArgusEventSource(sessionRef: string, taskId?: string): AgentEventSourceLike {
   let source: EventSource | null = null;
   let messageHandler: ((event: MessageEvent<string>) => void) | null = null;
   let errorHandler: ((event: Event) => void) | null = null;
   let closed = false;
-  let accumulated = '';
   let started = false;
+  let blocks: TrackedBlock[] = [];
+  const seenStarts = new Set<string>();
 
   const emit = (event: AgentEventLike): void => {
     messageHandler?.({ data: JSON.stringify(event) } as MessageEvent<string>);
   };
 
+  const emitUpdate = (assistantMessageEvent: Record<string, unknown>): void => {
+    emit({ type: 'message_update', assistantMessageEvent });
+  };
+
+  const ensureStarted = (): void => {
+    if (started) return;
+    emit({ type: 'agent_start' });
+    emit({
+      type: 'message_start',
+      message: { role: 'assistant', content: [], model: '', provider: 'local' },
+    });
+    started = true;
+  };
+
+  const reset = (): void => {
+    started = false;
+    blocks = [];
+    seenStarts.clear();
+  };
+
+  // Fill gaps densely with an empty text placeholder so a later
+  // block at a higher index never leaves an undefined slot.
+  const ensureSlot = (index: number): TrackedBlock => {
+    while (blocks.length <= index) blocks.push({ type: 'text', text: '' });
+    const block = blocks[index] as TrackedBlock;
+    return block;
+  };
+
+  const contentIndexOf = (payload: Record<string, unknown>): number =>
+    typeof payload['contentIndex'] === 'number' && payload['contentIndex'] >= 0
+      ? payload['contentIndex']
+      : 0;
+
   const handleFrame = (frame: { type?: string; payload?: Record<string, unknown> }): void => {
     const payload = frame.payload ?? {};
     switch (frame.type) {
       case 'run.started':
-        emit({ type: 'agent_start' });
-        started = true;
+        ensureStarted();
         break;
       case 'run.delta': {
-        if (!started) {
-          emit({ type: 'agent_start' });
-          emit({
-            type: 'message_start',
-            message: { role: 'assistant', content: [], model: '', provider: 'local' },
-          });
-          started = true;
+        const index = contentIndexOf(payload);
+        const phase = typeof payload['phase'] === 'string' ? payload['phase'] : 'delta';
+        ensureStarted();
+        if (phase === 'start') {
+          seenStarts.add(`text:${index}`);
+          blocks[index] = { type: 'text', text: '' };
+          emitUpdate({ type: 'text_start', contentIndex: index });
+        } else if (phase === 'end') {
+          const text = typeof payload['text'] === 'string' ? payload['text'] : '';
+          const current = ensureSlot(index);
+          const finalText = text || (current.type === 'text' ? current.text : '');
+          blocks[index] = { type: 'text', text: finalText };
+          emitUpdate({ type: 'text_end', contentIndex: index, content: finalText });
+        } else {
+          const text = typeof payload['text'] === 'string' ? payload['text'] : '';
+          if (!text) break;
+          if (!seenStarts.has(`text:${index}`)) {
+            seenStarts.add(`text:${index}`);
+            blocks[index] = { type: 'text', text: '' };
+            emitUpdate({ type: 'text_start', contentIndex: index });
+          }
+          const current = ensureSlot(index);
+          blocks[index] = {
+            type: 'text',
+            text: (current.type === 'text' ? current.text : '') + text,
+          };
+          emitUpdate({ type: 'text_delta', contentIndex: index, delta: text });
         }
-        const text = typeof payload['text'] === 'string' ? payload['text'] : '';
-        if (!text) break;
-        if (!accumulated) {
-          emit({
-            type: 'message_update',
-            assistantMessageEvent: { type: 'text_start', contentIndex: 0 },
-          });
-        }
-        accumulated += text;
-        emit({
-          type: 'message_update',
-          assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: text },
-        });
         break;
       }
       case 'run.thinking': {
-        if (!started) {
-          emit({ type: 'agent_start' });
-          emit({
-            type: 'message_start',
-            message: { role: 'assistant', content: [], model: '', provider: 'local' },
-          });
-          started = true;
+        const index = contentIndexOf(payload);
+        const phase = typeof payload['phase'] === 'string' ? payload['phase'] : 'delta';
+        ensureStarted();
+        if (phase === 'start') {
+          seenStarts.add(`thinking:${index}`);
+          blocks[index] = { type: 'thinking', thinking: '' };
+          emitUpdate({ type: 'thinking_start', contentIndex: index });
+        } else if (phase === 'end') {
+          const text = typeof payload['text'] === 'string' ? payload['text'] : '';
+          const current = ensureSlot(index);
+          const finalText = text || (current.type === 'thinking' ? current.thinking : '');
+          blocks[index] = { type: 'thinking', thinking: finalText };
+          emitUpdate({ type: 'thinking_end', contentIndex: index, content: finalText });
+        } else {
+          const text = typeof payload['text'] === 'string' ? payload['text'] : '';
+          if (!text) break;
+          if (!seenStarts.has(`thinking:${index}`)) {
+            seenStarts.add(`thinking:${index}`);
+            blocks[index] = { type: 'thinking', thinking: '' };
+            emitUpdate({ type: 'thinking_start', contentIndex: index });
+          }
+          const current = ensureSlot(index);
+          blocks[index] = {
+            type: 'thinking',
+            thinking: (current.type === 'thinking' ? current.thinking : '') + text,
+          };
+          emitUpdate({ type: 'thinking_delta', contentIndex: index, delta: text });
         }
-        const text = typeof payload['text'] === 'string' ? payload['text'] : '';
-        if (!text) break;
-        emit({
-          type: 'message_update',
-          assistantMessageEvent: {
-            type: 'thinking_delta',
-            contentIndex: typeof payload['contentIndex'] === 'number' ? payload['contentIndex'] : 0,
-            delta: text,
-          },
-        });
         break;
       }
       case 'run.toolcall': {
-        const contentIndex =
-          typeof payload['contentIndex'] === 'number' ? payload['contentIndex'] : 0;
+        const index = contentIndexOf(payload);
+        ensureStarted();
         if (payload['phase'] === 'start') {
-          emit({
-            type: 'message_update',
-            assistantMessageEvent: {
-              type: 'toolcall_start',
-              contentIndex,
-              id: String(payload['toolCallId'] ?? ''),
-              toolName: String(payload['toolName'] ?? ''),
-            },
+          seenStarts.add(`toolCall:${index}`);
+          blocks[index] = {
+            type: 'toolCall',
+            toolCallId: String(payload['toolCallId'] ?? ''),
+            toolName: String(payload['toolName'] ?? ''),
+            input: {},
+          };
+          emitUpdate({
+            type: 'toolcall_start',
+            contentIndex: index,
+            id: String(payload['toolCallId'] ?? ''),
+            toolName: String(payload['toolName'] ?? ''),
           });
         } else if (payload['phase'] === 'delta') {
-          emit({
-            type: 'message_update',
-            assistantMessageEvent: {
-              type: 'toolcall_delta',
-              contentIndex,
-              delta: String(payload['delta'] ?? ''),
-            },
+          emitUpdate({
+            type: 'toolcall_delta',
+            contentIndex: index,
+            id: String(payload['toolCallId'] ?? ''),
+            toolName: String(payload['toolName'] ?? ''),
+            delta: String(payload['delta'] ?? ''),
           });
         } else if (payload['phase'] === 'end') {
-          emit({
-            type: 'message_update',
-            assistantMessageEvent: {
-              type: 'toolcall_end',
-              contentIndex,
-              toolCall: {
-                type: 'toolCall',
-                id: String(payload['toolCallId'] ?? ''),
-                name: String(payload['toolName'] ?? ''),
-                arguments: payload['args'] ?? {},
-              },
+          const args =
+            typeof payload['args'] === 'object' && payload['args'] !== null
+              ? (payload['args'] as Record<string, unknown>)
+              : {};
+          blocks[index] = {
+            type: 'toolCall',
+            toolCallId: String(payload['toolCallId'] ?? ''),
+            toolName: String(payload['toolName'] ?? ''),
+            input: args,
+          };
+          emitUpdate({
+            type: 'toolcall_end',
+            contentIndex: index,
+            toolCall: {
+              type: 'toolCall',
+              id: String(payload['toolCallId'] ?? ''),
+              name: String(payload['toolName'] ?? ''),
+              arguments: args,
             },
           });
         }
@@ -139,23 +211,39 @@ export function createArgusEventSource(sessionRef: string, taskId?: string): Age
         }
         break;
       }
-      case 'run.done':
-        if (started && accumulated) {
-          emit({
-            type: 'message_end',
-            message: {
-              role: 'assistant',
-              content: [{ type: 'text', text: accumulated }],
-              model: '',
-              provider: 'local',
-            },
-          });
+      case 'run.done': {
+        if (started) {
+          const content = blocks.filter(
+            (block) =>
+              !(block.type === 'text' && block.text === '') &&
+              !(block.type === 'thinking' && block.thinking === ''),
+          );
+          if (content.length > 0) {
+            emit({
+              type: 'message_end',
+              message: {
+                role: 'assistant',
+                content: content.map((block) =>
+                  block.type === 'toolCall'
+                    ? {
+                        type: 'toolCall',
+                        toolCallId: block.toolCallId,
+                        toolName: block.toolName,
+                        input: block.input,
+                      }
+                    : block,
+                ),
+                model: '',
+                provider: 'local',
+              },
+            });
+          }
         }
         emit({ type: 'agent_end' });
         emit({ type: 'agent_settled' });
-        accumulated = '';
-        started = false;
+        reset();
         break;
+      }
       case 'run.error':
         emit({
           type: 'prompt_error',
@@ -163,8 +251,7 @@ export function createArgusEventSource(sessionRef: string, taskId?: string): Age
         });
         emit({ type: 'agent_end' });
         emit({ type: 'agent_settled' });
-        accumulated = '';
-        started = false;
+        reset();
         break;
       default:
         break;
@@ -188,10 +275,7 @@ export function createArgusEventSource(sessionRef: string, taskId?: string): Age
     // pruned window): drop the partial accumulation so the next
     // delta starts a fresh message instead of corrupting the
     // previous one; settle reconciles from native history.
-    source.addEventListener('gap', () => {
-      accumulated = '';
-      started = false;
-    });
+    source.addEventListener('gap', reset);
     source.addEventListener('error', () => errorHandler?.(new Event('error')));
   };
   connect();

@@ -107,8 +107,62 @@ describe('native session stream (05.3)', () => {
     expect(text).toContain('"type":"done"');
   });
 
+  it('does not replay a finished run on an idle unpinned stream', async () => {
+    const a = await makeApp();
+    enqueueCommand(store, {
+      id: 'cmd-idle',
+      runId: 'r-idle',
+      op: 'submit',
+      payloadJson: JSON.stringify({ sessionId: 'native-1' }),
+      epoch: 1,
+      ttlMs: 60_000,
+    });
+    appendEvent(store, {
+      runId: 'r-idle',
+      cursor: 1,
+      type: 'run.delta',
+      payloadJson: JSON.stringify({ phase: 'delta', text: 'finished reply' }),
+      epoch: 1,
+    });
+    await a.listen({ host: '127.0.0.1', port: 0 });
+    const address = a.server.address();
+    if (!address || typeof address === 'string') throw new Error('no address');
+    const res = await fetch(
+      `http://127.0.0.1:${address.port}/v1/native-sessions/${refForNativeId('native-1')}/stream`,
+      { signal: AbortSignal.timeout(700) },
+    ).catch(() => null);
+    expect(res?.status).toBe(200);
+    const reader = res?.body?.getReader();
+    if (!reader) return;
+    const decoder = new TextDecoder();
+    let text = '';
+    try {
+      for (let i = 0; i < 3; i++) {
+        const { done, value } = await reader.read();
+        if (done || !value) break;
+        text += decoder.decode(value, { stream: true });
+      }
+    } catch {
+      // Abort on timeout is expected; snapshot may already be read.
+    }
+    expect(text).not.toContain('finished reply');
+  });
+
   it('transitions to a newer run after the current run settles', async () => {
     const a = await makeApp();
+    // Unpinned streams only attach while a task is active.
+    const conversation = store.createConversation({
+      source: 'web',
+      channelId: `native:${refForNativeId('native-1')}`,
+      guildId: null,
+    });
+    const task = store.createTask({
+      conversationId: conversation.id,
+      source: 'web',
+      prompt: 'second turn',
+      piSessionId: 'native-1',
+    });
+    store.transitionTask(task.id, 'running');
     enqueueCommand(store, {
       id: 'cmd-r1',
       runId: 'r1',

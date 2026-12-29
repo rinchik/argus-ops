@@ -791,7 +791,11 @@ export const RunStartedEventSchema = z.object({
 export const RunDeltaEventSchema = z.object({
   ...baseEvent,
   type: z.literal('run.delta'),
-  text: z.string().min(1).max(LIMITS.maxPromptChars),
+  // `start` carries no text; `end` carries the full block (possibly
+  // empty); only `delta` requires non-empty incremental text.
+  text: z.string().max(LIMITS.maxPromptChars).optional(),
+  phase: z.enum(['start', 'delta', 'end']).optional(),
+  contentIndex: z.number().int().min(0).optional(),
 });
 
 export const RunToolEventSchema = z.object({
@@ -811,7 +815,8 @@ export const RunToolEventSchema = z.object({
 export const RunThinkingEventSchema = z.object({
   ...baseEvent,
   type: z.literal('run.thinking'),
-  text: z.string().min(1).max(LIMITS.maxPromptChars),
+  text: z.string().max(LIMITS.maxPromptChars).optional(),
+  phase: z.enum(['start', 'delta', 'end']).optional(),
   contentIndex: z.number().int().min(0).optional(),
 });
 

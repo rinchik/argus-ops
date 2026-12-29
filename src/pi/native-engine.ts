@@ -699,8 +699,16 @@ export class NativeEngine implements PiEngine {
           throw new TaskError('run_error', 'run failed on the worker');
         }
         if (event.type === 'run.delta') {
-          const text = (JSON.parse(event.payload_json) as { text?: string }).text ?? '';
-          this.accumulatedText += text;
+          const parsed = JSON.parse(event.payload_json) as {
+            text?: string;
+            phase?: string;
+          };
+          // Only incremental deltas accumulate; `end` repeats the
+          // full block and `start` carries no text.
+          if (parsed.phase === undefined || parsed.phase === 'delta') {
+            this.accumulatedText += parsed.text ?? '';
+          }
+          if (parsed.phase !== undefined && parsed.phase !== 'delta') continue;
         }
         if (event.type === 'run.approval_requested') {
           this.requestApproval(event);
