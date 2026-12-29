@@ -39,18 +39,22 @@ check(
   catalog.defaultProvider === 'ollama' && typeof catalog.defaultModel === 'string',
   `${catalog.defaultProvider}/${catalog.defaultModel}`,
 );
-check(
-  'models: no synthetic local provider',
-  !catalog.models?.some((m) => m.provider === 'local'),
-);
+check('models: no synthetic local provider', !catalog.models?.some((m) => m.provider === 'local'));
 
 // Health versions are real, not 0.0.0.
 const health = await page.evaluate(async () => (await fetch('/v1/health')).json());
-check('health: real versions', health.appVersion !== '0.0.0' && health.piVersion === '1.12.0', JSON.stringify(health));
+check(
+  'health: real versions',
+  health.appVersion !== '0.0.0' && health.piVersion === '1.12.0',
+  JSON.stringify(health),
+);
 
 // Inventory includes configured packages.
-const inventory = await page.evaluate(async () => (await fetch('/v1/native-resources/inventory')).json());
-const configured = inventory.resources?.filter((r) => r.provenance === 'settings.json packages') ?? [];
+const inventory = await page.evaluate(async () =>
+  (await fetch('/v1/native-resources/inventory')).json(),
+);
+const configured =
+  inventory.resources?.filter((r) => r.provenance === 'settings.json packages') ?? [];
 check('inventory: 6 configured packages', configured.length === 6, `got ${configured.length}`);
 
 // File roots carry canonical display paths.
@@ -62,8 +66,14 @@ check(
 );
 
 // Session list renders (existing native sessions).
-const sessions = await page.evaluate(async () => (await fetch('/v1/native-sessions?limit=5')).json());
-check('sessions: native discovery returns rows', (sessions.items?.length ?? 0) > 0, `got ${sessions.items?.length}`);
+const sessions = await page.evaluate(async () =>
+  (await fetch('/v1/native-sessions?limit=5')).json(),
+);
+check(
+  'sessions: native discovery returns rows',
+  (sessions.items?.length ?? 0) > 0,
+  `got ${sessions.items?.length}`,
+);
 
 // UI shows session rows.
 await page.waitForTimeout(1000);

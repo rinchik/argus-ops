@@ -46,6 +46,13 @@ export default tseslint.config(
     },
   },
   {
+    // Standalone verification scripts run inside their own
+    // container images; they are not part of the TS project.
+    files: ['scripts/**/*.mjs'],
+    extends: [tseslint.configs.disableTypeChecked],
+    rules: { 'no-console': 'off' },
+  },
+  {
     // The worker package is type-checked by its own gate
     // (verify:runner); its node_modules are not installed at the
     // repo root, so type-aware rules cannot resolve its imports.
