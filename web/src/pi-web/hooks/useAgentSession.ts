@@ -817,7 +817,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
             }
             return agentState;
           } catch (e) {
-            console.error('Failed to load agent state:', e);
+            // A fetch that fails after the user switched sessions
+            // is a stale load, not an error worth surfacing.
+            if (sessionIdRef.current === sid) console.error('Failed to load agent state:', e);
             return null;
           }
         } catch (e) {
