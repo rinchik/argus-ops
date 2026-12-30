@@ -1,6 +1,6 @@
 # Chat reliability recovery backlog
 
-**Active assignment for local Muse Glimmer · R.6–R.10.** Start at R.6. Follow [AGENTS.md](../../../../../AGENTS.md) and the [current incident diagnosis](../plans/CHAT_RELIABILITY_RECOVERY_MASTER_PLAN.md). Preserve working R.1–R.5 changes and reuse verified evidence. Do not restart the original backlog or move to other parity work.
+**Historical R.1–R.10 checklist.** Current work starts with [R.11–R.15](PI_CLI_PARITY_RECOVERY.md). Use the earlier deployment procedure and regression cases below as references. See [prior implementation evidence](../progress/phases/PHASE_R_IMPLEMENTATION.md) for reported results.
 
 ## R.6 — Stop the crash and restore reliable startup first
 

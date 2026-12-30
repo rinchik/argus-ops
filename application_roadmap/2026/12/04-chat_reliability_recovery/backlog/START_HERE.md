@@ -1,9 +1,9 @@
-# Start here — reopened chat recovery
+# Start here · Chat reliability recovery
 
-Local Muse Glimmer owns the next implementation pass. Start at **R.6** in [the backlog](CHAT_RELIABILITY_RECOVERY_BACKLOG.md) and continue through R.10. Follow [AGENTS.md](../../../../../AGENTS.md). The [implementation prompt](GLIMMER_PROMPT.md) contains the assignment. Use the [current incident diagnosis](../plans/CHAT_RELIABILITY_RECOVERY_MASTER_PLAN.md) above the historical sections and the [progress index](../progress/phases/README.md).
+**Local Muse Glimmer · next task R.11.** Follow [AGENTS.md](../../../../../AGENTS.md) and the [implementation prompt](GLIMMER_PROMPT.md). The owner still sees thinking reduced to one line and hidden once the answer arrives.
 
-1. Reproduce and fix the refresh crash, stale redirect and mistaken missing-session state.
-2. Verify task-scoped Stop, live thinking and safe local-file handling. Extend rendered tests as each fix lands.
-3. Deploy through the existing native Compose project. Prove the owner workflow in the browser. Leave the app running and do not push.
+1. Read the [current source review and reproductions](../plans/CHAT_RELIABILITY_RECOVERY_MASTER_PLAN.md) down to the historical baseline.
+2. Execute [R.11–R.15](PI_CLI_PARITY_RECOVERY.md) in order. Restore visible thinking first, then verify every round, history, the other product controls and the deployed workflow. Keep going across phases.
+3. Update [progress](../progress/phases/README.md) with evidence and resume at the first unchecked item after a context reset.
 
-The previous R.1–R.5 handoff is partial evidence. Reuse working changes. Resume at the first unchecked R.6–R.10 item after a context reset. Older ordering and completion instructions are superseded.
+R.1–R.10 are historical. Reuse their fixes and deployment procedure. Earlier checkboxes and handoff claims do not determine current acceptance. Leave the app running and do not push.

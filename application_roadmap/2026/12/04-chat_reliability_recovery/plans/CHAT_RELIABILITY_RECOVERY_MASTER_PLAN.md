@@ -1,8 +1,42 @@
 # Argus Ops chat reliability recovery
 
-**Reopened after deployment.** Runtime baseline `c5c0d42`. Start with [R.6–R.10](../backlog/CHAT_RELIABILITY_RECOVERY_BACKLOG.md). The [R.1–R.5 handoff](../progress/phases/PHASE_R_IMPLEMENTATION.md) records partial coverage. Its completion claim is superseded by the owner's refresh crash, redirect loop, missing live thinking, failed Stop and local-file security error.
+**Active · R.11–R.15 · planned against `8140494`.** [Start here](../backlog/START_HERE.md) and use the [implementation checklist](../backlog/PI_CLI_PARITY_RECOVERY.md). The [R.1–R.10 handoff](../progress/phases/PHASE_R_IMPLEMENTATION.md) records earlier work. Keep the crash, Stop, model, session and file-link fixes. The owner still sees a single line of thinking that disappears at completion.
 
-## Current incident and source findings
+## What the owner should see
+
+Open a chat, send once and read the conversation in order. When Pi supplies displayable thinking, it wraps over multiple lines above the corresponding answer or tool. It stays readable without a click when the answer arrives, when the next turn starts and when revisiting saved content. A person who chooses to hide it can reveal it again. The same interactions should work on a narrow screen, during a long turn and after reload.
+
+Use the installed Pi CLI as the reference for behavior and the existing Pi Web components for presentation. Source review of installed `@earendil-works/pi-coding-agent` 1.12.0 found the following defaults. Actual profile overrides were not inspected.
+
+- `dist/core/settings-defaults.js` sets `hideThinkingBlock` to false. In `dist/modes/interactive/components/assistant-message.js`, visible thinking is multiline, visually distinct Markdown in content order. Consecutive thinking is grouped, individual groups toggle and hidden groups respect the configured label. Partial content and termination notices can coexist.
+- `dist/modes/interactive/interactive-mode.js` uses that renderer during generation, completion and history. `dist/core/keybindings.js` separates thinking visibility (Ctrl+T), tool expansion (Ctrl+O) and model effort. Offer accessible browser equivalents that avoid browser-reserved keys. Verify actual Pi behavior on synthetic data in Compose. Never launch a competing CLI on the owner's profile.
+
+## Reproduced in isolated checks
+
+Five temporary Vitest observations ran via `./scripts/verify.sh` in the staged web package. The first three rendered ChatWindow and MessageView with controlled session state. They checked DOM text, without a real browser layout, live provider or profile. The other two exercised the actual event adapter and history projection with synthetic input. These checks reproduced defects. Glimmer must commit regression tests for the corrected behavior.
+
+| Existing browser setting | Live two-line block | After answer settles | After opening Process details |
+| ------------------------ | ------------------- | -------------------- | ----------------------------- |
+| Unset                    | First line only     | Neither line         | First line only               |
+| Explicitly expanded      | Both lines          | Neither line         | Both lines                    |
+| Explicitly collapsed     | First line only     | Neither line         | First line only               |
+
+1. Under `web/src/pi-web/`, `lib/thinking-expansion-preference.ts` treats an absent key as collapsed. `components/MessageView.tsx` and `lib/message-display.ts` produce a clipped first-line preview. Independently, `components/ChatWindow.tsx` splits the final answer and mounts the preceding content inside `ProcessDetailsGroup` with `defaultExpanded={!finalAnswerMessage}`. Even explicitly expanded thinking becomes hidden. Changing one default leaves the other failure intact. The test supplied the full answer in both states, so delivery speed cannot explain this transition.
+2. Two assistant rounds in one run reused indices 0 and 1 around a tool. The only `message_end` from `lib/argus-event-source.ts` contained the second thinking block and final text. The earlier thinking and tool call were missing from that snapshot. Check the separate tool events and saved transcript independently. The adapter scopes its block array and start tracking to an entire run.
+3. Given Pi-style `arguments` and a message-level tool result ID, `argus-api.ts:historyToSessionData` produced empty input and used the result entry ID for the call. `worker/src/session-history.ts` also omits message-level correlation and termination fields. Reproduce from native JSONL through the UI before choosing the fix.
+
+## Other findings to verify during implementation
+
+- **Delivery timing.** The reported 182 curl frames establish receipt. They cannot identify where batching began or whether anything was painted. Compare model output, `egress/src/gateway.ts`, Pi RPC, `worker/src/pi-rpc.ts`, `relay/src/runtime.ts`, `src/api/routes/native-stream.ts`, browser events and paints. Measure first, intermediate and last observations using counts and elapsed times only. Inspect relay pumping during submit, payload limits and merged cursor advancement across paged durable and expiring transient events. Attribute delay only to an observed boundary.
+- **Lifecycle.** Inspect `lib/agent-event-connection.ts` when a warm unpinned connection gains a task. Compare the adapter's terminal events with `hooks/useAgentSession.ts` pending state and `src/pi/native-engine.ts` task output. Check settlement before the periodic poll, run changes, gaps and late frames. Verify model capability lookup when different providers share an ID.
+- **History and privacy.** Check active leaf selection, older pages and image-only messages. `fetchSessionEntryThinking` searches a recent page and combines text and thinking for an entry. Resolve precisely the requested block. Trace the `AppShell.tsx` history export through serialization and test exclusion of thinking. Keep displayable Pi content in the private view only. No new reasoning store or raw content in Argus results, audit, logs, telemetry, browser storage, exports or evidence.
+- **Acceptance quality.** `scripts/recovery-browser-verify.mjs` can pass with Stop skipped, matches a second token occurrence, and never checks multiline thinking. Page text length and composer readiness can both pass with a broken transcript. Follow R.15 for observable outcomes. Earlier claims of complete parity or provider-only delay remain unverified.
+
+## Historical baseline · R.6–R.10
+
+The following diagnosis describes the earlier build at `c5c0d42`. The sections below are historical reference. Follow the active checklist above for current work.
+
+### Earlier incident and source findings
 
 The failing production asset was `index-DC9PAn7P.js`. Two different session conditions matter. The original orphan returned missing history. The newly reported crash link returned **valid history with repeated thinking and tool-call blocks** and an active task during diagnosis. Preserve both records. The specific task the owner tried to stop subsequently reached `cancelled` via a bodyless API request. Do not retry it. Use the owner-supplied crash link privately for read-only validation. Recreate all failures with synthetic data.
 
