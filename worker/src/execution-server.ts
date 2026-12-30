@@ -760,12 +760,26 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         return;
       }
       if (request.op === 'archive_session') {
-        // Never rename the file Pi currently has loaded: that
-        // races ongoing writes. The control plane also rejects
-        // sessions with a queued/running task.
+        // Never rename the file Pi currently has loaded while
+        // a turn could write to it. The control plane already
+        // rejects sessions with a queued/running task, so when
+        // idle, unload first by loading a fresh session, then
+        // archive the now-unloaded file.
         if (pi.getActiveSessionId?.() === request.sessionId) {
-          sendJson(res, 409, { error: 'session is active' });
-          return;
+          if (!pi.newSession) {
+            sendJson(res, 409, { error: 'session is active' });
+            return;
+          }
+          try {
+            await pi.newSession();
+          } catch {
+            sendJson(res, 409, { error: 'session is active' });
+            return;
+          }
+          if (pi.getActiveSessionId?.() === request.sessionId) {
+            sendJson(res, 409, { error: 'session is active' });
+            return;
+          }
         }
         // Scoped archive (rename to a non-.jsonl name): the
         // file is preserved and restorable, discovery no
