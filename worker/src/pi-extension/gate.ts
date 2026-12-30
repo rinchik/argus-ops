@@ -468,6 +468,27 @@ function isAutoAllowedSegment(
     return tokens.slice(1).every((token) => pathTokenOk(token, allowedRoots));
   }
   if (head === 'python3') return isAutoAllowedSkillScript(tokens, allowedRoots, cwd);
+  if (head === 'getent') {
+    // `getent hosts <name>` only: a local DNS lookup.
+    return tokens.length === 3 && tokens[1] === 'hosts' && !tokens[2]!.includes('/');
+  }
+  if (head === 'ping') {
+    // Bounded probe: -c 1..5 and -W 1..10 only, one host.
+    const rest = tokens.slice(1);
+    if (rest.length < 1 || rest.length > 5) return false;
+    const host = rest.at(-1)!;
+    if (host.startsWith('-') || host.includes('/') || host.includes(':')) return false;
+    const flags = rest.slice(0, -1);
+    for (let i = 0; i < flags.length; i += 1) {
+      const token = flags[i]!;
+      const attached = /^-(c|W)(\d+)$/.exec(token);
+      const value = attached ? Number(attached[2]) : token === '-c' || token === '-W' ? Number(flags[i + 1]) : NaN;
+      if (!attached && token !== '-c' && token !== '-W') return false;
+      if (!attached) i += 1;
+      if (!Number.isInteger(value) || value < 1 || value > (token[1] === 'c' ? 5 : 10)) return false;
+    }
+    return true;
+  }
   return false;
 }
 

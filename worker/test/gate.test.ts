@@ -442,3 +442,17 @@ describe('read-only Bash diagnostics (R.16)', () => {
     ).toBe('allow');
   });
 });
+
+describe('getent and ping diagnostics (R.16)', () => {
+  it('auto-allows bounded getent/ping probes only', () => {
+    const gate = new ToolGate(fakeGrants([]), {
+      allowedRoots: ['/Volumes/Projects/workspace', '/var/lib/argus/home/pi-agent', '/pi-profile/git'],
+    });
+    for (const command of ['getent hosts pihole.home.arpa', 'ping -c1 -W2 192.168.0.130', 'ping -c 3 -W 5 example.invalid']) {
+      expect(gate.evaluate({ toolCallId: 'x', name: 'bash', args: { command } }).verdict).toBe('allow');
+    }
+    for (const command of ['getent passwd root', 'ping -c99 host', 'ping -f host', 'ping host -c1 extra']) {
+      expect(gate.evaluate({ toolCallId: 'x', name: 'bash', args: { command } }).verdict).toBe('deny');
+    }
+  });
+});

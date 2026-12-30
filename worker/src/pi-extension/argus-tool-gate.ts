@@ -53,10 +53,26 @@ export default function argusToolGate(pi: {
       if (!response.ok) return { block: true, reason: 'tool gate denied' };
       const decision = (await response.json()) as { allow?: unknown; reason?: unknown };
       if (decision.allow === true) return undefined;
-      return {
-        block: true,
-        reason: typeof decision.reason === 'string' ? decision.reason : 'tool gate denied',
-      };
+      // Give the model an actionable reason, not an opaque
+      // code: approval-required calls say so, and credential
+      // denials name the class of block without leaking paths.
+      const reason =
+        typeof decision.reason === 'string' ? decision.reason : 'tool gate denied';
+      if (reason === 'grant-invalid') {
+        return {
+          block: true,
+          reason:
+            'This command requires operator approval and was not approved. Do not retry the same command; use a reviewed read-only form or report the approval need.',
+        };
+      }
+      if (reason === 'credential-path') {
+        return {
+          block: true,
+          reason:
+            'Blocked: this command references a credential file, out-of-scope path, or secret. Do not probe for credentials; use the reviewed skill/script, which reads its own configuration privately.',
+        };
+      }
+      return { block: true, reason };
     } catch {
       return { block: true, reason: 'tool gate unavailable' };
     }
