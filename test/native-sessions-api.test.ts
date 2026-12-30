@@ -77,11 +77,14 @@ describe('native sessions API (05.1)', () => {
         url: `/v1/native-sessions/${body.ref}/resume`,
       });
       expect(resume.statusCode).toBe(200);
-      const busy = await app.inject({
+      // Resume is idempotent while no turn is active; the
+      // busy guard is a live queued/running task, not the
+      // sticky flag (R.20).
+      const again = await app.inject({
         method: 'POST',
         url: `/v1/native-sessions/${body.ref}/resume`,
       });
-      expect(busy.statusCode).toBe(409);
+      expect(again.statusCode).toBe(200);
 
       const missing = await app.inject({ method: 'GET', url: '/v1/native-sessions/ns_nope' });
       expect(missing.statusCode).toBe(404);

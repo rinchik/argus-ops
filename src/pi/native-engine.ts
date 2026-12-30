@@ -42,6 +42,8 @@ export interface NativeModelCatalogEntry {
   readonly contextWindow?: number;
   readonly maxTokens?: number;
   readonly input?: readonly string[];
+  readonly thinkingLevels?: readonly string[];
+  readonly thinkingLevelMap?: Readonly<Record<string, string | null>>;
   readonly available?: boolean;
 }
 
@@ -338,6 +340,12 @@ export class NativeEngine implements PiEngine {
           ...(typeof m['maxTokens'] === 'number' ? { maxTokens: m['maxTokens'] } : {}),
           ...(Array.isArray(m['input'])
             ? { input: m['input'].filter((v): v is string => typeof v === 'string') }
+            : {}),
+          ...(Array.isArray(m['thinkingLevels'])
+            ? { thinkingLevels: m['thinkingLevels'].filter((v): v is string => typeof v === 'string') }
+            : {}),
+          ...(m['thinkingLevelMap'] && typeof m['thinkingLevelMap'] === 'object' && !Array.isArray(m['thinkingLevelMap'])
+            ? { thinkingLevelMap: m['thinkingLevelMap'] as Record<string, string | null> }
             : {}),
           available: m['available'] !== false,
         }));
