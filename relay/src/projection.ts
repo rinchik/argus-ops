@@ -14,6 +14,8 @@ export interface ProjectedEvent {
 
 const LIVE_TYPES = new Set([
   'run.started',
+  'run.message_start',
+  'run.message_end',
   'run.delta',
   'run.thinking',
   'run.tool',

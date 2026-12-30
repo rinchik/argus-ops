@@ -25,6 +25,19 @@ describe('runner protocol (03.1)', () => {
     expect(parseEvent(asJson(validDoneEvent))).toMatchObject({ type: 'run.done' });
   });
 
+  it('accepts message round-boundary events and rejects payloads on them', () => {
+    const { digest: _digest, ...base } = validDoneEvent;
+    expect(parseEvent(asJson({ ...base, type: 'run.message_start' }))).toMatchObject({
+      type: 'run.message_start',
+    });
+    expect(parseEvent(asJson({ ...base, type: 'run.message_end' }))).toMatchObject({
+      type: 'run.message_end',
+    });
+    expect(() => parseEvent(asJson({ ...base, type: 'run.message_end', text: 'leak' }))).toThrow(
+      /validation/,
+    );
+  });
+
   it('rejects malformed JSON, unknown ops, and unknown fields', () => {
     expect(() => parseRequest('{not json')).toThrow(/not valid JSON/);
     expect(() => parseRequest(asJson({ ...validRegisterRequest, op: 'explode' }))).toThrow(

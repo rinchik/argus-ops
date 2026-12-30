@@ -126,6 +126,66 @@ describe('argus-event-source', () => {
     });
   });
 
+  it('preserves two assistant rounds reusing indices 0/1 around a tool', () => {
+    vi.stubGlobal('EventSource', FakeEventSource);
+    const { emitted, es } = makeSource('task-2');
+    es.fire('event', frame('run.started'));
+    // Round 1: thinking at 0, tool call at 1.
+    es.fire('event', frame('run.message_start'));
+    es.fire('event', frame('run.thinking', { phase: 'start', contentIndex: 0 }));
+    es.fire('event', frame('run.thinking', { phase: 'delta', contentIndex: 0, text: 'round-one think' }));
+    es.fire('event', frame('run.thinking', { phase: 'end', contentIndex: 0, text: 'round-one think' }));
+    es.fire('event', frame('run.toolcall', { phase: 'start', contentIndex: 1, toolCallId: 'tc-1', toolName: 'bash' }));
+    es.fire('event', frame('run.toolcall', { phase: 'end', contentIndex: 1, toolCallId: 'tc-1', toolName: 'bash', args: { command: 'ls' } }));
+    es.fire('event', frame('run.message_end'));
+    // Tool result is matched by call id, not by position.
+    es.fire('event', frame('run.tool', { toolCallId: 'tc-1', name: 'bash', status: 'completed', result: { content: [{ type: 'text', text: 'ok' }] } }));
+    // Round 2 reuses indices 0 and 1.
+    es.fire('event', frame('run.message_start'));
+    es.fire('event', frame('run.thinking', { phase: 'delta', contentIndex: 0, text: 'round-two think' }));
+    es.fire('event', frame('run.delta', { phase: 'delta', contentIndex: 1, text: 'final answer' }));
+    es.fire('event', frame('run.done'));
+
+    const ends = emitted.filter((e) => e.type === 'message_end');
+    expect(ends).toHaveLength(2);
+    expect(ends[0]).toMatchObject({
+      message: {
+        content: [
+          { type: 'thinking', thinking: 'round-one think' },
+          { type: 'toolCall', toolCallId: 'tc-1', toolName: 'bash', input: { command: 'ls' } },
+        ],
+      },
+    });
+    expect(ends[1]).toMatchObject({
+      message: {
+        content: [
+          { type: 'thinking', thinking: 'round-two think' },
+          { type: 'text', text: 'final answer' },
+        ],
+      },
+    });
+    expect(emitted.filter((e) => e.type === 'agent_start')).toHaveLength(1);
+    expect(emitted.filter((e) => e.type === 'message_start')).toHaveLength(2);
+    expect(emitted.find((e) => e.type === 'tool_execution_end')).toMatchObject({
+      toolCallId: 'tc-1',
+      isError: false,
+    });
+  });
+
+  it('flips parallel tool results by call id regardless of order', () => {
+    vi.stubGlobal('EventSource', FakeEventSource);
+    const { emitted, es } = makeSource();
+    es.fire('event', frame('run.toolcall', { phase: 'end', contentIndex: 0, toolCallId: 'a', toolName: 'read', args: {} }));
+    es.fire('event', frame('run.toolcall', { phase: 'end', contentIndex: 1, toolCallId: 'b', toolName: 'bash', args: {} }));
+    es.fire('event', frame('run.tool', { toolCallId: 'b', name: 'bash', status: 'failed', result: {} }));
+    es.fire('event', frame('run.tool', { toolCallId: 'a', name: 'read', status: 'completed', result: {} }));
+    const results = emitted.filter((e) => e.type === 'tool_execution_end');
+    expect(results).toEqual([
+      expect.objectContaining({ toolCallId: 'b', isError: true }),
+      expect.objectContaining({ toolCallId: 'a', isError: false }),
+    ]);
+  });
+
   it('pins the stream to the task in the URL', () => {
     vi.stubGlobal('EventSource', FakeEventSource);
     const { es } = makeSource('task-42');

@@ -32,6 +32,8 @@ const ALLOWED_KEYS: Record<string, ReadonlySet<string>> = {
   'run.delta': new Set([...BASE_EVENT_KEYS, 'type', 'text']),
   'run.tool': new Set([...BASE_EVENT_KEYS, 'type', 'toolCallId', 'name', 'status']),
   'run.done': new Set([...BASE_EVENT_KEYS, 'type', 'digest']),
+  'run.message_start': new Set([...BASE_EVENT_KEYS, 'type']),
+  'run.message_end': new Set([...BASE_EVENT_KEYS, 'type']),
   'run.error': new Set([...BASE_EVENT_KEYS, 'type', 'code', 'message']),
   session_history: new Set([...BASE_REQUEST_KEYS, 'op', 'sessionId', 'limit', 'before']),
   generate_title: new Set([...BASE_REQUEST_KEYS, 'op', 'sessionId', 'modelId']),
@@ -39,7 +41,7 @@ const ALLOWED_KEYS: Record<string, ReadonlySet<string>> = {
 // Response keys share operation names with requests plus response fields.
 const RESPONSE_EXTRA: Record<string, string[]> = {
   register: ['accepted', 'workerId'],
-  discover: ['sessions'],
+  discover: ['sessions', 'archivedIds'],
   submit: ['runId', 'sessionId'],
   abort: ['runId', 'aborted'],
   events: ['runId', 'events', 'nextCursor'],

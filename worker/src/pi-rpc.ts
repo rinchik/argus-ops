@@ -1218,7 +1218,14 @@ export class PiRpcProcess implements PiProcess {
     const ame = value.assistantMessageEvent;
     const indexField =
       typeof ame?.contentIndex === 'number' ? { contentIndex: ame.contentIndex } : {};
-    if (value.type === 'message_update' && ame?.type === 'thinking_start') {
+    if (value.type === 'message_start') {
+      // Round boundary: Pi restarts content indices at zero for
+      // each assistant message, so the browser must flush the
+      // previous round before deltas reuse its indices.
+      this.emit({ type: 'run.message_start' }, runId);
+    } else if (value.type === 'message_end') {
+      this.emit({ type: 'run.message_end' }, runId);
+    } else if (value.type === 'message_update' && ame?.type === 'thinking_start') {
       // Thinking is a live stream for the browser only: it is
       // emitted as run.thinking, never as run.delta/task output.
       this.emit({ type: 'run.thinking', phase: 'start', ...indexField }, runId);

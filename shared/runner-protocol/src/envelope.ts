@@ -848,6 +848,19 @@ export const RunExtensionUiEventSchema = z.object({
   request: z.record(z.string(), z.unknown()),
 });
 
+/** Assistant-message round boundaries (live only, no content
+ *  payload). Pi restarts contentIndex at zero per round; these
+ *  let the browser flush each round before indices are reused. */
+export const RunMessageStartEventSchema = z.object({
+  ...baseEvent,
+  type: z.literal('run.message_start'),
+});
+
+export const RunMessageEndEventSchema = z.object({
+  ...baseEvent,
+  type: z.literal('run.message_end'),
+});
+
 export const RunDoneEventSchema = z.object({
   ...baseEvent,
   type: z.literal('run.done'),
@@ -869,6 +882,8 @@ export const RunEventSchema = z.discriminatedUnion('type', [
   RunToolcallEventSchema,
   RunToolUpdateEventSchema,
   RunExtensionUiEventSchema,
+  RunMessageStartEventSchema,
+  RunMessageEndEventSchema,
   RunDoneEventSchema,
   RunErrorEventSchema,
 ]);

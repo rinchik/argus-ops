@@ -23,7 +23,14 @@ export function createArgusEventSource(sessionRef: string, taskId?: string): Age
   let messageHandler: ((event: MessageEvent<string>) => void) | null = null;
   let errorHandler: ((event: Event) => void) | null = null;
   let closed = false;
-  let started = false;
+  // agentStarted is per run; messageStarted/blocks are per
+  // assistant message. Pi restarts contentIndex at zero for
+  // every round (separated by tool execution), so block state
+  // must flush on run.message_end instead of spanning the run
+  // — otherwise round two overwrites round one at the same
+  // indices and the first thinking/tool call is lost.
+  let agentStarted = false;
+  let messageStarted = false;
   let blocks: TrackedBlock[] = [];
   const seenStarts = new Set<string>();
 
@@ -36,17 +43,56 @@ export function createArgusEventSource(sessionRef: string, taskId?: string): Age
   };
 
   const ensureStarted = (): void => {
-    if (started) return;
+    if (agentStarted) return;
     emit({ type: 'agent_start' });
+    agentStarted = true;
+  };
+
+  const ensureMessageStarted = (): void => {
+    ensureStarted();
+    if (messageStarted) return;
     emit({
       type: 'message_start',
       message: { role: 'assistant', content: [], model: '', provider: 'local' },
     });
-    started = true;
+    messageStarted = true;
+  };
+
+  const flushMessage = (): void => {
+    if (!messageStarted) return;
+    const content = blocks.filter(
+      (block) =>
+        !(block.type === 'text' && block.text === '') &&
+        !(block.type === 'thinking' && block.thinking === ''),
+    );
+    if (content.length > 0) {
+      emit({
+        type: 'message_end',
+        message: {
+          role: 'assistant',
+          content: content.map((block) =>
+            block.type === 'toolCall'
+              ? {
+                  type: 'toolCall',
+                  toolCallId: block.toolCallId,
+                  toolName: block.toolName,
+                  input: block.input,
+                }
+              : block,
+          ),
+          model: '',
+          provider: 'local',
+        },
+      });
+    }
+    blocks = [];
+    seenStarts.clear();
+    messageStarted = false;
   };
 
   const reset = (): void => {
-    started = false;
+    agentStarted = false;
+    messageStarted = false;
     blocks = [];
     seenStarts.clear();
   };
@@ -73,7 +119,7 @@ export function createArgusEventSource(sessionRef: string, taskId?: string): Age
       case 'run.delta': {
         const index = contentIndexOf(payload);
         const phase = typeof payload['phase'] === 'string' ? payload['phase'] : 'delta';
-        ensureStarted();
+        ensureMessageStarted();
         if (phase === 'start') {
           seenStarts.add(`text:${index}`);
           blocks[index] = { type: 'text', text: '' };
@@ -104,7 +150,7 @@ export function createArgusEventSource(sessionRef: string, taskId?: string): Age
       case 'run.thinking': {
         const index = contentIndexOf(payload);
         const phase = typeof payload['phase'] === 'string' ? payload['phase'] : 'delta';
-        ensureStarted();
+        ensureMessageStarted();
         if (phase === 'start') {
           seenStarts.add(`thinking:${index}`);
           blocks[index] = { type: 'thinking', thinking: '' };
@@ -134,7 +180,7 @@ export function createArgusEventSource(sessionRef: string, taskId?: string): Age
       }
       case 'run.toolcall': {
         const index = contentIndexOf(payload);
-        ensureStarted();
+        ensureMessageStarted();
         if (payload['phase'] === 'start') {
           seenStarts.add(`toolCall:${index}`);
           blocks[index] = {
@@ -211,39 +257,20 @@ export function createArgusEventSource(sessionRef: string, taskId?: string): Age
         }
         break;
       }
-      case 'run.done': {
-        if (started) {
-          const content = blocks.filter(
-            (block) =>
-              !(block.type === 'text' && block.text === '') &&
-              !(block.type === 'thinking' && block.thinking === ''),
-          );
-          if (content.length > 0) {
-            emit({
-              type: 'message_end',
-              message: {
-                role: 'assistant',
-                content: content.map((block) =>
-                  block.type === 'toolCall'
-                    ? {
-                        type: 'toolCall',
-                        toolCallId: block.toolCallId,
-                        toolName: block.toolName,
-                        input: block.input,
-                      }
-                    : block,
-                ),
-                model: '',
-                provider: 'local',
-              },
-            });
-          }
-        }
+      case 'run.message_start':
+        ensureMessageStarted();
+        break;
+      case 'run.message_end':
+        flushMessage();
+        break;
+      case 'run.done':
+        // Flush a final round that had no message_end (e.g. an
+        // older worker), then settle the run.
+        flushMessage();
         emit({ type: 'agent_end' });
         emit({ type: 'agent_settled' });
         reset();
         break;
-      }
       case 'run.error':
         emit({
           type: 'prompt_error',
