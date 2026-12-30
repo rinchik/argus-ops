@@ -1429,7 +1429,7 @@ function isSubagentToolDetails(value: unknown): value is SubagentToolDetails {
   return details.kind === 'pi-web-subagent' && typeof details.sessionId === 'string';
 }
 
-function ToolCallBlock({
+export function ToolCallBlock({
   block,
   result,
   duration,
@@ -1592,6 +1592,36 @@ function ToolCallBlock({
         )}
       </div>
 
+      {/* ── Bash stdout inline by default (R.16): short preview
+          always visible; full args stay in expanded details. ── */}
+      {block.toolName === 'bash' && result && resultText && !resultIsEmpty && (
+        <pre
+          data-testid="bash-result-preview"
+          style={{
+            margin: 0,
+            padding: '6px 10px',
+            color: isError ? '#f87171' : 'var(--text)',
+            fontFamily: 'var(--font-mono)',
+            fontSize: 'calc(12px + var(--chat-font-size-offset, 0px))',
+            lineHeight: 1.5,
+            overflow: 'auto',
+            maxHeight: 240,
+            background: 'var(--bg-subtle)',
+            borderTop: isError
+              ? '1px solid rgba(248,113,113,0.25)'
+              : '1px solid rgba(34,197,94,0.2)',
+            whiteSpace: 'pre-wrap',
+            wordBreak: 'break-all',
+          }}
+        >
+          {resultText.split('\n').slice(0, 20).join('\n').slice(0, 1200)}
+        </pre>
+      )}
+      {block.toolName === 'bash' && !result && !isStreamingInput && (
+        <div style={{ padding: '4px 10px', color: 'var(--text-dim)', fontSize: 11 }}>
+          running…
+        </div>
+      )}
       {/* ── Expanded: input args (only when no richer view exists) ── */}
       {expanded && (isStreamingInput || !isEditTool) && !patchFiles && (
         <pre
