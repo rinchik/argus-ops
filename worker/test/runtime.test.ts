@@ -266,13 +266,17 @@ describe('prepareRuntimeAgentDir (04.9e7a)', () => {
     prepareRuntimeAgentDir(profile, runtime);
     expect(existsSync(join(runtime, 'npm', 'node_modules', 'pi-memory', 'index.js'))).toBe(true);
     expect(existsSync(join(runtime, 'git', 'github.com', 'owner', 'pkg', 'SKILL.md'))).toBe(true);
-    // Git checkouts are copy-once: a later refresh must not
-    // clobber the runtime copy (large, offline-fetchable).
+    // Git checkouts refresh like other trees: a later
+    // refresh must replace (not keep) the runtime copy so
+    // upstream updates and removals are seen.
     writeFileSync(join(runtime, 'git', 'github.com', 'owner', 'pkg', 'SKILL.md'), 'runtime');
     prepareRuntimeAgentDir(profile, runtime);
     expect(
       readFileSync(join(runtime, 'git', 'github.com', 'owner', 'pkg', 'SKILL.md'), 'utf8'),
-    ).toBe('runtime');
+    ).toBe('skill');
+    rmSync(join(profile, 'git', 'github.com', 'owner', 'pkg'), { recursive: true });
+    prepareRuntimeAgentDir(profile, runtime);
+    expect(existsSync(join(runtime, 'git', 'github.com', 'owner', 'pkg', 'SKILL.md'))).toBe(false);
   });
 
   it('refresh removes stale resources and config absent from the profile (09.1a1)', async () => {

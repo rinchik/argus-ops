@@ -93,9 +93,17 @@ function underRoot(path: string, root: string): boolean {
   return path === root || path.startsWith(root + '/');
 }
 
+export function isSecretEnvBasename(basename: string | undefined): boolean {
+  if (!basename) return false;
+  if (basename === '.env') return true;
+  // .env.sample/.env.example/.env.template carry no values.
+  return /^\.env\.(?!sample$|example$|template$)/.test(basename);
+}
+
 function isDeniedCanonical(path: string): boolean {
   if (ALLOWED_EXACT_PATHS.includes(path)) return false;
   const basename = path.split('/').filter(Boolean).at(-1);
+  if (isSecretEnvBasename(basename)) return true;
   if (basename && SENSITIVE_BASENAMES.has(basename)) return true;
   if (DENIED_ROOTS.some((root) => underRoot(path, root))) return true;
   if (path === '/run/docker.sock' || path === '/var/run/docker.sock') return true;
@@ -216,6 +224,195 @@ function touchesCredentialPath(call: ToolCall, allowedRoots?: readonly string[])
   return false;
 }
 
+/** Reviewed read-only subcommands of the installed Pi-hole
+ *  skill script (its READ_ONLY set). Mutating subcommands
+ *  still require an exact approval grant. */
+const PIHOLE_READ_ONLY = new Set([
+  'auth-test',
+  'status',
+  'version',
+  'blocking',
+  'summary',
+  'stats',
+  'queries',
+  'history',
+  'clients',
+  'domains',
+  'groups',
+  'lists',
+  'config',
+  'local-records',
+  'logs',
+  'messages',
+  'search',
+  'info',
+  'endpoints',
+]);
+const SSH_DIAG_READ_ONLY = new Set([
+  'uptime',
+  'whoami',
+  'uname',
+  'disk',
+  'memory',
+  'services',
+  'service-status',
+  'ftl-version',
+  'ftl-check',
+  'config-file',
+  'gravity-info',
+  'ftl-log',
+  'dnsmasq-log',
+  'webserver-log',
+  'journal-ftl',
+  'listening',
+  'dns-test-local',
+]);
+
+const BASH_NO_PATH_DIAGNOSTICS = new Set([
+  'whoami',
+  'id',
+  'pwd',
+  'hostname',
+  'uname',
+  'date',
+  'uptime',
+  'nproc',
+  'free',
+  'df',
+  'ps',
+]);
+const BASH_FILE_INSPECTION = new Set([
+  'ls',
+  'cat',
+  'head',
+  'tail',
+  'wc',
+  'grep',
+  'find',
+  'stat',
+  'file',
+  'du',
+]);
+const SHELL_METACHAR = /[;|&<>()$`\\"'\n\r{}*?~#]/;
+
+/** A single, simple Bash command with no shell composition.
+ *  Used only to decide auto-allow; credential checks run on
+ *  every token first (except a skill script's private
+ *  --env-file argument, consumed by the script itself). */
+function tokenizeSimpleBash(command: string): string[] | null {
+  if (!command || command.length > 2000) return null;
+  const tokens = command.trim().split(/\s+/);
+  if (tokens.length === 0 || tokens.length > 40) return null;
+  for (const token of tokens) {
+    if (SHELL_METACHAR.test(token) || token.split(/[\\/]/).includes('..')) return null;
+  }
+  return tokens;
+}
+
+function isDeniedPathExcludingEnv(token: string): boolean {
+  const canonical = canonicalizePath(token);
+  if (DENIED_ROOTS.some((root) => underRoot(canonical, root))) return true;
+  if (canonical === '/run/docker.sock' || canonical === '/var/run/docker.sock') return true;
+  const basename = canonical.split('/').filter(Boolean).at(-1);
+  if (basename && SENSITIVE_BASENAMES.has(basename)) return true;
+  try {
+    const real = canonicalizePath(realpathSync(token));
+    if (DENIED_ROOTS.some((root) => underRoot(real, root))) return true;
+  } catch {
+    // Non-existent paths are judged lexically only.
+  }
+  return false;
+}
+
+function pathTokenOk(token: string, allowedRoots: readonly string[] | undefined): boolean {
+  if (token.startsWith('-')) {
+    const eq = token.indexOf('=');
+    if (eq === -1) return true;
+    const value = token.slice(eq + 1);
+    return !value || pathTokenOk(value, allowedRoots);
+  }
+  if (isDeniedPath(token)) return false;
+  if (allowedRoots && isOutOfScopeToken(token, allowedRoots)) return false;
+  return true;
+}
+
+function isAutoAllowedBash(call: ToolCall, allowedRoots?: readonly string[]): boolean {
+  if (typeof call.args !== 'object' || call.args === null) return false;
+  const command = (call.args as Record<string, unknown>)['command'];
+  if (typeof command !== 'string') return false;
+  const tokens = tokenizeSimpleBash(command);
+  if (!tokens) return false;
+  const head = tokens[0]!;
+  if (head === 'env' || head === 'printenv') return false;
+  if (BASH_NO_PATH_DIAGNOSTICS.has(head)) {
+    return tokens.slice(1).every((token) => token.startsWith('-') || !token.includes('/'));
+  }
+  if (BASH_FILE_INSPECTION.has(head)) {
+    return tokens.slice(1).every((token) => pathTokenOk(token, allowedRoots));
+  }
+  if (head === 'python3') return isAutoAllowedSkillScript(tokens, allowedRoots);
+  return false;
+}
+
+/** Reviewed skill scripts under an allowed skill root, read-only
+ *  subcommands only. The script reads its own .env privately
+ *  (cwd ./.env or an explicit --env-file inside allowed roots);
+ *  the model never sees the values. */
+function isAutoAllowedSkillScript(tokens: string[], allowedRoots?: readonly string[]): boolean {
+  if (!allowedRoots || allowedRoots.length === 0) return false;
+  const script = tokens[1];
+  if (!script || !script.startsWith('/') || !script.endsWith('.py')) return false;
+  if (!script.split('/').includes('skills')) return false;
+  if (isDeniedPath(script)) return false;
+  if (!allowedRoots.some((root) => underRoot(canonicalizePath(script), root))) return false;
+  const rest = tokens.slice(2);
+  for (let i = 0; i < rest.length; i += 1) {
+    const token = rest[i]!;
+    if (token === '--yes' || token === '--confirm' || token === '--base-url') return false;
+    if (token === '--env-file') {
+      const value = rest[i + 1];
+      if (!value || !value.startsWith('/')) return false;
+      // The .env basename denial protects model reads; a
+      // script's private --env-file is consumed by the
+      // script only, so check every other denied root here.
+      if (isDeniedPathExcludingEnv(value)) return false;
+      if (!allowedRoots.some((root) => underRoot(canonicalizePath(value), root))) return false;
+      // Only a .env file may be passed privately; anything else
+      // was already checked above, but keep the contract tight.
+      if (!isSecretEnvBasename(value.split('/').filter(Boolean).at(-1))) return false;
+      i += 1;
+      continue;
+    }
+    if (token.startsWith('-')) {
+      if (token.includes('=')) {
+        const value = token.slice(token.indexOf('=') + 1);
+        if (value.startsWith('/')) {
+          if (isDeniedPath(value)) return false;
+          if (!allowedRoots.some((root) => underRoot(canonicalizePath(value), root))) return false;
+        }
+      }
+      continue;
+    }
+    if (isDeniedPath(token)) return false;
+    if (allowedRoots && isOutOfScopeToken(token, allowedRoots)) return false;
+  }
+  const basename = script.split('/').filter(Boolean).at(-1);
+  const subcommand = rest.find((token) => !token.startsWith('-'));
+  if (basename === 'pihole.py') {
+    if (!subcommand || !PIHOLE_READ_ONLY.has(subcommand)) return false;
+    if (subcommand === 'export' && rest.includes('--output')) return false;
+    return true;
+  }
+  if (basename === 'ssh_diag.py') {
+    if (!subcommand || !SSH_DIAG_READ_ONLY.has(subcommand)) return false;
+    const hostIndex = rest.indexOf('--host');
+    if (hostIndex !== -1 && !/^[A-Za-z0-9_.-]+@[A-Za-z0-9_.-]+$/.test(rest[hostIndex + 1] ?? ''))
+      return false;
+    return true;
+  }
+  return false;
+}
+
 export const SAFE_READ_TOOLS = new Set(['read', 'grep', 'find', 'ls', 'ssh-diagnostic']);
 
 /** Existing pi-memory extension hooks (09.3). These write
@@ -256,6 +453,14 @@ export class ToolGate {
   ) {}
 
   evaluate(call: ToolCall, runId?: string, epoch?: number): GateDecision {
+    // Reviewed read-only Bash diagnostics and skill-script
+    // reads auto-allow without a grant wait; the classifier
+    // itself rejects credential, out-of-scope and mutating
+    // forms, so a .env passed only as a script's private
+    // --env-file never reaches the model.
+    if (call.name === 'bash' && isAutoAllowedBash(call, this.options.allowedRoots)) {
+      return { verdict: 'allow', reason: 'safe-read' };
+    }
     if (touchesCredentialPath(call, this.options.allowedRoots)) {
       return { verdict: 'deny', reason: 'credential-path' };
     }

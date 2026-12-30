@@ -67,9 +67,8 @@ describe('execution-point gate (04.6)', () => {
       'deny',
     );
     expect(
-      gate.evaluate({ toolCallId: '6', name: 'bash', args: { command: 'id' }, nested: true })
-        .verdict,
-    ).toBe('deny');
+      gate.evaluate({ toolCallId: '6', name: 'bash', args: { command: 'id' }, nested: true }),
+    ).toEqual({ verdict: 'allow', reason: 'safe-read' });
   });
 
   it('digest is key-order independent', () => {
@@ -297,5 +296,121 @@ describe('ssh-diagnostic remote command scoping', () => {
         args: { alias: 'synthetic-host', probe: 'command', command: 'cat ~/.ssh/id_rsa' },
       }).verdict,
     ).toBe('deny');
+  });
+});
+
+describe('read-only Bash diagnostics (R.16)', () => {
+  const ROOTS = [
+    '/Volumes/Projects/workspace',
+    '/var/lib/argus/home/pi-agent',
+    '/pi-profile/git',
+  ];
+  const scoped = () => new ToolGate(fakeGrants([]), { allowedRoots: ROOTS });
+
+  it('auto-allows whoami and other simple read-only diagnostics', () => {
+    const gate = scoped();
+    for (const command of [
+      'whoami',
+      'id',
+      'pwd',
+      'hostname',
+      'uname -a',
+      'date',
+      'uptime',
+      'df -h',
+      'free -h',
+      'ls -la /Volumes/Projects/workspace',
+      'cat /Volumes/Projects/workspace/README.md',
+      'grep -r pattern /Volumes/Projects/workspace/argus-ops/README.md',
+    ]) {
+      expect(gate.evaluate({ toolCallId: 'x', name: 'bash', args: { command } })).toEqual({
+        verdict: 'allow',
+        reason: 'safe-read',
+      });
+    }
+  });
+
+  it('does not auto-allow composed, mutating or out-of-scope Bash', () => {
+    const gate = scoped();
+    for (const command of [
+      'whoami; rm -rf /',
+      'whoami && id',
+      'whoami | cat',
+      'cat /etc/passwd',
+      'ls /run/certs',
+      'rm -rf /Volumes/Projects/workspace/x',
+      'curl https://example.invalid',
+      'python3 -c print(1)',
+      'env',
+      'cat /Volumes/Projects/workspace/.env',
+      'cat ../.env',
+    ]) {
+      expect(gate.evaluate({ toolCallId: 'x', name: 'bash', args: { command } }).verdict).toBe(
+        'deny',
+      );
+    }
+  });
+
+  it('allows reviewed Pi-hole skill reads, including private --env-file, not mutations', () => {
+    const gate = scoped();
+    const script =
+      '/var/lib/argus/home/pi-agent/git/forgejo.home.arpa/rinchik/homelab-skills/skills/pihole/scripts/pihole.py';
+    expect(
+      gate.evaluate({
+        toolCallId: 'x',
+        name: 'bash',
+        args: { command: `python3 ${script} queries --length 100` },
+      }),
+    ).toEqual({ verdict: 'allow', reason: 'safe-read' });
+    expect(
+      gate.evaluate({
+        toolCallId: 'x',
+        name: 'bash',
+        args: {
+          command: `python3 ${script} queries --length 100 --env-file /Volumes/Projects/workspace/.env`,
+        },
+      }),
+    ).toEqual({ verdict: 'allow', reason: 'safe-read' });
+    for (const command of [
+      `python3 ${script} blocking-set disable --yes --confirm ok`,
+      `python3 ${script} gravity`,
+      `python3 ${script} queries --env-file /run/certs/x`,
+      `python3 ${script} queries --base-url https://example.invalid`,
+      `python3 /tmp/pihole.py queries`,
+      `python3 /var/lib/argus/home/pi-agent/skills/other/scripts/tool.py queries`,
+    ]) {
+      expect(gate.evaluate({ toolCallId: 'x', name: 'bash', args: { command } }).verdict).toBe(
+        'deny',
+      );
+    }
+  });
+
+  it('denies direct model reads of .env but allows samples and skill files', () => {
+    const gate = scoped();
+    expect(
+      gate.evaluate({
+        toolCallId: 'x',
+        name: 'read',
+        args: { path: '/Volumes/Projects/workspace/.env' },
+      }),
+    ).toEqual({ verdict: 'deny', reason: 'credential-path' });
+    expect(
+      gate.evaluate({
+        toolCallId: 'x',
+        name: 'read',
+        args: {
+          path: '/var/lib/argus/home/pi-agent/git/forgejo.home.arpa/rinchik/homelab-skills/skills/pihole/SKILL.md',
+        },
+      }),
+    ).toEqual({ verdict: 'allow', reason: 'safe-read' });
+    expect(
+      gate.evaluate({
+        toolCallId: 'x',
+        name: 'read',
+        args: {
+          path: '/var/lib/argus/home/pi-agent/git/forgejo.home.arpa/rinchik/homelab-skills/skills/pihole/.env.sample',
+        },
+      }).verdict,
+    ).toBe('allow');
   });
 });

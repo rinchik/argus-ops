@@ -66,15 +66,15 @@ export function prepareRuntimeAgentDir(
     rmSync(target, { recursive: true, force: true });
     if (existsSync(source)) cpSync(source, target, { recursive: true, force: true });
   }
-  // Git package checkouts (skills from git: packages) are
-  // large and the container has no egress to fetch them, so
-  // copy once when the runtime dir lacks them; the host CLI
-  // remains authoritative for package updates (09.1b).
+  // Git package checkouts (skills from git: packages): refresh
+  // like every other resource tree so Pi sees upstream updates
+  // and removals instead of a stale copy-once snapshot. The
+  // host CLI remains authoritative for package updates; this
+  // only re-materializes the read-only checkout locally.
   const gitSource = join(profileDir, 'git');
   const gitTarget = join(runtimeDir, 'git');
-  if (existsSync(gitSource) && !existsSync(gitTarget)) {
-    cpSync(gitSource, gitTarget, { recursive: true, force: true });
-  }
+  rmSync(gitTarget, { recursive: true, force: true });
+  if (existsSync(gitSource)) cpSync(gitSource, gitTarget, { recursive: true, force: true });
   return runtimeDir;
 }
 
@@ -247,6 +247,17 @@ export function createWorkerRuntime(
           ...(config.piAllowedCwds ?? []).filter((root) => root !== config.piAgentDir),
           config.piSessionDir,
           join(config.piAgentDir, 'memory'),
+          // Reviewed resource trees only: the runtime agent
+          // dir Pi actually loads (skills/extensions/prompts/
+          // npm/git copies) and the matching profile
+          // subtrees. Skill and runbook reads work directly;
+          // auth.json/models*.json stay denied by basename
+          // and .env values stay denied to model reads.
+          agentDir,
+          join(config.piAgentDir, 'skills'),
+          join(config.piAgentDir, 'extensions'),
+          join(config.piAgentDir, 'prompts'),
+          join(config.piAgentDir, 'git'),
           spawnCwd,
         ]),
       ],
