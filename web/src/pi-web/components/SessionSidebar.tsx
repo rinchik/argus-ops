@@ -2722,7 +2722,7 @@ function SessionItem({
   }, [renameValue, session.id, session.name, onRenamed, title]);
 
   const performDelete = useCallback(async () => {
-    if (session.transient) return;
+    if (session.transient || deleting) return;
     setConfirmDelete(false);
     setDeleteError(null);
     setDeleting(true);
@@ -2735,8 +2735,14 @@ function SessionItem({
       });
       if (!res.ok) {
         const detail = (await res.json().catch(() => null)) as {
-          error?: { message?: string };
+          error?: { code?: string; message?: string };
         } | null;
+        // Another tab may have archived it first; the desired
+        // end state is already reached.
+        if (res.status === 404 && detail?.error?.code === 'session_archived') {
+          onDeleted?.(session.id);
+          return;
+        }
         setDeleteError(detail?.error?.message ?? `archive failed (${res.status})`);
         return;
       }
@@ -2746,7 +2752,7 @@ function SessionItem({
     } finally {
       setDeleting(false);
     }
-  }, [session.id, session.transient, onDeleted]);
+  }, [session.id, session.transient, deleting, onDeleted]);
 
   const handleDeleteClick = useCallback(
     (e: React.MouseEvent) => {

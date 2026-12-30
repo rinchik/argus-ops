@@ -70,6 +70,7 @@ export async function fetchAppVersions(): Promise<{
 
 interface NativeSessionRow {
   ref: string;
+  status?: 'active' | 'unflushed' | 'missing' | 'archived';
   title: string | null;
   projectScope: string | null;
   cwd: string | null;

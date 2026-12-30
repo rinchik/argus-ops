@@ -99,6 +99,58 @@ export function archiveSessionFile(sessionDir: string, sessionId: string): strin
   return archived.split('/').pop() ?? archived;
 }
 
+/** Walk every regular file (not only .jsonl) under the session
+ *  root, bounded like walkSessionFiles. Used only to detect
+ *  archived (renamed) session files. */
+export function* walkAllSessionFiles(
+  dir: string,
+  depth = 0,
+  seen = { count: 0 },
+): Generator<string> {
+  if (depth > MAX_SESSION_DEPTH || seen.count >= MAX_SESSION_FILES) return;
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    if (seen.count >= MAX_SESSION_FILES) return;
+    const path = join(dir, entry.name);
+    if (entry.isSymbolicLink()) continue;
+    if (entry.isDirectory()) {
+      yield* walkAllSessionFiles(path, depth + 1, seen);
+    } else if (entry.isFile()) {
+      seen.count += 1;
+      yield path;
+    }
+  }
+}
+
+const ARCHIVED_SESSION_NAME = /^(.+)\.jsonl\.archived-\d+$/u;
+
+/** Whether an archived (renamed, preserved) file exists for
+ *  this session id anywhere under the root. Distinguishes a
+ *  confirmed archive from a merely missing live file. */
+export function hasArchivedSessionFile(sessionDir: string, sessionId: string): boolean {
+  if (!existsSync(sessionDir)) return false;
+  for (const path of walkAllSessionFiles(sessionDir)) {
+    if ((path.split('/').pop() ?? '').match(ARCHIVED_SESSION_NAME)?.[1] === sessionId) return true;
+  }
+  return false;
+}
+
+/** All session ids with a preserved archived file under the root. */
+export function discoverArchivedSessionIds(sessionDir: string): string[] {
+  if (!existsSync(sessionDir)) return [];
+  const ids = new Set<string>();
+  for (const path of walkAllSessionFiles(sessionDir)) {
+    const match = (path.split('/').pop() ?? '').match(ARCHIVED_SESSION_NAME);
+    if (match?.[1]) ids.add(match[1]);
+  }
+  return [...ids].sort((a, b) => a.localeCompare(b));
+}
+
 /** Find a session file by its header id anywhere under `sessionDir`. */
 export function findSessionFileByHeader(sessionDir: string, sessionId: string): string | null {
   if (!existsSync(sessionDir)) return null;

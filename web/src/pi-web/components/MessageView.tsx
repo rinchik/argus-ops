@@ -1,7 +1,6 @@
 'use client';
 
 import { memo, useState, useRef, useEffect, useMemo } from 'react';
-import ReactMarkdown from 'react-markdown';
 import { MarkdownBody } from './MarkdownBody';
 import { ImagePreview } from './ImagePreview';
 import { ThinkingIcon } from './ThinkingIcon';

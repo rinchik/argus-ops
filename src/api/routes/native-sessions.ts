@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -31,7 +31,23 @@ export function registerNativeSessionRoutes(
 ): void {
   const files =
     options.sessionDir && !options.engine ? new FileSessionManager(options.sessionDir) : null;
-  let discovered: { id: string; messageCount: number }[] | null = null;
+  let discovered: Awaited<ReturnType<NativeEngine['discoverSessions']>> | null = null;
+  // A session created seconds ago may legitimately have no
+  // file yet (Pi flushes on the first turn). Only older
+  // absent rows are reported as missing, never as archived.
+  const UNFLUSHED_GRACE_MS = 10 * 60 * 1000;
+  const isUnflushed = (row: { created_at: string }): boolean => {
+    const created = Date.parse(row.created_at);
+    return Number.isFinite(created) && Date.now() - created < UNFLUSHED_GRACE_MS;
+  };
+  // Legacy fallback only: a preserved archived file in the dir.
+  const readdirArchived = (dir: string, nativeId: string): boolean => {
+    try {
+      return readdirSync(dir).some((name) => name.startsWith(`${nativeId}.jsonl.archived-`));
+    } catch {
+      return false;
+    }
+  };
 
   const refreshDiscovered = async (): Promise<boolean> => {
     if (!options.engine) return false;
@@ -45,6 +61,8 @@ export function registerNativeSessionRoutes(
 
   const reconcile = async (): Promise<void> => {
     if (options.engine) {
+      // Only a successful discovery may reconcile: a transient
+      // worker failure must never be read as deletion/archive.
       if (!(await refreshDiscovered())) return;
       for (const summary of discovered ?? []) {
         if (!options.store.getNativeSessionByNativeId(summary.id)) {
@@ -53,6 +71,13 @@ export function registerNativeSessionRoutes(
             ref: refForNativeId(summary.id),
           });
         }
+      }
+      // Previously archived sessions (worker file renamed before
+      // the durable marker existed) are confirmed by the
+      // archived file itself, not by absence from discovery.
+      for (const archivedId of discovered?.archivedIds ?? []) {
+        const row = options.store.getNativeSessionByNativeId(archivedId);
+        if (row && !row.archived_at) options.store.markNativeSessionArchived(row.ref);
       }
       return;
     }
@@ -75,8 +100,17 @@ export function registerNativeSessionRoutes(
       files?.list().find((summary) => summary.id === row.native_id);
     const discoveredRow = (discovered ?? []).find((summary) => summary.id === row.native_id) as
       { cwd?: string; updatedAt?: string; title?: string } | undefined;
+    const present = Boolean(match);
+    const status = row.archived_at
+      ? 'archived'
+      : present
+        ? 'active'
+        : isUnflushed(row)
+          ? 'unflushed'
+          : 'missing';
     return {
       ref: row.ref,
+      status,
       title: row.title ?? discoveredRow?.title ?? null,
       projectScope: row.project_scope,
       cwd: discoveredRow?.cwd ?? null,
@@ -155,12 +189,16 @@ export function registerNativeSessionRoutes(
     const row = options.store.getNativeSessionByRef((req.params as { ref: string }).ref);
     if (!row)
       return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
+    if (row.archived_at)
+      return reply
+        .code(404)
+        .send({ error: { code: 'session_archived', message: 'session has been archived' } });
     return view(row);
   });
 
   app.get('/v1/native-sessions/:ref/active-run', (req, reply) => {
     const row = options.store.getNativeSessionByRef((req.params as { ref: string }).ref);
-    if (!row) {
+    if (!row || row.archived_at) {
       return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
     }
     return { runId: options.store.latestSubmitRunForSession(row.native_id), busy: row.busy === 1 };
@@ -170,7 +208,8 @@ export function registerNativeSessionRoutes(
    *  A history read must never be used as an idle signal. */
   app.get('/v1/native-sessions/:ref/active-task', (req, reply) => {
     const ref = (req.params as { ref: string }).ref;
-    if (!options.store.getNativeSessionByRef(ref)) {
+    const row = options.store.getNativeSessionByRef(ref);
+    if (!row || row.archived_at) {
       return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
     }
     const task = options.store.activeNativeTask(ref);
@@ -193,6 +232,11 @@ export function registerNativeSessionRoutes(
     const row = options.store.getNativeSessionByRef((req.params as { ref: string }).ref);
     if (!row) {
       return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
+    }
+    if (row.archived_at) {
+      return reply
+        .code(404)
+        .send({ error: { code: 'session_archived', message: 'session has been archived' } });
     }
     if (options.engine) await refreshDiscovered();
     const match =
@@ -321,7 +365,7 @@ export function registerNativeSessionRoutes(
 
   app.post('/v1/native-sessions/:ref/resume', async (req, reply) => {
     const row = options.store.getNativeSessionByRef((req.params as { ref: string }).ref);
-    if (!row)
+    if (!row || row.archived_at)
       return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
     // Unknown resume fails: the session must exist in worker
     // discovery (or the legacy file registry); never silently
@@ -348,7 +392,7 @@ export function registerNativeSessionRoutes(
 
   app.post('/v1/native-sessions/:ref/fork', async (req, reply) => {
     const row = options.store.getNativeSessionByRef((req.params as { ref: string }).ref);
-    if (!row)
+    if (!row || row.archived_at)
       return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
     if (options.engine) {
       // Worker-backed fork: copies the source session file
@@ -415,7 +459,7 @@ export function registerNativeSessionRoutes(
 
   app.post('/v1/native-sessions/:ref/command', async (req, reply) => {
     const row = options.store.getNativeSessionByRef((req.params as { ref: string }).ref);
-    if (!row)
+    if (!row || row.archived_at)
       return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
     if (!options.engine) {
       return reply.code(503).send({
@@ -448,7 +492,7 @@ export function registerNativeSessionRoutes(
     title: string,
   ): Promise<'ok' | 'not_found' | 'native_failed'> {
     const row = options.store.getNativeSessionByRef(ref);
-    if (!row) return 'not_found';
+    if (!row || row.archived_at) return 'not_found';
     if (options.engine) {
       try {
         await options.engine.sessionCommand(row.native_id, {
@@ -472,19 +516,53 @@ export function registerNativeSessionRoutes(
     if (!row) {
       return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
     }
-    if (!options.engine) {
-      return reply
-        .code(503)
-        .send({ error: { code: 'sessions_unavailable', message: 'archive needs the worker' } });
+    // Idempotent: already-archived is success, not an error,
+    // and never re-asks the worker (whose file is already gone).
+    if (row.archived_at) {
+      return { ok: true, ref, archived: true, alreadyArchived: true };
     }
-    try {
-      const archived = await options.engine.archiveSession(row.native_id);
-      if (!archived) {
-        return reply
-          .code(404)
-          .send({ error: { code: 'not_found', message: 'native session file not found' } });
+    // Never archive a session with live work: a queued/running
+    // task or a busy flag would race the rename.
+    if (row.busy === 1 || options.store.activeNativeTask(ref)) {
+      return reply
+        .code(409)
+        .send({ error: { code: 'session_busy', message: 'session has an active turn' } });
+    }
+    if (!options.engine) {
+      // Legacy file fallback: rename in place, same preserved
+      // semantics as the worker archive.
+      const source = files?.list().find((summary) => summary.id === row.native_id);
+      if (!source) {
+        const dir = options.sessionDir ?? '';
+        const already = existsSync(dir) && readdirArchived(dir, row.native_id);
+        if (already) {
+          options.store.markNativeSessionArchived(ref);
+          return { ok: true, ref, archived: true, alreadyArchived: true };
+        }
+        return reply.code(404).send({
+          error: { code: 'session_file_missing', message: 'native session file not found' },
+        });
       }
+      renameSync(source.file, `${source.file}.archived-${Date.now()}`);
+      options.store.markNativeSessionArchived(ref);
+      return { ok: true, ref, archived: true };
+    }
+    let result: Awaited<ReturnType<NativeEngine['archiveSession']>>;
+    try {
+      result = await options.engine.archiveSession(row.native_id);
     } catch (error) {
+      // A missing file with no preserved archive is genuinely
+      // missing — not an archive failure and not an archive.
+      if (error instanceof TaskError && error.code === 'session_not_found') {
+        return reply.code(404).send({
+          error: { code: 'session_file_missing', message: 'native session file not found' },
+        });
+      }
+      if (error instanceof TaskError && error.code === 'command_rejected' && /active/.test(error.message)) {
+        return reply
+          .code(409)
+          .send({ error: { code: 'session_busy', message: 'session is active in the worker' } });
+      }
       return reply.code(502).send({
         error: {
           code: 'native_archive_failed',
@@ -492,7 +570,16 @@ export function registerNativeSessionRoutes(
         },
       });
     }
-    return { ok: true, ref, archived: true };
+    if (!result.archived) {
+      return reply.code(404).send({
+        error: { code: 'session_file_missing', message: 'native session file not found' },
+      });
+    }
+    options.store.markNativeSessionArchived(ref);
+    // Drop the cached discovery so the next read cannot
+    // resurrect this row from a stale snapshot.
+    discovered = null;
+    return { ok: true, ref, archived: true, ...(result.alreadyArchived ? { alreadyArchived: true } : {}) };
   });
 
   app.post('/v1/native-sessions/:ref/rename', async (req, reply) => {
@@ -563,7 +650,7 @@ export function registerNativeSessionRoutes(
     }
     const ref = (req.params as { ref: string }).ref;
     const row = options.store.getNativeSessionByRef(ref);
-    if (!row)
+    if (!row || row.archived_at)
       return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
     if (!options.engine) {
       return reply.code(503).send({

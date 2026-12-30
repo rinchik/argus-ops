@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readSessionHistory } from '../src/session-history.js';
-import { archiveSessionFile, discoverSessionRows } from '../src/session-discovery.js';
+import { archiveSessionFile, discoverArchivedSessionIds, discoverSessionRows, hasArchivedSessionFile } from '../src/session-discovery.js';
 
 let dir: string;
 afterEach(() => {
@@ -57,6 +57,22 @@ describe('session archive (P.4e)', () => {
     expect(readFileSync(join(dir, name!), 'utf8')).toContain('"id":"a1"');
     expect(archiveSessionFile(dir, 'a1')).toBeNull();
     expect(archiveSessionFile(dir, 'missing')).toBeNull();
+    expect(hasArchivedSessionFile(dir, 'a1')).toBe(true);
+    expect(hasArchivedSessionFile(dir, 'missing')).toBe(false);
+    expect(discoverArchivedSessionIds(dir)).toEqual(['a1']);
+  });
+
+  it('detects archived files in nested directories', () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-archive-nested-'));
+    const nested = join(dir, '2026-12-28');
+    mkdirSync(nested, { recursive: true });
+    writeFileSync(
+      join(nested, 'n1.jsonl'),
+      JSON.stringify({ type: 'session', version: 3, id: 'n1' }) + '\n',
+    );
+    expect(archiveSessionFile(dir, 'n1')).toMatch(/^n1\.jsonl\.archived-/);
+    expect(hasArchivedSessionFile(dir, 'n1')).toBe(true);
+    expect(discoverArchivedSessionIds(dir)).toEqual(['n1']);
   });
 });
 

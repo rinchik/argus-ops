@@ -564,6 +564,10 @@ export class PiRpcProcess implements PiProcess {
     return (await this.refreshActiveSession()) === sessionId;
   }
 
+  getActiveSessionId(): string | null {
+    return this.activeSessionId;
+  }
+
   /** Resolve a model request to an exact provider/id pair.
    *  Explicit provider wins verbatim; otherwise exact catalog
    *  ID, then legacy provider/id, then defaultProvider + full ID. */

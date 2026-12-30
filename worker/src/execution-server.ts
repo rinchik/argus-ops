@@ -14,7 +14,7 @@ import { CommandJournal } from './command-journal.js';
 import { WorkerArtifactStager } from './artifact-transfer.js';
 import type { PiProcess } from './pi-process.js';
 import { forkSessionFileAt } from './session-fork.js';
-import { archiveSessionFile, discoverSessionRows } from './session-discovery.js';
+import { archiveSessionFile, discoverArchivedSessionIds, discoverSessionRows, hasArchivedSessionFile } from './session-discovery.js';
 import { searchSessionHistory } from './session-search.js';
 import { writeEnabledModels } from './pi-rpc.js';
 import { readSessionHistory } from './session-history.js';
@@ -716,6 +716,10 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
           epoch: request.epoch,
           op: 'discover',
           sessions,
+          // Preserved archived files, so the control plane can
+          // reconcile pre-fix archives without mistaking a
+          // transient discovery gap for deletion.
+          archivedIds: discoverArchivedSessionIds(config.piSessionDir),
         });
         return;
       }
@@ -743,24 +747,47 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         return;
       }
       if (request.op === 'archive_session') {
+        // Never rename the file Pi currently has loaded: that
+        // races ongoing writes. The control plane also rejects
+        // sessions with a queued/running task.
+        if (pi.getActiveSessionId?.() === request.sessionId) {
+          sendJson(res, 409, { error: 'session is active' });
+          return;
+        }
         // Scoped archive (rename to a non-.jsonl name): the
         // file is preserved and restorable, discovery no
         // longer lists it, and Argus history rows remain.
+        // Idempotent: a second archive of an already-archived
+        // session succeeds with alreadyArchived instead of
+        // reporting a missing file.
         const name = archiveSessionFile(config.piSessionDir, request.sessionId);
-        if (!name) {
-          sendJson(res, 404, { error: 'session file not found' });
+        if (name) {
+          journal.markDone(request.id, digest);
+          sendJson(res, 200, {
+            protocolVersion: PROTOCOL_VERSION,
+            kind: 'response',
+            id: request.id,
+            epoch: request.epoch,
+            op: 'archive_session',
+            archived: true,
+            name,
+          });
           return;
         }
-        journal.markDone(request.id, digest);
-        sendJson(res, 200, {
-          protocolVersion: PROTOCOL_VERSION,
-          kind: 'response',
-          id: request.id,
-          epoch: request.epoch,
-          op: 'archive_session',
-          archived: true,
-          name,
-        });
+        if (hasArchivedSessionFile(config.piSessionDir, request.sessionId)) {
+          journal.markDone(request.id, digest);
+          sendJson(res, 200, {
+            protocolVersion: PROTOCOL_VERSION,
+            kind: 'response',
+            id: request.id,
+            epoch: request.epoch,
+            op: 'archive_session',
+            archived: true,
+            alreadyArchived: true,
+          });
+          return;
+        }
+        sendJson(res, 404, { error: 'session file not found' });
         return;
       }
       if (request.op === 'fork_session') {

@@ -54,6 +54,17 @@ export interface NativeModelCatalog {
   readonly packages?: readonly string[];
 }
 
+export interface DiscoveredSession {
+  id: string;
+  title: string;
+  status: 'idle' | 'running' | 'error';
+  messageCount: number;
+  cwd?: string;
+  updatedAt?: string;
+}
+
+export type DiscoveredSessions = DiscoveredSession[] & { archivedIds?: string[] };
+
 export class NativeEngine implements PiEngine {
   private readonly store: Store;
   private readonly runnerConnected: () => boolean;
@@ -262,7 +273,7 @@ export class NativeEngine implements PiEngine {
         // Expired: the relay rejected the command. Surface the
         // worker's stored reason; a missing session file is a
         // distinct outcome from a timeout or generic rejection.
-        if (row.error?.includes('session not found')) {
+        if (row.error?.includes('session not found') || row.error?.includes('session file not found')) {
           throw new TaskError(
             'session_not_found',
             `worker command ${op} rejected: session not found`,
@@ -281,36 +292,25 @@ export class NativeEngine implements PiEngine {
   }
 
   /** Worker-discovered Pi sessions (09.0c1). */
-  async discoverSessions(): Promise<
-    {
-      id: string;
-      title: string;
-      status: 'idle' | 'running' | 'error';
-      messageCount: number;
-      cwd?: string;
-      updatedAt?: string;
-    }[]
-  > {
+  async discoverSessions(): Promise<DiscoveredSessions> {
     const response = await this.dispatchAndAwait('discover', {});
     const sessions = response['sessions'];
-    if (!Array.isArray(sessions)) return [];
-    return sessions.filter(
-      (
-        s,
-      ): s is {
-        id: string;
-        title: string;
-        status: 'idle' | 'running' | 'error';
-        messageCount: number;
-        cwd?: string;
-        updatedAt?: string;
-      } =>
-        typeof s === 'object' &&
-        s !== null &&
-        typeof (s as { id?: unknown }).id === 'string' &&
-        typeof (s as { title?: unknown }).title === 'string' &&
-        typeof (s as { messageCount?: unknown }).messageCount === 'number',
-    );
+    const parsed = (Array.isArray(sessions)
+      ? sessions.filter(
+          (s): s is DiscoveredSession =>
+            typeof s === 'object' &&
+            s !== null &&
+            typeof (s as { id?: unknown }).id === 'string' &&
+            typeof (s as { title?: unknown }).title === 'string' &&
+            typeof (s as { messageCount?: unknown }).messageCount === 'number',
+        )
+      : []) as DiscoveredSessions;
+    if (Array.isArray(response['archivedIds'])) {
+      parsed.archivedIds = response['archivedIds'].filter(
+        (id): id is string => typeof id === 'string',
+      );
+    }
+    return parsed;
   }
 
   /** Worker-authoritative profile model catalog (P.1). Rich
@@ -502,10 +502,16 @@ export class NativeEngine implements PiEngine {
 
   /** Archive a native session file in the worker (rename to
    *  a non-.jsonl name; preserved, restorable). Argus history
-   *  rows are untouched. */
-  async archiveSession(sessionId: string): Promise<boolean> {
+   *  rows are untouched. Idempotent: alreadyArchived reports
+   *  a session whose preserved archived file already exists. */
+  async archiveSession(
+    sessionId: string,
+  ): Promise<{ archived: boolean; alreadyArchived?: boolean }> {
     const response = await this.dispatchAndAwait('archive_session', { sessionId });
-    return response['archived'] === true;
+    return {
+      archived: response['archived'] === true,
+      ...(response['alreadyArchived'] === true ? { alreadyArchived: true } : {}),
+    };
   }
 
   /** Create a fresh Pi session via the worker; returns the Pi-issued id. */

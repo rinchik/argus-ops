@@ -35,6 +35,9 @@ export interface PiProcess {
    *  compact, steer, navigate validation, ...). Rejects for
    *  unknown or unsupported commands; never simulates. */
   sessionCommand?(sessionId: string, command: Record<string, unknown>): Promise<unknown>;
+  /** Session Pi currently has loaded, or null. Archive guards
+   *  use this to avoid renaming a file mid-turn. */
+  getActiveSessionId?(): string | null;
   onEvent(listener: (event: RunEvent) => void): () => void;
 }
 

@@ -416,6 +416,19 @@ export const MIGRATIONS: readonly Migration[] = [
       db.exec(`ALTER TABLE tasks ADD COLUMN provider TEXT;`);
     },
   },
+  {
+    version: 16,
+    name: 'native-session-archived-at',
+    up(db) {
+      // Durable archive marker (R.14a): the worker renames the
+      // native file, but the Argus catalog row must record that
+      // confirmation so archived sessions disappear from lists
+      // and detail reads after refresh/restart, while the row
+      // itself (history, tasks, metrics, audit) is preserved.
+      // NULL means not (confirmed) archived.
+      db.exec(`ALTER TABLE native_sessions ADD COLUMN archived_at TEXT;`);
+    },
+  },
 ];
 
 export interface MigrationResult {

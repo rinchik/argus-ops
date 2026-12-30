@@ -230,6 +230,7 @@ export interface NativeSessionRow {
   busy: number;
   created_at: string;
   updated_at: string;
+  archived_at: string | null;
 }
 
 export interface ProfileOwnershipRow {
@@ -1981,19 +1982,37 @@ export class Store {
     projectScope?: string;
     limit?: number;
     offset?: number;
+    /** Archived rows are hidden from the catalog by default;
+     *  only reconciliation/history tooling opts in. */
+    includeArchived?: boolean;
   }): NativeSessionRow[] {
     const limit = Math.min(options.limit ?? 50, 200);
     const offset = options.offset ?? 0;
+    const archivedClause = options.includeArchived ? '' : ' AND archived_at IS NULL';
     if (options.projectScope !== undefined) {
       return this.db
         .prepare(
-          'SELECT * FROM native_sessions WHERE project_scope = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?',
+          `SELECT * FROM native_sessions WHERE project_scope = ?${archivedClause} ORDER BY updated_at DESC LIMIT ? OFFSET ?`,
         )
         .all(options.projectScope, limit, offset) as NativeSessionRow[];
     }
     return this.db
-      .prepare('SELECT * FROM native_sessions ORDER BY updated_at DESC LIMIT ? OFFSET ?')
+      .prepare(
+        `SELECT * FROM native_sessions WHERE 1 = 1${archivedClause} ORDER BY updated_at DESC LIMIT ? OFFSET ?`,
+      )
       .all(limit, offset) as NativeSessionRow[];
+  }
+
+  /** Record a worker-confirmed archive. Idempotent: returns
+   *  true only when this call set the marker. The row, and
+   *  every task/metric/audit record referencing it, is kept. */
+  markNativeSessionArchived(ref: string): boolean {
+    const result = this.db
+      .prepare(
+        `UPDATE native_sessions SET archived_at = ?, busy = 0, updated_at = ? WHERE ref = ? AND archived_at IS NULL`,
+      )
+      .run(new Date().toISOString(), new Date().toISOString(), ref);
+    return result.changes > 0;
   }
 
   getPreference(key: string): string | null {
