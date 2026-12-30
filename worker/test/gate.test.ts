@@ -334,7 +334,8 @@ describe('read-only Bash diagnostics (R.16)', () => {
     const gate = scoped();
     for (const command of [
       'whoami; rm -rf /',
-      'whoami && id',
+      'whoami && rm -rf /',
+      'whoami && curl https://example.invalid',
       'whoami | cat',
       'cat /etc/passwd',
       'ls /run/certs',
@@ -378,6 +379,32 @@ describe('read-only Bash diagnostics (R.16)', () => {
       `python3 ${script} queries --base-url https://example.invalid`,
       `python3 /tmp/pihole.py queries`,
       `python3 /var/lib/argus/home/pi-agent/skills/other/scripts/tool.py queries`,
+    ]) {
+      expect(gate.evaluate({ toolCallId: 'x', name: 'bash', args: { command } }).verdict).toBe(
+        'deny',
+      );
+    }
+  });
+
+  it('auto-allows cd && skill-script chains and echo, not other composition', () => {
+    const gate = scoped();
+    const skill = '/var/lib/argus/home/pi-agent/git/forgejo.home.arpa/rinchik/homelab-skills/skills/pihole';
+    expect(
+      gate.evaluate({
+        toolCallId: 'x',
+        name: 'bash',
+        args: { command: `cd ${skill} && python3 scripts/pihole.py queries --length 100` },
+      }),
+    ).toEqual({ verdict: 'allow', reason: 'safe-read' });
+    expect(
+      gate.evaluate({ toolCallId: 'x', name: 'bash', args: { command: 'echo hello' } }),
+    ).toEqual({ verdict: 'allow', reason: 'safe-read' });
+    for (const command of [
+      `cd /run && whoami`,
+      `cd ${skill} && python3 scripts/pihole.py gravity`,
+      `cd ${skill} && python3 scripts/pihole.py queries | head`,
+      `whoami; id`,
+      `cd ${skill} && cd /tmp && whoami`,
     ]) {
       expect(gate.evaluate({ toolCallId: 'x', name: 'bash', args: { command } }).verdict).toBe(
         'deny',

@@ -284,6 +284,7 @@ const BASH_NO_PATH_DIAGNOSTICS = new Set([
   'free',
   'df',
   'ps',
+  'echo',
 ]);
 const BASH_FILE_INSPECTION = new Set([
   'ls',
@@ -343,9 +344,36 @@ function pathTokenOk(token: string, allowedRoots: readonly string[] | undefined)
 function isAutoAllowedBash(call: ToolCall, allowedRoots?: readonly string[]): boolean {
   if (typeof call.args !== 'object' || call.args === null) return false;
   const command = (call.args as Record<string, unknown>)['command'];
-  if (typeof command !== 'string') return false;
-  const tokens = tokenizeSimpleBash(command);
-  if (!tokens) return false;
+  if (typeof command !== 'string' || command.length > 2000) return false;
+  // `&&` chains of read-only segments (the shape models emit
+  // after reading a skill: `cd <skill> && python3 scripts/…`)
+  // auto-allow when every segment does; pipes, redirects,
+  // `;`, subshells and other composition still require a grant.
+  const segments = command.split(/\s*&&\s*/);
+  if (segments.length === 0 || segments.length > 3) return false;
+  let cwd: string | undefined;
+  for (const [index, segment] of segments.entries()) {
+    const tokens = tokenizeSimpleBash(segment);
+    if (!tokens) return false;
+    const head = tokens[0]!;
+    if (head === 'cd') {
+      if (index !== 0 || tokens.length !== 2 || !allowedRoots) return false;
+      const dir = tokens[1]!;
+      if (!dir.startsWith('/') || isDeniedPath(dir)) return false;
+      if (!allowedRoots.some((root) => underRoot(canonicalizePath(dir), root))) return false;
+      cwd = canonicalizePath(dir);
+      continue;
+    }
+    if (!isAutoAllowedSegment(tokens, allowedRoots, cwd)) return false;
+  }
+  return true;
+}
+
+function isAutoAllowedSegment(
+  tokens: string[],
+  allowedRoots: readonly string[] | undefined,
+  cwd?: string,
+): boolean {
   const head = tokens[0]!;
   if (head === 'env' || head === 'printenv') return false;
   if (BASH_NO_PATH_DIAGNOSTICS.has(head)) {
@@ -354,7 +382,7 @@ function isAutoAllowedBash(call: ToolCall, allowedRoots?: readonly string[]): bo
   if (BASH_FILE_INSPECTION.has(head)) {
     return tokens.slice(1).every((token) => pathTokenOk(token, allowedRoots));
   }
-  if (head === 'python3') return isAutoAllowedSkillScript(tokens, allowedRoots);
+  if (head === 'python3') return isAutoAllowedSkillScript(tokens, allowedRoots, cwd);
   return false;
 }
 
@@ -362,10 +390,19 @@ function isAutoAllowedBash(call: ToolCall, allowedRoots?: readonly string[]): bo
  *  subcommands only. The script reads its own .env privately
  *  (cwd ./.env or an explicit --env-file inside allowed roots);
  *  the model never sees the values. */
-function isAutoAllowedSkillScript(tokens: string[], allowedRoots?: readonly string[]): boolean {
+function isAutoAllowedSkillScript(
+  tokens: string[],
+  allowedRoots?: readonly string[],
+  cwd?: string,
+): boolean {
   if (!allowedRoots || allowedRoots.length === 0) return false;
-  const script = tokens[1];
-  if (!script || !script.startsWith('/') || !script.endsWith('.py')) return false;
+  const rawScript = tokens[1];
+  if (!rawScript || !rawScript.endsWith('.py')) return false;
+  // Relative script paths resolve against a preceding `cd`
+  // into an allowed root (the skill's own invocation shape).
+  const script =
+    rawScript.startsWith('/') || !cwd ? rawScript : posix.normalize(`${cwd}/${rawScript}`);
+  if (!script.startsWith('/')) return false;
   if (!script.split('/').includes('skills')) return false;
   if (isDeniedPath(script)) return false;
   if (!allowedRoots.some((root) => underRoot(canonicalizePath(script), root))) return false;
