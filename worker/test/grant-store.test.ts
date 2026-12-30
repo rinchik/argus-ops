@@ -51,3 +51,21 @@ describe('GrantStore epoch checks (04.9e7b)', () => {
     expect(store.consume(digest, 'run-1', 1)).toBe(false);
   });
 });
+
+describe('GrantStore denials (R.17)', () => {
+  it('records a denial once, scoped to exact run/digest/epoch', () => {
+    const store = new GrantStore();
+    store.recordDenial({
+      runId: 'run-1',
+      tool: 'bash',
+      args: { command: 'touch marker' },
+      epoch: 1,
+      expiresAt: Date.now() + 60_000,
+    });
+    const digest = toolCallDigest({ name: 'bash', args: { command: 'touch marker' } });
+    expect(store.isDenied(digest, 'run-2', 1)).toBe(false);
+    expect(store.isDenied(digest, 'run-1', 2)).toBe(false);
+    expect(store.isDenied(digest, 'run-1', 1)).toBe(true);
+    expect(store.isDenied(digest, 'run-1', 1)).toBe(false);
+  });
+});

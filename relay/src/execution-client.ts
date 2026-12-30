@@ -17,6 +17,7 @@ export interface ExecutionClient {
       | 'submit'
       | 'abort'
       | 'grant'
+      | 'deny'
       | 'clear_queue'
       | 'shutdown'
       | 'discover'

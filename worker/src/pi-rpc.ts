@@ -58,7 +58,10 @@ export interface PiRpcOptions {
    *  an allowlisted local endpoint before prompting (04.9e3). */
   readonly endpointAllowlist?: readonly string[];
   /** How long an ungranted tool call waits for an operator
-   *  approval before being denied (04.9e7b). Default 30s. */
+   *  approval before being denied (04.9e7b). Default 120s —
+   *  the single effective window shared with the approval
+   *  record TTL; the extension fetch allows a transport
+   *  margin above it. */
   readonly approvalTimeoutMs?: number;
 }
 
@@ -365,11 +368,14 @@ export class PiRpcProcess implements PiProcess {
               runId,
               epoch,
             );
-            const deadline = Date.now() + (this.options.approvalTimeoutMs ?? 30_000);
+            const deadline = Date.now() + (this.options.approvalTimeoutMs ?? 120_000);
             while (Date.now() < deadline) {
               if (this.options.ownershipCheck && !this.options.ownershipCheck()) break;
               await new Promise((resolve) => setTimeout(resolve, 250));
               if (!this.activeRun.get(runId) || this.activeRun.get(runId)?.cancelling) break;
+              // An explicit operator denial releases the wait
+              // immediately instead of polling until expiry.
+              if (this.options.toolGate!.isDeniedCall(toolCall, runId, epoch)) break;
               const decision = this.options.toolGate!.evaluate(toolCall, runId, epoch);
               if (decision.verdict === 'allow') {
                 res.writeHead(200, { 'content-type': 'application/json' });

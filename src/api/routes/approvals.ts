@@ -45,6 +45,40 @@ export function registerApprovalRoutes(
         .code(404)
         .send({ error: { code: 'not_pending', message: 'approval is not pending' } });
     }
+    // A denied run-scoped approval releases the worker gate
+    // wait immediately via a deny command bound to the exact
+    // tool+args, instead of letting it poll until expiry.
+    if (parsed.data.decision === 'denied') {
+      const row = options.store.getApproval(id);
+      if (row?.run_id && row.epoch !== null && row.details) {
+        try {
+          const parsedDetails = JSON.parse(row.details) as { tool?: unknown; args?: unknown };
+          if (typeof parsedDetails.tool === 'string') {
+            const commandId = randomUUID();
+            enqueueCommand(options.store, {
+              id: commandId,
+              runId: row.run_id,
+              op: 'deny',
+              payloadJson: JSON.stringify({
+                protocolVersion: 1,
+                kind: 'request',
+                id: commandId,
+                epoch: row.epoch,
+                op: 'deny',
+                runId: row.run_id,
+                tool: parsedDetails.tool,
+                args: parsedDetails.args ?? {},
+                expiresAt: Date.now() + 120_000,
+              }),
+              epoch: row.epoch,
+              ttlMs: 120_000,
+            });
+          }
+        } catch {
+          // Malformed details: decision stands, wait ends on expiry.
+        }
+      }
+    }
     // An approved run-scoped approval becomes a one-use worker
     // grant bound to the exact tool+args (04.9e4). Details must
     // be JSON {tool, args}; anything else grants nothing.

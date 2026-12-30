@@ -94,6 +94,15 @@ export const GrantRequestSchema = z.object({
   expiresAt: z.number().int().positive(),
 });
 
+export const DenyRequestSchema = z.object({
+  ...baseRequest,
+  op: z.literal('deny'),
+  runId: idSchema,
+  tool: idSchema,
+  args: z.unknown(),
+  expiresAt: z.number().int().positive(),
+});
+
 export const ClearQueueRequestSchema = z.object({
   ...baseRequest,
   op: z.literal('clear_queue'),
@@ -316,6 +325,7 @@ export const RunnerRequestSchema = z.discriminatedUnion('op', [
   EventsRequestSchema,
   ShutdownRequestSchema,
   GrantRequestSchema,
+  DenyRequestSchema,
   ClearQueueRequestSchema,
   SshProbeRequestSchema,
   NewSessionRequestSchema,
@@ -507,6 +517,13 @@ export const GrantResponseSchema = z.object({
   op: z.literal('grant'),
   runId: idSchema,
   granted: z.boolean(),
+});
+
+export const DenyResponseSchema = z.object({
+  ...baseResponse,
+  op: z.literal('deny'),
+  runId: idSchema,
+  denied: z.boolean(),
 });
 
 export const ClearQueueResponseSchema = z.object({
@@ -731,6 +748,7 @@ export const RunnerResponseSchema = z.discriminatedUnion('op', [
   EventsResponseSchema,
   ShutdownResponseSchema,
   GrantResponseSchema,
+  DenyResponseSchema,
   ClearQueueResponseSchema,
   SshProbeResponseSchema,
   NewSessionResponseSchema,

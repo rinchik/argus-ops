@@ -14,6 +14,7 @@ interface GrantRecord {
 
 export class GrantStore implements GrantCheck {
   private readonly grants = new Map<string, GrantRecord>();
+  private readonly denials = new Set<string>();
 
   add(input: {
     runId: string;
@@ -28,6 +29,25 @@ export class GrantStore implements GrantCheck {
       epoch: input.epoch,
       expiresAt: input.expiresAt,
     });
+  }
+
+  /** Record an operator denial for an exact run+digest so a
+   *  gate wait waiting on that call releases immediately
+   *  instead of polling until expiry. */
+  recordDenial(input: {
+    runId: string;
+    tool: string;
+    args: unknown;
+    epoch: number;
+    expiresAt: number;
+  }): void {
+    const digest = toolCallDigest({ name: input.tool, args: input.args });
+    if (Date.now() <= input.expiresAt) this.denials.add(`${input.runId}:${digest}:${input.epoch}`);
+  }
+
+  isDenied(digest: string, runId?: string, epoch?: number): boolean {
+    if (!runId || epoch === undefined) return false;
+    return this.denials.delete(`${runId}:${digest}:${epoch}`);
   }
 
   consume(digest: string, runId?: string, epoch?: number): boolean {

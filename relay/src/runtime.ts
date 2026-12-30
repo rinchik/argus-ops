@@ -343,6 +343,24 @@ function toExecutionInput(
         typeof request['expiresAt'] === 'number' ? request['expiresAt'] : Date.now() + 60_000,
     };
   }
+  if (
+    request['op'] === 'deny' &&
+    typeof request['runId'] === 'string' &&
+    typeof request['tool'] === 'string'
+  ) {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'deny',
+      runId: request['runId'],
+      tool: request['tool'],
+      args: request['args'] ?? {},
+      expiresAt:
+        typeof request['expiresAt'] === 'number' ? request['expiresAt'] : Date.now() + 120_000,
+    };
+  }
   if (request['op'] === 'clear_queue' && typeof request['runId'] === 'string') {
     return {
       protocolVersion: 1,

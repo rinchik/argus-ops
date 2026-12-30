@@ -78,6 +78,13 @@ export interface ExecutionServerConfig extends WorkerConfig {
       epoch: number;
       expiresAt: number;
     }): void;
+    recordDenial?(input: {
+      runId: string;
+      tool: string;
+      args: unknown;
+      epoch: number;
+      expiresAt: number;
+    }): void;
   };
 }
 
@@ -189,6 +196,7 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         request.op !== 'abort' &&
         request.op !== 'shutdown' &&
         request.op !== 'grant' &&
+        request.op !== 'deny' &&
         request.op !== 'clear_queue' &&
         request.op !== 'discover' &&
         request.op !== 'ssh_probe' &&
@@ -873,6 +881,26 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
           op: 'grant',
           runId: request.runId,
           granted: true,
+        });
+        return;
+      }
+      if (request.op === 'deny') {
+        config.grants?.recordDenial?.({
+          runId: request.runId,
+          tool: request.tool,
+          args: request.args,
+          epoch: request.epoch,
+          expiresAt: request.expiresAt,
+        });
+        journal.markDone(request.id, digest);
+        sendJson(res, 200, {
+          protocolVersion: PROTOCOL_VERSION,
+          kind: 'response',
+          id: request.id,
+          epoch: request.epoch,
+          op: 'deny',
+          runId: request.runId,
+          denied: true,
         });
         return;
       }

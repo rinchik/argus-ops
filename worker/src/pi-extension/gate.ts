@@ -23,6 +23,10 @@ export interface GrantCheck {
    *  runId scopes the grant to the active run (04.9e4) and
    *  epoch rejects stale-epoch grants (04.9e7b). */
   consume(digest: string, runId?: string, epoch?: number): boolean;
+  /** When implemented, returns true once for a recorded
+   *  operator denial of the exact digest, releasing a gate
+   *  wait immediately. */
+  isDenied?(digest: string, runId?: string, epoch?: number): boolean;
 }
 
 export type GateDecision =
@@ -451,6 +455,10 @@ export class ToolGate {
     private readonly grants: GrantCheck,
     private readonly options: { readonly allowedRoots?: readonly string[] } = {},
   ) {}
+
+  isDeniedCall(call: ToolCall, runId?: string, epoch?: number): boolean {
+    return this.grants.isDenied?.(toolCallDigest(call), runId, epoch) ?? false;
+  }
 
   evaluate(call: ToolCall, runId?: string, epoch?: number): GateDecision {
     // Reviewed read-only Bash diagnostics and skill-script
