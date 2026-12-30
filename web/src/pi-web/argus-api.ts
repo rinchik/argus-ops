@@ -377,6 +377,8 @@ export interface NativeModelDto {
   contextWindow?: number;
   maxTokens?: number;
   input?: readonly string[];
+  thinkingLevels?: readonly string[];
+  thinkingLevelMap?: Record<string, string | null>;
   available?: boolean;
 }
 

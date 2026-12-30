@@ -123,3 +123,37 @@ describe('profile model catalog (P.1a)', () => {
     expect(loadProfileModelCatalog(dir).fromProfile).toBe(false);
   });
 });
+
+describe('per-model thinking levels (R.18)', () => {
+  it('derives supported levels from thinkingLevelMap non-null entries only', () => {
+    const d = profile({
+      providers: {
+        ollama: {
+          baseUrl: 'http://127.0.0.1:11434/v1',
+          models: [
+            {
+              id: 'glimmer',
+              thinkingLevelMap: {
+                off: null,
+                minimal: null,
+                low: 'low',
+                medium: 'medium',
+                high: 'high',
+                xhigh: 'xhigh',
+                max: null,
+              },
+            },
+            { id: 'plain' },
+          ],
+        },
+      },
+    });
+    const catalog = loadProfileModelCatalog(d, []);
+    const glimmer = catalog.models.find((m) => m.id === 'glimmer')!;
+    expect(glimmer.thinkingLevels).toEqual(['low', 'medium', 'high', 'xhigh']);
+    expect(glimmer.thinkingLevelMap?.['max']).toBeNull();
+    const plain = catalog.models.find((m) => m.id === 'plain')!;
+    expect(plain.thinkingLevels).toBeUndefined();
+    expect(plain.thinkingLevelMap).toBeUndefined();
+  });
+});

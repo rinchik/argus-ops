@@ -26,6 +26,11 @@ export interface ProfileModel {
   readonly contextWindow?: number;
   readonly maxTokens?: number;
   readonly input?: readonly string[];
+  /** Levels whose thinkingLevelMap entry is non-null, in
+   *  canonical order. Absent when the model defines no map
+   *  (Pi then reports its own availability at runtime). */
+  readonly thinkingLevels?: readonly string[];
+  readonly thinkingLevelMap?: Readonly<Record<string, string | null>>;
   readonly available: true;
 }
 
@@ -126,6 +131,21 @@ export function loadProfileModelCatalog(
       const input = Array.isArray(model['input'])
         ? model['input'].filter((v): v is string => typeof v === 'string')
         : undefined;
+      const rawMap = model['thinkingLevelMap'];
+      const thinkingLevelMap =
+        rawMap && typeof rawMap === 'object' && !Array.isArray(rawMap)
+          ? Object.fromEntries(
+              Object.entries(rawMap as Record<string, unknown>).filter(
+                (entry): entry is [string, string | null] =>
+                  typeof entry[1] === 'string' || entry[1] === null,
+              ),
+            )
+          : undefined;
+      const thinkingLevels = thinkingLevelMap
+        ? ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].filter(
+            (level) => thinkingLevelMap[level] !== null && thinkingLevelMap[level] !== undefined,
+          )
+        : undefined;
       models.push({
         id,
         provider: providerName,
@@ -138,6 +158,8 @@ export function loadProfileModelCatalog(
           : {}),
         ...(num(model['maxTokens']) !== undefined ? { maxTokens: num(model['maxTokens'])! } : {}),
         ...(input && input.length > 0 ? { input } : {}),
+        ...(thinkingLevels && thinkingLevels.length > 0 ? { thinkingLevels } : {}),
+        ...(thinkingLevelMap ? { thinkingLevelMap } : {}),
         available: true,
       });
     }

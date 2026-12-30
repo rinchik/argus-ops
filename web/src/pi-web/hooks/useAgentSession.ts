@@ -2257,8 +2257,15 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
               ? { provider: modelList[0].provider, modelId: modelList[0].id }
               : null,
           defaultThinkingLevel: defaultThinkingLevel ?? 'medium',
-          thinkingLevels: Object.fromEntries(models.map((m) => [m.id, thinkingLevels])),
-          thinkingLevelMaps: {},
+          // Per-model supported levels from the profile
+          // thinkingLevelMap; fall back to the global list
+          // only for models that define no map.
+          thinkingLevels: Object.fromEntries(
+            models.map((m) => [m.id, [...(m.thinkingLevels ?? thinkingLevels)]]),
+          ),
+          thinkingLevelMaps: Object.fromEntries(
+            models.filter((m) => m.thinkingLevelMap).map((m) => [m.id, m.thinkingLevelMap!]),
+          ),
           thinkingLevelPins: {},
           modelScopeWarnings: [],
           modelError: undefined,

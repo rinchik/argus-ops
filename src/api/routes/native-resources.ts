@@ -11,6 +11,8 @@ export interface NativeModelEntry {
   readonly contextWindow?: number;
   readonly maxTokens?: number;
   readonly input?: readonly string[];
+  readonly thinkingLevels?: readonly string[];
+  readonly thinkingLevelMap?: Readonly<Record<string, string | null>>;
   readonly available?: boolean;
 }
 
