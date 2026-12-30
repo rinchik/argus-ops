@@ -1,9 +1,7 @@
-# Local Muse Glimmer · Fix the tools and stop wasting turns
+# Local Muse Glimmer · Finish operational recovery
 
-Implement and deploy R.16–R.20 in `application_roadmap/2026/12/04-chat_reliability_recovery/backlog/OPERATIONAL_RECOVERY.md`. Read `AGENTS.md` and that card. Consult only the relevant source and current findings as needed. Preserve working chat and continue without routine handoffs.
+Read `AGENTS.md` and the **Remaining work** section of `application_roadmap/2026/12/04-chat_reliability_recovery/backlog/OPERATIONAL_RECOVERY.md`. Execute that checklist. Reuse the verified work at `90b2d19`.
 
-First run `whoami` from chat. Fix the unnecessary approval wait for this exact read-only command and show real stdout inline through reload. Then prove “Give me the latest 10 blocked queries in Pi-hole” works in one user turn with the existing skill and credentials kept private. Continue through all phases.
+Start with Pi-hole. The Mac gets HTTP 401 without credentials. Gateway TCP times out. A stale Argus pilot network overlaps the destination. Test that hypothesis with a scoped before/after comparison under the existing authorization rules. Preserve production and unrelated networks. Keep access through the gateway. Verify one browser request returns the actual ten latest blocked events, or the true smaller count.
 
-Remove redundant restrictions on reviewed read-only work. Fix skill paths, dependencies, local service access, approval timing, memory search, incompatible thinking levels and repeated failures across the app. Keep real credential protection, scoped access, local inference and exact approval for changes or opaque commands. No new preflight, blanket authorization, long system prompt, hidden thinking or hardcoded answer.
-
-Measure actual provider requests, token usage where available, failed calls and time to result. Fix unnecessary work at its source. Deploy working fixes promptly. Verify the rendered app and real read-only outcomes. Complete the remaining control audit and synthetic archive check. Use small local commits and a concise redacted handoff. Leave the app running at http://127.0.0.1:8090. Do not push.
+Finish token accounting, deterministic failure handling, approval behavior and remaining regression coverage. Measure actual provider calls and usage. Keep working through independent items if one is blocked. Report only verified outcomes and exact remaining gaps. Leave the app running, commit locally and do not push.

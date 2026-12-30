@@ -1,6 +1,16 @@
 # Argus Ops chat reliability recovery
 
-**Active · [R.16–R.20 operational recovery](../backlog/OPERATIONAL_RECOVERY.md) · baseline `63e17ea`.** Start at R.16. The owner requested the ten latest blocked Pi-hole queries. Pi picked the right skill immediately. The worker denied its instructions and the model repeatedly tried other approaches. Success means one natural user request produces verified results using the existing configuration. A hard failure should give one clear reason and release the chat promptly.
+**Active · [R.16–R.20 remaining work](../backlog/OPERATIONAL_RECOVERY.md) · baseline `90b2d19`.** Reuse the [implementation report](../progress/phases/PHASE_R16_R20_IMPLEMENTATION.md). The owner still needs an actual Pi-hole result and evidence of reduced token waste.
+
+## Read-only verification after the handoff
+
+- The Mac and gateway resolved the configured Pi-hole hostname to the same LAN address. A Mac GET of `/api/info/version` completed TLS verification and returned HTTP 401 without credentials. The gateway TCP connection to the same service timed out. The worker's proxied GET ended before CONNECT succeeded. Authentication and query results remain untested.
+- Docker had a Compose-owned `argus-ops-pilot-*_model` internal bridge whose subnet contains that same LAN address. It had zero attached endpoints and its project had no running or stopped containers. A conflicting route on the Docker VM is a plausible cause. Only a controlled before/after comparison can establish causality. No networks were changed. Failed ICMP alone cannot diagnose HTTPS.
+- `scripts/pilot-smoke.sh` suppresses cleanup failures and `compose.pilot.yaml` leaves model IP allocation to Docker. Check whether teardown left this network behind. The production gateway already has an uplink. The worker's lack of a direct LAN route is intentional.
+- `worker/src/pi-rpc.ts` still emits an empty `run.message_end` boundary. `src/pi/native-engine.ts` synthesizes an answer from accumulated text. `src/tasks/manager.ts` assigns the latest usage it sees. Confirm numeric totals over every round and propagate real failures instead of inferring success from any text. The reported approval wait reduction does not establish token savings.
+- `src/db/store.ts:completeBridgeCommand` still slices serialized JSON at a larger limit. `scripts/recovery-browser-verify.mjs:sendPrompt` can submit again while input remains. `compose.native.yaml` describes service traffic as HTTP-inspected while `egress/src/gateway.ts` forwards opaque TLS by authority. Verify and correct these mismatches.
+
+## Historical baseline · before R.16 at `63e17ea`
 
 ### What the investigation established
 

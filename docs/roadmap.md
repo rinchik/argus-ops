@@ -9,6 +9,5 @@ Refer to the active track for planned changes and phase evidence for implemented
 
 Start with [track 04, chat reliability recovery](../application_roadmap/2026/12/04-chat_reliability_recovery/backlog/START_HERE.md).
 The [R.16–R.20 operational recovery plan](../application_roadmap/2026/12/04-chat_reliability_recovery/backlog/OPERATIONAL_RECOVERY.md)
-starts with a working Pi-hole query, then covers approvals, wasted inference, model compatibility, memory search and
-the remaining browser checks. See [phase progress](../application_roadmap/2026/12/04-chat_reliability_recovery/progress/phases/README.md)
+remains open for Pi-hole connectivity, token accounting, failure recovery and browser evidence. See [phase progress](../application_roadmap/2026/12/04-chat_reliability_recovery/progress/phases/README.md)
 for verified outcomes and open work.
