@@ -134,10 +134,17 @@ describe('worker runtime composition (04.9b)', () => {
           req.end();
         });
       }
+      // Fake Pi emits thinking before the answer, matching real Pi
+      // ordering; run.thinking must stay separate from run.delta.
       expect(events.events.map((e) => e.type)).toEqual([
         'run.started',
-        'run.delta',
+        // thinking start + delta + end, then answer deltas
         'run.thinking',
+        'run.thinking',
+        'run.thinking',
+        'run.delta',
+        'run.delta',
+        'run.delta',
         'run.done',
       ]);
       lease = false;

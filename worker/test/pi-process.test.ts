@@ -320,12 +320,18 @@ describe('PiRpcProcess single turn and deltas (04.9b3)', () => {
     );
     await first;
     await new Promise((resolve) => setTimeout(resolve, 200));
-    const deltas = events.filter((e) => e.type === 'run.delta' && e.phase === 'delta');
+    const deltas = events.filter(
+      (e): e is Extract<RunEvent, { type: 'run.delta' }> =>
+        e.type === 'run.delta' && e.phase === 'delta',
+    );
     expect(deltas.every((e) => !e.text?.includes('secret thought'))).toBe(true);
     expect(deltas.some((e) => e.text?.includes('line-one'))).toBe(true);
     // Thinking streams live as run.thinking, never as task output.
     expect(
-      events.some((e) => e.type === 'run.thinking' && e.text?.includes('secret thought')),
+      events.some(
+        (e): e is Extract<RunEvent, { type: 'run.thinking' }> =>
+          e.type === 'run.thinking' && Boolean(e.text?.includes('secret thought')),
+      ),
     ).toBe(true);
     expect(events.at(-1)?.type).toBe('run.done');
   });

@@ -102,13 +102,11 @@ describe('streamReducer sparse content indices', () => {
   });
 
   it('snapshot sanitizes undefined holes instead of crashing the renderer', () => {
+    // Sparse JS array: hole at index 1, malformed block at index 2.
+    const sparseContent = [{ type: 'text', text: 'ok' }, undefined, { type: 'nope' }] as never[];
     const state = streamReducer(INITIAL_STREAMING_STATE, {
       type: 'snapshot',
-      message: {
-        role: 'assistant',
-        // Sparse JS array: hole at index 1, malformed at index 2.
-        content: [{ type: 'text', text: 'ok' }, , { type: 'nope' }] as never,
-      } as never,
+      message: { role: 'assistant', content: sparseContent } as never,
     });
     expect(state.streamingMessage?.content).toEqual([{ type: 'text', text: 'ok' }]);
   });
