@@ -31,7 +31,7 @@ export interface GatewayConfig {
    *  typed SSH execution path; the gateway never parses the
    *  SSH protocol. */
   readonly allowedSshHosts?: readonly string[];
-      /** Exact `host:port` authorities for local services
+  /** Exact `host:port` authorities for local services
    *  (e.g. the Pi-hole REST API). These are TLS endpoints:
    *  the gateway pins the destination to a private IP and
    *  raw-splices the CONNECT tunnel, exactly as for SSH

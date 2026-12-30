@@ -202,7 +202,10 @@ describe('sticky busy flag (R.20)', () => {
         payload: { title: 'eng2' },
       });
       const { ref } = created.json() as { ref: string };
-      const resume1 = await app.inject({ method: 'POST', url: `/v1/native-sessions/${ref}/resume` });
+      const resume1 = await app.inject({
+        method: 'POST',
+        url: `/v1/native-sessions/${ref}/resume`,
+      });
       expect(resume1.statusCode).toBe(200);
       expect(store.getNativeSessionByRef(ref)?.busy).toBe(1);
       const del = await app.inject({ method: 'DELETE', url: `/v1/native-sessions/${ref}` });

@@ -300,11 +300,7 @@ describe('ssh-diagnostic remote command scoping', () => {
 });
 
 describe('read-only Bash diagnostics (R.16)', () => {
-  const ROOTS = [
-    '/Volumes/Projects/workspace',
-    '/var/lib/argus/home/pi-agent',
-    '/pi-profile/git',
-  ];
+  const ROOTS = ['/Volumes/Projects/workspace', '/var/lib/argus/home/pi-agent', '/pi-profile/git'];
   const scoped = () => new ToolGate(fakeGrants([]), { allowedRoots: ROOTS });
 
   it('auto-allows whoami and other simple read-only diagnostics', () => {
@@ -390,7 +386,8 @@ describe('read-only Bash diagnostics (R.16)', () => {
 
   it('auto-allows cd && skill-script chains and echo, not other composition', () => {
     const gate = scoped();
-    const skill = '/var/lib/argus/home/pi-agent/git/forgejo.home.arpa/rinchik/homelab-skills/skills/pihole';
+    const skill =
+      '/var/lib/argus/home/pi-agent/git/forgejo.home.arpa/rinchik/homelab-skills/skills/pihole';
     expect(
       gate.evaluate({
         toolCallId: 'x',
@@ -446,13 +443,30 @@ describe('read-only Bash diagnostics (R.16)', () => {
 describe('getent and ping diagnostics (R.16)', () => {
   it('auto-allows bounded getent/ping probes only', () => {
     const gate = new ToolGate(fakeGrants([]), {
-      allowedRoots: ['/Volumes/Projects/workspace', '/var/lib/argus/home/pi-agent', '/pi-profile/git'],
+      allowedRoots: [
+        '/Volumes/Projects/workspace',
+        '/var/lib/argus/home/pi-agent',
+        '/pi-profile/git',
+      ],
     });
-    for (const command of ['getent hosts pihole.home.arpa', 'ping -c1 -W2 192.168.0.130', 'ping -c 3 -W 5 example.invalid']) {
-      expect(gate.evaluate({ toolCallId: 'x', name: 'bash', args: { command } }).verdict).toBe('allow');
+    for (const command of [
+      'getent hosts pihole.home.arpa',
+      'ping -c1 -W2 192.168.0.130',
+      'ping -c 3 -W 5 example.invalid',
+    ]) {
+      expect(gate.evaluate({ toolCallId: 'x', name: 'bash', args: { command } }).verdict).toBe(
+        'allow',
+      );
     }
-    for (const command of ['getent passwd root', 'ping -c99 host', 'ping -f host', 'ping host -c1 extra']) {
-      expect(gate.evaluate({ toolCallId: 'x', name: 'bash', args: { command } }).verdict).toBe('deny');
+    for (const command of [
+      'getent passwd root',
+      'ping -c99 host',
+      'ping -f host',
+      'ping host -c1 extra',
+    ]) {
+      expect(gate.evaluate({ toolCallId: 'x', name: 'bash', args: { command } }).verdict).toBe(
+        'deny',
+      );
     }
   });
 });

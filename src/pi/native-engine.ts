@@ -342,9 +342,15 @@ export class NativeEngine implements PiEngine {
             ? { input: m['input'].filter((v): v is string => typeof v === 'string') }
             : {}),
           ...(Array.isArray(m['thinkingLevels'])
-            ? { thinkingLevels: m['thinkingLevels'].filter((v): v is string => typeof v === 'string') }
+            ? {
+                thinkingLevels: m['thinkingLevels'].filter(
+                  (v): v is string => typeof v === 'string',
+                ),
+              }
             : {}),
-          ...(m['thinkingLevelMap'] && typeof m['thinkingLevelMap'] === 'object' && !Array.isArray(m['thinkingLevelMap'])
+          ...(m['thinkingLevelMap'] &&
+          typeof m['thinkingLevelMap'] === 'object' &&
+          !Array.isArray(m['thinkingLevelMap'])
             ? { thinkingLevelMap: m['thinkingLevelMap'] as Record<string, string | null> }
             : {}),
           available: m['available'] !== false,

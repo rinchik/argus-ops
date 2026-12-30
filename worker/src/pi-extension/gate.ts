@@ -325,7 +325,12 @@ function splitBashSegments(command: string): { text: string; piped: boolean }[] 
       current += ch;
       continue;
     }
-    if (ch === '`' || ch === '$' && command[i + 1] === '(' || ch === '<' && command[i + 1] === '(' || ch === '>' && command[i + 1] === '(') {
+    if (
+      ch === '`' ||
+      (ch === '$' && command[i + 1] === '(') ||
+      (ch === '<' && command[i + 1] === '(') ||
+      (ch === '>' && command[i + 1] === '(')
+    ) {
       return null;
     }
     if (ch === '|' || ch === ';') {
@@ -356,7 +361,11 @@ function splitBashSegments(command: string): { text: string; piped: boolean }[] 
  *  a file write — rejects the segment. */
 function stripSafeRedirections(segment: string): string | null {
   let result = segment;
-  for (const pattern of [/\s*2>&1(?=\s|$)/g, /\s*1?>\/dev\/null(?=\s|$)/g, /\s*2>\/dev\/null(?=\s|$)/g]) {
+  for (const pattern of [
+    /\s*2>&1(?=\s|$)/g,
+    /\s*1?>\/dev\/null(?=\s|$)/g,
+    /\s*2>\/dev\/null(?=\s|$)/g,
+  ]) {
     result = result.replace(pattern, ' ');
   }
   if (/[<>]/.test(result)) return null;
@@ -482,10 +491,15 @@ function isAutoAllowedSegment(
     for (let i = 0; i < flags.length; i += 1) {
       const token = flags[i]!;
       const attached = /^-(c|W)(\d+)$/.exec(token);
-      const value = attached ? Number(attached[2]) : token === '-c' || token === '-W' ? Number(flags[i + 1]) : NaN;
+      const value = attached
+        ? Number(attached[2])
+        : token === '-c' || token === '-W'
+          ? Number(flags[i + 1])
+          : NaN;
       if (!attached && token !== '-c' && token !== '-W') return false;
       if (!attached) i += 1;
-      if (!Number.isInteger(value) || value < 1 || value > (token[1] === 'c' ? 5 : 10)) return false;
+      if (!Number.isInteger(value) || value < 1 || value > (token[1] === 'c' ? 5 : 10))
+        return false;
     }
     return true;
   }

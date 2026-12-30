@@ -56,8 +56,7 @@ export default function argusToolGate(pi: {
       // Give the model an actionable reason, not an opaque
       // code: approval-required calls say so, and credential
       // denials name the class of block without leaking paths.
-      const reason =
-        typeof decision.reason === 'string' ? decision.reason : 'tool gate denied';
+      const reason = typeof decision.reason === 'string' ? decision.reason : 'tool gate denied';
       if (reason === 'grant-invalid') {
         return {
           block: true,

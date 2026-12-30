@@ -1618,9 +1618,7 @@ export function ToolCallBlock({
         </pre>
       )}
       {block.toolName === 'bash' && !result && !isStreamingInput && (
-        <div style={{ padding: '4px 10px', color: 'var(--text-dim)', fontSize: 11 }}>
-          running…
-        </div>
+        <div style={{ padding: '4px 10px', color: 'var(--text-dim)', fontSize: 11 }}>running…</div>
       )}
       {/* ── Expanded: input args (only when no richer view exists) ── */}
       {expanded && (isStreamingInput || !isEditTool) && !patchFiles && (

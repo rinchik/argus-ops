@@ -350,9 +350,7 @@ describe('egress gateway local services (R.16)', () => {
       socket.on('data', (chunk: Buffer) => socket.write(chunk));
     });
     const echoPort = await new Promise<number>((resolve) => {
-      echo.listen(0, '127.0.0.1', () =>
-        resolve((echo.address() as { port: number }).port),
-      );
+      echo.listen(0, '127.0.0.1', () => resolve((echo.address() as { port: number }).port));
     });
     gateway = createGateway({
       policy: createEgressPolicy(['127.0.0.1']),
@@ -363,7 +361,9 @@ describe('egress gateway local services (R.16)', () => {
     const gatewayPort = await listen(gateway);
     const data = await new Promise<string>((resolve, reject) => {
       const socket = netConnect(gatewayPort, '127.0.0.1', () => {
-        socket.write(`CONNECT 127.0.0.1:${echoPort} HTTP/1.1\r\nHost: 127.0.0.1:${echoPort}\r\n\r\n`);
+        socket.write(
+          `CONNECT 127.0.0.1:${echoPort} HTTP/1.1\r\nHost: 127.0.0.1:${echoPort}\r\n\r\n`,
+        );
       });
       let buffer = '';
       let established = false;
