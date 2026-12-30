@@ -340,3 +340,60 @@ describe('egress gateway CONNECT inspection (04.9e7a)', () => {
     await new Promise<void>((resolve) => firstGateway.close(() => resolve()));
   });
 });
+
+describe('egress gateway local services (R.16)', () => {
+  async function tunnel(
+    gatewayPort: number,
+    upstreamPort: number,
+    request: string,
+  ): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const socket = netConnect(gatewayPort, '127.0.0.1', () => {
+        socket.write(
+          `CONNECT 127.0.0.1:${upstreamPort} HTTP/1.1\r\nHost: 127.0.0.1:${upstreamPort}\r\n\r\n`,
+        );
+      });
+      let data = '';
+      const onData = (chunk: Buffer) => {
+        data += chunk.toString('utf8');
+        if (data.includes('200 Connection Established')) {
+          socket.removeListener('data', onData);
+          socket.write(request);
+          socket.once('data', (rest: Buffer) => {
+            data += rest.toString('utf8');
+            socket.destroy();
+            resolve(data);
+          });
+        }
+      };
+      socket.on('data', onData);
+      socket.on('error', reject);
+    });
+  }
+
+  it('forwards /api/ requests to a service host without a model check and denies other paths', async () => {
+    const fixture = await startFixture();
+    const firstGateway = gateway;
+    gateway = createGateway({
+      policy: createEgressPolicy(['127.0.0.1']),
+      allowedModels: ['local-model-1'],
+      allowedPaths: ['/api/chat'],
+      allowedServiceHosts: [`127.0.0.1:${fixture.upstreamPort}`],
+    });
+    const gatewayPort = await listen(gateway);
+    const ok = await tunnel(
+      gatewayPort,
+      fixture.upstreamPort,
+      'GET /api/queries?length=10 HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n',
+    );
+    expect(ok).toContain('200');
+    expect(ok).toContain('"ok":true');
+    const denied = await tunnel(
+      gatewayPort,
+      fixture.upstreamPort,
+      'GET /admin HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n',
+    );
+    expect(denied).toContain('403');
+    await new Promise<void>((resolve) => firstGateway.close(() => resolve()));
+  });
+});

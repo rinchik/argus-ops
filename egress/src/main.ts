@@ -32,6 +32,10 @@ function main(): void {
     .split(',')
     .map((value) => value.trim())
     .filter(Boolean);
+  const allowedServiceHosts = (process.env['EGRESS_ALLOWED_SERVICE_HOSTS'] ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
   const port = Number(process.env['EGRESS_PORT'] ?? '3128');
   const gateway = createGateway({
     policy: defaultEgressPolicy(),
@@ -39,6 +43,7 @@ function main(): void {
     allowedPaths,
     allowedConnectHosts,
     allowedSshHosts,
+    allowedServiceHosts,
     allowedPorts,
   });
   gateway.listen(port, '0.0.0.0', () => {

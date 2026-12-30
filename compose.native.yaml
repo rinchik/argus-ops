@@ -160,6 +160,9 @@ services:
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     volumes:
+      # Worker-local HOME: runtime agent dir + QMD index. The
+      # profile/memory/session mounts stay separate above.
+      - pi-worker-home:/var/lib/argus/home
       - type: bind
         source: ${ARGUS_NATIVE_FENCE_DIR:?native fence directory required}
         target: /pi-fence
@@ -245,6 +248,10 @@ services:
       # Declared SSH host:port pairs only, for the gateway's
       # raw TCP CONNECT tunnel; never HTTP-inspected targets.
       EGRESS_ALLOWED_SSH_HOSTS: ${ARGUS_EGRESS_SSH_HOSTS:-}
+      # HTTP-inspected local services (e.g. Pi-hole REST API
+      # under /api/ only), reached via CONNECT through the
+      # gateway. Host:port pairs only; never a generic proxy.
+      EGRESS_ALLOWED_SERVICE_HOSTS: ${ARGUS_EGRESS_SERVICE_HOSTS:-pihole.home.arpa:443}
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     # Gateway-only outbound network: the internal
@@ -259,6 +266,7 @@ services:
 volumes:
   argus-data:
   argus-pi-config:
+  pi-worker-home:
 
 networks:
   bridge:

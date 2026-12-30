@@ -31,6 +31,11 @@ export interface GatewayConfig {
    *  typed SSH execution path; the gateway never parses the
    *  SSH protocol. */
   readonly allowedSshHosts?: readonly string[];
+  /** Exact `host:port` authorities for HTTP-inspected local
+   *  services (e.g. the Pi-hole REST API). Tunneled requests
+   *  are limited to GET/POST under `/api/`; the Ollama model
+   *  path contract does not apply. */
+  readonly allowedServiceHosts?: readonly string[];
   /** Exact ports permitted on the absolute-URI path. */
   readonly allowedPorts?: readonly number[];
 }
@@ -285,6 +290,8 @@ export function createGateway(config: GatewayConfig): Server {
     void (async () => {
       const authority = (req.url ?? '').toLowerCase();
       const allowed = (config.allowedConnectHosts ?? []).map((entry) => entry.toLowerCase());
+      const serviceAllowed = (config.allowedServiceHosts ?? []).map((entry) => entry.toLowerCase());
+      const isService = serviceAllowed.includes(authority) && !allowed.includes(authority);
       const sshAllowed = (config.allowedSshHosts ?? []).map((entry) => entry.toLowerCase());
       if (sshAllowed.includes(authority) && !allowed.includes(authority)) {
         // Declared SSH target: raw TCP splice only. SSH itself
@@ -325,7 +332,7 @@ export function createGateway(config: GatewayConfig): Server {
         });
         return;
       }
-      if (!allowed.includes(authority)) {
+      if (!allowed.includes(authority) && !isService) {
         socket.write(
           'HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{"error":"CONNECT authority is not in the allowlist"}',
         );
@@ -371,7 +378,7 @@ export function createGateway(config: GatewayConfig): Server {
           tunnelError(socket, 400, 'Bad Request');
           return;
         }
-        if (!config.allowedPaths.includes(pathname)) {
+        if (isService ? !pathname.startsWith('/api/') : !config.allowedPaths.includes(pathname)) {
           tunnelError(socket, 403, 'Forbidden');
           return;
         }
@@ -379,7 +386,7 @@ export function createGateway(config: GatewayConfig): Server {
           tunnelError(socket, 413, 'Payload Too Large');
           return;
         }
-        if (tunneled.body.length > 0 && config.allowedModels.length > 0) {
+        if (!isService && tunneled.body.length > 0 && config.allowedModels.length > 0) {
           try {
             const parsed = JSON.parse(tunneled.body.toString('utf8')) as { model?: unknown };
             if (typeof parsed.model !== 'string' || !config.allowedModels.includes(parsed.model)) {
