@@ -271,6 +271,28 @@ describe('TaskManager: lifecycle', () => {
     expect(snap.counters['argus_tasks_total{status="completed"}']).toBe(1);
   });
 
+  it('preserves the requested model when getState supplies none', async () => {
+    const h = makeHarness();
+    h.manager.start();
+    const conversation = h.store.createConversation({
+      source: 'discord',
+      channelId: 'c1',
+      guildId: null,
+    });
+    const { task } = await h.manager.submit({
+      conversationId: conversation.id,
+      source: 'discord',
+      prompt: 'check disk',
+      notifyKey: conversation.id,
+      model: 'requested-model:1',
+      provider: 'ollama',
+    });
+    await waitForStatus(h.store, task!.id, 'completed');
+    const done = h.store.getTask(task!.id);
+    expect(done?.model).toBe('requested-model:1');
+    expect(h.store.listExecutions(task!.id)[0]?.model).toBe('requested-model:1');
+  });
+
   it('starts a fresh Pi session for every independent request', async () => {
     const h = makeHarness();
     h.manager.start();

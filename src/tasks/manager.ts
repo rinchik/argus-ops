@@ -476,12 +476,15 @@ export class TaskManager {
       opts.store.transitionTask(task.id, 'running', {
         started_at: new Date().toISOString(),
         pi_session_id: piSessionId,
-        model: state.model?.id ?? null,
+        // Preserve the requested model: the native engine's
+        // getState() supplies none, so falling back to it
+        // erased the executing model from the task record.
+        model: task.model ?? state.model?.id ?? null,
         reason: 'dispatched',
       });
       execution = opts.store.createExecution(task.id, {
         piSessionId,
-        model: state.model?.id ?? null,
+        model: task.model ?? state.model?.id ?? null,
       });
       this.active = {
         task,
@@ -508,7 +511,7 @@ export class TaskManager {
       // 3. Prompt and wait for settlement. Fresh sessions only: rebuild
       // bounded history from SQLite (Phase 9); live continuations keep
       // the Pi session's own context and are never re-injected.
-      const prepared = await this.prepareAttachments(task, state.model?.id ?? null);
+      const prepared = await this.prepareAttachments(task, task.model ?? state.model?.id ?? null);
       if (prepared.error) {
         finish('failed', { error: prepared.error, reason: 'attachment' });
         return;
