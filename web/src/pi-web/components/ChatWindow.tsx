@@ -177,10 +177,14 @@ function withAssistantBlocks(
   return next;
 }
 
-function ProcessDetailsGroup({
+export function ProcessDetailsGroup({
   messageCount,
   toolCallCount,
-  defaultExpanded = false,
+  // Visible by default: the settled view must show the preceding
+  // thinking/tools in order, exactly as the live view did. Collapsing
+  // is an explicit per-group choice; a fresh mount after settlement
+  // starts expanded again rather than hiding content behind a toggle.
+  defaultExpanded = true,
   reveal = false,
   children,
   t,
@@ -1514,7 +1518,6 @@ export function ChatWindow({
                             <ProcessDetailsGroup
                               messageCount={processViews.length}
                               toolCallCount={processToolCount}
-                              defaultExpanded={!finalAnswerMessage}
                               reveal={revealProcess}
                               t={t}
                             >

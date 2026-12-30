@@ -10,15 +10,6 @@ interface DisplayOptions {
   isStreaming?: boolean;
 }
 
-export function getThinkingPreview(thinking: string): string {
-  return (
-    thinking
-      .trimStart()
-      .match(/^[^\r\n]{0,240}/u)?.[0]
-      .trimEnd() ?? ''
-  );
-}
-
 export function isMessageGroupAnchor(message: {
   role?: AgentMessage['role'];
   customType?: string;

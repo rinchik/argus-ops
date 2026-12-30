@@ -11,7 +11,6 @@ import { useI18n } from '@/hooks/useI18n';
 import { parseCompactionSummary } from '@/lib/compaction-summary';
 import {
   getAssistantErrorMessage,
-  getThinkingPreview,
   isAssistantTruncated,
   isEmptyThinkingBlock,
 } from '@/lib/message-display';
@@ -1312,7 +1311,10 @@ export function ThinkingBlock({
   const [error, setError] = useState<string | null>(null);
   const tRef = useRef(t);
   tRef.current = t;
-  const preview = getThinkingPreview(block.thinking);
+  // Collapsed thinking shows only the label: no first-line preview in
+  // the DOM or accessible name, so a hidden block leaks no content.
+  // Expanded thinking renders the full supplied text, multiline, in
+  // place (Pi's default: hideThinkingBlock is false).
 
   // Keep already-mounted blocks in sync when the preference changes.
   useEffect(() => {
@@ -1354,6 +1356,8 @@ export function ThinkingBlock({
 
   return (
     <div
+      data-thinking-block
+      data-expanded={expanded}
       style={{
         display: 'flex',
         alignItems: 'flex-start',
@@ -1371,7 +1375,7 @@ export function ThinkingBlock({
       <button
         type="button"
         aria-expanded={expanded}
-        aria-label={`${t('i18n.thinking')}${preview ? `: ${preview}` : ''}`}
+        aria-label={t('i18n.thinking')}
         title={t('i18n.thinking')}
         onClick={() => setExpanded((v) => !v)}
         style={{
@@ -1392,24 +1396,7 @@ export function ThinkingBlock({
         }}
       >
         <ThinkingIcon active={expanded} />
-        {!expanded && (
-          <span
-            style={{
-              minWidth: 0,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {preview ? (
-              <ReactMarkdown allowedElements={[]} unwrapDisallowed skipHtml>
-                {preview}
-              </ReactMarkdown>
-            ) : (
-              '...'
-            )}
-          </span>
-        )}
+        {!expanded && <span>{t('i18n.thinking')}</span>}
       </button>
       {expanded && (
         <div
