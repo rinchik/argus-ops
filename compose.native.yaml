@@ -160,9 +160,6 @@ services:
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     volumes:
-      # Worker-local HOME: runtime agent dir + QMD index. The
-      # profile/memory/session mounts stay separate above.
-      - pi-worker-home:/var/lib/argus/home
       - type: bind
         source: ${ARGUS_NATIVE_FENCE_DIR:?native fence directory required}
         target: /pi-fence
@@ -266,7 +263,6 @@ services:
 volumes:
   argus-data:
   argus-pi-config:
-  pi-worker-home:
 
 networks:
   bridge:
