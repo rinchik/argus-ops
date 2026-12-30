@@ -299,17 +299,105 @@ const BASH_FILE_INSPECTION = new Set([
   'du',
 ]);
 const SHELL_METACHAR = /[;|&<>()$`\\"'\n\r{}*?~#]/;
+const PIPE_FILTERS = new Set(['head', 'tail', 'wc', 'grep', 'sort', 'uniq', 'cat']);
 
-/** A single, simple Bash command with no shell composition.
- *  Used only to decide auto-allow; credential checks run on
- *  every token first (except a skill script's private
- *  --env-file argument, consumed by the script itself). */
-function tokenizeSimpleBash(command: string): string[] | null {
-  if (!command || command.length > 2000) return null;
-  const tokens = command.trim().split(/\s+/);
+/** Split a Bash command into segments on `&&`, `||`, `;` and
+ *  `|`, respecting single/double quotes. Returns null on
+ *  unbalanced quotes, command substitution, process
+ *  substitution or other shell machinery that cannot be
+ *  statically classified as read-only. */
+function splitBashSegments(command: string): { text: string; piped: boolean }[] | null {
+  if (!command || command.length > 2000 || command.includes('\n') || command.includes('\r'))
+    return null;
+  const segments: { text: string; piped: boolean }[] = [];
+  let current = '';
+  let quote: string | null = null;
+  let nextPiped = false;
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i]!;
+    if (quote) {
+      current += ch;
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      current += ch;
+      continue;
+    }
+    if (ch === '`' || ch === '$' && command[i + 1] === '(' || ch === '<' && command[i + 1] === '(' || ch === '>' && command[i + 1] === '(') {
+      return null;
+    }
+    if (ch === '|' || ch === ';') {
+      const isPipe = ch === '|' && command[i + 1] !== '|';
+      if (ch === '|' && command[i + 1] === '|') i += 1;
+      segments.push({ text: current, piped: nextPiped });
+      nextPiped = isPipe;
+      current = '';
+      continue;
+    }
+    if (ch === '&' && command[i + 1] === '&') {
+      segments.push({ text: current, piped: nextPiped });
+      nextPiped = false;
+      current = '';
+      i += 1;
+      continue;
+    }
+    current += ch;
+  }
+  if (quote) return null;
+  segments.push({ text: current, piped: nextPiped });
+  if (segments.some((s) => s.text.trim() === '')) return null;
+  return segments.length <= 6 ? segments : null;
+}
+
+/** Strip only discard-only redirections (`2>&1`, `>/dev/null`,
+ *  `2>/dev/null`, `1>/dev/null`). Any other redirection —
+ *  a file write — rejects the segment. */
+function stripSafeRedirections(segment: string): string | null {
+  let result = segment;
+  for (const pattern of [/\s*2>&1(?=\s|$)/g, /\s*1?>\/dev\/null(?=\s|$)/g, /\s*2>\/dev\/null(?=\s|$)/g]) {
+    result = result.replace(pattern, ' ');
+  }
+  if (/[<>]/.test(result)) return null;
+  return result.trim();
+}
+
+/** Tokenize one segment. Quotes are allowed only inside
+ *  `echo` segments (stripped here); elsewhere they reject. */
+function tokenizeSegment(text: string, allowQuotes: boolean): string[] | null {
+  const stripped = stripSafeRedirections(text);
+  if (!stripped) return null;
+  if (!allowQuotes && (/['"]/.test(stripped) || stripped.includes('$'))) return null;
+  const tokens: string[] = [];
+  let current = '';
+  let quote: string | null = null;
+  for (const ch of stripped) {
+    if (quote) {
+      if (ch === quote) quote = null;
+      else current += ch;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      if (current) tokens.push(current);
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  if (quote || current.includes('`') || current.includes('$((')) return null;
+  if (current) tokens.push(current);
   if (tokens.length === 0 || tokens.length > 40) return null;
   for (const token of tokens) {
-    if (SHELL_METACHAR.test(token) || token.split(/[\\/]/).includes('..')) return null;
+    const isExitStatusOnly =
+      allowQuotes && token.includes('$?') && !token.replace(/\$\?/g, '').includes('$');
+    if (!isExitStatusOnly && SHELL_METACHAR.test(token)) return null;
+    if (token.split(/[\\/]/).includes('..')) return null;
+    if (token.includes('$') && !isExitStatusOnly) return null;
   }
   return tokens;
 }
@@ -345,25 +433,22 @@ function isAutoAllowedBash(call: ToolCall, allowedRoots?: readonly string[]): bo
   if (typeof call.args !== 'object' || call.args === null) return false;
   const command = (call.args as Record<string, unknown>)['command'];
   if (typeof command !== 'string' || command.length > 2000) return false;
-  // `&&` chains of read-only segments (the shape models emit
-  // after reading a skill: `cd <skill> && python3 scripts/…`)
-  // auto-allow when every segment does; pipes, redirects,
-  // `;`, subshells and other composition still require a grant.
-  const segments = command.split(/\s*&&\s*/);
-  if (segments.length === 0 || segments.length > 3) return false;
+  const segments = splitBashSegments(command);
+  if (!segments) return false;
   let cwd: string | undefined;
-  for (const [index, segment] of segments.entries()) {
-    const tokens = tokenizeSimpleBash(segment);
+  for (const segment of segments) {
+    const tokens = tokenizeSegment(segment.text, /^\s*echo\b/.test(segment.text));
     if (!tokens) return false;
     const head = tokens[0]!;
     if (head === 'cd') {
-      if (index !== 0 || tokens.length !== 2 || !allowedRoots) return false;
+      if (tokens.length !== 2 || !allowedRoots) return false;
       const dir = tokens[1]!;
       if (!dir.startsWith('/') || isDeniedPath(dir)) return false;
       if (!allowedRoots.some((root) => underRoot(canonicalizePath(dir), root))) return false;
       cwd = canonicalizePath(dir);
       continue;
     }
+    if (segment.piped && !PIPE_FILTERS.has(head)) return false;
     if (!isAutoAllowedSegment(tokens, allowedRoots, cwd)) return false;
   }
   return true;
@@ -439,8 +524,10 @@ function isAutoAllowedSkillScript(
   }
   const basename = script.split('/').filter(Boolean).at(-1);
   const subcommand = rest.find((token) => !token.startsWith('-'));
+  // Bare invocation / --help is a usage message only (exit 2).
+  if (!subcommand) return true;
   if (basename === 'pihole.py') {
-    if (!subcommand || !PIHOLE_READ_ONLY.has(subcommand)) return false;
+    if (!PIHOLE_READ_ONLY.has(subcommand)) return false;
     if (subcommand === 'export' && rest.includes('--output')) return false;
     return true;
   }

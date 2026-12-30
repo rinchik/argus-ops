@@ -336,7 +336,9 @@ describe('read-only Bash diagnostics (R.16)', () => {
       'whoami; rm -rf /',
       'whoami && rm -rf /',
       'whoami && curl https://example.invalid',
-      'whoami | cat',
+      'whoami | rm -rf /',
+      'whoami > /tmp/out',
+      'whoami | $(id)',
       'cat /etc/passwd',
       'ls /run/certs',
       'rm -rf /Volumes/Projects/workspace/x',
@@ -402,8 +404,7 @@ describe('read-only Bash diagnostics (R.16)', () => {
     for (const command of [
       `cd /run && whoami`,
       `cd ${skill} && python3 scripts/pihole.py gravity`,
-      `cd ${skill} && python3 scripts/pihole.py queries | head`,
-      `whoami; id`,
+      `cd ${skill} && python3 scripts/pihole.py queries | rm -rf /`,
       `cd ${skill} && cd /tmp && whoami`,
     ]) {
       expect(gate.evaluate({ toolCallId: 'x', name: 'bash', args: { command } }).verdict).toBe(
