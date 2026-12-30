@@ -9,9 +9,7 @@
 import { chromium, firefox } from 'playwright-core';
 
 const BASE = process.env.ARGUS_BROWSER_BASE ?? 'http://127.0.0.1:8090';
-const CRASHING =
-  process.env.ARGUS_CRASHING_SESSION ??
-  'ns_NNGREKPe3RGTlIyoQhTTuETq';
+const CRASHING = process.env.ARGUS_CRASHING_SESSION ?? 'ns_NNGREKPe3RGTlIyoQhTTuETq';
 let failures = 0;
 function check(name, ok, detail = '') {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
@@ -41,7 +39,10 @@ async function loadCrashing(page) {
   await page.waitForTimeout(2000);
   const text = await page.locator('#root').innerText();
   check('crashing session: shell renders with history', text.length > 1000, `${text.length} chars`);
-  check('crashing session: composer present', (await page.locator('.chat-input-textarea').count()) === 1);
+  check(
+    'crashing session: composer present',
+    (await page.locator('.chat-input-textarea').count()) === 1,
+  );
   const fileUrls = await page.evaluate(
     () => document.querySelectorAll('a[href^="file:"], img[src^="file:"], a[href^="FILE:"]').length,
   );
@@ -52,7 +53,9 @@ async function loadCrashing(page) {
 async function newChatWithModel(page, base) {
   await page.getByRole('button', { name: 'New chat' }).first().click();
   await page.waitForSelector('.chat-input-textarea', { timeout: 15_000 });
-  const catalog = await page.evaluate(async () => (await fetch('/v1/native-resources/models')).json());
+  const catalog = await page.evaluate(async () =>
+    (await fetch('/v1/native-resources/models')).json(),
+  );
   const model = catalog.models.find((m) => m.id === catalog.defaultModel) ?? catalog.models[0];
   // Wait until the composer shows a selected model; sending before
   // the default loads is rejected with "Choose a model".
@@ -92,7 +95,11 @@ const chromiumBrowser = await chromium.launch();
 {
   const { context, page, errors } = await newPage(chromiumBrowser);
   await loadCrashing(page);
-  check('chromium crashing: no page errors on first load', errors.length === 0, errors.slice(0, 2).join(' | '));
+  check(
+    'chromium crashing: no page errors on first load',
+    errors.length === 0,
+    errors.slice(0, 2).join(' | '),
+  );
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('#root', { timeout: 15_000 });
   await page.waitForTimeout(4000);
@@ -100,7 +107,11 @@ const chromiumBrowser = await chromium.launch();
     'chromium crashing: history survives reload',
     (await page.locator('#root').innerText()).length > 1000,
   );
-  check('chromium crashing: no page errors after reload', errors.length === 0, errors.slice(0, 2).join(' | '));
+  check(
+    'chromium crashing: no page errors after reload',
+    errors.length === 0,
+    errors.slice(0, 2).join(' | '),
+  );
 
   // Bare URL restores the same session from tab memory.
   await page.goto(BASE, { waitUntil: 'load' });
@@ -156,7 +167,11 @@ const chromiumBrowser = await chromium.launch();
   } else {
     console.log('SKIP chromium stop: run finished before Stop became clickable');
   }
-  check('chromium chat: no page errors across chat + stop', errors.length === 0, errors.slice(0, 2).join(' | '));
+  check(
+    'chromium chat: no page errors across chat + stop',
+    errors.length === 0,
+    errors.slice(0, 2).join(' | '),
+  );
   await context.close();
 }
 await chromiumBrowser.close();
@@ -169,8 +184,15 @@ const firefoxBrowser = await firefox.launch();
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('#root', { timeout: 15_000 });
   await page.waitForTimeout(4000);
-  check('firefox crashing: history survives reload', (await page.locator('#root').innerText()).length > 1000);
-  check('firefox crashing: no page errors after reload', errors.length === 0, errors.slice(0, 2).join(' | '));
+  check(
+    'firefox crashing: history survives reload',
+    (await page.locator('#root').innerText()).length > 1000,
+  );
+  check(
+    'firefox crashing: no page errors after reload',
+    errors.length === 0,
+    errors.slice(0, 2).join(' | '),
+  );
   await newChatWithModel(page, BASE);
   await chatTurn(page, `R10FF-${Date.now()}-OK`);
   check('firefox chat: exact reply renders', true);
