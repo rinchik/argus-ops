@@ -120,3 +120,78 @@ Work landed in commits `903241b`, `7e2a092`, `adf4ce7`, `4052737`,
 Residual risk: owner-profile thinking streaming depends on the
 provider emitting deltas incrementally; the Argus pipeline handles
 both streaming and burst delivery.
+
+## R.11–R.15 Pi CLI parity recovery (2026-12-30)
+
+Work landed in commits `c25c7df` (R.11), `5d3e4b8` (R.14a),
+`dd09aaf` (R.12), `f26da30` (R.13), `51119bc` (browser harness),
+`f05d23a` (model recording), local only, not pushed.
+
+- **R.11 thinking visibility.** Absent thinking preference now
+  expands (Pi `hideThinkingBlock: false` default); only an explicit
+  stored `false` hides it. Collapsed thinking blocks show only the
+  label (no preview text in DOM or accessible name). `ProcessDetailsGroup`
+  defaults to expanded and no longer collapses when a final answer
+  appears. Thinking is transient-only (never stored in Argus).
+- **R.14a durable session archive.** Migration 16
+  (`native_sessions.archived_at`); `DELETE` is idempotent and
+  records worker-confirmed archives; archived rows are hidden from
+  lists and return 404 for detail/history/resume/fork/rename/title;
+  busy sessions return 409; genuinely missing files return 404
+  `session_file_missing`. Worker archive is idempotent
+  (`alreadyArchived`), refuses Pi's active session, and discovery
+  reports `archivedIds` for pre-fix reconciliation (only after
+  successful discovery). Frontend delete guards double-submits
+  and treats `404 session_archived` as complete.
+- **R.12 every assistant round.** Worker forwards Pi
+  `message_start`/`message_end` as `run.message_start`/
+  `run.message_end`; the event source flushes accumulated blocks
+  per message, so a second round no longer overwrites the first
+  when Pi reuses `contentIndex`.
+- **R.13 faithful history.** History projection carries provider,
+  model, `stopReason`, `errorMessage`, and tool-result
+  `toolCallId`/`toolName`/`isError`/`details`; the frontend maps
+  Pi `arguments` to tool input and preserves termination state.
+  Deferred-thinking fetch pages beyond the first history page.
+- **Model recording.** `TaskManager` no longer overwrites the
+  requested model with `getState().model` (the native engine
+  supplies none); task/execution records now show the executing
+  model.
+
+### Validation (R.11–R.15)
+
+- `./scripts/verify.sh` — exit 0 (326 root, 81 web, 139 worker,
+  19 relay, 14 runner-protocol tests; format, lint, typecheck,
+  build pass).
+- `scripts/recovery-browser-verify.mjs` against the deployed
+  native stack (real Pi profile, Playwright 1.52.0): **PASS** in
+  Chromium desktop, Chromium mobile, and Firefox — assistant-role
+  replies, no HTTP 5xx, Stop required (not skipped), supplied
+  thinking expanded after settlement, reload history, mobile
+  New chat.
+- Live extra checks (fresh chats only, temp scripts removed):
+  two turns in one chat survive reload; read-only `read` tool
+  turn completes with the tool call visible; refresh during a
+  long turn followed by Stop and a distinct next turn; model
+  switch A→B→A (glimmer 30B → `lfm2.5:8b` → glimmer) with the
+  switched model recorded on the task.
+
+### Residual risks / follow-ups
+
+- **Rendered synthetic-session deletion not yet verified.** The
+  R.14a server contract is covered by 24 API/store tests and the
+  frontend delete handler by unit tests, but no Chromium/Firefox
+  run deleted a synthetic session in the browser. Do not delete
+  owner sessions to close this; add a synthetic-fixture browser
+  check instead.
+- **R.14 control-by-control audit incomplete.** Fork, rename,
+  export, and similar controls were not each re-exercised in the
+  browser this session; prior phase evidence covers several.
+- **Model/provider incompatibility surfaced, not fixed.**
+  `Qwen3.8-27B` rejects Pi's `xhigh`→`max` reasoning mapping
+  (template error), so a turn retries until the 900s task
+  timeout; the error is recorded in native history and displayed
+  when the message ends. Changing effort mapping is Pi/provider
+  behavior, not Argus.
+- Nothing was pushed. The application is left running on the
+  native Compose stack at http://127.0.0.1:8090.
