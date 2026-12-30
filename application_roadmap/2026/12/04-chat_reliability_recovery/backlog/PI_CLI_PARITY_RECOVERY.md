@@ -1,6 +1,6 @@
 # R.11–R.15 · Pi CLI behavior and browser verification
 
-Local Muse Glimmer owns implementation. Start with [the reproduced failures](../plans/CHAT_RELIABILITY_RECOVERY_MASTER_PLAN.md). Fix readable chat first and deploy that correction as soon as verified. Continue through the full sweep. Extend the browser runner alongside each change. Keep the [phase notes](../progress/phases/README.md) current so another context can resume.
+**Prior checklist.** Follow [R.16–R.20](OPERATIONAL_RECOVERY.md) for current execution. [Phase evidence](../progress/phases/PHASE_R_IMPLEMENTATION.md) records implemented work. R.18 and R.19 carry forward the unresolved model, control and archive cases.
 
 ## R.11 — Keep thinking readable through completion
 

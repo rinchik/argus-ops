@@ -8,9 +8,7 @@ The previous Argus Ops 1.x roadmap is preserved as a
 Refer to the active track for planned changes and phase evidence for implemented work.
 
 Start with [track 04, chat reliability recovery](../application_roadmap/2026/12/04-chat_reliability_recovery/backlog/START_HERE.md).
-The [R.11–R.15 continuation](../application_roadmap/2026/12/04-chat_reliability_recovery/backlog/PI_CLI_PARITY_RECOVERY.md)
-starts with multiline thinking through completion, tool rounds and saved history. It then checks exposed controls against
-Pi CLI behavior and the [Pi Web feature map](../application_roadmap/2026/12/03-pi_web_ui_port/plans/PI_WEB_FEATURE_MAP.md).
-See the
-[phase evidence](../application_roadmap/2026/12/04-chat_reliability_recovery/progress/phases/README.md)
-for the status of synthetic checks and deployed browser acceptance.
+The [R.16–R.20 operational recovery plan](../application_roadmap/2026/12/04-chat_reliability_recovery/backlog/OPERATIONAL_RECOVERY.md)
+starts with a working Pi-hole query, then covers approvals, wasted inference, model compatibility, memory search and
+the remaining browser checks. See [phase progress](../application_roadmap/2026/12/04-chat_reliability_recovery/progress/phases/README.md)
+for verified outcomes and open work.

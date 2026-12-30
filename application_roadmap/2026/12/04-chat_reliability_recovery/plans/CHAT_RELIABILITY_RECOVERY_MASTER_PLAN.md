@@ -1,6 +1,19 @@
 # Argus Ops chat reliability recovery
 
-**Active · R.11–R.15 · planned against `8140494`.** [Start here](../backlog/START_HERE.md) and use the [implementation checklist](../backlog/PI_CLI_PARITY_RECOVERY.md). The [R.1–R.10 handoff](../progress/phases/PHASE_R_IMPLEMENTATION.md) records earlier work. Keep the crash, Stop, model, session and file-link fixes. The owner still sees a single line of thinking that disappears at completion.
+**Active · [R.16–R.20 operational recovery](../backlog/OPERATIONAL_RECOVERY.md) · baseline `63e17ea`.** Start at R.16. The owner requested the ten latest blocked Pi-hole queries. Pi picked the right skill immediately. The worker denied its instructions and the model repeatedly tried other approaches. Success means one natural user request produces verified results using the existing configuration. A hard failure should give one clear reason and release the chat promptly.
+
+### What the investigation established
+
+- **Tool paths.** `worker/src/runtime.ts` copies reviewed resources into a runtime agent directory. The directory holding the advertised Git skill falls outside the read roots passed to `worker/src/pi-extension/gate.ts`. That gate reports all scope failures as `credential-path`. Git resources are copied only when their target directory is absent. Check stale versions on refresh.
+- **Five temporary isolated Vitest checks.** Using only synthetic path strings with the real ToolGate, the runtime skill read was denied, a workspace skill read was allowed, a workspace `.env` read was also allowed, Bash listing required a grant and memory search passed the gate regardless of QMD availability. These findings concern gate decisions only. The checks opened no credential file and establish no actual disclosure. Replace the observations with regression tests for intended behavior.
+- **Runtime.** Earlier read-only checks of the deployed worker found the skill, script and three workspace configuration keys present. Bash was on PATH. Python 3 and QMD were absent from PATH. The installed Pi-hole script uses Python, defaults to the current directory's `.env` and supports an explicit configuration file. The memory extension requires QMD even for keyword search. The gateway CONNECT list had no Pi-hole hostname or port 443 entry. Inspect `Dockerfile`, `compose.native.yaml` and `egress/src/gateway.ts`. Credential validity, service reachability and query results remain unverified.
+- **Approvals.** `worker/src/pi-extension/argus-tool-gate.ts` gives its fetch 30 seconds. `worker/src/pi-rpc.ts` can spend the same 30 seconds waiting for a grant. `src/pi/native-engine.ts` records an approval for 120 seconds. `src/api/routes/approvals.ts` dispatches grants on approval. Trace denial, cancellation, expiry and the Pi Web display. A timeout race is plausible. The exact cause of the reported Bash error is unconfirmed.
+- **Model retries.** The [previous phase note](../progress/phases/PHASE_R_IMPLEMENTATION.md) reports a 900-second Qwen template failure. `src/api/routes/native-resources.ts` advertises one level list. `web/src/pi-web/hooks/useAgentSession.ts` assigns it by bare model ID. The worker forwards message boundaries without the terminal reason or numeric usage and does not forward Pi auto-retry events. Follow `relay/src/projection.ts`, `src/pi/native-engine.ts`, `src/tasks/manager.ts` and the browser adapter. Reproduce before assigning blame to provider, Pi or Argus.
+- **Token accounting.** The native task path already skips SQLite history reinjection. Preserve that. The worker's `boundedToolResult` limits forwarded display data after execution. It cannot prove model input was bounded. Measure at the actual inference boundary and distinguish a new model request from an HTTP poll or stream replay. No before/after savings have been measured yet.
+
+## Historical R.11–R.15 plan · baseline `8140494`
+
+See the [prior checklist](../backlog/PI_CLI_PARITY_RECOVERY.md) for the earlier thinking and history defects. R.16–R.20 supersede its execution order.
 
 ## What the owner should see
 

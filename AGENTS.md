@@ -130,8 +130,8 @@ development contained in Docker Compose, subject to the security boundaries belo
 ## Roadmap and implementation workflow
 
 - Active work is chat reliability recovery under
-  `application_roadmap/2026/12/04-chat_reliability_recovery/`. R.11–R.15 prioritize readable
-  thinking and chat, then check the exposed product against Pi CLI, Pi Web and Argus behavior.
+  `application_roadmap/2026/12/04-chat_reliability_recovery/`. R.16–R.20 prioritize working
+  installed skills, read-only operations, accurate approvals and elimination of wasted turns.
   Start with this track's `backlog/START_HERE.md` and execute
   the first unblocked task and continue through subsequent tasks in small commits. Verify the
   affected behavior, update the relevant phase note and reuse existing acceptance evidence.

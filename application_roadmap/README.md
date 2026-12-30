@@ -44,10 +44,10 @@ Track numbering starts at `01` in each month. Historical tracks retain their ori
 - [Profile parity and functional completion](2026/12/03-pi_web_ui_port/backlog/PROFILE_PARITY_AND_FUNCTIONAL_COMPLETION.md)
 - [Progress](2026/12/03-pi_web_ui_port/progress/phases/README.md)
 
-### 04 · Chat reliability recovery (active, R.11–R.15)
+### 04 · Chat reliability recovery (active, R.16–R.20)
 
 - [Start here](2026/12/04-chat_reliability_recovery/backlog/START_HERE.md)
-- [Master plan and source review of chat failures](2026/12/04-chat_reliability_recovery/plans/CHAT_RELIABILITY_RECOVERY_MASTER_PLAN.md)
-- [Pi CLI behavior, functional sweep and deployed acceptance](2026/12/04-chat_reliability_recovery/backlog/PI_CLI_PARITY_RECOVERY.md)
+- [Master plan and investigation findings](2026/12/04-chat_reliability_recovery/plans/CHAT_RELIABILITY_RECOVERY_MASTER_PLAN.md)
+- [Operational recovery and token usage checks](2026/12/04-chat_reliability_recovery/backlog/OPERATIONAL_RECOVERY.md)
 - [Copy-ready Glimmer prompt](2026/12/04-chat_reliability_recovery/backlog/GLIMMER_PROMPT.md)
 - [Phase progress](2026/12/04-chat_reliability_recovery/progress/phases/README.md)

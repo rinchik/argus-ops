@@ -1,6 +1,6 @@
 # Chat reliability recovery backlog
 
-**Historical R.1–R.10 checklist.** Current work starts with [R.11–R.15](PI_CLI_PARITY_RECOVERY.md). Use the earlier deployment procedure and regression cases below as references. See [prior implementation evidence](../progress/phases/PHASE_R_IMPLEMENTATION.md) for reported results.
+**Historical R.1–R.10 checklist.** Current work starts with [R.16–R.20](OPERATIONAL_RECOVERY.md). Use the earlier deployment procedure and regression cases below as references. See [prior implementation evidence](../progress/phases/PHASE_R_IMPLEMENTATION.md) for reported results.
 
 ## R.6 — Stop the crash and restore reliable startup first
 
