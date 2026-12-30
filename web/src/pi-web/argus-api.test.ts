@@ -59,7 +59,7 @@ describe('historyToSessionData', () => {
       ]),
     );
     expect(data.context.entryIds).toEqual(['u1', 'a1', 't1', 'a2']);
-    const assistant1 = data.context.messages[1] as {
+    const assistant1 = data.context.messages[1] as unknown as {
       role: 'assistant';
       content: Record<string, unknown>[];
       model: string;
@@ -74,7 +74,7 @@ describe('historyToSessionData', () => {
       toolName: 'bash',
       input: { command: 'ls -la' },
     });
-    const result = data.context.messages[2] as {
+    const result = data.context.messages[2] as unknown as {
       role: 'toolResult';
       toolCallId: string;
       toolName?: string;
@@ -88,7 +88,7 @@ describe('historyToSessionData', () => {
       isError: true,
       details: { exitCode: 2 },
     });
-    const assistant2 = data.context.messages[3] as { content: Record<string, unknown>[] };
+    const assistant2 = data.context.messages[3] as unknown as { content: Record<string, unknown>[] };
     expect(assistant2.content[0]).toEqual({ type: 'thinking', thinking: 'SECOND_THINK' });
   });
 
