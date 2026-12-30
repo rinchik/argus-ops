@@ -83,6 +83,21 @@ export class AgentEventConnection {
   async ensureConnected(sessionId: string, taskId?: string): Promise<void> {
     while (true) {
       let connection = this.current;
+      // Keep an already-open connection for this session: reopening
+      // on every maintain (pinned after submit, unpinned from the
+      // warm effect, pinned again from the mount load) discards the
+      // live stream before it delivers. Only switch when the new
+      // task differs from the open connection's pin, or nothing is
+      // open yet.
+      if (
+        connection &&
+        connection.sessionId === sessionId &&
+        connection.attempt.ready &&
+        connection.source.readyState === EVENT_SOURCE_OPEN &&
+        (connection.taskId === taskId || taskId === undefined || connection.taskId === undefined)
+      ) {
+        return;
+      }
       if (!connection || connection.sessionId !== sessionId || connection.taskId !== taskId) {
         connection = this.open(sessionId, taskId);
       } else if (connection.attempt.ready && connection.source.readyState === EVENT_SOURCE_OPEN) {

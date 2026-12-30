@@ -28,7 +28,7 @@ async function newPage(browser, viewport = { width: 1440, height: 900 }) {
   page.on('pageerror', (err) => errors.push(String(err)));
   page.on('requestfailed', (req) => {
     // Reload/navigation aborts in-flight streams; those are not failures.
-    if (req.url().includes('/v1/') && !/ABORTED/i.test(req.failure()?.errorText ?? ''))
+    if (req.url().includes('/v1/') && !/ABORT/i.test(req.failure()?.errorText ?? ''))
       errors.push(`requestfailed ${req.url()}`);
   });
   return { context, page, errors };
