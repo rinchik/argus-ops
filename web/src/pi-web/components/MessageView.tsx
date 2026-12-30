@@ -198,7 +198,7 @@ function loadThinkingContent(
     return cached;
   }
 
-  const request = fetchSessionEntryThinking(sessionId, entryId)
+  const request = fetchSessionEntryThinking(sessionId, entryId, blockIndex)
     .then((thinking) => thinking)
     .catch((error) => {
       thinkingContentCache.delete(key);

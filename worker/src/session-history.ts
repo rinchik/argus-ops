@@ -21,9 +21,19 @@ export interface HistoryEntry {
   name?: string;
   provider?: string;
   modelId?: string;
+  /** Assistant message model (Pi `model` / `responseModel`). */
+  model?: string;
   level?: string;
   usage?: Record<string, number>;
   details?: string;
+  /** Termination of an assistant message (stop/error/length/aborted). */
+  stopReason?: string;
+  errorMessage?: string;
+  /** Message-level tool-result correlation (Pi `toolCallId`). */
+  toolCallId?: string;
+  toolName?: string;
+  isError?: boolean;
+  resultDetails?: unknown;
 }
 
 export interface SessionHistory {
@@ -44,10 +54,12 @@ function projectContent(value: unknown): Record<string, unknown>[] | undefined {
   for (const block of value) {
     if (typeof block !== 'object' || block === null) continue;
     const copy: Record<string, unknown> = { ...(block as Record<string, unknown>) };
-    if (typeof copy['text'] === 'string' && used < MAX_HISTORY_CONTENT_CHARS) {
-      const text = copy['text'] as string;
-      copy['text'] = text.slice(0, MAX_HISTORY_CONTENT_CHARS - used);
-      used += (copy['text'] as string).length;
+    for (const field of ['text', 'thinking'] as const) {
+      if (typeof copy[field] === 'string' && used < MAX_HISTORY_CONTENT_CHARS) {
+        const value = copy[field] as string;
+        copy[field] = value.slice(0, MAX_HISTORY_CONTENT_CHARS - used);
+        used += (copy[field] as string).length;
+      }
     }
     blocks.push(copy);
     if (blocks.length >= 50) break;
@@ -94,6 +106,21 @@ export function readSessionHistory(
           const content = projectContent(message['content']);
           if (content) entry.content = content;
           if (typeof message['name'] === 'string') entry.name = message['name'];
+          if (rawRole === 'assistant') {
+            if (typeof message['provider'] === 'string') entry.provider = message['provider'];
+            const model = message['model'] ?? message['responseModel'];
+            if (typeof model === 'string') entry.model = model;
+            if (typeof message['stopReason'] === 'string') entry.stopReason = message['stopReason'];
+            if (typeof message['errorMessage'] === 'string')
+              entry.errorMessage = message['errorMessage'];
+          }
+          if (rawRole === 'toolResult') {
+            if (typeof message['toolCallId'] === 'string') entry.toolCallId = message['toolCallId'];
+            const toolName = message['toolName'] ?? message['name'];
+            if (typeof toolName === 'string') entry.toolName = toolName;
+            if (typeof message['isError'] === 'boolean') entry.isError = message['isError'];
+            if (message['details'] !== undefined) entry.resultDetails = message['details'];
+          }
           if (message['usage'] && typeof message['usage'] === 'object') {
             const usage: Record<string, number> = {};
             for (const [key, value] of Object.entries(

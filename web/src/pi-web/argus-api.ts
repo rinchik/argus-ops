@@ -119,6 +119,18 @@ export interface HistoryEntryDto {
   role?: 'user' | 'assistant' | 'system' | 'tool';
   content?: Record<string, unknown>[];
   name?: string;
+  provider?: string;
+  model?: string;
+  modelId?: string;
+  level?: string;
+  thinkingLevel?: string;
+  stopReason?: string;
+  errorMessage?: string;
+  toolCallId?: string;
+  toolName?: string;
+  isError?: boolean;
+  resultDetails?: unknown;
+  usage?: Record<string, number>;
 }
 
 export interface HistoryDto {
@@ -176,9 +188,11 @@ function projectBlock(block: Record<string, unknown>): AssistantContentBlock | n
     const input =
       typeof block['input'] === 'object' && block['input'] !== null
         ? (block['input'] as Record<string, unknown>)
-        : typeof block['args'] === 'object' && block['args'] !== null
-          ? (block['args'] as Record<string, unknown>)
-          : {};
+        : typeof block['arguments'] === 'object' && block['arguments'] !== null
+          ? (block['arguments'] as Record<string, unknown>)
+          : typeof block['args'] === 'object' && block['args'] !== null
+            ? (block['args'] as Record<string, unknown>)
+            : {};
     return {
       type: 'toolCall',
       toolCallId: String(block['toolCallId'] ?? block['id'] ?? ''),
@@ -217,22 +231,37 @@ function entryToMessage(entry: HistoryEntryDto): AgentMessage | null {
     };
   }
   if (entry.role === 'assistant') {
+    const usage = entry.usage
+      ? {
+          input: entry.usage['input'] ?? 0,
+          output: entry.usage['output'] ?? 0,
+          cacheRead: entry.usage['cacheRead'] ?? 0,
+          cacheWrite: entry.usage['cacheWrite'] ?? 0,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        }
+      : undefined;
     return {
       role: 'assistant',
       content: entry.content
         .map(projectBlock)
         .filter((b): b is AssistantContentBlock => b !== null),
-      model: '',
-      provider: 'local',
+      model: entry.model ?? entry.modelId ?? '',
+      provider: entry.provider ?? 'local',
+      ...(entry.stopReason ? { stopReason: entry.stopReason } : {}),
+      ...(entry.errorMessage ? { errorMessage: entry.errorMessage } : {}),
+      ...(usage ? { usage } : {}),
       ...(Number.isFinite(timestamp) ? { timestamp } : {}),
     };
   }
   if (entry.role === 'tool') {
-    const first = entry.content[0];
     return {
       role: 'toolResult',
-      toolCallId: String(first?.['toolCallId'] ?? first?.['id'] ?? entry.id),
-      toolName: typeof first?.['toolName'] === 'string' ? first['toolName'] : undefined,
+      // Message-level correlation from Pi; content blocks carry
+      // no call id, and the entry id is not a call id.
+      toolCallId: entry.toolCallId ?? '',
+      toolName: entry.toolName ?? entry.name,
+      ...(entry.isError !== undefined ? { isError: entry.isError } : {}),
+      ...(entry.resultDetails !== undefined ? { details: entry.resultDetails } : {}),
       content: entry.content
         .map(projectBlock)
         .filter((b): b is never => b !== null && (b.type === 'text' || b.type === 'image')),
@@ -741,24 +770,38 @@ export async function nativeGitDiff(repo: string): Promise<{ diff: string }> {
   return argusFetch<{ diff: string }>(`/v1/native-git/diff?repo=${encodeURIComponent(repo)}`);
 }
 
-function historyEntryText(entry: HistoryEntryDto): string {
-  return (entry.content ?? [])
-    .map((block) =>
-      typeof block['text'] === 'string'
-        ? block['text']
-        : typeof block['thinking'] === 'string'
-          ? block['thinking']
-          : '',
-    )
-    .filter(Boolean)
-    .join('\n');
-}
-
-export async function fetchSessionEntryThinking(ref: string, entryId: string): Promise<string> {
-  const { entries } = await fetchSessionHistory(ref, { limit: 200 });
-  const entry = entries.find((item) => item.id === entryId);
-  if (!entry) throw new Error('entry not found');
-  return historyEntryText(entry);
+export async function fetchSessionEntryThinking(
+  ref: string,
+  entryId: string,
+  blockIndex?: number,
+): Promise<string> {
+  // Page backwards until the entry is found; the first page is
+  // only the newest 200 entries.
+  let before: string | undefined;
+  for (;;) {
+    const { entries, hasMore } = await fetchSessionHistory(ref, {
+      limit: 200,
+      ...(before ? { before } : {}),
+    });
+    const entry = entries.find((item) => item.id === entryId);
+    if (entry) {
+      if (typeof blockIndex === 'number') {
+        const block = entry.content?.[blockIndex];
+        if (block?.['type'] === 'thinking' && typeof block['thinking'] === 'string') {
+          return block['thinking'] as string;
+        }
+        throw new Error('thinking block not found for entry');
+      }
+      const thinking = entry.content?.find(
+        (block) => block['type'] === 'thinking' && typeof block['thinking'] === 'string',
+      );
+      if (typeof thinking?.['thinking'] === 'string') return thinking['thinking'] as string;
+      throw new Error('thinking block not found for entry');
+    }
+    if (!hasMore || entries.length === 0) break;
+    before = entries[0]?.id;
+  }
+  throw new Error('entry not found');
 }
 
 /** Server-side bounded search over all worker-visible

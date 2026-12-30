@@ -74,6 +74,87 @@ describe('session archive (P.4e)', () => {
     expect(hasArchivedSessionFile(dir, 'n1')).toBe(true);
     expect(discoverArchivedSessionIds(dir)).toEqual(['n1']);
   });
+  it('projects Pi-format assistant rounds: arguments, provider/model, stopReason, toolResult ids', () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-history-pi-format-'));
+    writeFileSync(
+      join(dir, 'p1.jsonl'),
+      [
+        JSON.stringify({ type: 'session', version: 3, id: 'p1', cwd: '/projects/synth' }),
+        JSON.stringify({
+          type: 'message',
+          id: 'u1',
+          parentId: null,
+          message: { role: 'user', content: [{ type: 'text', text: 'run it' }] },
+        }),
+        JSON.stringify({
+          type: 'message',
+          id: 'a1',
+          parentId: 'u1',
+          message: {
+            role: 'assistant',
+            provider: 'ollama',
+            model: 'synth:1',
+            stopReason: 'toolUse',
+            content: [
+              { type: 'thinking', thinking: 'FIRST_THINK' },
+              { type: 'toolCall', id: 'call-1', name: 'bash', arguments: { command: 'ls -la' } },
+              { type: 'text', text: 'checking' },
+            ],
+            usage: { input: 5, output: 2 },
+          },
+        }),
+        JSON.stringify({
+          type: 'message',
+          id: 't1',
+          parentId: 'a1',
+          message: {
+            role: 'toolResult',
+            toolCallId: 'call-1',
+            toolName: 'bash',
+            isError: true,
+            details: { exitCode: 2 },
+            content: [{ type: 'text', text: 'nope' }],
+          },
+        }),
+        JSON.stringify({
+          type: 'message',
+          id: 'a2',
+          parentId: 't1',
+          message: {
+            role: 'assistant',
+            provider: 'ollama',
+            model: 'synth:1',
+            stopReason: 'stop',
+            content: [
+              { type: 'thinking', thinking: 'SECOND_THINK' },
+              { type: 'text', text: 'done' },
+            ],
+          },
+        }),
+      ].join('\n') + '\n',
+    );
+    const history = readSessionHistory(dir, 'p1');
+    const byId = new Map(history?.entries.map((e) => [e.id, e]));
+    expect(byId.get('a1')).toMatchObject({ provider: 'ollama', model: 'synth:1', stopReason: 'toolUse' });
+    expect(byId.get('a1')?.content?.[1]).toMatchObject({
+      type: 'toolCall',
+      id: 'call-1',
+      arguments: { command: 'ls -la' },
+    });
+    expect(byId.get('t1')).toMatchObject({
+      role: 'tool',
+      toolCallId: 'call-1',
+      toolName: 'bash',
+      isError: true,
+      resultDetails: { exitCode: 2 },
+    });
+    expect(byId.get('a2')?.content?.map((b) => b['type'])).toEqual(['thinking', 'text']);
+    // Branch view on a1 excludes the sibling round a2.
+    expect(readSessionHistory(dir, 'p1', { leafId: 'a1' })?.entries.map((e) => e.id)).toEqual([
+      'u1',
+      'a1',
+    ]);
+  });
 });
 
 describe('session history projection (UI.2a)', () => {
