@@ -558,7 +558,11 @@ export function registerNativeSessionRoutes(
           error: { code: 'session_file_missing', message: 'native session file not found' },
         });
       }
-      if (error instanceof TaskError && error.code === 'command_rejected' && /active/.test(error.message)) {
+      if (
+        error instanceof TaskError &&
+        error.code === 'command_rejected' &&
+        /active/.test(error.message)
+      ) {
         return reply
           .code(409)
           .send({ error: { code: 'session_busy', message: 'session is active in the worker' } });
@@ -579,7 +583,12 @@ export function registerNativeSessionRoutes(
     // Drop the cached discovery so the next read cannot
     // resurrect this row from a stale snapshot.
     discovered = null;
-    return { ok: true, ref, archived: true, ...(result.alreadyArchived ? { alreadyArchived: true } : {}) };
+    return {
+      ok: true,
+      ref,
+      archived: true,
+      ...(result.alreadyArchived ? { alreadyArchived: true } : {}),
+    };
   });
 
   app.post('/v1/native-sessions/:ref/rename', async (req, reply) => {

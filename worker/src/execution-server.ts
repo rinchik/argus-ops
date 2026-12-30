@@ -14,7 +14,12 @@ import { CommandJournal } from './command-journal.js';
 import { WorkerArtifactStager } from './artifact-transfer.js';
 import type { PiProcess } from './pi-process.js';
 import { forkSessionFileAt } from './session-fork.js';
-import { archiveSessionFile, discoverArchivedSessionIds, discoverSessionRows, hasArchivedSessionFile } from './session-discovery.js';
+import {
+  archiveSessionFile,
+  discoverArchivedSessionIds,
+  discoverSessionRows,
+  hasArchivedSessionFile,
+} from './session-discovery.js';
 import { searchSessionHistory } from './session-search.js';
 import { writeEnabledModels } from './pi-rpc.js';
 import { readSessionHistory } from './session-history.js';

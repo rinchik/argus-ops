@@ -70,7 +70,9 @@ describe('session archive lifecycle (R.14a)', () => {
         items: unknown[];
       };
       expect(list.items).toHaveLength(0);
-      expect((await app.inject({ method: 'GET', url: `/v1/native-sessions/${ref}` })).statusCode).toBe(404);
+      expect(
+        (await app.inject({ method: 'GET', url: `/v1/native-sessions/${ref}` })).statusCode,
+      ).toBe(404);
       expect(
         (await app.inject({ method: 'GET', url: `/v1/native-sessions/${ref}/history` })).statusCode,
       ).toBe(404);
@@ -103,7 +105,10 @@ describe('session archive lifecycle (R.14a)', () => {
       archiveSession: async (id: string) => {
         archiveCalls += 1;
         if (id === 'eng-1') return { archived: true };
-        throw new TaskError('session_not_found', 'worker command archive_session rejected: session file not found');
+        throw new TaskError(
+          'session_not_found',
+          'worker command archive_session rejected: session file not found',
+        );
       },
     };
     const app = await makeApp(engine, false);

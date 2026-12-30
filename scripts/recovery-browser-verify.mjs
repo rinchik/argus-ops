@@ -24,6 +24,9 @@ async function newPage(browser, viewport = { width: 1440, height: 900 }) {
     if (msg.type() === 'error') errors.push(msg.text());
   });
   page.on('pageerror', (err) => errors.push(String(err)));
+  page.on('response', (res) => {
+    if (res.status() >= 500) errors.push(`HTTP ${res.status()} ${res.url()}`);
+  });
   page.on('requestfailed', (req) => {
     // Reload/navigation aborts in-flight streams; those are not failures.
     if (req.url().includes('/v1/') && !/ABORT/i.test(req.failure()?.errorText ?? ''))
@@ -52,7 +55,11 @@ async function loadCrashing(page) {
 }
 
 async function newChatWithModel(page) {
-  await page.getByRole('button', { name: 'New chat' }).first().click();
+  const newChat = page.getByRole('button', { name: 'New chat' }).first();
+  const toggle = page.getByRole('button', { name: /show sidebar/i }).first();
+  if ((await toggle.count()) === 1) await toggle.click();
+  await newChat.scrollIntoViewIfNeeded();
+  await newChat.click();
   await page.waitForSelector('.chat-input-textarea', { timeout: 15_000 });
   const catalog = await page.evaluate(async () =>
     (await fetch('/v1/native-resources/models')).json(),
@@ -85,11 +92,40 @@ async function sendPrompt(page, text) {
 
 async function chatTurn(page, token) {
   await sendPrompt(page, `Reply with exactly: ${token}`);
-  await page.getByText(token, { exact: false }).nth(1).waitFor({ timeout: 240_000 });
+  // Assistant-role only: a token echoed in the user prompt must
+  // never count as a reply.
+  await page
+    .locator('[data-message-role="assistant"]', { hasText: token })
+    .first()
+    .waitFor({ timeout: 240_000 });
   await page
     .getByRole('button', { name: 'Stop', exact: true })
     .first()
     .waitFor({ state: 'hidden', timeout: 240_000 });
+}
+
+// Negative control for the thinking visibility fix: with no stored
+// preference, any supplied thinking block must be expanded after
+// settlement. Returns the number of thinking blocks observed.
+async function checkThinkingVisible(page, label) {
+  const state = await page.evaluate(() => {
+    // eslint-disable-next-line no-undef -- runs in the browser page
+    const blocks = [...document.querySelectorAll('[data-thinking-block]')];
+    return blocks.map((el) => ({
+      expanded: el.getAttribute('data-expanded'),
+      textLength: (el.textContent ?? '').length,
+    }));
+  });
+  if (state.length === 0) {
+    console.log(`INFO ${label}: no thinking block supplied by model (untested, not a pass)`);
+    return 0;
+  }
+  check(
+    `${label}: supplied thinking is expanded after settlement`,
+    state.every((b) => b.expanded === 'true'),
+    JSON.stringify(state),
+  );
+  return state.length;
 }
 
 const chromiumBrowser = await chromium.launch();
@@ -136,12 +172,16 @@ const chromiumBrowser = await chromium.launch();
     .then(() => true)
     .catch(() => false);
   check('chromium chat: Stop appears while running', stopSeen);
-  await page.getByText(token, { exact: false }).nth(1).waitFor({ timeout: 240_000 });
+  await page
+    .locator('[data-message-role="assistant"]', { hasText: token })
+    .first()
+    .waitFor({ timeout: 240_000 });
   await page
     .getByRole('button', { name: 'Stop', exact: true })
     .first()
     .waitFor({ state: 'hidden', timeout: 240_000 });
   check('chromium chat: first exact reply renders', true);
+  await checkThinkingVisible(page, 'chromium chat');
 
   // Stop a long generation promptly; the UI must settle and stay usable.
   await sendPrompt(
@@ -151,9 +191,10 @@ const chromiumBrowser = await chromium.launch();
   const stopVisible = await page
     .getByRole('button', { name: 'Stop', exact: true })
     .first()
-    .waitFor({ timeout: 20_000 })
+    .waitFor({ timeout: 60_000 })
     .then(() => true)
     .catch(() => false);
+  check('chromium stop: Stop becomes clickable during long generation', stopVisible);
   if (stopVisible) {
     await page.getByRole('button', { name: 'Stop', exact: true }).first().click();
     await page
@@ -165,14 +206,25 @@ const chromiumBrowser = await chromium.launch();
       'chromium stop: composer usable afterwards',
       await page.locator('.chat-input-textarea').isEnabled(),
     );
-  } else {
-    console.log('SKIP chromium stop: run finished before Stop became clickable');
   }
   check(
     'chromium chat: no page errors across chat + stop',
     errors.length === 0,
     errors.slice(0, 2).join(' | '),
   );
+  await context.close();
+}
+
+// Mobile-width critical chat case (same Chromium instance).
+{
+  const { context, page, errors } = await newPage(chromiumBrowser, { width: 390, height: 844 });
+  await page.goto(BASE, { waitUntil: 'load' });
+  await page.waitForSelector('.chat-input-textarea', { timeout: 20_000 });
+  await newChatWithModel(page);
+  await chatTurn(page, `R10MOB-${Date.now()}-OK`);
+  check('chromium mobile: exact reply renders in assistant role', true);
+  await checkThinkingVisible(page, 'chromium mobile');
+  check('chromium mobile: no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
   await context.close();
 }
 await chromiumBrowser.close();

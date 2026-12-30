@@ -133,16 +133,50 @@ describe('argus-event-source', () => {
     // Round 1: thinking at 0, tool call at 1.
     es.fire('event', frame('run.message_start'));
     es.fire('event', frame('run.thinking', { phase: 'start', contentIndex: 0 }));
-    es.fire('event', frame('run.thinking', { phase: 'delta', contentIndex: 0, text: 'round-one think' }));
-    es.fire('event', frame('run.thinking', { phase: 'end', contentIndex: 0, text: 'round-one think' }));
-    es.fire('event', frame('run.toolcall', { phase: 'start', contentIndex: 1, toolCallId: 'tc-1', toolName: 'bash' }));
-    es.fire('event', frame('run.toolcall', { phase: 'end', contentIndex: 1, toolCallId: 'tc-1', toolName: 'bash', args: { command: 'ls' } }));
+    es.fire(
+      'event',
+      frame('run.thinking', { phase: 'delta', contentIndex: 0, text: 'round-one think' }),
+    );
+    es.fire(
+      'event',
+      frame('run.thinking', { phase: 'end', contentIndex: 0, text: 'round-one think' }),
+    );
+    es.fire(
+      'event',
+      frame('run.toolcall', {
+        phase: 'start',
+        contentIndex: 1,
+        toolCallId: 'tc-1',
+        toolName: 'bash',
+      }),
+    );
+    es.fire(
+      'event',
+      frame('run.toolcall', {
+        phase: 'end',
+        contentIndex: 1,
+        toolCallId: 'tc-1',
+        toolName: 'bash',
+        args: { command: 'ls' },
+      }),
+    );
     es.fire('event', frame('run.message_end'));
     // Tool result is matched by call id, not by position.
-    es.fire('event', frame('run.tool', { toolCallId: 'tc-1', name: 'bash', status: 'completed', result: { content: [{ type: 'text', text: 'ok' }] } }));
+    es.fire(
+      'event',
+      frame('run.tool', {
+        toolCallId: 'tc-1',
+        name: 'bash',
+        status: 'completed',
+        result: { content: [{ type: 'text', text: 'ok' }] },
+      }),
+    );
     // Round 2 reuses indices 0 and 1.
     es.fire('event', frame('run.message_start'));
-    es.fire('event', frame('run.thinking', { phase: 'delta', contentIndex: 0, text: 'round-two think' }));
+    es.fire(
+      'event',
+      frame('run.thinking', { phase: 'delta', contentIndex: 0, text: 'round-two think' }),
+    );
     es.fire('event', frame('run.delta', { phase: 'delta', contentIndex: 1, text: 'final answer' }));
     es.fire('event', frame('run.done'));
 
@@ -175,10 +209,34 @@ describe('argus-event-source', () => {
   it('flips parallel tool results by call id regardless of order', () => {
     vi.stubGlobal('EventSource', FakeEventSource);
     const { emitted, es } = makeSource();
-    es.fire('event', frame('run.toolcall', { phase: 'end', contentIndex: 0, toolCallId: 'a', toolName: 'read', args: {} }));
-    es.fire('event', frame('run.toolcall', { phase: 'end', contentIndex: 1, toolCallId: 'b', toolName: 'bash', args: {} }));
-    es.fire('event', frame('run.tool', { toolCallId: 'b', name: 'bash', status: 'failed', result: {} }));
-    es.fire('event', frame('run.tool', { toolCallId: 'a', name: 'read', status: 'completed', result: {} }));
+    es.fire(
+      'event',
+      frame('run.toolcall', {
+        phase: 'end',
+        contentIndex: 0,
+        toolCallId: 'a',
+        toolName: 'read',
+        args: {},
+      }),
+    );
+    es.fire(
+      'event',
+      frame('run.toolcall', {
+        phase: 'end',
+        contentIndex: 1,
+        toolCallId: 'b',
+        toolName: 'bash',
+        args: {},
+      }),
+    );
+    es.fire(
+      'event',
+      frame('run.tool', { toolCallId: 'b', name: 'bash', status: 'failed', result: {} }),
+    );
+    es.fire(
+      'event',
+      frame('run.tool', { toolCallId: 'a', name: 'read', status: 'completed', result: {} }),
+    );
     const results = emitted.filter((e) => e.type === 'tool_execution_end');
     expect(results).toEqual([
       expect.objectContaining({ toolCallId: 'b', isError: true }),

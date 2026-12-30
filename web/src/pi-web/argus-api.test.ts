@@ -66,7 +66,11 @@ describe('historyToSessionData', () => {
       provider: string;
       stopReason?: string;
     };
-    expect(assistant1).toMatchObject({ model: 'synth:1', provider: 'ollama', stopReason: 'toolUse' });
+    expect(assistant1).toMatchObject({
+      model: 'synth:1',
+      provider: 'ollama',
+      stopReason: 'toolUse',
+    });
     expect(assistant1.content[0]).toEqual({ type: 'thinking', thinking: 'FIRST_THINK' });
     expect(assistant1.content[1]).toEqual({
       type: 'toolCall',
@@ -88,7 +92,9 @@ describe('historyToSessionData', () => {
       isError: true,
       details: { exitCode: 2 },
     });
-    const assistant2 = data.context.messages[3] as unknown as { content: Record<string, unknown>[] };
+    const assistant2 = data.context.messages[3] as unknown as {
+      content: Record<string, unknown>[];
+    };
     expect(assistant2.content[0]).toEqual({ type: 'thinking', thinking: 'SECOND_THINK' });
   });
 

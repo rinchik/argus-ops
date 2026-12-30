@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readSessionHistory } from '../src/session-history.js';
-import { archiveSessionFile, discoverArchivedSessionIds, discoverSessionRows, hasArchivedSessionFile } from '../src/session-discovery.js';
+import {
+  archiveSessionFile,
+  discoverArchivedSessionIds,
+  discoverSessionRows,
+  hasArchivedSessionFile,
+} from '../src/session-discovery.js';
 
 let dir: string;
 afterEach(() => {
@@ -135,7 +140,11 @@ describe('session archive (P.4e)', () => {
     );
     const history = readSessionHistory(dir, 'p1');
     const byId = new Map(history?.entries.map((e) => [e.id, e]));
-    expect(byId.get('a1')).toMatchObject({ provider: 'ollama', model: 'synth:1', stopReason: 'toolUse' });
+    expect(byId.get('a1')).toMatchObject({
+      provider: 'ollama',
+      model: 'synth:1',
+      stopReason: 'toolUse',
+    });
     expect(byId.get('a1')?.content?.[1]).toMatchObject({
       type: 'toolCall',
       id: 'call-1',

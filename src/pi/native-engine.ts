@@ -273,7 +273,10 @@ export class NativeEngine implements PiEngine {
         // Expired: the relay rejected the command. Surface the
         // worker's stored reason; a missing session file is a
         // distinct outcome from a timeout or generic rejection.
-        if (row.error?.includes('session not found') || row.error?.includes('session file not found')) {
+        if (
+          row.error?.includes('session not found') ||
+          row.error?.includes('session file not found')
+        ) {
           throw new TaskError(
             'session_not_found',
             `worker command ${op} rejected: session not found`,
@@ -295,16 +298,18 @@ export class NativeEngine implements PiEngine {
   async discoverSessions(): Promise<DiscoveredSessions> {
     const response = await this.dispatchAndAwait('discover', {});
     const sessions = response['sessions'];
-    const parsed = (Array.isArray(sessions)
-      ? sessions.filter(
-          (s): s is DiscoveredSession =>
-            typeof s === 'object' &&
-            s !== null &&
-            typeof (s as { id?: unknown }).id === 'string' &&
-            typeof (s as { title?: unknown }).title === 'string' &&
-            typeof (s as { messageCount?: unknown }).messageCount === 'number',
-        )
-      : []) as DiscoveredSessions;
+    const parsed = (
+      Array.isArray(sessions)
+        ? sessions.filter(
+            (s): s is DiscoveredSession =>
+              typeof s === 'object' &&
+              s !== null &&
+              typeof (s as { id?: unknown }).id === 'string' &&
+              typeof (s as { title?: unknown }).title === 'string' &&
+              typeof (s as { messageCount?: unknown }).messageCount === 'number',
+          )
+        : []
+    ) as DiscoveredSessions;
     if (Array.isArray(response['archivedIds'])) {
       parsed.archivedIds = response['archivedIds'].filter(
         (id): id is string => typeof id === 'string',
