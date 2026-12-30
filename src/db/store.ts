@@ -1891,17 +1891,17 @@ export class Store {
     responseDigest: string,
     responseBody?: string,
   ): boolean {
+    // Structured worker responses (session discovery, model
+    // catalog, history) legitimately exceed the old 64 KiB cap;
+    // truncating them broke JSON parsing and left the sidebar
+    // permanently stale. 4 MiB stays bounded for a single
+    // command response.
+    const body = responseBody?.slice(0, 4 * 1024 * 1024) ?? null;
     const result = this.db
       .prepare(
         "UPDATE bridge_commands SET status = 'done', completed_at = ?, response_digest = ?, response_body = ? WHERE id = ? AND status = 'started' AND claimed_by = ?",
       )
-      .run(
-        new Date().toISOString(),
-        responseDigest,
-        responseBody?.slice(0, 64 * 1024) ?? null,
-        id,
-        workerId,
-      );
+      .run(new Date().toISOString(), responseDigest, body, id, workerId);
     return result.changes > 0;
   }
 
