@@ -119,12 +119,11 @@ describe('session archive lifecycle (R.14a)', () => {
         payload: { title: 'eng' },
       });
       const { ref } = created.json() as { ref: string };
+      // A sticky resume flag alone must not block archiving:
+      // only a queued/running task is live work. (Regression:
+      // the flag was never cleared, so resumed sessions 409ed
+      // forever.)
       store.setNativeSessionBusy(ref, true);
-      const busy = await app.inject({ method: 'DELETE', url: `/v1/native-sessions/${ref}` });
-      expect(busy.statusCode).toBe(409);
-      expect(archiveCalls).toBe(0);
-      store.setNativeSessionBusy(ref, false);
-
       const del = await app.inject({ method: 'DELETE', url: `/v1/native-sessions/${ref}` });
       expect(del.statusCode).toBe(200);
       const again = await app.inject({ method: 'DELETE', url: `/v1/native-sessions/${ref}` });
@@ -179,6 +178,36 @@ describe('session archive lifecycle (R.14a)', () => {
       expect(
         (await app.inject({ method: 'GET', url: `/v1/native-sessions/${live.ref}` })).statusCode,
       ).toBe(200);
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('sticky busy flag (R.20)', () => {
+  it('a resumed session with no active turn can be archived', async () => {
+    baseStore();
+    const engine = {
+      discoverSessions: async () => [
+        { id: 'eng-2', title: 'eng2', status: 'idle' as const, messageCount: 0 },
+      ],
+      createSession: async () => 'eng-2',
+      archiveSession: async () => ({ archived: true }),
+    };
+    const app = await makeApp(engine, false);
+    try {
+      const created = await app.inject({
+        method: 'POST',
+        url: '/v1/native-sessions',
+        payload: { title: 'eng2' },
+      });
+      const { ref } = created.json() as { ref: string };
+      const resume1 = await app.inject({ method: 'POST', url: `/v1/native-sessions/${ref}/resume` });
+      expect(resume1.statusCode).toBe(200);
+      expect(store.getNativeSessionByRef(ref)?.busy).toBe(1);
+      const del = await app.inject({ method: 'DELETE', url: `/v1/native-sessions/${ref}` });
+      expect(del.statusCode).toBe(200);
+      expect(del.json()).toMatchObject({ ok: true, archived: true });
     } finally {
       await app.close();
     }

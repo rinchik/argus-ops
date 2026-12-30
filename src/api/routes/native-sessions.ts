@@ -364,7 +364,8 @@ export function registerNativeSessionRoutes(
   });
 
   app.post('/v1/native-sessions/:ref/resume', async (req, reply) => {
-    const row = options.store.getNativeSessionByRef((req.params as { ref: string }).ref);
+    const ref = (req.params as { ref: string }).ref;
+    const row = options.store.getNativeSessionByRef(ref);
     if (!row || row.archived_at)
       return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
     // Unknown resume fails: the session must exist in worker
@@ -381,7 +382,7 @@ export function registerNativeSessionRoutes(
         .code(404)
         .send({ error: { code: 'session_file_missing', message: 'session file not found' } });
     }
-    if (row.busy === 1) {
+    if (options.store.activeNativeTask(ref)) {
       return reply
         .code(409)
         .send({ error: { code: 'session_busy', message: 'session has an active turn' } });
@@ -522,12 +523,16 @@ export function registerNativeSessionRoutes(
       return { ok: true, ref, archived: true, alreadyArchived: true };
     }
     // Never archive a session with live work: a queued/running
-    // task or a busy flag would race the rename.
-    if (row.busy === 1 || options.store.activeNativeTask(ref)) {
+    // task would race the rename. Busy is derived from active
+    // tasks (the sticky resume flag is reconciled, never
+    // trusted on its own, or a resumed session could never
+    // be archived again).
+    if (options.store.activeNativeTask(ref)) {
       return reply
         .code(409)
         .send({ error: { code: 'session_busy', message: 'session has an active turn' } });
     }
+    if (row.busy === 1) options.store.setNativeSessionBusy(ref, false);
     if (!options.engine) {
       // Legacy file fallback: rename in place, same preserved
       // semantics as the worker archive.
