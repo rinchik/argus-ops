@@ -44,13 +44,14 @@ async function loadCrashing(page) {
     (await page.locator('.chat-input-textarea').count()) === 1,
   );
   const fileUrls = await page.evaluate(
+    // eslint-disable-next-line no-undef -- runs in the browser page
     () => document.querySelectorAll('a[href^="file:"], img[src^="file:"], a[href^="FILE:"]').length,
   );
   check('crashing session: no raw file: URLs in DOM', fileUrls === 0, `got ${fileUrls}`);
   return text;
 }
 
-async function newChatWithModel(page, base) {
+async function newChatWithModel(page) {
   await page.getByRole('button', { name: 'New chat' }).first().click();
   await page.waitForSelector('.chat-input-textarea', { timeout: 15_000 });
   const catalog = await page.evaluate(async () =>
@@ -125,7 +126,7 @@ const chromiumBrowser = await chromium.launch();
   check('chromium bare URL: no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
 
   // Fresh chat: exact reply, Stop visibility, second turn.
-  await newChatWithModel(page, BASE);
+  await newChatWithModel(page);
   const token = `R10-${Date.now()}-OK`;
   await sendPrompt(page, `Reply with exactly: ${token}`);
   const stopSeen = await page
@@ -193,7 +194,7 @@ const firefoxBrowser = await firefox.launch();
     errors.length === 0,
     errors.slice(0, 2).join(' | '),
   );
-  await newChatWithModel(page, BASE);
+  await newChatWithModel(page);
   await chatTurn(page, `R10FF-${Date.now()}-OK`);
   check('firefox chat: exact reply renders', true);
   check('firefox chat: no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
