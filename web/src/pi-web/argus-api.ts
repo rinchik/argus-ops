@@ -411,6 +411,32 @@ export async function listNativeSkills(): Promise<
   }));
 }
 
+export interface PendingApproval {
+  id: string;
+  task_id: string | null;
+  action: string;
+  status: 'pending' | 'approved' | 'denied';
+  details: string | null;
+  requested_at: string;
+  expires_at: string | null;
+  run_id: string | null;
+}
+
+export async function listPendingApprovals(): Promise<PendingApproval[]> {
+  const data = await argusFetch<{ items?: PendingApproval[] }>('/v1/approvals');
+  return (data.items ?? []).filter((a) => a.status === 'pending');
+}
+
+export async function decideApproval(
+  id: string,
+  decision: 'approved' | 'denied',
+): Promise<void> {
+  await argusFetch(`/v1/approvals/${encodeURIComponent(id)}/decide`, {
+    method: 'POST',
+    body: JSON.stringify({ decision, decidedBy: 'owner' }),
+  });
+}
+
 export async function listNativeModels(): Promise<NativeModelCatalogResponse> {
   const data = await argusFetch<{
     models: NativeModelDto[];

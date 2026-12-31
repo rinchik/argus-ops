@@ -35,6 +35,8 @@ import {
 import { extractTurnWrittenFiles, type WrittenFile } from '@/lib/turn-written-files';
 import { buildQuotedSelection } from '@/lib/quoted-selection';
 import { MessageView } from './MessageView';
+import { ApprovalBanner } from './ApprovalBanner';
+import { usePendingApprovals } from '@/hooks/usePendingApprovals';
 import { MarkdownBody } from './MarkdownBody';
 import { ChatInput, type ChatInputHandle } from './ChatInput';
 import { ChatMinimap, useMessageRefs } from './ChatMinimap';
@@ -1093,6 +1095,7 @@ export function ChatWindow({
     ? (modelThinkingLevelMaps[`${displayModelValue.provider}:${displayModelValue.modelId}`] ?? null)
     : null;
 
+  const { pending: pendingApprovals, decide: decideApproval } = usePendingApprovals();
   const chatInputElement = (
     <ChatInput
       ref={chatInputRef}
@@ -1887,6 +1890,13 @@ export function ChatWindow({
             </div>
           </div>
         )}
+        {pendingApprovals.map((approval) => (
+          <ApprovalBanner
+            key={approval.id}
+            approval={approval}
+            onDecide={(id, decision) => void decideApproval(id, decision)}
+          />
+        ))}
         {chatInputElement}
         <ExtensionStatusBar statuses={extensionStatuses} widgets={extensionWidgets} />
       </div>
