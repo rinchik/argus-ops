@@ -42,6 +42,31 @@ Boundaries enforced by the overlay and checked by
   configuration conflict the gateway rejects immediately. Pi spawns in
   `ARGUS_PI_CONTAINER_CWD` (validated inside
   `ARGUS_PI_ALLOWED_CWDS`), never the sessions directory.
+
+SSH target refresh: after adding or changing a host alias in the
+operator's `~/.ssh/config`, regenerate the worker's scoped
+`targets.json` and the egress SSH allowlist from it without
+copying identities or executing host hooks (read-only `ssh -G`
+expansion only):
+
+```sh
+node scripts/refresh-ssh-targets.mjs \
+  --credential-dir "$HOME/.argus-ops/ssh" \
+  --output "$HOME/.argus-ops/ssh/targets.json" \
+  --env-file docker/native.env --dry-run   # inspect first
+node scripts/refresh-ssh-targets.mjs \
+  --credential-dir "$HOME/.argus-ops/ssh" \
+  --output "$HOME/.argus-ops/ssh/targets.json" \
+  --env-file docker/native.env
+```
+
+Only aliases whose identity file is already provisioned in
+`keys/` (mode 0400) are imported; `ProxyJump`, agent and
+certificate hosts are reported and skipped. Existing
+`diagnostics` and `approvedCommands` declarations are preserved.
+Then recreate the worker so it reloads the file:
+`docker compose --env-file docker/native.env -f compose.yaml -f compose.native.yaml --profile bridge up -d --build pi-worker`.
+
 - Only `argus` publishes a host port, loopback by default. A
   non-loopback bind requires `ARGUS_API_ALLOWED_HOSTS` and v2
   login (`ARGUS_AUTH_MODE=v2`); browser access uses the
