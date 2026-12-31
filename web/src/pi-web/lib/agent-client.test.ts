@@ -52,8 +52,8 @@ describe('sendAgentCommand prompt errors', () => {
       modelId: 'local-1',
       idempotencyKey: 'stable-key-1',
     });
-    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
-    expect(JSON.parse(String(init.body))).toMatchObject({
+    const calls = fetchMock.mock.calls as unknown as Array<[string, RequestInit]>;
+    expect(JSON.parse(String(calls[0]?.[1].body))).toMatchObject({
       idempotencyKey: 'stable-key-1',
       model: 'local-1',
       provider: 'ollama',
