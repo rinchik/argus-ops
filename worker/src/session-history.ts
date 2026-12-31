@@ -96,7 +96,18 @@ function projectContent(value: unknown): Record<string, unknown>[] | undefined {
 export function readSessionHistory(
   sessionDir: string,
   sessionId: string,
-  options: { limit?: number; before?: string; leafId?: string } = {},
+  options: {
+    limit?: number;
+    before?: string;
+    leafId?: string;
+    /** Return every branch in file order instead of the
+     *  selected ancestry (non-conversation consumers such
+     *  as title excerpts). */
+    includeAllBranches?: boolean;
+    /** Return the first `limit` entries of the window
+     *  instead of the newest. */
+    fromStart?: boolean;
+  } = {},
 ): SessionHistory | null {
   const file = resolveSessionFile(sessionDir, sessionId);
   if (!file) return null;
@@ -222,11 +233,15 @@ export function readSessionHistory(
     ...(entry.timestamp ? { timestamp: entry.timestamp } : {}),
     ...(entry.name ? { name: entry.name } : {}),
   }));
-  let window = options.leafId ? ancestorPath(options.leafId) : ancestorPath(leafId);
+  let window = options.includeAllBranches
+    ? all
+    : options.leafId
+      ? ancestorPath(options.leafId)
+      : ancestorPath(leafId);
   // A caller that explicitly asks for the whole file (no leaf
   // resolvable) gets the ancestry only when a leaf exists;
   // files with no entries stay empty.
-  if (!options.leafId && !leafId) window = all;
+  if (!options.includeAllBranches && !options.leafId && !leafId) window = all;
   if (options.before) {
     // Page within the selected window (ancestor path when a
     // leaf is given), not the raw file order, so older pages
@@ -240,7 +255,7 @@ export function readSessionHistory(
     ...(cwd !== undefined ? { cwd } : {}),
     leafId,
     treeEntries,
-    entries: window.slice(-limit),
+    entries: options.fromStart ? window.slice(0, limit) : window.slice(-limit),
     hasMore,
   };
 }

@@ -11,7 +11,13 @@ import { loadProfileModelCatalog, type ProfileModel } from './profile-models.js'
  */
 
 export function boundedSessionExcerpt(sessionDir: string, sessionId: string): string {
-  const history = readSessionHistory(sessionDir, sessionId, { limit: 12 });
+  // Titles come from the opening messages of the session,
+  // not the newest page of the selected ancestry.
+  const history = readSessionHistory(sessionDir, sessionId, {
+    limit: 12,
+    includeAllBranches: true,
+    fromStart: true,
+  });
   if (!history) throw new Error('session not found');
   const parts: string[] = [];
   let used = 0;
