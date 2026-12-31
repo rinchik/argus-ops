@@ -4,6 +4,7 @@
 // simulated locally. Prompt submission creates a real task first,
 // then the caller attaches to the live event stream.
 import { forkNativeSession, sessionCommand, submitNativeTask } from '@/argus-api';
+import { ArgusApiError } from '@/argus-api';
 
 export class AgentCommandError extends Error {
   constructor(
@@ -18,11 +19,12 @@ export class AgentCommandError extends Error {
 }
 
 export function isPromptRejectedError(error: unknown): error is AgentCommandError {
-  return (
-    error instanceof AgentCommandError &&
-    error.code === 'prompt_rejected' &&
-    error.accepted === false
-  );
+  // Definite rejection: the server (or a pre-dispatch upload)
+  // answered that no task was created. Any AgentCommandError
+  // flagged accepted=false qualifies — not only one code — so
+  // HTTP 400/403/404/409 restore the draft instead of being
+  // treated as uncertain delivery.
+  return error instanceof AgentCommandError && error.accepted === false;
 }
 
 export async function sendAgentCommand<T = unknown>(
@@ -65,15 +67,22 @@ export async function sendAgentCommand<T = unknown>(
               body: bytes,
             });
             if (!response.ok) {
+              // Upload precedes task creation: definitely not accepted.
               throw new AgentCommandError(
                 `Attachment upload failed (${response.status})`,
                 502,
                 'upload_failed',
+                false,
               );
             }
             const uploaded = (await response.json()) as { attachment?: { id?: string } };
             if (!uploaded.attachment?.id)
-              throw new AgentCommandError('Attachment upload returned no id', 502, 'upload_failed');
+              throw new AgentCommandError(
+                'Attachment upload returned no id',
+                502,
+                'upload_failed',
+                false,
+              );
             attachmentIds.push(uploaded.attachment.id);
           }
         }
@@ -117,7 +126,18 @@ export async function sendAgentCommand<T = unknown>(
     }
   } catch (error) {
     if (error instanceof AgentCommandError) throw error;
+    if (error instanceof ArgusApiError) {
+      // Preserve the real status/code/message. 4xx means the
+      // server definitely did not create a task; 5xx and
+      // transport loss stay uncertain (accepted undefined).
+      throw new AgentCommandError(
+        error.message,
+        error.status,
+        error.code,
+        error.status >= 400 && error.status < 500 ? false : undefined,
+      );
+    }
     const message = error instanceof Error ? error.message : String(error);
-    throw new AgentCommandError(message, 503, 'command_failed', false);
+    throw new AgentCommandError(message, 503, 'command_failed', undefined);
   }
 }

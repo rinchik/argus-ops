@@ -80,6 +80,85 @@ describe('native dispatch (05.2)', () => {
     expect(first.nativeSessionId).toBe('native-1');
   });
 
+  it('conflicts on the same key with a different model, provider, thinking or prompt', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-dispatch-'));
+    const { db, fts5 } = openDatabase(join(dir, 'test.db'));
+    runMigrations(db, fts5);
+    store = new Store(db, fts5);
+    store.upsertNativeSession({ nativeId: 'native-1', ref: refForNativeId('native-1') });
+    const submitted: string[] = [];
+    const ops: TaskOperations = {
+      async submit(input) {
+        const task = store.createTask({
+          conversationId: input.conversationId,
+          source: input.source,
+          prompt: input.prompt,
+          piSessionId: input.piSessionId ?? null,
+          model: input.model ?? null,
+          provider: input.provider ?? null,
+          thinkingLevel: input.thinkingLevel ?? null,
+        });
+        submitted.push(task.id);
+        return { task: task as never, rejection: null };
+      },
+      async continueTask() {
+        throw new Error('not used');
+      },
+      async cancel() {
+        return { ok: true, reason: null };
+      },
+      getTask: (id) => store.getTask(id) as never,
+      getConversation: (id) => ({ id, source: 'web' }) as never,
+      listTasksForConversation: () => ({ items: [], total: 0, limit: 50, offset: 0 }) as never,
+      createConversation: (input) => store.createConversation(input),
+      findConversation: () => null,
+      recordMessage() {},
+    };
+    const dispatch = new NativeDispatch(store, ops, {
+      runnerConnected: () => true,
+      canDispatch: () => true,
+    });
+    const ref = refForNativeId('native-1');
+    const first = await dispatch.submit({
+      nativeSessionRef: ref,
+      prompt: 'hello',
+      idempotencyKey: 'key-fp',
+      model: 'local-1',
+      provider: 'ollama',
+      thinking: 'high',
+    });
+    await expect(
+      dispatch.submit({
+        nativeSessionRef: ref,
+        prompt: 'hello',
+        idempotencyKey: 'key-fp',
+        model: 'other-1',
+        provider: 'ollama',
+        thinking: 'high',
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(
+      dispatch.submit({
+        nativeSessionRef: ref,
+        prompt: 'hello',
+        idempotencyKey: 'key-fp',
+        model: 'local-1',
+        provider: 'ollama',
+        thinking: 'low',
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    const replay = await dispatch.submit({
+      nativeSessionRef: ref,
+      prompt: 'hello',
+      idempotencyKey: 'key-fp',
+      model: 'local-1',
+      provider: 'ollama',
+      thinking: 'high',
+    });
+    expect(replay).toMatchObject({ taskId: first.taskId, idempotent: true });
+    expect(submitted).toHaveLength(1);
+  });
+
   it('rejects offline and CLI-owned profiles with 503', async () => {
     dir = mkdtempSync(join(tmpdir(), 'argus-dispatch-'));
     const { db, fts5 } = openDatabase(join(dir, 'test.db'));

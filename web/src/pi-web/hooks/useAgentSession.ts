@@ -1802,6 +1802,10 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       const promptRunId = promptRunIdRef.current + 1;
       cancelEventStreamGrace();
       rpcPromptPendingRef.current = true;
+      // One idempotency key per logical send, shared by both
+      // branches below. A later intentional send generates a
+      // fresh one; retries of this send reuse this key.
+      const idempotencyKey = crypto.randomUUID();
 
       const imageBlocks = images?.map((img) => ({
         type: 'image' as const,
@@ -1853,6 +1857,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
             modelId: effectiveModel.modelId,
             ...(effectiveThinking ? { thinkingLevel: effectiveThinking } : {}),
             ...(piImages?.length ? { images: piImages } : {}),
+            idempotencyKey,
           });
           activeTaskIdRef.current = submitted?.taskId ?? null;
           maintainEventsConnected(sid, submitted?.taskId);
@@ -1882,6 +1887,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
               : {}),
             ...(currentThinkingLevel ? { thinkingLevel: currentThinkingLevel } : {}),
             ...(piImages?.length ? { images: piImages } : {}),
+            idempotencyKey,
           });
           activeTaskIdRef.current = submitted?.taskId ?? null;
           maintainEventsConnected(session.id, submitted?.taskId);

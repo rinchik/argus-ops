@@ -68,16 +68,38 @@ export class NativeDispatch {
     if (!session) throw new DispatchError(404, 'native session not found');
     // The worker validates the actual file when opening the session.
     // Avoid a separate full-profile discovery call for every turn.
-    const fingerprint = `${session.native_id}\0${input.prompt}`;
+    const attachmentIds = [...(input.attachments ?? []).map((a) => a.id)].sort();
+    const fingerprint = [
+      session.native_id,
+      input.prompt,
+      input.provider ?? '',
+      input.model ?? '',
+      input.thinking ?? '',
+      attachmentIds.join(','),
+    ].join('\0');
     if (input.idempotencyKey) {
       const existing = this.store.getIdempotentTask(input.idempotencyKey);
       if (existing) {
-        // Only reuse the key for the same ref and payload; a
-        // different ref/prompt under a reused key is a conflict,
-        // never another turn's result.
+        // Only reuse the key for the same session, prompt,
+        // provider/model, thinking level and attachment set;
+        // any difference is a conflict, never another turn's
+        // result.
         const prior = this.store.getTask(existing);
-        if (prior && (prior.pi_session_id !== session.native_id || prior.prompt !== input.prompt)) {
+        if (
+          prior &&
+          (prior.pi_session_id !== session.native_id ||
+            prior.prompt !== input.prompt ||
+            (prior.model ?? null) !== (input.model ?? null) ||
+            (prior.provider ?? null) !== (input.provider ?? null) ||
+            (prior.thinking_level ?? null) !== (input.thinking ?? null))
+        ) {
           throw new DispatchError(409, 'idempotency key already used with a different request');
+        }
+        if (prior && attachmentIds.length > 0) {
+          const priorAttachments = this.store.listAttachmentsForTask(prior.id).map((a) => a.id).sort();
+          if (priorAttachments.length > 0 && priorAttachments.join(',') !== attachmentIds.join(',')) {
+            throw new DispatchError(409, 'idempotency key already used with a different request');
+          }
         }
         return { taskId: existing, idempotent: true, nativeSessionId: session.native_id };
       }
