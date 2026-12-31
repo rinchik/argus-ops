@@ -213,6 +213,15 @@ export class PiRpcProcess implements PiProcess {
    *  further identical calls fail fast instead of burning
    *  another approval wait (R.18 deterministic loops). */
   private readonly denialCounts = new Map<string, number>();
+  /** Grants already consumed by the pre-tool gate, keyed by
+   *  `runId:toolCallId`, awaiting the tool's own execution.
+   *  The SSH handler consumes this record exactly once and
+   *  runs with preApproved — it must never request a second
+   *  approval for an action the operator already approved. */
+  private readonly approvedToolExecutions = new Map<
+    string,
+    { digest: string; expiresAt: number }
+  >();
   /** Cwd the current child was spawned with (new_session restarts). */
   private spawnCwd: string;
   /** Session Pi currently has active, verified via get_state.
@@ -295,6 +304,7 @@ export class PiRpcProcess implements PiProcess {
               return;
             }
             const call = parsed as {
+              toolCallId?: unknown;
               alias?: unknown;
               probe?: unknown;
               lines?: unknown;
@@ -339,6 +349,51 @@ export class PiRpcProcess implements PiProcess {
               reason: error instanceof SshError ? error.code : 'probe_failed',
               ...(error instanceof SshError && error.detail ? { detail: error.detail } : {}),
             });
+            // One decision, one effect: if the pre-tool gate
+            // already consumed a one-use grant for this exact
+            // toolCallId, reuse it here exactly once instead of
+            // re-evaluating (the grant is gone) and emitting a
+            // second approval request. A digest mismatch or
+            // stale record denies without a second wait.
+            if (
+              call.probe === 'command' &&
+              typeof call.toolCallId === 'string' &&
+              this.options.toolGate
+            ) {
+              const sshRunId = [...this.activeRun.keys()][0];
+              const recordKey = `${sshRunId ?? ''}:${call.toolCallId}`;
+              const record = this.approvedToolExecutions.get(recordKey);
+              if (record) {
+                this.approvedToolExecutions.delete(recordKey);
+                const sshArgs: Record<string, unknown> = {
+                  alias: call.alias,
+                  probe: 'command',
+                  command: call.command,
+                };
+                if (typeof call.lines === 'number') sshArgs['lines'] = call.lines;
+                const matches =
+                  Date.now() <= record.expiresAt &&
+                  record.digest ===
+                    toolCallDigest({
+                      name: 'ssh-diagnostic',
+                      args: sshArgs,
+                    });
+                if (!matches) {
+                  res.writeHead(200, { 'content-type': 'application/json' });
+                  res.end(JSON.stringify({ allow: false, reason: 'grant-invalid' }));
+                  return;
+                }
+                try {
+                  const result = await runSsh(true);
+                  res.writeHead(200, { 'content-type': 'application/json' });
+                  res.end(JSON.stringify({ allow: true, output: result.output }));
+                } catch (error) {
+                  res.writeHead(200, { 'content-type': 'application/json' });
+                  res.end(JSON.stringify(sshErrorBody(error)));
+                }
+                return;
+              }
+            }
             try {
               const result = await runSsh(false);
               res.writeHead(200, { 'content-type': 'application/json' });
@@ -455,6 +510,12 @@ export class PiRpcProcess implements PiProcess {
           };
           const first = this.options.toolGate!.evaluate(toolCall, runId, epoch);
           if (first.verdict === 'allow') {
+            if (first.reason === 'grant' && runId) {
+              this.approvedToolExecutions.set(`${runId}:${toolCall.toolCallId}`, {
+                digest: toolCallDigest(toolCall),
+                expiresAt: Date.now() + (this.options.approvalTimeoutMs ?? 120_000),
+              });
+            }
             res.writeHead(200, { 'content-type': 'application/json' });
             res.end(JSON.stringify({ allow: true }));
             return;
@@ -492,6 +553,12 @@ export class PiRpcProcess implements PiProcess {
               const decision = this.options.toolGate!.evaluate(toolCall, runId, epoch);
               if (decision.verdict === 'allow') {
                 this.denialCounts.delete(denialKey);
+                if (decision.reason === 'grant') {
+                  this.approvedToolExecutions.set(`${runId}:${toolCall.toolCallId}`, {
+                    digest: toolCallDigest(toolCall),
+                    expiresAt: Date.now() + (this.options.approvalTimeoutMs ?? 120_000),
+                  });
+                }
                 res.writeHead(200, { 'content-type': 'application/json' });
                 res.end(JSON.stringify({ allow: true }));
                 return;

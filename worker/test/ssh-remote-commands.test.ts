@@ -144,6 +144,74 @@ describe('createSshProbeHandler command lanes (R.23)', () => {
   });
 });
 
+describe('isReadOnlyRemoteCommand write vectors (follow-up)', () => {
+  it('rejects journalctl/ip forms that write or mutate despite read-only program names', () => {
+    for (const command of [
+      'journalctl -o file /var/log/journal',
+      'journalctl --output=file',
+      'journalctl --output=export',
+      'journalctl --file=/var/log/journal',
+      'journalctl --directory=/etc',
+      'ip link set eth0 down',
+      'ip addr add 10.0.0.1/24 dev eth0',
+      'ip route del default',
+      'cat /etc/shadow',
+      'cat /proc/1/environ',
+    ]) {
+      expect(isReadOnlyRemoteCommand(command), command).toBe(false);
+    }
+    for (const command of ['journalctl -n 20 --no-pager', 'ip addr show', 'ip link show', 'ip route show']) {
+      expect(isReadOnlyRemoteCommand(command), command).toBe(true);
+    }
+  });
+});
+
+describe('SSH target configuration refresh (follow-up)', () => {
+  it('reloads targets on every probe: changes and alias removal take effect without restart', async () => {
+    const file = writeTargets([baseTarget]);
+    const seen: { alias: string; address: string; port: number; username: string }[] = [];
+    const handler = createSshProbeHandler({
+      targetsFile: file,
+      credentialRoot: dir,
+      runner: async (target) => {
+        seen.push({ alias: target.alias, address: target.address, port: target.port, username: target.username });
+        return 'ok';
+      },
+    });
+    await handler({ alias: 'dell', probe: 'health' });
+    // Operator edits the declaration: new address/port/user.
+    writeFileSync(file, JSON.stringify({ targets: [{ ...baseTarget, address: '192.0.2.99', port: 2222, username: 'operator' }] }));
+    await handler({ alias: 'dell', probe: 'health' });
+    expect(seen).toEqual([
+      { alias: 'dell', address: '192.0.2.10', port: 22, username: 'dell' },
+      { alias: 'dell', address: '192.0.2.99', port: 2222, username: 'operator' },
+    ]);
+    // Alias removal: the exact alias no longer resolves.
+    writeFileSync(file, JSON.stringify({ targets: [{ ...baseTarget, alias: 'dell2026' }] }));
+    await expect(handler({ alias: 'dell', probe: 'health' })).rejects.toMatchObject({ code: 'unknown_alias' });
+    await handler({ alias: 'dell2026', probe: 'health' });
+    expect(seen.at(-1)).toMatchObject({ alias: 'dell2026' });
+  });
+
+  it('a singular alias contacts only that exact target', async () => {
+    const file = writeTargets([
+      baseTarget,
+      { ...baseTarget, alias: 'dell2026', address: '192.0.2.11', username: 'dell2026' },
+    ]);
+    const seen: string[] = [];
+    const handler = createSshProbeHandler({
+      targetsFile: file,
+      credentialRoot: dir,
+      runner: async (target) => {
+        seen.push(target.alias);
+        return 'ok';
+      },
+    });
+    await handler({ alias: 'dell', probe: 'command', command: 'uptime' });
+    expect(seen).toEqual(['dell']);
+  });
+});
+
 describe('classifySshFailure (R.23)', () => {
   it('maps transport, identity and execution failures to distinct categories', () => {
     expect(

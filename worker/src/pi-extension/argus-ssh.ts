@@ -59,7 +59,7 @@ export default function argusSshExtension(pi: {
       },
       required: ['probe'],
     },
-    async execute(_toolCallId, params) {
+    async execute(toolCallId, params) {
       if (!GATE_URL || !GATE_TOKEN) {
         return { content: [{ type: 'text', text: 'ssh diagnostic unavailable' }], details: {} };
       }
@@ -71,7 +71,10 @@ export default function argusSshExtension(pi: {
             authorization: `Bearer ${GATE_TOKEN}`,
             'content-type': 'application/json',
           },
-          body: JSON.stringify(params),
+          // Forward the Pi toolCallId so the worker can match a
+          // grant already consumed by the pre-tool gate to this
+          // one execution (one decision, one effect).
+          body: JSON.stringify({ toolCallId, ...params }),
           // Approval waits can take up to the 120s gate window.
           signal: AbortSignal.timeout(130_000),
         });
