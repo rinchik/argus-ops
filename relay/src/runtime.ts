@@ -42,6 +42,11 @@ export class RelayRuntime {
   private stopping = false;
   private readonly cursors = new Map<string, number>();
   private readonly pendingAcks: PendingAck[] = [];
+  /** Long commands (manual compact) dispatched in the
+   *  background so a following abort_compaction can be
+   *  claimed and delivered instead of queueing behind the
+   *  summary generation. */
+  private readonly inFlight = new Set<Promise<void>>();
 
   constructor(private readonly options: RelayRuntimeOptions) {
     this.currentEpoch = options.epoch;
@@ -151,7 +156,15 @@ export class RelayRuntime {
       const claimed = await this.options.bridge.claim(this.options.workerId, this.currentEpoch);
       if (claimed.status === 200) {
         const parsed = JSON.parse(claimed.body) as { command?: BridgeCommandRow | null };
-        if (parsed.command) await this.dispatch(parsed.command);
+        if (parsed.command) {
+          if (isCompactCommand(parsed.command)) {
+            const promise = this.dispatch(parsed.command).catch(() => undefined);
+            this.inFlight.add(promise);
+            void promise.finally(() => this.inFlight.delete(promise));
+          } else {
+            await this.dispatch(parsed.command);
+          }
+        }
       }
     } catch {
       // Bridge unreachable: keep cursors and pending acks; retry next tick.
@@ -291,6 +304,16 @@ export class RelayRuntime {
   /** Test/introspection helper. */
   cursorFor(runId: string): number {
     return this.cursors.get(runId) ?? 0;
+  }
+}
+
+function isCompactCommand(command: BridgeCommandRow): boolean {
+  try {
+    const request = JSON.parse(command.payload_json) as Record<string, unknown>;
+    const cmd = request['command'] as Record<string, unknown> | undefined;
+    return request['op'] === 'session_command' && cmd?.['type'] === 'compact';
+  } catch {
+    return false;
   }
 }
 

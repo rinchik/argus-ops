@@ -182,6 +182,54 @@ describe('relay runtime (04.9c)', () => {
   });
 });
 
+describe('relay compact dispatch (follow-up)', () => {
+  it('dispatches abort_compaction while a compact is still in flight', async () => {
+    const compactCommand: BridgeCommandRow = {
+      id: 'cmd-compact',
+      run_id: 'run-cmd-compact',
+      op: 'session_command',
+      payload_json: JSON.stringify({
+        protocolVersion: 1, kind: 'request', id: 'cmd-compact', epoch: 1,
+        op: 'session_command', sessionId: 's-1', command: { type: 'compact' },
+      }),
+      epoch: 1, status: 'pending',
+    };
+    const abortCommand: BridgeCommandRow = {
+      id: 'cmd-abort-compact',
+      run_id: 'run-cmd-abort-compact',
+      op: 'session_command',
+      payload_json: JSON.stringify({
+        protocolVersion: 1, kind: 'request', id: 'cmd-abort-compact', epoch: 1,
+        op: 'session_command', sessionId: 's-1', command: { type: 'abort_compaction' },
+      }),
+      epoch: 1, status: 'pending',
+    };
+    const { bridge } = stubBridge([compactCommand, abortCommand]);
+    const calls: unknown[] = [];
+    let releaseCompact!: () => void;
+    const compactGate = new Promise<void>((resolve) => { releaseCompact = resolve; });
+    const execution: ExecutionClient & { calls: unknown[] } = {
+      calls,
+      async sendCommand(input) {
+        calls.push(input);
+        if (input.id === 'cmd-compact') await compactGate;
+        return { status: 200, body: JSON.stringify({ op: 'session_command' }) };
+      },
+      async fetchEvents() { return { events: [], nextCursor: 0 }; },
+      async heartbeat() { return { status: 200, body: '{}' }; },
+      async uploadArtifactChunk() { return { status: 200, body: '{}' }; },
+      stop() {},
+    };
+    const runtime = new RelayRuntime({ workerId: 'worker-1', epoch: 1, bridge, execution });
+    await runtime.tick(); // compact starts in background, tick returns
+    await runtime.tick(); // abort must be dispatched without waiting for compact
+    expect(calls.map((c) => (c as { id: string }).id)).toEqual(['cmd-compact', 'cmd-abort-compact']);
+    releaseCompact();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    runtime.stop();
+  });
+});
+
 describe('relay restart recovery (04.9e4)', () => {
   it('resumes pumping in-flight runs from cursor 0 on start', async () => {
     activeRunIds = ['run-cmd-1'];

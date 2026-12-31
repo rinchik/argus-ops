@@ -264,7 +264,10 @@ export class NativeEngine implements PiEngine {
         ...fields,
       }),
       epoch,
-      ttlMs: this.commandTtlMs,
+      // The row must outlive the await below: a 300s manual
+      // compact enqueued with the 60s default TTL would expire
+      // before the relay claimed it.
+      ttlMs: Math.max(this.commandTtlMs, timeoutMs + 30_000),
     });
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
