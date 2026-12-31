@@ -57,7 +57,20 @@ Identity: `muse-glimmer-1.5:30b-nvfp4`, ollama, xhigh, PI harness.
 - `3f39bed` compaction drop-vs-control assertions.
 - Full `./scripts/verify.sh` exit 0 (333 control, 89 web, 170
   worker incl. real-pi-compaction 3, 20 relay, 16 egress).
-- Next: redeploy under browser ownership, live browser checks
-  (new chat, 3 measured turns, Stop, Dell uptime, Pi-hole,
-  whoami, memory_search, archive/rename), Chromium+Firefox
-  desktop+mobile, UI inventory pass, then final handoff.
+- `95d60e7` Stop during submit-ack window recorded as
+  abort intent (live repro: no cancel before fix).
+- Live verification (scripts/recovery-live-verify.mjs,
+  scripts/memory-live-check.mjs): Chromium, Firefox and
+  mobile all pass. Measured same-model turns: cold
+  first-output 57-115s, warm turns 2.8-3.1s first /
+  22-35s total; turn 2 ~= turn 3. whoami, Dell uptime,
+  Pi-hole blocked queries, HTTP-400 draft restore, Stop
+  and reload persistence all pass; memory_search finds
+  ZEPHYR-42. SSH targets refreshed live (3 aliases).
+- Full `./scripts/verify.sh` exit 0 at `1603fc1`
+  (333 control, 89 web, 170 worker, 20 relay, 16 egress).
+- App deployed and healthy at http://127.0.0.1:18090.
+  Residual: cold first turn is model-bound (~1-2 min);
+  Pi-hole prompt occasionally requests approval for
+  opaque shell — gate working as designed; semantic
+  memory embeddings remain offline/qmd-owned.
