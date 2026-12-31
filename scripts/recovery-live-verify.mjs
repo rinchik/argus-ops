@@ -85,7 +85,7 @@ async function timedTurn(page, prompt, marker) {
     const visible = await page.evaluate(
       (m) =>
         // eslint-disable-next-line no-undef -- runs in the browser page
-  [...document.querySelectorAll('[data-message-role="assistant"]')].some((el) =>
+        [...document.querySelectorAll('[data-message-role="assistant"]')].some((el) =>
           (el.textContent ?? '').includes(m),
         ),
       marker,
@@ -103,7 +103,7 @@ async function timedTurn(page, prompt, marker) {
 async function assistantText(page) {
   return page.evaluate(() =>
     // eslint-disable-next-line no-undef -- runs in the browser page
-  [...document.querySelectorAll('[data-message-role="assistant"]')]
+    [...document.querySelectorAll('[data-message-role="assistant"]')]
       .map((el) => el.textContent ?? '')
       .join('\n---\n'),
   );
