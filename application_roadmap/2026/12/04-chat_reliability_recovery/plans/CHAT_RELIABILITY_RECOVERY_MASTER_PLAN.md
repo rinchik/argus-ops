@@ -1,6 +1,23 @@
 # Argus Ops chat reliability recovery
 
-**Active · [R.16–R.20 remaining work](../backlog/OPERATIONAL_RECOVERY.md) · baseline `90b2d19`.** Reuse the [implementation report](../progress/phases/PHASE_R16_R20_IMPLEMENTATION.md). The owner still needs an actual Pi-hole result and evidence of reduced token waste.
+**Active · baseline `b2b2122`.** Prioritize [long-chat recovery](../backlog/LONG_CHAT_RECOVERY.md), then [SSH recovery](../backlog/SSH_RECOVERY.md). Keep both in scope. Reuse the [R.16–R.20 follow-up](../progress/phases/PHASE_R16_R20_IMPLEMENTATION.md#follow-up-completion-2026-12-31).
+
+## Long-chat investigation
+
+- One five-task Argus conversation had a final turn lasting 164 seconds. Its counters reported 30,996 input tokens, 510,744 cache reads and 7,011 output tokens. These are sums across assistant rounds. They cannot establish a single request's size, causal latency or a comparable baseline for shorter responses. Separate per-round prefix growth from repeated work. Do not equate shared CLI history with a browser task without correlation.
+- The deployed Glimmer catalog declares 262,144 tokens. The active worker has compaction enabled with 49,152 reserved and 16,000 recent tokens retained. Installed Pi 1.12.0 `dist/core/compaction/compaction.js:shouldCompact` uses a threshold above 212,992 tokens for those settings. Verify model-specific overrides, provider capacity and earlier recovery paths. A capacity threshold gives no latency guarantee.
+- `src/tasks/manager.ts` already skips SQLite context injection for native prompts. `worker/src/pi-rpc.ts` switches saved sessions on submit. Its display result cap applies after tool execution. Inspect what actually enters Pi context, which extensions refresh, and whether session switching or provider options invalidate cache. Check native `compact` against the worker's default 10s RPC timeout and `src/pi/native-engine.ts:sessionCommand` against its default 15s bridge wait.
+- `web/src/pi-web/argus-api.ts:fetchAgentState` hardcodes `isCompacting: false` and `autoCompactionEnabled: true` and omits live context usage. The hook handles compaction events but the native path lacks corresponding forwarding. Its 15s reconciliation can read 100 history entries, `src/api/routes/native-sessions.ts` refreshes discovery on history reads and `worker/src/session-history.ts` reads the whole file before paging. Browser I/O and model input need independent measurements.
+
+## SSH investigation
+
+- Noninteractive Mac SSH uptime succeeded. For all three configured aliases the effective Mac hostname, port and user matched the existing worker declarations. Worker identity and known-hosts files were present. Worker authentication remains unverified because the connection stalled before key exchange.
+- The gateway received an SSH greeting directly from the requested server. Through the worker proxy CONNECT returned 200 but no greeting arrived. Both the worker health and command probes timed out. All three SSH endpoints were present in **both** gateway lists. In `egress/src/gateway.ts` the raw SSH branch requires absence from the inspected model CONNECT list. On overlap, the HTTP branch acknowledges CONNECT and waits for an HTTP request. Correct the legacy SSH instructions in `docs/deployment.md`.
+- `worker/src/ssh/probe.ts` defaults health and logs to synthetic files. The requested target has no custom health file and has two configured commands, hostname and uptime. `worker/src/ssh/execution.ts` rejects any other command before connecting. `worker/src/pi-rpc.ts` collapses thrown errors to “ssh probe failed” and `worker/src/pi-extension/argus-ssh.ts` labels them denials. This explains why the model could not distinguish a transport failure from a policy decision. Neither a failed probe nor a missing test file proves a host is offline.
+
+## Historical R.16–R.20 investigation at `90b2d19`
+
+The following Pi-hole and token issues were addressed in the [later follow-up](../progress/phases/PHASE_R16_R20_IMPLEMENTATION.md). Do not repeat pilot network cleanup.
 
 ## Read-only verification after the handoff
 

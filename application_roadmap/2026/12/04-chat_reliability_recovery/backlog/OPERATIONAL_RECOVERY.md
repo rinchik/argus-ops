@@ -1,6 +1,6 @@
 # R.16–R.20 · Restore working tools and stop wasted turns
 
-**Reopened at `90b2d19`.** Use only the remaining checklist below and the relevant original checks as needed. Credit [the prior evidence](../progress/phases/PHASE_R16_R20_IMPLEMENTATION.md) for working Bash output, skill invocation, keyword search, archive fixes and model selection. A network error still leaves the owner without the requested data.
+**Historical checklist.** See [follow-up evidence](../progress/phases/PHASE_R16_R20_IMPLEMENTATION.md) for results. The Pi-hole subnet overlap was resolved. Skip the old network cleanup. Use [current work](START_HERE.md) for the active assignment.
 
 ## Remaining work in execution order
 

@@ -1,3 +1,3 @@
-# Start here · Operational recovery
+# Start here · Long chats and SSH
 
-**Local Muse Glimmer · reopen R.16–R.20 at `90b2d19`.** Follow [AGENTS.md](../../../../../AGENTS.md) and the [remaining checklist](OPERATIONAL_RECOVERY.md#remaining-work-in-execution-order). Start with Pi-hole reachability. Use the [copy-ready prompt](GLIMMER_PROMPT.md) and [current findings](../plans/CHAT_RELIABILITY_RECOVERY_MASTER_PLAN.md). Reuse [existing evidence](../progress/phases/README.md) and skip historical work already verified.
+**Local Muse Glimmer · owner priority overrides numbering.** Follow [AGENTS.md](../../../../../AGENTS.md). Execute [R.25–R.27 · long chats](LONG_CHAT_RECOVERY.md) first, then [R.21–R.24 · SSH](SSH_RECOVERY.md). Both are required. Use the [copy-ready prompt](GLIMMER_PROMPT.md), [current findings](../plans/CHAT_RELIABILITY_RECOVERY_MASTER_PLAN.md) and [phase index](../progress/phases/README.md). Reuse R.16–R.20 evidence.
