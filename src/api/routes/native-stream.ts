@@ -82,7 +82,6 @@ export function registerNativeStreamRoutes(
       );
     };
     let closed = false;
-    let settled = false;
     write('snapshot', {
       ref,
       busy: session.busy,
@@ -115,7 +114,6 @@ export function registerNativeStreamRoutes(
           if (bound !== runId) {
             runId = bound;
             cursor = 0;
-            settled = false;
           }
         } else if (!runId) {
           return;
@@ -130,7 +128,6 @@ export function registerNativeStreamRoutes(
         for (const event of merged) {
           if (event.cursor > cursor + 1) write('gap', { from: cursor, to: event.cursor });
           const parsedPayload: unknown = JSON.parse(event.payload_json);
-          if (event.type === 'run.done' || event.type === 'run.error') settled = true;
           write(
             'event',
             {
