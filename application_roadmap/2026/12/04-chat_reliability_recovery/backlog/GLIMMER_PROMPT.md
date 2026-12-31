@@ -1,9 +1,9 @@
-# Local Muse Glimmer · Fix long chats and SSH
+# Local Muse Glimmer · Finish the open cases
 
-Read `AGENTS.md`. In `application_roadmap/2026/12/04-chat_reliability_recovery/backlog/`, execute `LONG_CHAT_RECOVERY.md` (R.25–R.27) first, then `SSH_RECOVERY.md` (R.21–R.24). Both are required. Implement, deploy and verify. Reuse the existing R.16–R.20 work.
+Read `AGENTS.md` and execute the remaining checklist in `application_roadmap/2026/12/04-chat_reliability_recovery/backlog/START_HERE.md`. Review the observations at the top of the master plan. Preserve the verified work at `4737da2`.
 
-**Long chats are the top priority.** After a few messages Argus becomes unusable. Measure individual provider requests, tool rounds, cache use and browser work separately. Eliminate duplicate and oversized context, stop unproductive loops and use Pi's native compaction early enough for local performance. Preserve history, memory, useful context and CLI continuity. Verify sustained latency and recall across long conversations. Do not hide output, force New chat or silently change my profile.
+Independent isolated checks reproduced session switches from passive state reads and two approval requests for one SSH action. Fix both root causes. Keep safe diagnostics automatic and require one exact decision for actions needing approval.
 
-**Restore SSH command execution.** The Mac already runs `ssh dell uptime`. All three aliases match. Argus routes every SSH destination through the HTTP handler. The worker gets CONNECT 200 and no SSH greeting. Fix the overlap and synthetic health-file default. Reuse existing host aliases and passwordless identities. Support remote commands beyond the static list. Automate reviewed reads and use existing exact approval for other permitted actions. Prove real remote output in chat.
+The 30-turn run peaked at 13,113 tokens. Exercise two real compaction cycles in isolation, verify recall, Stop and cache behavior, and investigate the slow second turn and memory refresh. Test single-target Dell selection and host configuration refresh.
 
-Read only the relevant current findings in the master plan. Continue across both assignments, including independent work if one is blocked. Report measured before/after results and remaining limitations. Commit locally, leave the app running and do not push.
+Use the cached Playwright 1.52.0 image through Compose. Verify Chromium, Firefox and mobile against the rendered app. Separate browser results from API results. Deploy the verified fixes, record measured outcomes and open issues, commit locally, leave the app running and do not push.

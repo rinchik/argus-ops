@@ -1,6 +1,22 @@
 # Argus Ops chat reliability recovery
 
-**Active · baseline `b2b2122`.** Prioritize [long-chat recovery](../backlog/LONG_CHAT_RECOVERY.md), then [SSH recovery](../backlog/SSH_RECOVERY.md). Keep both in scope. Reuse the [R.16–R.20 follow-up](../progress/phases/PHASE_R16_R20_IMPLEMENTATION.md#follow-up-completion-2026-12-31).
+**Active · [remaining checks](../backlog/START_HERE.md) after `4737da2`.** The [handoff](../progress/phases/PHASE_R25_R27_SSH_IMPLEMENTATION.md) reports strong warmed single-session performance and real SSH results. Preserve those changes. Earlier recommendations below predate that build.
+
+## Handoff review · two reproduced defects
+
+Two temporary observations ran through the isolated Compose verification wrapper with fake Pi, synthetic files and a stub SSH operation. No real remote command was issued. These checks observed the current defects. Commit regression tests for the corrected behavior during implementation.
+
+1. **A state read can switch the shared Pi process.** Requesting `get_state` and `get_session_stats` for saved sessions A → B → A sent three `switch_session` commands from a fresh fixture. `web/src/pi-web/argus-api.ts:fetchAgentState` issues both calls. `worker/src/pi-rpc.ts:sessionCommand` invokes `switchToSession` for each. The existing dedup test stays on one session. Measure actual cache and browser impact separately.
+2. **The SSH path requests a second grant for one action.** One simulated tool call through the real worker gate and SSH handlers emitted two approval requests. Only the first was granted. The stub recorded zero executions. The pre-tool hook spends the grant, then the SSH handler independently evaluates the same action after `approval_required`. Inspect `worker/src/pi-extension/{argus-tool-gate,argus-ssh,gate}.ts`, `worker/src/pi-rpc.ts`, `worker/src/ssh/execution.ts` and `worker/src/grant-store.ts`. The separate HTTP and browser paths still need end-to-end verification.
+
+## Outstanding evidence
+
+- The reported first two turns took 88 and 81 seconds. A memory write was followed by a 95-second turn. Short warm turns generally took 1–2 seconds. The 13,113-token peak did not reach 32,768. Budget configuration and a fake summary response cannot demonstrate successful automatic compaction or post-summary recall.
+- Check the 300-second manual compact waits against the default 60-second command lifetime in `src/pi/native-engine.ts` and the serial dispatch loop in `relay/src/runtime.ts`. Verify cancellation can reach the worker while a summary is pending. These timing risks need reproduction.
+- The handoff reports results for both Dell aliases on a singular request. Verify exactly which machines were contacted. A working static mapping alone does not demonstrate host configuration refresh.
+- Chromium and Firefox were not used for this release. The pinned Playwright image is in the local Docker cache. Use the existing containerized browser approach.
+
+## Historical findings · baseline `b2b2122`
 
 ## Long-chat investigation
 
