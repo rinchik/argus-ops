@@ -18,7 +18,7 @@ IMAGE="argus-worker-ssh-smoke:$$"
 NETWORK="$PROJECT-net"
 CREDS="$STAGE/ssh-creds"
 mkdir -p "$CREDS/creds"
-trap 'docker network rm "$NETWORK" >/dev/null 2>&1 || true; docker rm -f "$PROJECT-sshd" "$PROJECT-worker" >/dev/null 2>&1 || true; rm -rf "$STAGE"' EXIT
+trap 'docker rm -f "$PROJECT-sshd" "$PROJECT-worker" >/dev/null 2>&1 || true; docker network rm "$NETWORK" >/dev/null 2>&1 || true; rm -rf "$STAGE"' EXIT
 
 # Synthetic keypair, generated in a disposable container.
 docker run --rm alpine:3.20 sh -c '
@@ -61,7 +61,9 @@ echo "Building worker image (OpenSSH client, pinned)..."
 docker build -q --target worker -t "$IMAGE" . >/dev/null
 
 docker build -q -t "$PROJECT-sshd" "$STAGE/docker/sshd-fixture" >/dev/null
-docker network create --internal "$NETWORK" >/dev/null
+# TEST-NET-2 (RFC 5737): never let Docker's default pool
+# hand this synthetic network a LAN-overlapping subnet.
+docker network create --internal --subnet 198.51.100.80/28 "$NETWORK" >/dev/null
 docker run -d --name "$PROJECT-sshd" --hostname synthetic-sshd --network "$NETWORK" \
   -v "$CREDS/authorized_key:/run/authorized_key:ro" \
   "$PROJECT-sshd" >/dev/null

@@ -147,8 +147,34 @@ volumes:
   pilot-data:
 
 networks:
+  # Explicit TEST-NET-2 subnets (RFC 5737): Docker's default
+  # pool hands out 192.168.0.0/20 first, which collides with
+  # the operator's real LAN (Pi-hole 192.168.0.121) and black-
+  # holes gateway traffic. Synthetic networks must never
+  # overlap a routable LAN range.
   model:
     internal: true
+    ipam:
+      config:
+        - subnet: 198.51.100.0/28
   ssh:
     internal: true
     name: ${PILOT_PROJECT:-argus-ops-pilot}-ssh
+    ipam:
+      config:
+        - subnet: 198.51.100.16/28
+  bridge:
+    internal: true
+    ipam:
+      config:
+        - subnet: 198.51.100.32/28
+  execution:
+    internal: true
+    ipam:
+      config:
+        - subnet: 198.51.100.48/28
+  worker-egress:
+    internal: true
+    ipam:
+      config:
+        - subnet: 198.51.100.64/28

@@ -26,10 +26,24 @@ STAGE=$(mktemp -d "${TMPDIR:-/tmp}/argus-ops-pilot.XXXXXXXX") || exit 1
 STAGE=$(cd "$STAGE" && pwd -P)
 cleanup() {
   (cd "$STAGE" && docker compose -p "$PROJECT" -f compose.yaml -f compose.pilot.yaml \
-    --profile bridge down -v >/dev/null 2>&1) || true
+    --profile bridge down -v --remove-orphans >/dev/null 2>&1) || true
+  # Fallback: if `down` raced a stopped container, remove the
+  # project's networks only when they hold no containers.
+  for net in "$(docker network ls -q --filter name="${PROJECT}_" 2>/dev/null)"; do
+    [ "$(docker network inspect "$net" --format '{{len .Containers}}' 2>/dev/null || echo 1)" = "0" ] \
+      && docker network rm "$net" >/dev/null 2>&1 || true
+  done
   rm -rf "$STAGE"
 }
 trap cleanup EXIT
+
+# Sweep networks leaked by a previously killed pilot run:
+# only zero-container networks from the argus-ops-pilot-*
+# project family, never production networks.
+for net in $(docker network ls --format '{{.Name}}' --filter name='argus-ops-pilot-' 2>/dev/null); do
+  [ "$(docker network inspect "$net" --format '{{len .Containers}}' 2>/dev/null || echo 1)" = "0" ] \
+    && docker network rm "$net" >/dev/null 2>&1 || true
+done
 
 # --- Stage source (same rejection rules as lib-stage.sh) ---
 while IFS= read -r -d '' path; do
@@ -213,6 +227,10 @@ grep -Fq '0.0.0.0' "$RENDERED" && fail 'publishes on 0.0.0.0'
 grep -Fq 'host_ip: 127.0.0.1' "$RENDERED" || fail 'API is not loopback-only'
 grep -Fq 'ARGUS_NATIVE_MODE: "true"' "$RENDERED" || fail 'native mode not set'
 grep -Fq 'argus-ops-pilot:latest' "$RENDERED" || fail 'pilot image tag missing'
+# Synthetic networks must stay in TEST-NET-2 (198.51.100.0/24);
+# a LAN-overlapping allocation black-holes gateway traffic.
+grep -E 'subnet: 198\.51\.100\.' "$RENDERED" >/dev/null || fail 'pilot networks lack TEST-NET subnets'
+grep -E 'subnet: (192\.168\.|10\.|172\.)' "$RENDERED" && fail 'pilot network subnet overlaps a routable range'
 # Only the argus service may publish a host port.
 [ "$(grep -c 'published:' "$RENDERED")" -eq 1 ] || fail 'unexpected host port publication'
 # 04.9e7a: the model upstream is isolated from the worker.
