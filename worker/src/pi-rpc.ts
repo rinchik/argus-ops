@@ -232,6 +232,8 @@ export class PiRpcProcess implements PiProcess {
   private activeSessionId: string | null = null;
   /** True when the active session has no file yet (first turn pending). */
   private activeSessionUnsaved = false;
+  private commandsCache: { sessionId: string; cwd: string | null; commands: unknown } | null =
+    null;
 
   constructor(private readonly options: PiRpcOptions) {
     this.spawnCwd = options.cwd;
@@ -645,6 +647,9 @@ export class PiRpcProcess implements PiProcess {
               : {}),
             // Test seam: fake-Pi command log (worker tests only).
             ...(process.env['FAKE_PI_LOG'] ? { FAKE_PI_LOG: process.env['FAKE_PI_LOG'] } : {}),
+            ...(process.env['FAKE_PI_SESSION_DIR']
+              ? { FAKE_PI_SESSION_DIR: process.env['FAKE_PI_SESSION_DIR'] }
+              : {}),
           },
           stdio: ['pipe', 'pipe', 'pipe'],
         },
@@ -791,9 +796,30 @@ export class PiRpcProcess implements PiProcess {
       : null;
   }
 
+  /** Once the first prompt flushes a session file, the active
+   *  session is no longer unsaved. Reconcile that flag from the
+   *  filesystem instead of reload-switching on the next turn. */
+  private reconcileActiveUnsaved(): void {
+    if (
+      this.activeSessionUnsaved &&
+      this.activeSessionId &&
+      this.sessionFileFor(this.activeSessionId)
+    ) {
+      this.activeSessionUnsaved = false;
+    }
+  }
+
+  private sessionHeaderCwd(sessionId: string): string | null {
+    const file = this.sessionFileFor(sessionId);
+    if (!file) return null;
+    const header = readSessionHeader(file);
+    return typeof header?.cwd === 'string' ? header.cwd : null;
+  }
+
   async submitTurn(turn: WorkerTurn): Promise<SubmitOutcome> {
     if (!this.child) throw new Error('pi process is not running');
     if (this.activeRun.size > 0) throw new Error('a pi turn is already active');
+    this.reconcileActiveUnsaved();
     this.activeRun.set(turn.runId, { sessionId: turn.sessionId ?? 'pending', epoch: turn.epoch });
     try {
       // Session selection: reopen by file path (never --session-id
@@ -1008,6 +1034,7 @@ export class PiRpcProcess implements PiProcess {
    *  on whatever session Pi currently has loaded. */
   private async switchToSession(sessionId: string): Promise<void> {
     if (!sessionId || sessionId === 'pending') return;
+    this.reconcileActiveUnsaved();
     // Already active: switching reloads the session and
     // rebuilds the provider prefix; background reads/commands
     // must not disturb the warm session (R.25).
@@ -1067,9 +1094,26 @@ export class PiRpcProcess implements PiProcess {
         }
         return this.request({ type: 'get_session_stats' });
       }
-      case 'get_commands':
-        await this.switchToSession(sessionId);
-        return this.request({ type: 'get_commands' });
+      case 'get_commands': {
+        // Passive: slash completion must not switch Pi. Commands
+        // are cwd-scoped, so only answer from the live session
+        // or a cached result proven to share the requested
+        // session's cwd; never another project's commands.
+        if (this.activeSessionId === sessionId) {
+          const result = await this.request<{ commands?: unknown }>({ type: 'get_commands' });
+          this.commandsCache = {
+            sessionId,
+            cwd: this.sessionHeaderCwd(sessionId),
+            commands: result.commands ?? result,
+          };
+          return result;
+        }
+        const requestedCwd = this.sessionHeaderCwd(sessionId);
+        if (this.commandsCache?.cwd && requestedCwd && this.commandsCache.cwd === requestedCwd) {
+          return { commands: this.commandsCache.commands };
+        }
+        throw new Error('commands unavailable for inactive session');
+      }
       case 'get_tree':
         await this.switchToSession(sessionId);
         return this.request({ type: 'get_tree' });
@@ -1305,6 +1349,7 @@ export class PiRpcProcess implements PiProcess {
   }
 
   stop(): void {
+    this.commandsCache = null;
     this.gateServer?.close();
     this.gateServer = null;
     const child = this.child;

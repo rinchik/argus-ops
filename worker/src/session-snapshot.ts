@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { resolveSessionFile } from './session-discovery.js';
 
 /**
@@ -30,7 +30,38 @@ export function readInactiveSessionSnapshot(
   sessionId: string,
 ): InactiveSessionSnapshot | null {
   const file = resolveSessionFile(sessionDir, sessionId);
-  if (!file) return null;
+  if (!file) {
+    for (const key of [...snapshotCache.keys()]) {
+      if (key.endsWith(`/${sessionId}.jsonl`)) snapshotCache.delete(key);
+    }
+    return null;
+  }
+  // Paired state/stats polls for an unchanged file must not
+  // re-read and re-parse the whole JSONL every time: cache by
+  // (mtime, size) and invalidate on append/replacement.
+  let stat: { mtimeMs: number; size: number } | null = null;
+  try {
+    const info = statSync(file);
+    stat = { mtimeMs: info.mtimeMs, size: info.size };
+  } catch {
+    return null;
+  }
+  const cached = snapshotCache.get(file);
+  if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) return cached.snapshot;
+  const snapshot = parseInactiveSessionSnapshot(file, sessionId);
+  if (snapshot) snapshotCache.set(file, { ...stat, snapshot });
+  return snapshot;
+}
+
+const snapshotCache = new Map<
+  string,
+  { mtimeMs: number; size: number; snapshot: InactiveSessionSnapshot }
+>();
+
+function parseInactiveSessionSnapshot(
+  file: string,
+  sessionId: string,
+): InactiveSessionSnapshot | null {
   let model: { provider: string; id: string } | undefined;
   let thinkingLevel: string | undefined;
   let entryCount = 0;

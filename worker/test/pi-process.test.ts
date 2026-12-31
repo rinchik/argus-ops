@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -205,6 +205,54 @@ describe('PiRpcProcess (04.1)', () => {
       expect(count('switch_session')).toBe(0);
     } finally {
       delete process.env.FAKE_PI_LOG;
+    }
+  });
+
+  it('does not reload after the first reply flushes the session file (first-save transition)', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-pi-rpc-first-save-'));
+    const logFile = join(dir, 'commands.jsonl');
+    process.env.FAKE_PI_LOG = logFile;
+    process.env.FAKE_PI_SESSION_DIR = join(dir, 'sessions');
+    try {
+      proc = new PiRpcProcess({
+        piExecutable: process.execPath,
+        argsPrefix: [FAKE_PI],
+        agentDir: join(dir, 'agent'),
+        sessionDir: join(dir, 'sessions'),
+        cwd: dir,
+        homeDir: join(dir, 'home'),
+      });
+      const events: RunEvent[] = [];
+      proc.onEvent((event) => events.push(event));
+      await proc.ensureReady(5_000);
+      const turn = (runId: string) =>
+        proc!.submitTurn({
+          runId,
+          sessionId: 'synthetic-session-1',
+          prompt: 'again',
+          provider: 'synthetic-local',
+          modelId: 'local-1',
+          thinkingLevel: 'high',
+          epoch: 1,
+        });
+      await turn('run-first-save-1');
+      const deadline = Date.now() + 2_000;
+      while (events.filter((e) => e.type === 'run.done').length < 1 && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      expect(existsSync(join(dir, 'sessions', 'synthetic-session-1.jsonl'))).toBe(true);
+      await turn('run-first-save-2');
+      const commands = readFileSync(logFile, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line) as { type: string });
+      const count = (type: string) => commands.filter((c) => c.type === type).length;
+      expect(count('switch_session')).toBe(0);
+      expect(count('set_model')).toBe(0);
+      expect(count('set_thinking_level')).toBe(1);
+    } finally {
+      delete process.env.FAKE_PI_LOG;
+      delete process.env.FAKE_PI_SESSION_DIR;
     }
   });
 

@@ -5,7 +5,8 @@
 // used here by the fixture itself; the client under test frames
 // LF-only, which is what is being verified).
 import { createInterface } from 'node:readline';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const rl = createInterface({ input: process.stdin, terminal: false });
 let thinkingLevel = 'off';
@@ -58,6 +59,26 @@ rl.on('line', (line) => {
       respond(cmd, { steering: [], followUp: [] });
       break;
     case 'prompt': {
+      // First reply creates its own JSONL (outside reloadable
+      // module state): the file appears on disk after the
+      // first prompt, as with real Pi, so the next turn must
+      // reconcile instead of reload-switching.
+      if (process.env.FAKE_PI_SESSION_DIR) {
+        const file = join(process.env.FAKE_PI_SESSION_DIR, 'synthetic-session-1.jsonl');
+        if (!existsSync(file)) {
+          mkdirSync(process.env.FAKE_PI_SESSION_DIR, { recursive: true });
+          writeFileSync(
+            file,
+            JSON.stringify({
+              type: 'session',
+              version: 3,
+              id: 'synthetic-session-1',
+              cwd: process.env.FAKE_PI_CWD ?? process.cwd(),
+              timestamp: new Date().toISOString(),
+            }) + '\n',
+          );
+        }
+      }
       if (cmd.message.includes('[read]')) {
         process.stdout.write(
           JSON.stringify({

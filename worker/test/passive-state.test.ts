@@ -92,4 +92,51 @@ describe('passive state reads (A -> B -> A polling)', () => {
     // The active session's own reads still go live to Pi.
     expect(commands.filter((c) => c.type === 'get_state').length).toBeGreaterThan(0);
   });
+
+  it('answers get_commands passively for same-cwd inactive sessions, rejects others', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-passive-commands-'));
+    const sessionDir = join(dir, 'sessions');
+    mkdirSync(sessionDir, { recursive: true });
+    writeFileSync(
+      join(sessionDir, 'synthetic-session-1.jsonl'),
+      JSON.stringify({ type: 'session', id: 'synthetic-session-1', cwd: dir }) + '\n',
+    );
+    writeFileSync(
+      join(sessionDir, 'same-cwd.jsonl'),
+      JSON.stringify({ type: 'session', id: 'same-cwd', cwd: dir }) + '\n',
+    );
+    writeFileSync(
+      join(sessionDir, 'other-cwd.jsonl'),
+      JSON.stringify({ type: 'session', id: 'other-cwd', cwd: join(dir, 'elsewhere') }) + '\n',
+    );
+    const logFile = join(dir, 'commands.jsonl');
+    process.env.FAKE_PI_LOG = logFile;
+    proc = new PiRpcProcess({
+      piExecutable: process.execPath,
+      argsPrefix: [FAKE_PI],
+      agentDir: join(dir, 'agent'),
+      sessionDir,
+      cwd: dir,
+      homeDir: join(dir, 'home'),
+    });
+    await proc.ensureReady(5_000);
+    const live = (await proc.sessionCommand!('synthetic-session-1', {
+      type: 'get_commands',
+    })) as { commands?: { name: string }[] };
+    expect(live.commands?.[0]?.name).toBe('synthetic');
+    const cached = (await proc.sessionCommand!('same-cwd', { type: 'get_commands' })) as {
+      commands?: { name: string }[];
+    };
+    expect(cached.commands?.[0]?.name).toBe('synthetic');
+    await expect(proc.sessionCommand!('other-cwd', { type: 'get_commands' })).rejects.toThrow(
+      'commands unavailable for inactive session',
+    );
+    const commands = readFileSync(logFile, 'utf8')
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as { type: string });
+    expect(commands.filter((c) => c.type === 'switch_session')).toHaveLength(0);
+    expect(commands.filter((c) => c.type === 'get_commands')).toHaveLength(1);
+  });
 });

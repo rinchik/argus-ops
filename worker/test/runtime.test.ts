@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { request as httpsRequest } from 'node:https';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createWorkerRuntime } from '../src/runtime.js';
+import { applyLocalCompactionBudget, createWorkerRuntime } from '../src/runtime.js';
 import { generateSelfSignedIdentity } from '../../src/bridge/certs.js';
 
 const FAKE_PI = fileURLToPath(new URL('./fixtures/fake-pi.mjs', import.meta.url));
@@ -321,6 +321,44 @@ describe('prepareRuntimeAgentDir (04.9e7a)', () => {
     rmSync(join(profile, 'git', 'github.com', 'owner', 'pkg'), { recursive: true });
     prepareRuntimeAgentDir(profile, runtime);
     expect(existsSync(join(runtime, 'git', 'github.com', 'owner', 'pkg', 'SKILL.md'))).toBe(false);
+  });
+
+  it('preserves explicit compaction overrides over generated budget entries', () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-compaction-'));
+    writeFileSync(
+      join(dir, 'settings.json'),
+      JSON.stringify({
+        compaction: {
+          enabled: true,
+          modelOverrides: { 'ollama/big-1': { reserveTokens: 45_000, keepRecentTokens: 12_000 } },
+        },
+      }),
+    );
+    writeFileSync(
+      join(dir, 'models.json'),
+      JSON.stringify({
+        providers: {
+          ollama: {
+            models: [
+              { id: 'big-1', contextWindow: 262_144 },
+              { id: 'other-1', contextWindow: 262_144 },
+            ],
+          },
+        },
+      }),
+    );
+    expect(applyLocalCompactionBudget(dir)).toBe(true);
+    const settings = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')) as {
+      compaction: { modelOverrides: Record<string, { reserveTokens: number }> };
+    };
+    expect(settings.compaction.modelOverrides['ollama/big-1']).toEqual({
+      reserveTokens: 45_000,
+      keepRecentTokens: 12_000,
+    });
+    // Unconfigured models still get the generated budget entry.
+    expect(settings.compaction.modelOverrides['ollama/other-1']).toMatchObject({
+      reserveTokens: 262_144 - 32_768,
+    });
   });
 
   it('refresh removes stale resources and config absent from the profile (09.1a1)', async () => {
