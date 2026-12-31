@@ -39,4 +39,18 @@ Identity: `muse-glimmer-1.5:30b-nvfp4`, ollama, xhigh, PI harness.
 
 ## Evidence log
 
-(append per increment: files, commit, commands, measured results, next task)
+- `f727e87` progress note created.
+- `55d5418` stream replay (active-task binding, exact-pin client),
+  stale approvals (store expiry, pending-only endpoint, 410,
+  migration 17 CHECK rebuild), compaction explicit overrides win,
+  json_extract run lookups. Focused 31 passed.
+- `f07339f` definite rejections preserve status/code; one
+  idempotency key per send; dispatch fingerprint includes
+  model/provider/thinking/attachments. Web 88 passed.
+- `90995b4` history default ancestry + treeEntries, text/media
+  bounds, single-image survival. Worker 8, web 89 passed.
+- `2165c3f` first-save reconcile, passive get_commands (cwd
+  cache), snapshot mtime cache. Worker 23 passed.
+- Next: Stop/steer/queue inspection, fetchAgentState defaults,
+  compaction synthetic measurement, SSH/skills, UI inventory,
+  browser verification, full verify, redeploy.
