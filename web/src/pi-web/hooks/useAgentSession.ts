@@ -2010,7 +2010,16 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
 
   const handleAbort = useCallback(async () => {
     const sid = sessionIdRef.current;
-    if (!sid) return;
+    if (!sid) {
+      // The prompt submit is still in flight (session not yet
+      // bound): record the intent so handleSend cancels the
+      // accepted task as soon as its id lands, instead of
+      // dropping the Stop silently.
+      if (rpcPromptPendingRef.current || agentRunningRef.current) {
+        abortRequestedRef.current = true;
+      }
+      return;
+    }
     if (bashRunningRef.current) {
       try {
         await sendAgentCommand(sid, { type: 'abort_bash' });
