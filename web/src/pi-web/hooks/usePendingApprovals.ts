@@ -18,7 +18,9 @@ export function usePendingApprovals(): {
     let cancelled = false;
     const refresh = async (): Promise<void> => {
       try {
-        const items = await listPendingApprovals();
+        const items = (await listPendingApprovals()).filter(
+          (a) => !a.expires_at || new Date(a.expires_at).getTime() > Date.now(),
+        );
         if (!cancelled && mounted.current) setPending(items);
       } catch {
         // Transient fetch failure: keep the last known set.

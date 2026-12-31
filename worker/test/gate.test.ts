@@ -112,6 +112,20 @@ describe('scoped read roots (09.1a4)', () => {
   const ROOTS = ['/Volumes/Projects/workspace', '/pi-profile/sessions', '/pi-profile/memory'];
   const scoped = () => new ToolGate(fakeGrants([]), { allowedRoots: ROOTS });
 
+  it('routes out-of-root writes to approval instead of instant denial', () => {
+    const gate = scoped();
+    expect(
+      gate.evaluate({ toolCallId: 'x', name: 'bash', args: { command: 'touch /tmp/probe' } }),
+    ).toEqual({ verdict: 'deny', reason: 'grant-invalid' });
+    expect(
+      gate.evaluate({
+        toolCallId: 'x',
+        name: 'write',
+        args: { path: '/tmp/probe.txt', content: 'hi' },
+      }),
+    ).toEqual({ verdict: 'deny', reason: 'grant-invalid' });
+  });
+
   it('denies parent-directory recursive searches over credential parents', () => {
     const gate = scoped();
     for (const args of [

@@ -198,34 +198,67 @@ function isOutOfScopeToken(token: string, allowedRoots: readonly string[]): bool
   return false;
 }
 
-function touchesCredentialPath(call: ToolCall, allowedRoots?: readonly string[]): boolean {
+/** Hard credential/secret denial: denied roots, private-key
+ *  material, secret environment names, and environment dumps.
+ *  These never run, granted or not. Out-of-scope paths are
+ *  deliberately NOT hard-denied here: a state-changing call
+ *  outside the approved read roots must still reach the
+ *  approval flow (grant-invalid), not die instantly. */
+function touchesSecretPath(call: ToolCall): boolean {
   const strings: string[] = [];
   collectStrings(call.args ?? {}, strings);
-  // ssh-diagnostic `command` is a remote path, validated
-  // byte-identically against the target's approvedCommands
-  // by the gate server; worker-local root scoping does not
-  // apply to it (secret/env checks still do).
-  const remoteCommand =
-    call.name === 'ssh-diagnostic' &&
-    typeof call.args === 'object' &&
-    call.args !== null &&
-    typeof (call.args as Record<string, unknown>)['command'] === 'string'
-      ? ((call.args as Record<string, unknown>)['command'] as string)
-      : null;
   for (const value of strings) {
     if (PRIVATE_KEY_HEADER.test(value) || SECRET_ENV_NAMES.test(value)) return true;
     // Environment dumps leak the gate token; never allow them
     // from a model tool, granted or not.
     if (pathTokens(value).some((token) => token === 'env' || token === 'printenv')) return true;
-    // The value itself may be a path (read/grep/find args).
     if (isDeniedPath(value)) return true;
     if (pathTokens(value).some((token) => isDeniedPath(token))) return true;
-    if (value === remoteCommand) continue;
-    if (allowedRoots && pathTokens(value).some((token) => isOutOfScopeToken(token, allowedRoots))) {
-      return true;
-    }
   }
   return false;
+}
+
+function readToolOutOfScope(
+  call: ToolCall,
+  allowedRoots: readonly string[],
+): boolean {
+  const strings: string[] = [];
+  collectStrings(call.args ?? {}, strings);
+  for (const value of strings) {
+    if (
+      call.name === 'ssh-diagnostic' &&
+      typeof call.args === 'object' &&
+      call.args !== null &&
+      value === (call.args as Record<string, unknown>)['command']
+    ) {
+      continue;
+    }
+    if (pathTokens(value).some((token) => isOutOfScopeToken(token, allowedRoots))) return true;
+  }
+  return false;
+}
+
+/** True when every bash segment is read-shaped (diagnostic,
+ *  file inspection, getent, ping, or a skill script). Read-
+ *  shaped commands outside the approved roots are denied
+ *  outright; mutating commands stay approval-eligible. */
+function isReadShapedBash(command: string): boolean {
+  const segments = splitBashSegments(command);
+  if (!segments || segments.length === 0) return false;
+  for (const segment of segments) {
+    const head = segment.text.trim().split(/\s+/)[0]!;
+    if (
+      !BASH_FILE_INSPECTION.has(head) &&
+      !BASH_NO_PATH_DIAGNOSTICS.has(head) &&
+      head !== 'getent' &&
+      head !== 'ping' &&
+      head !== 'python3' &&
+      head !== 'cd'
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /** Reviewed read-only subcommands of the installed Pi-hole
@@ -628,7 +661,29 @@ export class ToolGate {
     if (call.name === 'bash' && isAutoAllowedBash(call, this.options.allowedRoots)) {
       return { verdict: 'allow', reason: 'safe-read' };
     }
-    if (touchesCredentialPath(call, this.options.allowedRoots)) {
+    if (touchesSecretPath(call)) {
+      return { verdict: 'deny', reason: 'credential-path' };
+    }
+    // Read tools stay root-scoped: reads outside approved
+    // roots are denied outright (no approval flow for reads).
+    // ssh-diagnostic `command` is a remote path, validated
+    // byte-identically by the gate server; skip it here.
+    if (
+      SAFE_READ_TOOLS.has(call.name) &&
+      this.options.allowedRoots &&
+      readToolOutOfScope(call, this.options.allowedRoots)
+    ) {
+      return { verdict: 'deny', reason: 'credential-path' };
+    }
+    // Same for read-shaped bash (grep -r /run, cat /etc/…):
+    // a read outside the roots never reaches approval.
+    if (
+      call.name === 'bash' &&
+      this.options.allowedRoots &&
+      typeof (call.args as Record<string, unknown>)?.['command'] === 'string' &&
+      isReadShapedBash((call.args as Record<string, unknown>)['command'] as string) &&
+      readToolOutOfScope(call, this.options.allowedRoots)
+    ) {
       return { verdict: 'deny', reason: 'credential-path' };
     }
     if (SAFE_READ_TOOLS.has(call.name)) {
