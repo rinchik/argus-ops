@@ -97,6 +97,49 @@ describe('approval grants (04.5)', () => {
     ).toBe(false);
   });
 
+  it('expired pending approvals are not counted, listed, or decidable', async () => {
+    const s = freshStore();
+    const expired = requestApproval(s, {
+      taskId: null,
+      action: 'stale',
+      epoch: 1,
+      runId: 'run-1',
+      ttlMs: -1,
+    });
+    const live = requestApproval(s, {
+      taskId: null,
+      action: 'live',
+      epoch: 1,
+      runId: 'run-1',
+      ttlMs: 60_000,
+    });
+    expect(s.countPendingApprovals()).toBe(1);
+    expect(s.listPendingApprovals().map((a) => a.id)).toEqual([live.id]);
+    expect(s.getApproval(expired.id)?.status).toBe('expired');
+    expect(s.decideApproval(expired.id, 'approved', 'owner')).toBe(false);
+    const app = await createApiServer({
+      store: s,
+      metrics: new MetricsRegistry(),
+      logger: createLogger({ level: 'fatal', service: 'test', sink: () => undefined }),
+      serviceStatus: () => ({ database: 'ok', pi: 'running' }),
+      startedAtMs: Date.now(),
+    });
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: `/v1/approvals/${expired.id}/decide`,
+        payload: { decision: 'approved' },
+      });
+      expect(res.statusCode).toBe(410);
+      const pending = await app.inject({ method: 'GET', url: '/v1/approvals?status=pending' });
+      expect(pending.statusCode).toBe(200);
+      const items = (pending.json() as { items: { id: string }[] }).items;
+      expect(items.map((i) => i.id)).toEqual([live.id]);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('decide route approves pending grants and rejects non-pending', async () => {
     const s = freshStore();
     const grant = requestApproval(s, {

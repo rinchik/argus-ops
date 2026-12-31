@@ -415,7 +415,7 @@ export interface PendingApproval {
   id: string;
   task_id: string | null;
   action: string;
-  status: 'pending' | 'approved' | 'denied';
+  status: 'pending' | 'approved' | 'denied' | 'expired';
   details: string | null;
   requested_at: string;
   expires_at: string | null;
@@ -423,8 +423,11 @@ export interface PendingApproval {
 }
 
 export async function listPendingApprovals(): Promise<PendingApproval[]> {
-  const data = await argusFetch<{ items?: PendingApproval[] }>('/v1/approvals');
-  return (data.items ?? []).filter((a) => a.status === 'pending');
+  const data = await argusFetch<{ items?: PendingApproval[] }>('/v1/approvals?status=pending');
+  return (data.items ?? []).filter(
+    (a) =>
+      a.status === 'pending' && (!a.expires_at || new Date(a.expires_at).getTime() > Date.now()),
+  );
 }
 
 export async function decideApproval(id: string, decision: 'approved' | 'denied'): Promise<void> {

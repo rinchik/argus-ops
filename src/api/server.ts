@@ -1363,7 +1363,11 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     };
   });
 
-  app.get('/v1/approvals', () => {
+  app.get('/v1/approvals', (req) => {
+    if ((req.query as { status?: string }).status === 'pending') {
+      const items = options.store.listPendingApprovals();
+      return { items, total: items.length, limit: items.length, offset: 0 };
+    }
     const items = options.store.listAllApprovals(200);
     return { items, total: items.length, limit: 200, offset: 0 };
   });

@@ -175,7 +175,7 @@ export interface Approval {
   id: string;
   task_id: string | null;
   action: string;
-  status: 'pending' | 'approved' | 'denied';
+  status: 'pending' | 'approved' | 'denied' | 'expired';
   details: string | null;
   requested_at: string;
   decided_at: string | null;

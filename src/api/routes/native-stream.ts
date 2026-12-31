@@ -104,19 +104,18 @@ export function registerNativeStreamRoutes(
           // An idle session must not replay its last finished run:
           // history already shows it, and replaying deltas into a
           // fresh streaming state was the refresh crash. Only
-          // attach the latest run while a task for this session is
-          // actually queued/running (refresh mid-turn).
-          const latest = options.store.activeNativeTask(ref)
-            ? options.store.latestSubmitRunForSession(session.native_id)
-            : null;
-          if (latest && (!runId || (settled && latest !== runId))) {
-            if (latest !== runId) {
-              runId = latest;
-              cursor = 0;
-              settled = false;
-            }
-          } else if (!runId) {
-            return;
+          // attach the run bound to the *active task* for this
+          // session (refresh mid-turn) — never the session's
+          // latest run, which may be a previous turn. While the
+          // active task is queued and unassigned, wait.
+          const active = options.store.activeNativeTask(ref);
+          if (!active) return;
+          const bound = options.store.submitRunForTask(active.id);
+          if (!bound) return;
+          if (bound !== runId) {
+            runId = bound;
+            cursor = 0;
+            settled = false;
           }
         } else if (!runId) {
           return;

@@ -86,19 +86,25 @@ export class AgentEventConnection {
       // Keep an already-open connection for this session: reopening
       // on every maintain (pinned after submit, unpinned from the
       // warm effect, pinned again from the mount load) discards the
-      // live stream before it delivers. Only switch when the new
-      // task differs from the open connection's pin, or nothing is
-      // open yet.
+      // live stream before it delivers. An unpinned maintain
+      // (taskId undefined) keeps whatever pin exists, but a
+      // *defined* pin must match exactly: an unpinned connection
+      // must not swallow a new task's pin, or the stream stays
+      // bound to the previous run and replays its answer.
       if (
         connection &&
         connection.sessionId === sessionId &&
         connection.attempt.ready &&
         connection.source.readyState === EVENT_SOURCE_OPEN &&
-        (connection.taskId === taskId || taskId === undefined || connection.taskId === undefined)
+        (taskId === undefined || connection.taskId === taskId)
       ) {
         return;
       }
-      if (!connection || connection.sessionId !== sessionId || connection.taskId !== taskId) {
+      if (
+        !connection ||
+        connection.sessionId !== sessionId ||
+        (taskId !== undefined && connection.taskId !== taskId)
+      ) {
         connection = this.open(sessionId, taskId);
       } else if (connection.attempt.ready && connection.source.readyState === EVENT_SOURCE_OPEN) {
         return;

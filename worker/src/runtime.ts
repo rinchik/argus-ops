@@ -133,13 +133,21 @@ export function applyLocalCompactionBudget(runtimeDir: string): boolean {
     }
   }
   if (Object.keys(overrides).length === 0) return false;
+  const existingCompaction = (settings['compaction'] as Record<string, unknown> | undefined) ?? {};
+  const existingOverrides = (existingCompaction['modelOverrides'] as
+    | Record<string, unknown>
+    | undefined) ?? {};
+  // Explicit per-model overrides in the owner's settings win
+  // over generated budget overrides; generated entries only
+  // fill models the owner has not configured. Other explicit
+  // compaction fields (reserveTokens, keepRecentTokens,
+  // enabled) are carried through untouched.
+  const mergedOverrides: Record<string, unknown> = { ...overrides };
+  for (const [key, value] of Object.entries(existingOverrides)) mergedOverrides[key] = value;
+  if (Object.keys(mergedOverrides).length === Object.keys(existingOverrides).length) return false;
   const compaction = {
-    ...((settings['compaction'] as Record<string, unknown> | undefined) ?? {}),
-    modelOverrides: {
-      ...(((settings['compaction'] as Record<string, unknown> | undefined)?.['modelOverrides'] as
-        Record<string, unknown> | undefined) ?? {}),
-      ...overrides,
-    },
+    ...existingCompaction,
+    modelOverrides: mergedOverrides,
   };
   writeFileSync(settingsFile, JSON.stringify({ ...settings, compaction }, null, 2) + '\n', {
     mode: 0o600,

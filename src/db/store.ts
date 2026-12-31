@@ -111,7 +111,7 @@ export interface ApprovalRow {
   id: string;
   task_id: string | null;
   action: string;
-  status: 'pending' | 'approved' | 'denied';
+  status: 'pending' | 'approved' | 'denied' | 'expired';
   details: string | null;
   requested_at: string;
   decided_at: string | null;
@@ -1494,20 +1494,50 @@ export class Store {
   }
 
   decideApproval(approvalId: string, decision: 'approved' | 'denied', decidedBy: string): boolean {
+    // Expired pending grants are not decidable: an approval
+    // past its expiry must never be approved (or denied into a
+    // live state) by a late click. Null expiry = no deadline.
+    const now = new Date().toISOString();
     const result = this.db
       .prepare(
-        "UPDATE approvals SET status = ?, decided_at = ?, decided_by = ? WHERE id = ? AND status = 'pending'",
+        "UPDATE approvals SET status = ?, decided_at = ?, decided_by = ? WHERE id = ? AND status = 'pending' AND (expires_at IS NULL OR expires_at > ?)",
       )
-      .run(decision, new Date().toISOString(), decidedBy, approvalId);
+      .run(decision, now, decidedBy, approvalId, now);
     return result.changes > 0;
+  }
+
+  /** Transition pending approvals past expiry to 'expired'
+   *  (audit history is preserved). Returns rows expired. */
+  expirePendingApprovals(nowIso: string = new Date().toISOString()): number {
+    const result = this.db
+      .prepare(
+        "UPDATE approvals SET status = 'expired' WHERE status = 'pending' AND expires_at IS NOT NULL AND expires_at <= ?",
+      )
+      .run(nowIso);
+    return result.changes;
   }
 
   countPendingApprovals(): number {
     return (
-      this.db.prepare("SELECT COUNT(*) AS c FROM approvals WHERE status = 'pending'").get() as {
-        c: number;
-      }
+      this.db
+        .prepare(
+          "SELECT COUNT(*) AS c FROM approvals WHERE status = 'pending' AND (expires_at IS NULL OR expires_at > ?)",
+        )
+        .get(new Date().toISOString()) as { c: number }
     ).c;
+  }
+
+  /** Actionable (pending, unexpired) approvals only, newest
+   *  first. Expires stale rows first so the banner never has
+   *  to filter or download historical decisions. */
+  listPendingApprovals(limit = 50): ApprovalRow[] {
+    const now = new Date().toISOString();
+    this.expirePendingApprovals(now);
+    return this.db
+      .prepare(
+        "SELECT * FROM approvals WHERE status = 'pending' AND (expires_at IS NULL OR expires_at > ?) ORDER BY requested_at DESC LIMIT ?",
+      )
+      .all(now, limit) as ApprovalRow[];
   }
 
   countNativeSessions(): number {
@@ -1750,44 +1780,27 @@ export class Store {
   }
 
   /** Latest submit run for a native session (UI.3b correlation).
-   *  Scans submit commands matching the payload session id;
-   *  no row cap, so a session beyond 50 newer submits still
-   *  resolves. Returns the run id or null when no turn was ever dispatched. */
+   *  SQL json_extract + LIMIT 1 returns only the newest match;
+   *  never materializes the whole bridge command table. */
   latestSubmitRunForSession(nativeId: string): string | null {
-    const rows = this.db
+    const row = this.db
       .prepare(
-        "SELECT run_id, payload_json FROM bridge_commands WHERE op = 'submit' ORDER BY created_at DESC",
+        "SELECT run_id FROM bridge_commands WHERE op = 'submit' AND json_extract(payload_json, '$.sessionId') = ? ORDER BY created_at DESC LIMIT 1",
       )
-      .all() as { run_id: string; payload_json: string }[];
-    for (const row of rows) {
-      try {
-        const payload = JSON.parse(row.payload_json) as { sessionId?: unknown };
-        if (payload.sessionId === nativeId) return row.run_id;
-      } catch {
-        // Malformed payloads cannot bind a run; keep scanning.
-      }
-    }
-    return null;
+      .get(nativeId) as { run_id: string } | undefined;
+    return row?.run_id ?? null;
   }
 
   /** Run bound to a specific task, via the taskId recorded in
    *  the submit bridge payload. Null while the task is queued
    *  and no bridge command exists yet. */
   submitRunForTask(taskId: string): string | null {
-    const rows = this.db
+    const row = this.db
       .prepare(
-        "SELECT run_id, payload_json FROM bridge_commands WHERE op = 'submit' ORDER BY created_at DESC",
+        "SELECT run_id FROM bridge_commands WHERE op = 'submit' AND json_extract(payload_json, '$.taskId') = ? ORDER BY created_at DESC LIMIT 1",
       )
-      .all() as { run_id: string; payload_json: string }[];
-    for (const row of rows) {
-      try {
-        const payload = JSON.parse(row.payload_json) as { taskId?: unknown };
-        if (payload.taskId === taskId) return row.run_id;
-      } catch {
-        // Malformed payloads cannot bind a run; keep scanning.
-      }
-    }
-    return null;
+      .get(taskId) as { run_id: string } | undefined;
+    return row?.run_id ?? null;
   }
 
   /** Latest queued/running task for a native ref, or null.

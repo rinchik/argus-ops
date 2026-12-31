@@ -429,6 +429,44 @@ export const MIGRATIONS: readonly Migration[] = [
       db.exec(`ALTER TABLE native_sessions ADD COLUMN archived_at TEXT;`);
     },
   },
+  {
+    version: 17,
+    name: 'approvals-pending-expiry-index',
+    up(db) {
+      // Expiry sweeps and pending-only listings (recovery §4)
+      // filter on status + expires_at; index keeps the 2s
+      // banner poll from scanning decision history. The
+      // status CHECK must also admit 'expired', which SQLite
+      // cannot ALTER, so rebuild the table preserving all
+      // columns (including later grant columns) and indexes.
+      db.exec(`
+        CREATE TABLE approvals_expired_rebuild (
+          id TEXT PRIMARY KEY,
+          task_id TEXT REFERENCES tasks(id),
+          action TEXT NOT NULL,
+          status TEXT NOT NULL CHECK (status IN ('pending','approved','denied','expired')),
+          details TEXT,
+          requested_at TEXT NOT NULL,
+          decided_at TEXT,
+          decided_by TEXT,
+          action_digest TEXT,
+          epoch INTEGER,
+          run_id TEXT,
+          expires_at TEXT,
+          consumed_at TEXT
+        );
+        INSERT INTO approvals_expired_rebuild
+          (id, task_id, action, status, details, requested_at, decided_at, decided_by,
+           action_digest, epoch, run_id, expires_at, consumed_at)
+          SELECT id, task_id, action, status, details, requested_at, decided_at, decided_by,
+                 action_digest, epoch, run_id, expires_at, consumed_at FROM approvals;
+        DROP TABLE approvals;
+        ALTER TABLE approvals_expired_rebuild RENAME TO approvals;
+        CREATE INDEX IF NOT EXISTS idx_approvals_task ON approvals(task_id);
+        CREATE INDEX IF NOT EXISTS idx_approvals_status_expires ON approvals(status, expires_at);
+      `);
+    },
+  },
 ];
 
 export interface MigrationResult {

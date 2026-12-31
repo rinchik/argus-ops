@@ -35,6 +35,18 @@ export function registerApprovalRoutes(
         .send({ error: { code: 'invalid_body', message: 'decision must be approved or denied' } });
     }
     const id = (req.params as { id: string }).id;
+    const existing = options.store.getApproval(id);
+    if (
+      existing?.status === 'expired' ||
+      (existing?.status === 'pending' &&
+        existing.expires_at !== null &&
+        existing.expires_at <= new Date().toISOString())
+    ) {
+      options.store.expirePendingApprovals();
+      return reply.code(410).send({
+        error: { code: 'approval_expired', message: 'approval has expired' },
+      });
+    }
     const changed = options.store.decideApproval(
       id,
       parsed.data.decision,

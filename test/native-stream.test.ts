@@ -167,7 +167,7 @@ describe('native session stream (05.3)', () => {
       id: 'cmd-r1',
       runId: 'r1',
       op: 'submit',
-      payloadJson: JSON.stringify({ sessionId: 'native-1' }),
+      payloadJson: JSON.stringify({ sessionId: 'native-1', taskId: task.id }),
       epoch: 1,
       ttlMs: 60_000,
     });
@@ -193,13 +193,22 @@ describe('native session stream (05.3)', () => {
     if (!reader) throw new Error('no body');
     const decoder = new TextDecoder();
     let text = '';
-    // Second run arrives while the stream is open.
+    // Second run arrives while the stream is open, bound to a
+    // new task once the first task completes.
     setTimeout(() => {
+      store.transitionTask(task.id, 'completed', { result: 'ok' });
+      const task2 = store.createTask({
+        conversationId: conversation.id,
+        source: 'web',
+        prompt: 'second turn',
+        piSessionId: 'native-1',
+      });
+      store.transitionTask(task2.id, 'running');
       enqueueCommand(store, {
         id: 'cmd-r2',
         runId: 'r2',
         op: 'submit',
-        payloadJson: JSON.stringify({ sessionId: 'native-1' }),
+        payloadJson: JSON.stringify({ sessionId: 'native-1', taskId: task2.id }),
         epoch: 1,
         ttlMs: 60_000,
       });
@@ -221,6 +230,79 @@ describe('native session stream (05.3)', () => {
     controller.abort();
     expect(text).toContain('"type":"run.done"');
     expect(text).toContain('second turn');
+  });
+
+  it('does not replay the previous run while a new task is queued unassigned', async () => {
+    const a = await makeApp();
+    // Prior turn finished and is already in history.
+    enqueueCommand(store, {
+      id: 'cmd-old',
+      runId: 'r-old',
+      op: 'submit',
+      payloadJson: JSON.stringify({ sessionId: 'native-1', taskId: 'task-old' }),
+      epoch: 1,
+      ttlMs: 60_000,
+    });
+    appendEvent(store, {
+      runId: 'r-old',
+      cursor: 1,
+      type: 'run.delta',
+      payloadJson: JSON.stringify({ text: 'previous answer' }),
+      epoch: 1,
+    });
+    appendEvent(store, { runId: 'r-old', cursor: 2, type: 'run.done', payloadJson: '{}', epoch: 1 });
+    // New task queued, no bridge run assigned yet.
+    const conversation = store.createConversation({
+      source: 'web',
+      channelId: `native:${refForNativeId('native-1')}`,
+      guildId: null,
+    });
+    const task = store.createTask({
+      conversationId: conversation.id,
+      source: 'web',
+      prompt: 'new turn',
+      piSessionId: 'native-1',
+    });
+    await a.listen({ host: '127.0.0.1', port: 0 });
+    const address = a.server.address();
+    if (!address || typeof address === 'string') throw new Error('no address');
+    const controller = new AbortController();
+    const res = await fetch(
+      `http://127.0.0.1:${address.port}/v1/native-sessions/${refForNativeId('native-1')}/stream`,
+      { signal: controller.signal },
+    );
+    expect(res.status).toBe(200);
+    const reader = res.body?.getReader();
+    if (!reader) throw new Error('no body');
+    const decoder = new TextDecoder();
+    let text = '';
+    // Assignment arrives after the stream is open.
+    setTimeout(() => {
+      enqueueCommand(store, {
+        id: 'cmd-new',
+        runId: 'r-new',
+        op: 'submit',
+        payloadJson: JSON.stringify({ sessionId: 'native-1', taskId: task.id }),
+        epoch: 1,
+        ttlMs: 60_000,
+      });
+      appendEvent(store, {
+        runId: 'r-new',
+        cursor: 1,
+        type: 'run.delta',
+        payloadJson: JSON.stringify({ text: 'new answer' }),
+        epoch: 1,
+      });
+    }, 300);
+    while (!text.includes('new answer')) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value, { stream: true });
+      if (text.length > 8000) break;
+    }
+    controller.abort();
+    expect(text).not.toContain('previous answer');
+    expect(text).toContain('new answer');
   });
 
   it('transient thinking is delivered live but never journaled (P.4f)', async () => {
