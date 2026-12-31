@@ -9,6 +9,7 @@ import type { PiProcess, SubmitOutcome, WorkerTurn } from './pi-process.js';
 import type { ToolGate } from './pi-extension/gate.js';
 import { toolCallDigest } from './pi-extension/gate.js';
 import { readSessionHeader, resolveSessionFile } from './session-discovery.js';
+import { readInactiveSessionSnapshot } from './session-snapshot.js';
 import { validateSessionCwd } from './cwd-policy.js';
 import {
   loadProfileModelCatalog,
@@ -967,19 +968,44 @@ export class PiRpcProcess implements PiProcess {
     const str = (key: string): string | undefined =>
       typeof command[key] === 'string' ? (command[key] as string) : undefined;
     switch (type) {
-      case 'get_state':
-        await this.switchToSession(sessionId);
+      case 'get_state': {
+        // Passive read: only the active session is live in Pi.
+        // Answering for another session from the file must not
+        // switch Pi (that reloads the session and rebuilds the
+        // provider prefix, invalidating the warm cache).
+        if (this.activeSessionId !== sessionId) {
+          const snapshot = readInactiveSessionSnapshot(this.options.sessionDir, sessionId);
+          if (!snapshot) throw new Error('requested session not found');
+          return { ...snapshot };
+        }
         return this.request({ type: 'get_state' });
+      }
+      case 'get_stats':
+      case 'get_session_stats': {
+        if (this.activeSessionId !== sessionId) {
+          const snapshot = readInactiveSessionSnapshot(this.options.sessionDir, sessionId);
+          if (!snapshot) throw new Error('requested session not found');
+          // Honest inactive stats: counts from the file only.
+          // No contextUsage key — live usage is unknown here,
+          // and callers must not overwrite the active session's
+          // usage with an invented value.
+          return {
+            sessionId: snapshot.sessionId,
+            active: false,
+            passive: true,
+            entryCount: snapshot.entryCount,
+            messageCount: snapshot.messageCount,
+            compactionCount: snapshot.compactionCount,
+          };
+        }
+        return this.request({ type: 'get_session_stats' });
+      }
       case 'get_commands':
         await this.switchToSession(sessionId);
         return this.request({ type: 'get_commands' });
       case 'get_tree':
         await this.switchToSession(sessionId);
         return this.request({ type: 'get_tree' });
-      case 'get_stats':
-      case 'get_session_stats':
-        await this.switchToSession(sessionId);
-        return this.request({ type: 'get_session_stats' });
       case 'get_entries':
         await this.switchToSession(sessionId);
         return this.request({
@@ -1159,7 +1185,11 @@ export class PiRpcProcess implements PiProcess {
         };
       }
       case 'abort_compaction': {
-        await this.switchToSession(sessionId);
+        // Cancellation must reach the session Pi actually has
+        // loaded; switching to a different session to abort
+        // would disturb an in-flight turn. Inactive sessions
+        // have no live compaction to cancel.
+        if (this.activeSessionId !== sessionId) return { aborted: false };
         const state = await this.request<{ isCompacting?: boolean }>({ type: 'get_state' });
         if (!state.isCompacting) return { aborted: false };
         // Surface RPC failure instead of claiming an abort.

@@ -631,7 +631,12 @@ export async function fetchAgentState(ref: string): Promise<AgentStateDto> {
           tokens: number | null;
         } | null;
       }>(ref, { type: 'get_session_stats' });
-      contextUsage = stats.contextUsage ?? null;
+      // Inactive sessions answer passively from the session file
+      // and omit contextUsage entirely: unknown is not null, and
+      // must not overwrite the active session's live usage.
+      if (Object.prototype.hasOwnProperty.call(stats, 'contextUsage')) {
+        contextUsage = stats.contextUsage ?? null;
+      }
     } catch {
       // Context usage is telemetry; its absence is reported
       // as unavailable rather than failing the state read.
