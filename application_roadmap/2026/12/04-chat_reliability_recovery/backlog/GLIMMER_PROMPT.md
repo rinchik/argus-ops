@@ -1,9 +1,11 @@
-# Local Muse Glimmer · Fix new-chat latency
+# Muse Glimmer · Complete Argus recovery in one run
 
-Read `AGENTS.md`, then execute `application_roadmap/2026/12/04-chat_reliability_recovery/backlog/START_HERE.md` on top of `df01c7c`. Read only the current review at the top of the linked master plan before starting.
+Read `AGENTS.md`, then execute the entire checklist in `application_roadmap/2026/12/04-chat_reliability_recovery/backlog/START_HERE.md`. Read its linked independent review first. The checklist consolidates R.1–R.27. Use older cards for details as needed.
 
-Fix turn two first. In isolated Pi 1.12.0, the first reply created the session file but Argus still marked it unsaved. Turn two reloaded the same session and changed a timestamped synthetic system prompt. Reconciling saved state once prevented both. Add a permanent regression and fix the transition in both worker paths. Preserve memory and genuine session switches.
+Start with the reproduced failures. Fix previous-answer replay while a new task is queued, lost drafts on rejection, first-save reloads, repeated file reads, wrong-branch history, missing images, stale approvals and overwritten compaction settings. Add permanent regressions. Then finish every remaining workflow, including long chats, model switching, thinking, Stop, archive, skills, memory, host SSH continuity, approvals and the full control inventory.
 
-Measure three matched turns in the deployed browser before and after. Submit each once. Investigate any remaining stall. Verify Stop followed by an actual reply and exercise automatic compaction at the deployed 32,768-token threshold. Report measured outcomes and any unverified cases separately.
+Own implementation, tests, deployment and browser verification end to end. Keep working through all sections without waiting for another prompt. Use one progress note to resume after context resets. Reuse valid evidence and keep fixing failed scenarios. Continue independent work around genuine blockers. Keep actual chat usable throughout.
 
-Reuse passing work. Run the required checks, deploy, update the phase note, commit locally and leave the app running at http://127.0.0.1:18090. Keep the Compose default unchanged. Do not push.
+Verify the deployed build with the existing local Pi profile, Chromium and Firefox, desktop and mobile. Measure browser latency and real automatic compaction. Separate isolated, API and deployed evidence. Keep sensitive material private. Preserve the owner's profile, history, existing scoped access and port settings. No new routine preflights, hidden inference or blind resends.
+
+Commit locally, leave the verified app running at http://127.0.0.1:18090 and do not push. Return one concise handoff with changes, measured results and any exact remaining gaps.

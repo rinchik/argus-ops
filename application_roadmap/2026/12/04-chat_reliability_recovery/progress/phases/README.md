@@ -1,6 +1,6 @@
 # Chat reliability recovery progress
 
-**Open · [new-chat second turn and deployed compaction](../../backlog/START_HERE.md).** The [R follow-up through `df01c7c`](PHASE_R_FOLLOWUP_IMPLEMENTATION.md) reports passive reads, single-grant SSH, compaction timing and cancellation, two reduced-budget automatic compactions and rendered browser smoke checks. The 98.4 / 52.2 / 2.0 second timings came from the API. The host endpoint is now `http://127.0.0.1:18090`.
+**Open · [one consolidated R.1–R.27 assignment](../../backlog/START_HERE.md).** The [independent review](PHASE_R_RECOVERY_REVIEW.md) records the 616-test baseline, deployed read-only browser checks, isolated failures and unverified workflows. Continue in one implementation note with per-scenario evidence. [Previous implementation handoff](PHASE_R_FOLLOWUP_IMPLEMENTATION.md) through `df01c7c`. The host endpoint is `http://127.0.0.1:18090`.
 
 A [controlled Pi comparison](../../plans/CHAT_RELIABILITY_RECOVERY_MASTER_PLAN.md) reproduced a redundant same-session reload on turn two after the first file appeared. Reconciling saved state once kept the synthetic system prompt stable. Production timing impact and automatic compaction at 32,768 tokens remain unverified.
 

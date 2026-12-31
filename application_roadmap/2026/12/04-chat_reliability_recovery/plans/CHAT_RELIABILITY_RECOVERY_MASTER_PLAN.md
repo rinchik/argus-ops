@@ -1,6 +1,6 @@
 # Argus Ops chat reliability recovery
 
-**Active · [implementation checklist](../backlog/START_HERE.md) after `df01c7c`.** Keep the [passive reads, single SSH grant and compaction fixes](../progress/phases/PHASE_R_FOLLOWUP_IMPLEMENTATION.md). This machine uses `127.0.0.1:18090` with Compose default and container port 8090.
+**Active · [complete recovery checklist](../backlog/START_HERE.md) and [independent R.1–R.27 review](../progress/phases/PHASE_R_RECOVERY_REVIEW.md).** Fix task binding and rejected sends first. Address first-save latency, passive reads, history, compaction and approvals, then complete the rendered workflow and control inventory in the same assignment. Keep the [previous working fixes](../progress/phases/PHASE_R_FOLLOWUP_IMPLEMENTATION.md). This machine uses `127.0.0.1:18090` with Compose default and container port 8090.
 
 ## Current review · first save triggers a needless reload
 

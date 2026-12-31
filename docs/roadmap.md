@@ -8,6 +8,6 @@ The previous Argus Ops 1.x roadmap is preserved as a
 Refer to the active track for planned changes and phase evidence for implemented work.
 
 Start with [track 04, chat reliability recovery](../application_roadmap/2026/12/04-chat_reliability_recovery/backlog/START_HERE.md).
-First address [long-chat performance](../application_roadmap/2026/12/04-chat_reliability_recovery/backlog/LONG_CHAT_RECOVERY.md),
-then [SSH continuity and remote execution](../application_roadmap/2026/12/04-chat_reliability_recovery/backlog/SSH_RECOVERY.md).
+The [independent review](../application_roadmap/2026/12/04-chat_reliability_recovery/progress/phases/PHASE_R_RECOVERY_REVIEW.md)
+prioritizes task binding and draft recovery. Continue through long chats, history, tools, SSH and the rendered control inventory in one assignment.
 See [phase progress](../application_roadmap/2026/12/04-chat_reliability_recovery/progress/phases/README.md) for verified results.
