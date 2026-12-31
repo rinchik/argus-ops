@@ -11,13 +11,13 @@ overlap fixed on disk (git-ignored, not committed).
 
 Five short turns, one native session, `low` thinking:
 
-| Turn | Elapsed | Input | Cache read |
-|------|---------|-------|------------|
-| 1 | 83.9s | 10,383 | 9,405 |
-| 2 | 79.9s | 10,248 | 288 |
-| 3 | 57.6s | 7,201 | 3,361 |
-| 4 | 56.6s | 7,227 | 3,361 |
-| 5 | 57.7s | 7,252 | 3,361 |
+| Turn | Elapsed | Input  | Cache read |
+| ---- | ------- | ------ | ---------- |
+| 1    | 83.9s   | 10,383 | 9,405      |
+| 2    | 79.9s   | 10,248 | 288        |
+| 3    | 57.6s   | 7,201  | 3,361      |
+| 4    | 56.6s   | 7,227  | 3,361      |
+| 5    | 57.7s   | 7,252  | 3,361      |
 
 Direct Ollama probe: 9k-token prefill ≈ 69s; prompt cache
 hits (cached_tokens 9,152) only when the prefix is
@@ -56,7 +56,7 @@ the provider prefix and collapsing cache reuse.
   synthetic fixture file); `log-tail` without a configured
   file explains itself. `command` probes support arbitrary
   read-only diagnostics directly (`df -h`, `systemctl
-  status`, `journalctl`, …); mutating/privilege/opaque
+status`, `journalctl`, …); mutating/privilege/opaque
   commands wait for a one-use exact-action grant. Failures
   map to sanitized categories (`host_key_mismatch`,
   `auth_failed`, `remote_missing`, `remote_nonzero`,
