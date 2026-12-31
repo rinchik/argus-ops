@@ -26,10 +26,11 @@ export interface GatewayConfig {
   readonly allowedConnectHosts?: readonly string[];
   /** Exact `host:port` authorities permitted for a raw TCP
    *  CONNECT tunnel (declared SSH targets only, 09.1a4).
-   *  An authority in both lists is treated as HTTP-inspected,
-   *  never raw. The worker reaches these only through the
-   *  typed SSH execution path; the gateway never parses the
-   *  SSH protocol. */
+   *  An authority in both this list and allowedConnectHosts
+   *  is a configuration conflict: CONNECT is rejected
+   *  immediately (409) rather than silently routed to the
+   *  HTTP-inspected branch, where an SSH greeting would
+   *  hang waiting for an HTTP request. */
   readonly allowedSshHosts?: readonly string[];
   /** Exact `host:port` authorities for local services
    *  (e.g. the Pi-hole REST API). These are TLS endpoints:
@@ -295,9 +296,21 @@ export function createGateway(config: GatewayConfig): Server {
       const authority = (req.url ?? '').toLowerCase();
       const allowed = (config.allowedConnectHosts ?? []).map((entry) => entry.toLowerCase());
       const serviceAllowed = (config.allowedServiceHosts ?? []).map((entry) => entry.toLowerCase());
-      const isService = serviceAllowed.includes(authority) && !allowed.includes(authority);
       const sshAllowed = (config.allowedSshHosts ?? []).map((entry) => entry.toLowerCase());
-      if ((sshAllowed.includes(authority) || isService) && !allowed.includes(authority)) {
+      // Configuration conflict: an SSH target (or local
+      // service) also listed as a model CONNECT authority.
+      // Reject at once with a distinct status so the caller
+      // sees a misconfiguration instead of a hung tunnel,
+      // and unrelated allowlisted destinations keep working.
+      if ((sshAllowed.includes(authority) || serviceAllowed.includes(authority)) && allowed.includes(authority)) {
+        socket.write(
+          'HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: 0\r\n\r\n',
+        );
+        socket.end();
+        return;
+      }
+      const isService = serviceAllowed.includes(authority);
+      if (sshAllowed.includes(authority) || isService) {
         // Declared SSH target or local service: raw TCP splice
         // only, pinned to a private IP. SSH authenticates the
         // host key; services terminate TLS themselves and are

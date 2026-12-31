@@ -245,6 +245,38 @@ describe('egress gateway SSH tunnel (09.1a4)', () => {
     expect(data).toContain('SSH-2.0-client');
   });
 
+  it('rejects an authority listed as both SSH and CONNECT immediately instead of hanging', async () => {
+    const { sshPort } = await startSshGateway();
+    // Rebuild the gateway with the SSH authority duplicated
+    // into the CONNECT list — the production misconfiguration
+    // that routed SSH through the HTTP handler and hung.
+    await new Promise<void>((resolve) => gateway.close(() => resolve()));
+    gateway = createGateway({
+      policy: createEgressPolicy(['127.0.0.1']),
+      allowedModels: ['local-model-1'],
+      allowedPaths: ['/api/chat'],
+      allowedConnectHosts: [`127.0.0.1:${sshPort}`],
+      allowedSshHosts: [`127.0.0.1:${sshPort}`],
+    });
+    const gatewayPort = await listen(gateway);
+    const status = await new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('CONNECT hung on conflicting authority')), 2_000);
+      const socket = netConnect(gatewayPort, '127.0.0.1', () => {
+        socket.write(`CONNECT 127.0.0.1:${sshPort} HTTP/1.1\r\nHost: 127.0.0.1:${sshPort}\r\n\r\n`);
+      });
+      let data = '';
+      socket.on('data', (chunk: Buffer) => {
+        data += chunk.toString('utf8');
+        if (data.includes('\r\n\r\n')) {
+          clearTimeout(timer);
+          resolve(data.split('\r\n')[0] ?? '');
+        }
+      });
+      socket.on('error', reject);
+    });
+    expect(status).toContain('409');
+  });
+
   it('denies SSH CONNECT to undeclared host:port', async () => {
     const { gatewayPort } = await startSshGateway();
     const status = await new Promise<string>((resolve, reject) => {

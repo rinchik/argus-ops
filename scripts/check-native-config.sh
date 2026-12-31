@@ -63,7 +63,8 @@ ARGUS_MEMORY_FILE=/pi-profile/memory/memory.json
 ARGUS_PI_CONTAINER_CWD=/workspace
 ARGUS_PI_ALLOWED_CWDS=/workspace,/pi-profile
 ARGUS_WORKSPACE_CONTAINER=/workspace
-ARGUS_EGRESS_CONNECT_HOSTS=host.docker.internal:11434,sshd-fixture.internal:2222
+ARGUS_EGRESS_CONNECT_HOSTS=host.docker.internal:11434
+ARGUS_EGRESS_SSH_HOSTS=sshd-fixture.internal:2222
 ARGUS_WORKSPACE=$TMP/workspace
 ARGUS_SSH_TARGETS_FILE=$TMP/ssh/targets.json
 ARGUS_SSH_CREDENTIAL_DIR=$TMP/ssh
@@ -146,6 +147,12 @@ worker_block "$RENDERED" | grep -Fq 'WORKER_SSH_PROXY' \
   || fail 'worker has no SSH proxy (gateway tunnel) wiring'
 egress_block "$RENDERED" | grep -Fq 'EGRESS_ALLOWED_SSH_HOSTS' \
   || fail 'egress gateway has no SSH tunnel allowlist'
+# SSH targets belong in the SSH list only: an authority in
+# both lists makes the gateway reject CONNECT (409).
+egress_block "$RENDERED" | grep -A1 'EGRESS_ALLOWED_CONNECT_HOSTS' | grep -Fq 'sshd-fixture.internal' \
+  && fail 'SSH fixture leaked into the model CONNECT allowlist'
+egress_block "$RENDERED" | grep -A1 'EGRESS_ALLOWED_SSH_HOSTS' | grep -Fq 'sshd-fixture.internal:2222' \
+  || fail 'SSH fixture missing from the SSH tunnel allowlist'
 # Worker must not sit on the control-plane bridge network.
 awk '/^  pi-worker:/,/^volumes:/' "$RENDERED" | grep -A6 '^    networks:' | grep -Fq 'bridge:' \
   && fail 'worker is on the control-plane network'

@@ -35,9 +35,11 @@ Boundaries enforced by the overlay and checked by
 - Worker: profile read-only except the `sessions` and `memory`
   subtrees; fence read-only; journal writable; SSH credential
   directory read-only; project root read-only; egress only via
-  `pi-egress` to the configured local Ollama endpoint plus
+  `pi-egress` to the configured local Ollama endpoint via
+  `ARGUS_EGRESS_CONNECT_HOSTS` (model authorities only) plus
   approved SSH target `host:port` entries in
-  `ARGUS_EGRESS_CONNECT_HOSTS`. Pi spawns in
+  `ARGUS_EGRESS_SSH_HOSTS`. An authority in both lists is a
+  configuration conflict the gateway rejects immediately. Pi spawns in
   `ARGUS_PI_CONTAINER_CWD` (validated inside
   `ARGUS_PI_ALLOWED_CWDS`), never the sessions directory.
 - Only `argus` publishes a host port, loopback by default. A
