@@ -44,6 +44,9 @@ describe('SSH target declaration (09.0a)', () => {
     const { target } = fixture();
     const config = renderSshConfig(target, { credentialRoot: root, configDir: root });
     expect(config).toContain('Host synthetic-1');
+    // Trust metadata is keyed by alias, so strict checking
+    // must look the host key up under the alias.
+    expect(config).toContain('HostKeyAlias synthetic-1');
     expect(config).toContain('StrictHostKeyChecking yes');
     expect(config).toContain('ForwardAgent no');
     expect(config).toContain('ProxyCommand none');

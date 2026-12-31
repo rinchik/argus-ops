@@ -125,6 +125,11 @@ export function renderSshConfig(target: SshTarget, options: SshConfigOptions): s
   return [
     `Host ${target.alias}`,
     `    HostName ${target.address}`,
+    // The scoped known_hosts is provisioned keyed by alias
+    // (as the Mac trusts it), not by address: look the host
+    // key up under the alias so strict checking actually
+    // finds the pinned key instead of failing closed.
+    `    HostKeyAlias ${target.alias}`,
     `    Port ${target.port}`,
     `    User ${target.username}`,
     `    IdentityFile ${identity}`,
