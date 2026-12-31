@@ -427,10 +427,7 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
   return (data.items ?? []).filter((a) => a.status === 'pending');
 }
 
-export async function decideApproval(
-  id: string,
-  decision: 'approved' | 'denied',
-): Promise<void> {
+export async function decideApproval(id: string, decision: 'approved' | 'denied'): Promise<void> {
   await argusFetch(`/v1/approvals/${encodeURIComponent(id)}/decide`, {
     method: 'POST',
     body: JSON.stringify({ decision, decidedBy: 'owner' }),

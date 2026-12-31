@@ -218,10 +218,7 @@ function touchesSecretPath(call: ToolCall): boolean {
   return false;
 }
 
-function readToolOutOfScope(
-  call: ToolCall,
-  allowedRoots: readonly string[],
-): boolean {
+function readToolOutOfScope(call: ToolCall, allowedRoots: readonly string[]): boolean {
   const strings: string[] = [];
   collectStrings(call.args ?? {}, strings);
   for (const value of strings) {

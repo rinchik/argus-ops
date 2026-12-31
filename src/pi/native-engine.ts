@@ -748,7 +748,13 @@ export class NativeEngine implements PiEngine {
               usage?: Record<string, unknown>;
             };
             const usage: Record<string, number> = {};
-            for (const key of ['input', 'output', 'cacheRead', 'cacheWrite', 'totalTokens'] as const) {
+            for (const key of [
+              'input',
+              'output',
+              'cacheRead',
+              'cacheWrite',
+              'totalTokens',
+            ] as const) {
               const value = parsed.usage?.[key];
               if (typeof value === 'number' && Number.isFinite(value)) usage[key] = value;
             }

@@ -29,15 +29,14 @@ export function ApprovalBanner({
   approval: PendingApproval;
   onDecide: (id: string, decision: 'approved' | 'denied') => void;
 }) {
-  const tool =
-    (() => {
-      try {
-        const parsed = JSON.parse(approval.details ?? '') as { tool?: unknown };
-        return typeof parsed.tool === 'string' ? parsed.tool : approval.action;
-      } catch {
-        return approval.action;
-      }
-    })();
+  const tool = (() => {
+    try {
+      const parsed = JSON.parse(approval.details ?? '') as { tool?: unknown };
+      return typeof parsed.tool === 'string' ? parsed.tool : approval.action;
+    } catch {
+      return approval.action;
+    }
+  })();
   return (
     <div
       role="alertdialog"

@@ -27,7 +27,11 @@ describe('ApprovalBanner', () => {
   });
 
   it('truncates oversized non-command args', () => {
-    const big: PendingApproval = { ...approval, id: 'appr-2', details: JSON.stringify({ tool: 'edit', args: { content: 'x'.repeat(400) } }) };
+    const big: PendingApproval = {
+      ...approval,
+      id: 'appr-2',
+      details: JSON.stringify({ tool: 'edit', args: { content: 'x'.repeat(400) } }),
+    };
     render(<ApprovalBanner approval={big} onDecide={vi.fn()} />);
     const summary = screen.getByText(/…$/);
     expect(summary.textContent!.length).toBeLessThanOrEqual(241);

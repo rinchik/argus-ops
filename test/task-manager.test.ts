@@ -88,7 +88,11 @@ class FakePi extends EventEmitter {
     this.emit('event', {
       type: 'message_end',
       usage: { input: 100, output: 20, cacheRead: 30, cacheWrite: 5 },
-      message: { role: 'assistant', content: [{ type: 'text', text: 'round one ' }], stopReason: 'toolUse' },
+      message: {
+        role: 'assistant',
+        content: [{ type: 'text', text: 'round one ' }],
+        stopReason: 'toolUse',
+      },
     });
     this.emit('event', {
       type: 'message_end',
