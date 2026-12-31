@@ -10,6 +10,7 @@ import type {
   NewSessionResponseData,
   PiPromptImage,
   PiSessionEvent,
+  PiUsage,
   PromptResponseData,
   StateResponseData,
 } from './protocol.js';
@@ -737,6 +738,27 @@ export class NativeEngine implements PiEngine {
         }
         if (event.type === 'run.approval_requested') {
           this.requestApproval(event);
+        }
+        if (event.type === 'run.message_end') {
+          // Per-round usage: re-emit so the task manager can
+          // sum each assistant round exactly once (R.18).
+          // Missing usage stays unknown, never zero.
+          try {
+            const parsed = JSON.parse(event.payload_json) as {
+              usage?: Record<string, unknown>;
+            };
+            const usage: Record<string, number> = {};
+            for (const key of ['input', 'output', 'cacheRead', 'cacheWrite', 'totalTokens'] as const) {
+              const value = parsed.usage?.[key];
+              if (typeof value === 'number' && Number.isFinite(value)) usage[key] = value;
+            }
+            if (Object.keys(usage).length > 0) {
+              this.emit('event', { type: 'message_end', usage: usage as PiUsage });
+            }
+          } catch {
+            // Malformed usage payload: ignore, do not fail the turn.
+          }
+          continue;
         }
         if (event.type === 'run.done') {
           this.emit('event', {

@@ -877,6 +877,17 @@ export const RunMessageStartEventSchema = z.object({
 export const RunMessageEndEventSchema = z.object({
   ...baseEvent,
   type: z.literal('run.message_end'),
+  // Final per-round usage from the completed assistant
+  // message; the control plane sums these across rounds.
+  usage: z
+    .object({
+      input: z.number().optional(),
+      output: z.number().optional(),
+      cacheRead: z.number().optional(),
+      cacheWrite: z.number().optional(),
+      totalTokens: z.number().optional(),
+    })
+    .optional(),
 });
 
 export const RunDoneEventSchema = z.object({

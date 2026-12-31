@@ -157,6 +157,16 @@ export function writeEnabledModels(agentDir: string, patterns: string[]): void {
   writeSettings(agentDir, current);
 }
 
+/** Keep only finite numeric usage fields from a Pi message. */
+function numericUsage(raw: Record<string, unknown>): Record<string, number> | undefined {
+  const usage: Record<string, number> = {};
+  for (const key of ['input', 'output', 'cacheRead', 'cacheWrite', 'totalTokens'] as const) {
+    const value = raw[key];
+    if (typeof value === 'number' && Number.isFinite(value)) usage[key] = value;
+  }
+  return Object.keys(usage).length > 0 ? usage : undefined;
+}
+
 /** Cap tool results forwarded for live display; the session file
  *  remains the full record. */
 function boundedToolResult(result: unknown): unknown {
@@ -1230,7 +1240,15 @@ export class PiRpcProcess implements PiProcess {
       // previous round before deltas reuse its indices.
       this.emit({ type: 'run.message_start' }, runId);
     } else if (value.type === 'message_end') {
-      this.emit({ type: 'run.message_end' }, runId);
+      // Per-round usage is authoritative on the completed
+      // message; forward it so the control plane can count
+      // each assistant round exactly once (R.18).
+      const rawUsage = (value as { message?: { usage?: unknown } }).message?.usage;
+      const usage =
+        rawUsage && typeof rawUsage === 'object' && !Array.isArray(rawUsage)
+          ? numericUsage(rawUsage as Record<string, unknown>)
+          : undefined;
+      this.emit(usage ? { type: 'run.message_end', usage } : { type: 'run.message_end' }, runId);
     } else if (value.type === 'message_update' && ame?.type === 'thinking_start') {
       // Thinking is a live stream for the browser only: it is
       // emitted as run.thinking, never as run.delta/task output.

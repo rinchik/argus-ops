@@ -22,7 +22,7 @@ class FakePi extends EventEmitter {
   abortCalls = 0;
   promptCalls: string[] = [];
   sessionId = 'sess-0';
-  mode: 'auto' | 'hang' = 'auto';
+  mode: 'auto' | 'hang' | 'usage' = 'auto';
   failNextPrompt: string | null = null;
   private settledInfo: { aborted: boolean } | null = null;
   private pendingSettled: {
@@ -57,6 +57,8 @@ class FakePi extends EventEmitter {
     this.promptCalls.push(message);
     if (this.mode === 'auto') {
       setTimeout(() => this.emitRun(message), 0);
+    } else if (this.mode === 'usage') {
+      setTimeout(() => this.emitRunWithUsage(message), 0);
     }
     return { disposition: 'started' };
   }
@@ -78,6 +80,22 @@ class FakePi extends EventEmitter {
       this.mode = 'auto';
       this.settle({ aborted: true });
     }
+  }
+
+  /** Simulate a multi-round run: two message_ends with usage. */
+  emitRunWithUsage(prompt: string): void {
+    this.emit('event', { type: 'agent_start' });
+    this.emit('event', {
+      type: 'message_end',
+      usage: { input: 100, output: 20, cacheRead: 30, cacheWrite: 5 },
+      message: { role: 'assistant', content: [{ type: 'text', text: 'round one ' }], stopReason: 'toolUse' },
+    });
+    this.emit('event', {
+      type: 'message_end',
+      usage: { input: 150, output: 40, cacheRead: 60, cacheWrite: 7 },
+      message: { role: 'assistant', content: [{ type: 'text', text: `answer to: ${prompt}` }] },
+    });
+    this.settle({ aborted: false });
   }
 
   /** Simulate a full run: events then settlement. */
@@ -712,5 +730,30 @@ describe('TaskManager: interaction attribution (ADR-0018)', () => {
     });
     const assistant = messages.find((m) => m.role === 'assistant');
     expect(assistant).toMatchObject({ direction: 'outbound', kind: 'result' });
+  });
+});
+
+describe('TaskManager: per-round usage accounting (R.18)', () => {
+  it('sums usage across assistant rounds and preserves cache counts', async () => {
+    const h = makeHarness();
+    h.pi.mode = 'usage';
+    h.manager.start();
+    const conversation = h.store.createConversation({
+      source: 'discord',
+      channelId: 'usage-c1',
+      guildId: null,
+    });
+    const { task } = await h.manager.submit({
+      conversationId: conversation.id,
+      source: 'discord',
+      prompt: 'count me',
+      notifyKey: conversation.id,
+    });
+    await waitForStatus(h.store, task!.id, 'completed');
+    const done = h.store.getTask(task!.id);
+    expect(done?.input_tokens).toBe(250);
+    expect(done?.output_tokens).toBe(60);
+    expect(done?.cache_read_tokens).toBe(90);
+    expect(done?.cache_write_tokens).toBe(12);
   });
 });

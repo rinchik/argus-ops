@@ -795,7 +795,21 @@ export class TaskManager {
     if (text) active.finalText = text;
     active.images.push(...imageBlocksOf(event));
     const usage = usageOf(event);
-    if (usage) active.usage = usage;
+    if (usage) {
+      // Sum per-round usage; each message_end counts once.
+      const prev = active.usage;
+      active.usage = prev
+        ? {
+            input: (prev.input ?? 0) + (usage.input ?? 0),
+            output: (prev.output ?? 0) + (usage.output ?? 0),
+            cacheRead: (prev.cacheRead ?? 0) + (usage.cacheRead ?? 0),
+            cacheWrite: (prev.cacheWrite ?? 0) + (usage.cacheWrite ?? 0),
+            ...(prev.totalTokens !== undefined || usage.totalTokens !== undefined
+              ? { totalTokens: (prev.totalTokens ?? 0) + (usage.totalTokens ?? 0) }
+              : {}),
+          }
+        : usage;
+    }
     const streamError = streamErrorOf(event);
     if (streamError) active.lastError = streamError;
 
