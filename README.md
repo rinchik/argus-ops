@@ -23,7 +23,7 @@ diagnostics tooling. There is no host-side install step.
 ## What it does
 
 - **Local web console** — session chat, files, terminal, memory, resources,
-  and audit over loopback only (`127.0.0.1:8090`); no login or API token.
+  and audit over loopback only (`127.0.0.1:18090` on this machine); no login or API token.
   Discord was retired after the local replacement passed acceptance; its
   historical records remain in the database.
 - **Durable task queue** — every request becomes a task with a full lifecycle
@@ -63,7 +63,9 @@ docker compose --env-file docker/native.env -f compose.yaml \
   -f compose.native.yaml --profile bridge up -d --build
 ```
 
-Open the local application at `http://127.0.0.1:8090` (default) — no sign-in.
+Open the local application at `http://127.0.0.1:18090` on this machine — no sign-in.
+The host port is `ARGUS_API_HOST_PORT` (18090 in `docker/native.env`; compose default 8090);
+the in-container bind stays `8090`.
 The existing profile and Argus data remain authoritative.
 
 Full deployment, upgrade, backup, and recovery instructions:

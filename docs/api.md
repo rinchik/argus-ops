@@ -15,7 +15,7 @@ SPA fallback) and calls `GET /v1/*` plus the three write endpoints.
 
 - The service binds `0.0.0.0:8090` inside the container (a constant);
   the compose publish exposes it on one host interface only
-  (`ARGUS_API_BIND`, `127.0.0.1` by default — [ADR-0023](decisions/ADR-0023-lan-single-interface-publish.md)).
+  (`ARGUS_API_BIND`, `127.0.0.1` by default, on host port `ARGUS_API_HOST_PORT` — 18090 on this machine — [ADR-0023](decisions/ADR-0023-lan-single-interface-publish.md)).
 - **DNS-rebinding guard**: the `Host` header must be a loopback name
   (`localhost`, `127.0.0.1`, `::1`) or listed in
   `ARGUS_API_ALLOWED_HOSTS`; otherwise `421 forbidden_host`.
@@ -242,16 +242,16 @@ task counts by status, and active task ids. Same authentication as other
 
 ```sh
 # liveness (no auth needed)
-curl http://127.0.0.1:8090/v1/health
+curl http://127.0.0.1:18090/v1/health
 
 # service information and recent failed tasks
-curl http://127.0.0.1:8090/v1/overview
-curl "http://127.0.0.1:8090/v1/tasks?status=failed&limit=10"
+curl http://127.0.0.1:18090/v1/overview
+curl "http://127.0.0.1:18090/v1/tasks?status=failed&limit=10"
 
 # with a token
 curl -H "Authorization: Bearer $ARGUS_API_TOKEN" \
-  "http://127.0.0.1:8090/v1/tasks/<uuid>/events?afterSeq=10"
+  "http://127.0.0.1:18090/v1/tasks/<uuid>/events?afterSeq=10"
 
 # search message history
-curl "http://127.0.0.1:8090/v1/conversations/<uuid>/messages?q=disk+usage"
+curl "http://127.0.0.1:18090/v1/conversations/<uuid>/messages?q=disk+usage"
 ```

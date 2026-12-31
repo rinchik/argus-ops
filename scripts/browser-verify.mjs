@@ -12,7 +12,7 @@
 // Redacted output only: no prompts, session content, or secrets.
 import { chromium } from 'playwright-core';
 
-const BASE = process.env.ARGUS_BROWSER_BASE ?? 'http://127.0.0.1:8090';
+const BASE = process.env.ARGUS_BROWSER_BASE ?? 'http://127.0.0.1:18090';
 let failures = 0;
 function check(name, ok, detail = '') {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);

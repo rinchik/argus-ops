@@ -8,7 +8,7 @@
 // Redacted output: tokens are unique non-sensitive markers only.
 import { chromium, firefox } from 'playwright-core';
 
-const BASE = process.env.ARGUS_BROWSER_BASE ?? 'http://127.0.0.1:8090';
+const BASE = process.env.ARGUS_BROWSER_BASE ?? 'http://127.0.0.1:18090';
 const CRASHING = process.env.ARGUS_CRASHING_SESSION ?? 'ns_NNGREKPe3RGTlIyoQhTTuETq';
 let failures = 0;
 function check(name, ok, detail = '') {

@@ -6,7 +6,7 @@
 
 The dashboard is a React + TypeScript (Vite) single-page application served
 **same-origin** by the existing Fastify container at
-`http://127.0.0.1:8090`. There is no separate frontend container, no host
+`http://127.0.0.1:18090` on this machine (`ARGUS_API_HOST_PORT`; compose default 8090). There is no separate frontend container, no host
 Node.js requirement, and no login: Argus Ops is single-user, loopback-only,
 and the dashboard is read-only.
 
@@ -54,7 +54,7 @@ flowchart LR
 ## Authentication
 
 There is **no login, user account, or RBAC**. Access control is the
-single-interface publish binding (`${ARGUS_API_BIND:-127.0.0.1}:8090:8090`
+single-interface publish binding (`${ARGUS_API_BIND:-127.0.0.1}:${ARGUS_API_HOST_PORT:-8090}:8090`
 in Compose — loopback by default, one LAN/VPN IP when set, never
 `0.0.0.0`; [ADR-0023](decisions/ADR-0023-lan-single-interface-publish.md)) plus:
 
@@ -74,7 +74,7 @@ Everything runs through Docker Compose:
 ```sh
 # Production: build + serve from the same container
 docker compose up -d --build
-open http://127.0.0.1:8090
+open http://127.0.0.1:18090
 
 # Frontend dev server (proxies /v1 to the argus service)
 docker compose up -d argus

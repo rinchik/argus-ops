@@ -225,7 +225,8 @@ file-sharing, memory, and CLI handoff checks; use only the already-installed CLI
 - `PiClient.prompt()` resets `lastSettled` so a previous `agent_settled` cannot satisfy a new run.
 - better-sqlite3 is synchronous. Keep writes in transactions and avoid large blocking loops.
 - The current 1.x API binds `0.0.0.0:8090` inside Docker for port forwarding. Host exposure uses a
-  single IP `${ARGUS_API_BIND:-127.0.0.1}`. Off-loopback access requires both `ARGUS_API_TOKEN` and an
+  single IP `${ARGUS_API_BIND:-127.0.0.1}` on host port `${ARGUS_API_HOST_PORT:-8090}` — 18090 on
+  this machine (non-standard, to avoid local conflicts; 8091 is reserved for native-smoke). Off-loopback access requires both `ARGUS_API_TOKEN` and an
   `ARGUS_API_ALLOWED_HOSTS` entry under ADR-0023. The 2.0 VPN/TLS/login policy is stricter.
 - `TaskManager.finish()` is synchronous. Audit the shutdown window in `stop()` before changing it.
 - Pi Web embeds a Pi SDK and manages native session files. It is not merely a collection of React

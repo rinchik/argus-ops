@@ -59,7 +59,7 @@ docker compose --env-file docker/native.env -f compose.yaml \
   -f compose.native.yaml --profile bridge up -d --build
 ```
 
-Open the configured local application address (default `http://127.0.0.1:8090`) and authenticate.
+Open the configured local application address (default `http://127.0.0.1:18090` on this machine) and authenticate.
 The operator's own remote-access setup is outside these startup instructions. Use the same Compose
 project and native env for subsequent launches. The app and Compose already validate required
 configuration, ownership, identity and authorization. Troubleshoot actual startup errors using
@@ -99,10 +99,10 @@ cp .env.example .env
 # ARGUS_PI_MODEL / ARGUS_PI_PROVIDER if your primary model differs.
 docker compose up -d --build
 docker compose ps          # wait until argus is "healthy"
-curl http://127.0.0.1:8090/v1/health
+curl http://127.0.0.1:18090/v1/health
 ```
 
-Open the dashboard at **http://127.0.0.1:8090** — no login (loopback
+Open the dashboard at **http://127.0.0.1:18090** (this machine's `ARGUS_API_HOST_PORT`; compose default 8090) — no login (loopback
 default). The dashboard and API are built and served from the same
 container image (`web-build` Docker stage → `dist/web`); upgrading the
 image upgrades both. See [dashboard.md](dashboard.md) and
@@ -112,7 +112,7 @@ section below for access from other devices.
 First boot creates the named volumes (`argus-ops_argus-data`,
 `argus-ops_argus-pi-config`, …), seeds the Pi config from the image, applies
 migrations, and starts the API on the `ARGUS_API_BIND` host interface
-(`127.0.0.1:8090` by default).
+(`127.0.0.1:18090` on this machine).
 
 ## LAN access (single interface IP)
 
@@ -128,16 +128,16 @@ ARGUS_API_TOKEN=<generate a long random token, e.g. openssl rand -hex 32>
 
 docker compose up -d          # recreates the container with the new publish
 
-docker compose ps             # PORTS should show 192.168.0.102:8090->8090/tcp
-curl http://192.168.0.102:8090/v1/health                                   # 200, no token
-curl http://192.168.0.102:8090/v1/overview                                  # 401 without token
-curl -H "Authorization: Bearer $ARGUS_API_TOKEN" http://192.168.0.102:8090/v1/overview  # 200
+docker compose ps             # PORTS should show 192.168.0.102:18090->8090/tcp (host port follows ARGUS_API_HOST_PORT)
+curl http://192.168.0.102:18090/v1/health                                   # 200, no token
+curl http://192.168.0.102:18090/v1/overview                                  # 401 without token
+curl -H "Authorization: Bearer $ARGUS_API_TOKEN" http://192.168.0.102:18090/v1/overview  # 200
 ```
 
 - The token is **mandatory** off-loopback: the server returns `401` for
   non-loopback requests when no token is configured (fail closed), and
   `421` when the `Host` header is not in the allowlist.
-- Binding the LAN IP replaces loopback access (`127.0.0.1:8090` stops
+- Binding the LAN IP replaces loopback access (`127.0.0.1:18090` stops
   answering); use the LAN IP from this host too. Reserve/static-assign
   the address — if it changes, the publish fails to bind.
 - The dashboard has no login form: store the token in the browser with
@@ -329,7 +329,7 @@ publish, outbound-only Discord.
 | Discord bot silent                 | allowlists (docs/discord-setup.md troubleshooting); `ARGUS_LOG_LEVEL=debug` shows denials                                                                                                      |
 | tasks fail with model errors       | Ollama reachable? model id in `models.json` + `ARGUS_PI_MODEL`? `docker compose exec argus curl .../api/tags`                                                                                  |
 | `pi restart attempts exhausted`    | Pi keeps crashing; inspect stderr lines in logs; check agent dir/workspace permissions                                                                                                         |
-| API unreachable from host          | compose publish is `${ARGUS_API_BIND:-127.0.0.1}:8090:8090`; curl the bound address, e.g. `curl http://127.0.0.1:8090/v1/health` (loopback default) or the LAN IP when `ARGUS_API_BIND` is set |
+| API unreachable from host          | compose publish is `${ARGUS_API_BIND:-127.0.0.1}:${ARGUS_API_HOST_PORT:-8090}:8090`; curl the bound address, e.g. `curl http://127.0.0.1:18090/v1/health` on this machine or the LAN IP when `ARGUS_API_BIND` is set |
 | 401 from API                       | `ARGUS_API_TOKEN` is set; send `Authorization: Bearer <token>`                                                                                                                                 |
 
 ## Resource notes
@@ -345,7 +345,7 @@ publish, outbound-only Discord.
 The production contract is private by default:
 
 - The API is published on exactly one configured interface
-  (`${ARGUS_API_BIND:-127.0.0.1}:8090:8090`). Wildcard publishing
+  (`${ARGUS_API_BIND:-127.0.0.1}:${ARGUS_API_HOST_PORT:-8090}:8090`; 18090 on this machine). Wildcard publishing
   (`0.0.0.0`), host networking, and privileged mode are forbidden
   and guarded by `test/ingress-hygiene.test.ts`.
 - In `ARGUS_AUTH_MODE=v2` (ADR-0028), browser access requires a
