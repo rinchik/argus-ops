@@ -11,7 +11,12 @@ page.on('request', (r) => {
 });
 page.on('response', async (res) => {
   if (res.url().includes('/v1/')) {
-    console.log('RES', res.status(), res.url().replace(BASE, ''), (await res.text().catch(() => '')).slice(0, 160));
+    console.log(
+      'RES',
+      res.status(),
+      res.url().replace(BASE, ''),
+      (await res.text().catch(() => '')).slice(0, 160),
+    );
   }
 });
 await page.goto(BASE, { waitUntil: 'load' });
@@ -20,9 +25,15 @@ const toggle = page.getByRole('button', { name: /show sidebar/i }).first();
 if ((await toggle.count()) === 1) await toggle.click();
 await page.getByRole('button', { name: 'New chat' }).first().click();
 await page.waitForSelector('.chat-input-textarea', { timeout: 15_000 });
-const catalog = await page.evaluate(async () => (await fetch('/v1/native-resources/models')).json());
+const catalog = await page.evaluate(async () =>
+  (await fetch('/v1/native-resources/models')).json(),
+);
 const model = catalog.models.find((m) => m.id === catalog.defaultModel) ?? catalog.models[0];
-await page.locator('button').filter({ hasText: model.name ?? model.id }).first().waitFor({ timeout: 30_000 });
+await page
+  .locator('button')
+  .filter({ hasText: model.name ?? model.id })
+  .first()
+  .waitFor({ timeout: 30_000 });
 const ta = page.locator('.chat-input-textarea');
 await ta.click();
 await ta.fill('Write a long essay of at least 400 words about the history of local computing.');

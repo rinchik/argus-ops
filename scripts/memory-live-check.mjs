@@ -9,9 +9,15 @@ const toggle = page.getByRole('button', { name: /show sidebar/i }).first();
 if ((await toggle.count()) === 1) await toggle.click();
 await page.getByRole('button', { name: 'New chat' }).first().click();
 await page.waitForSelector('.chat-input-textarea', { timeout: 15_000 });
-const catalog = await page.evaluate(async () => (await fetch('/v1/native-resources/models')).json());
+const catalog = await page.evaluate(async () =>
+  (await fetch('/v1/native-resources/models')).json(),
+);
 const model = catalog.models.find((m) => m.id === catalog.defaultModel) ?? catalog.models[0];
-await page.locator('button').filter({ hasText: model.name ?? model.id }).first().waitFor({ timeout: 30_000 });
+await page
+  .locator('button')
+  .filter({ hasText: model.name ?? model.id })
+  .first()
+  .waitFor({ timeout: 30_000 });
 const ta = page.locator('.chat-input-textarea');
 await ta.click();
 await ta.fill('Use memory_search to search my memory for "ZEPHYR-42" and report what you find.');

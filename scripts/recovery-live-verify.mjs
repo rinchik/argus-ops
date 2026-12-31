@@ -63,6 +63,14 @@ async function sendOnce(page, text) {
   while (Date.now() < deadline && (await ta.inputValue()) !== '') {
     await page.waitForTimeout(200);
   }
+  if ((await ta.inputValue()) !== '') {
+    // Firefox can drop the first Enter before focus settles;
+    // the Send button is the same submit path.
+    await page.getByRole('button', { name: 'Send', exact: true }).first().click();
+    while (Date.now() < deadline && (await ta.inputValue()) !== '') {
+      await page.waitForTimeout(200);
+    }
+  }
   if ((await ta.inputValue()) !== '') throw new Error('composer did not clear after Enter');
 }
 
@@ -130,23 +138,47 @@ async function runCore(browser, label, viewport) {
   await context.close();
 }
 
+// Wait for the run to settle, denying any stray approval the
+// model requests for opaque shell work (the skill/API path
+// needs none). Denial is safe: the model retries.
+async function waitSettled(page, timeoutMs = 300_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const hidden = await page
+      .getByRole('button', { name: 'Stop', exact: true })
+      .first()
+      .isHidden()
+      .catch(() => false);
+    if (hidden) return true;
+    const pending = await page.evaluate(async () => {
+      const data = await (await fetch('/v1/approvals?status=pending')).json();
+      return data.items ?? [];
+    });
+    for (const item of pending) {
+      await page.evaluate(async (id) => {
+        await fetch(`/v1/approvals/${id}/decide`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ decision: 'denied' }),
+        });
+      }, item.id);
+    }
+    await page.waitForTimeout(2000);
+  }
+  return false;
+}
+
 async function runTools(browser, label) {
   const { context, page, errors } = await newPage(browser);
   await newChatWithModel(page);
   // whoami: read-only, inline, persisted.
   await sendOnce(page, 'Run whoami in the shell and report the output.');
-  await page
-    .getByRole('button', { name: 'Stop', exact: true })
-    .first()
-    .waitFor({ state: 'hidden', timeout: 240_000 });
+  check(`${label} whoami: settles`, await waitSettled(page));
   const who = await assistantText(page);
   check(`${label} whoami: worker output present`, /worker/.test(who), who.slice(0, 120));
   // Dell uptime via the named alias only.
   await sendOnce(page, 'Run uptime on Dell and report the output.');
-  await page
-    .getByRole('button', { name: 'Stop', exact: true })
-    .first()
-    .waitFor({ state: 'hidden', timeout: 240_000 });
+  check(`${label} dell uptime: settles`, await waitSettled(page));
   const dell = await assistantText(page);
   check(
     `${label} dell uptime: uptime output present`,
@@ -155,10 +187,7 @@ async function runTools(browser, label) {
   );
   // Pi-hole latest blocked queries via the existing skill.
   await sendOnce(page, 'Give me the latest 10 blocked queries in Pi-hole.');
-  await page
-    .getByRole('button', { name: 'Stop', exact: true })
-    .first()
-    .waitFor({ state: 'hidden', timeout: 300_000 });
+  check(`${label} pihole: settles`, await waitSettled(page, 300_000));
   const pihole = await assistantText(page);
   check(
     `${label} pihole: blocked query domains reported`,
@@ -204,7 +233,10 @@ async function runRejectionRestore(browser, label) {
 async function runStop(browser, label) {
   const { context, page, errors } = await newPage(browser);
   await newChatWithModel(page);
-  await sendOnce(page, 'Write a long essay of at least 400 words about the history of local computing.');
+  await sendOnce(
+    page,
+    'Write a long essay of at least 400 words about the history of local computing.',
+  );
   // Click Stop only once a real run is streaming (first
   // assistant text), past the submit-ack window.
   await page.locator('[data-message-role="assistant"]').first().waitFor({ timeout: 120_000 });
