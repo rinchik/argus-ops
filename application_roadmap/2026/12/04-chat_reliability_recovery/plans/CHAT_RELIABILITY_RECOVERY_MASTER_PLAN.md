@@ -1,15 +1,33 @@
 # Argus Ops chat reliability recovery
 
-**Active · [remaining checks](../backlog/START_HERE.md) after `4737da2`.** The [handoff](../progress/phases/PHASE_R25_R27_SSH_IMPLEMENTATION.md) reports strong warmed single-session performance and real SSH results. Preserve those changes. Earlier recommendations below predate that build.
+**Active · [implementation checklist](../backlog/START_HERE.md) after `df01c7c`.** Keep the [passive reads, single SSH grant and compaction fixes](../progress/phases/PHASE_R_FOLLOWUP_IMPLEMENTATION.md). This machine uses `127.0.0.1:18090` with Compose default and container port 8090.
 
-## Handoff review · two reproduced defects
+## Current review · first save triggers a needless reload
+
+The last API run took **98.4 s → 52.2 s → 2.0 s** with `muse-glimmer-1.5:30b-nvfp4` and low thinking. There is a reproducible worker defect on turn two. Its contribution to deployed latency still needs measurement.
+
+In `worker/src/pi-rpc.ts`, `submitTurn` samples `activeSessionUnsaved` before sending the first prompt. Pi creates the JSONL during that turn. Settlement clears the run but leaves the flag set. On the next submit the file exists, yet the same-session shortcut requires a cleared flag. `switchToSession` has the same condition. The existing fake-Pi reuse test misses the first file appearing.
+
+A temporary isolated Compose test used pinned Pi 1.12.0, a synthetic HTTP provider and a test extension inserting a session-start timestamp into the system prompt. Both arms used a fresh session and three turns. Only the control refreshed active state once before turn two.
+
+| Observation                                    | Current worker | Control |
+| ---------------------------------------------- | -------------- | ------- |
+| Extra `switch_session` calls by turn           | 0, 1, 0        | 0, 0, 0 |
+| System prompt identical on turns one and two   | No             | Yes     |
+| System prompt identical on turns two and three | Yes            | Yes     |
+
+The installed memory extension refreshes its snapshot on session start and includes a timestamp in snapshot mode. A needless reload can therefore change the prefix. The test used a stand-in and measured no real Ollama timing. A permanent test should use a deterministic marker outside the extension's reloadable module state. Preserve legitimate memory updates.
+
+The handoff lists 6,091 input and 3,377 cache-read tokens on turn two. Verify counter semantics per provider request before estimating prefill. Subtracting cache reads again could double-count the discount. Browser timing and the deployed automatic compaction threshold remain open. See the [checklist](../backlog/START_HERE.md) for acceptance.
+
+## Historical review · baseline `4737da2`
 
 Two temporary observations ran through the isolated Compose verification wrapper with fake Pi, synthetic files and a stub SSH operation. No real remote command was issued. These checks observed the current defects. Commit regression tests for the corrected behavior during implementation.
 
 1. **A state read can switch the shared Pi process.** Requesting `get_state` and `get_session_stats` for saved sessions A → B → A sent three `switch_session` commands from a fresh fixture. `web/src/pi-web/argus-api.ts:fetchAgentState` issues both calls. `worker/src/pi-rpc.ts:sessionCommand` invokes `switchToSession` for each. The existing dedup test stays on one session. Measure actual cache and browser impact separately.
 2. **The SSH path requests a second grant for one action.** One simulated tool call through the real worker gate and SSH handlers emitted two approval requests. Only the first was granted. The stub recorded zero executions. The pre-tool hook spends the grant, then the SSH handler independently evaluates the same action after `approval_required`. Inspect `worker/src/pi-extension/{argus-tool-gate,argus-ssh,gate}.ts`, `worker/src/pi-rpc.ts`, `worker/src/ssh/execution.ts` and `worker/src/grant-store.ts`. The separate HTTP and browser paths still need end-to-end verification.
 
-## Outstanding evidence
+### Outstanding evidence at that baseline
 
 - The reported first two turns took 88 and 81 seconds. A memory write was followed by a 95-second turn. Short warm turns generally took 1–2 seconds. The 13,113-token peak did not reach 32,768. Budget configuration and a fake summary response cannot demonstrate successful automatic compaction or post-summary recall.
 - Check the 300-second manual compact waits against the default 60-second command lifetime in `src/pi/native-engine.ts` and the serial dispatch loop in `relay/src/runtime.ts`. Verify cancellation can reach the worker while a summary is pending. These timing risks need reproduction.

@@ -1,9 +1,9 @@
-# Local Muse Glimmer · Finish the open cases
+# Local Muse Glimmer · Fix new-chat latency
 
-Read `AGENTS.md` and execute the remaining checklist in `application_roadmap/2026/12/04-chat_reliability_recovery/backlog/START_HERE.md`. Review the observations at the top of the master plan. Preserve the verified work at `4737da2`.
+Read `AGENTS.md`, then execute `application_roadmap/2026/12/04-chat_reliability_recovery/backlog/START_HERE.md` on top of `df01c7c`. Read only the current review at the top of the linked master plan before starting.
 
-Independent isolated checks reproduced session switches from passive state reads and two approval requests for one SSH action. Fix both root causes. Keep safe diagnostics automatic and require one exact decision for actions needing approval.
+Fix turn two first. In isolated Pi 1.12.0, the first reply created the session file but Argus still marked it unsaved. Turn two reloaded the same session and changed a timestamped synthetic system prompt. Reconciling saved state once prevented both. Add a permanent regression and fix the transition in both worker paths. Preserve memory and genuine session switches.
 
-The 30-turn run peaked at 13,113 tokens. Exercise two real compaction cycles in isolation, verify recall, Stop and cache behavior, and investigate the slow second turn and memory refresh. Test single-target Dell selection and host configuration refresh.
+Measure three matched turns in the deployed browser before and after. Submit each once. Investigate any remaining stall. Verify Stop followed by an actual reply and exercise automatic compaction at the deployed 32,768-token threshold. Report measured outcomes and any unverified cases separately.
 
-Use the cached Playwright 1.52.0 image through Compose. Verify Chromium, Firefox and mobile against the rendered app. Separate browser results from API results. Deploy the verified fixes, record measured outcomes and open issues, commit locally, leave the app running and do not push.
+Reuse passing work. Run the required checks, deploy, update the phase note, commit locally and leave the app running at http://127.0.0.1:18090. Keep the Compose default unchanged. Do not push.
