@@ -51,6 +51,13 @@ Identity: `muse-glimmer-1.5:30b-nvfp4`, ollama, xhigh, PI harness.
   bounds, single-image survival. Worker 8, web 89 passed.
 - `2165c3f` first-save reconcile, passive get_commands (cwd
   cache), snapshot mtime cache. Worker 23 passed.
-- Next: Stop/steer/queue inspection, fetchAgentState defaults,
-  compaction synthetic measurement, SSH/skills, UI inventory,
-  browser verification, full verify, redeploy.
+- `69174ff` SSH refresh script from host `ssh -G` (synthetic
+  test passes; dry-run resolves all 3 aliases).
+- `4a29806` Stop targets running task; real queued-task display.
+- `3f39bed` compaction drop-vs-control assertions.
+- Full `./scripts/verify.sh` exit 0 (333 control, 89 web, 170
+  worker incl. real-pi-compaction 3, 20 relay, 16 egress).
+- Next: redeploy under browser ownership, live browser checks
+  (new chat, 3 measured turns, Stop, Dell uptime, Pi-hole,
+  whoami, memory_search, archive/rename), Chromium+Firefox
+  desktop+mobile, UI inventory pass, then final handoff.
