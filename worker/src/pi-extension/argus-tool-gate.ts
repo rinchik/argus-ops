@@ -57,6 +57,13 @@ export default function argusToolGate(pi: {
       // code: approval-required calls say so, and credential
       // denials name the class of block without leaking paths.
       const reason = typeof decision.reason === 'string' ? decision.reason : 'tool gate denied';
+      if (reason === 'repeated-denial') {
+        return {
+          block: true,
+          reason:
+            'This exact call was already denied twice in this turn. Do not retry it; use a reviewed read-only form or report the approval need.',
+        };
+      }
       if (reason === 'grant-invalid') {
         return {
           block: true,

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { JsonlFramer, encodeRecord, type RunEvent } from '@argus/runner-protocol';
 import type { PiProcess, SubmitOutcome, WorkerTurn } from './pi-process.js';
 import type { ToolGate } from './pi-extension/gate.js';
+import { toolCallDigest } from './pi-extension/gate.js';
 import { readSessionHeader, resolveSessionFile } from './session-discovery.js';
 import { validateSessionCwd } from './cwd-policy.js';
 import {
@@ -205,6 +206,10 @@ export class PiRpcProcess implements PiProcess {
   private readonly runSessions = new Map<string, string>(); // runId -> last resolved session id
   private gateServer: Server | null = null;
   private readonly gateToken = randomUUID();
+  /** Identical grant-invalid denials per run; after two,
+   *  further identical calls fail fast instead of burning
+   *  another approval wait (R.18 deterministic loops). */
+  private readonly denialCounts = new Map<string, number>();
   /** Cwd the current child was spawned with (new_session restarts). */
   private spawnCwd: string;
   /** Session Pi currently has active, verified via get_state.
@@ -369,6 +374,14 @@ export class PiRpcProcess implements PiProcess {
           // one-use grant for the exact action arrives (04.9e7b).
           // Credential-path denies never wait.
           if (first.reason === 'grant-invalid' && runId) {
+            const denialKey = `${runId}:${toolCallDigest(toolCall)}`;
+            const priorDenials = this.denialCounts.get(denialKey) ?? 0;
+            if (priorDenials >= 2) {
+              res.writeHead(200, { 'content-type': 'application/json' });
+              res.end(JSON.stringify({ allow: false, reason: 'repeated-denial' }));
+              return;
+            }
+            this.denialCounts.set(denialKey, priorDenials + 1);
             this.emit(
               {
                 type: 'run.approval_requested',
@@ -388,6 +401,7 @@ export class PiRpcProcess implements PiProcess {
               if (this.options.toolGate!.isDeniedCall(toolCall, runId, epoch)) break;
               const decision = this.options.toolGate!.evaluate(toolCall, runId, epoch);
               if (decision.verdict === 'allow') {
+                this.denialCounts.delete(denialKey);
                 res.writeHead(200, { 'content-type': 'application/json' });
                 res.end(JSON.stringify({ allow: true }));
                 return;
@@ -1307,6 +1321,9 @@ export class PiRpcProcess implements PiProcess {
     } else if (value.type === 'agent_settled') {
       const epoch = this.activeRun.get(runId)?.epoch;
       this.activeRun.delete(runId);
+      for (const key of this.denialCounts.keys()) {
+        if (key.startsWith(`${runId}:`)) this.denialCounts.delete(key);
+      }
       this.emit({ type: 'run.done' }, runId, epoch);
     }
   }
