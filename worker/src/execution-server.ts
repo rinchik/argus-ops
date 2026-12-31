@@ -50,13 +50,14 @@ export interface ExecutionServerConfig extends WorkerConfig {
    *  The control plane waits for this acknowledgment before
    *  releasing profile ownership. */
   readonly onShutdown?: () => Promise<void>;
-  /** Structured SSH read-only probe handler (09.0b). */
+  /** Structured SSH probe handler (09.0b, R.23). */
   readonly sshProbe?: (request: {
     alias: string;
-    probe: 'health' | 'log-tail' | 'command';
+    probe: 'health' | 'log-tail' | 'command' | 'list';
     lines?: number;
     command?: string;
-  }) => Promise<{ output: string }>;
+    preApproved?: boolean;
+  }) => Promise<{ output: string }>; 
   /** Shared pi-memory markdown directory (<agentDir>/memory). */
   readonly memoryDir?: string;
   /** Browser file browsing over allowed roots (06.1); mutations
@@ -851,14 +852,24 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         }
         let result: { output: string };
         try {
+          // This op is dispatched only after an approved
+          // diagnostics request (dispatchApprovedSshProbe),
+          // so the approval already covers this exact
+          // alias/probe/command digest.
           result = await config.sshProbe({
             alias: request.alias,
             probe: request.probe,
             lines: request.lines,
             command: request.command,
+            preApproved: true,
           });
-        } catch {
-          sendJson(res, 502, { error: 'ssh probe failed' });
+        } catch (error) {
+          sendJson(res, 502, {
+            error:
+              error instanceof Error && error.name === 'SshError'
+                ? (error as { code?: string }).code ?? 'probe_failed'
+                : 'probe_failed',
+          });
           return;
         }
         journal.markDone(request.id, digest);

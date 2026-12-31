@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { posix } from 'node:path';
+import { isReadOnlyRemoteCommand } from '../ssh/classify.js';
 
 /**
  * Native Pi execution-point gate (task 04.6). Every tool call —
@@ -683,7 +684,22 @@ export class ToolGate {
     ) {
       return { verdict: 'deny', reason: 'credential-path' };
     }
-    if (SAFE_READ_TOOLS.has(call.name)) {
+    // ssh-diagnostic health/log-tail/list and read-only
+    // remote commands are safe reads; a non-read-only
+    // remote command falls through to the exact-grant
+    // check below (R.23).
+    if (call.name === 'ssh-diagnostic' && SAFE_READ_TOOLS.has(call.name)) {
+      const args = call.args as Record<string, unknown> | undefined;
+      if (
+        args?.['probe'] === 'command' &&
+        typeof args['command'] === 'string' &&
+        !isReadOnlyRemoteCommand(args['command'])
+      ) {
+        // fall through to grant evaluation
+      } else {
+        return { verdict: 'allow', reason: 'safe-read' };
+      }
+    } else if (SAFE_READ_TOOLS.has(call.name)) {
       return { verdict: 'allow', reason: 'safe-read' };
     }
     if (MEMORY_TOOLS.has(call.name)) {

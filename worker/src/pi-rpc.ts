@@ -15,6 +15,7 @@ import {
   modelInCatalog,
   resolveModelReference,
 } from './profile-models.js';
+import { SshError } from './ssh/errors.js';
 
 /**
  * Real Pi RPC adapter (task 04.1). Spawns the pinned Linux Pi
@@ -38,13 +39,14 @@ export interface PiRpcOptions {
   readonly toolGate?: ToolGate;
   /** Extra reviewed env for extensions (e.g. ARGUS_MEMORY_FILE). */
   readonly extensionEnv?: Readonly<Record<string, string>>;
-  /** Structured SSH read-only probe executor (09.0c2). */
+  /** Structured SSH execution (09.0c2, R.23). */
   readonly sshProbe?: (request: {
     alias: string;
-    probe: 'health' | 'log-tail' | 'command';
+    probe: 'health' | 'log-tail' | 'command' | 'list';
     lines?: number;
     command?: string;
-  }) => Promise<{ output: string }>;
+    preApproved?: boolean;
+  }) => Promise<{ output: string }>; 
   /** Explicit project-trust decision. Default false (--no-approve). */
   readonly trustProject?: boolean;
   /** Test override for the gate extension file. */
@@ -300,18 +302,19 @@ export class PiRpcProcess implements PiProcess {
             const probeOk =
               call.probe === 'health' ||
               call.probe === 'log-tail' ||
+              call.probe === 'list' ||
               (call.probe === 'command' &&
                 typeof call.command === 'string' &&
                 call.command.length >= 1 &&
                 call.command.length <= 500);
             if (
-              typeof call.alias !== 'string' ||
+              (call.probe !== 'list' && typeof call.alias !== 'string') ||
               !probeOk ||
               (call.lines !== undefined &&
                 (typeof call.lines !== 'number' || call.lines < 1 || call.lines > 200))
             ) {
               res.writeHead(200, { 'content-type': 'application/json' });
-              res.end(JSON.stringify({ allow: false, reason: 'probe is not allowlisted' }));
+              res.end(JSON.stringify({ allow: false, reason: 'unsupported_action' }));
               return;
             }
             // Revalidate live ownership at the effect point
@@ -319,21 +322,107 @@ export class PiRpcProcess implements PiProcess {
             // an SSH probe from a stale chat turn.
             if (this.options.ownershipCheck && !this.options.ownershipCheck()) {
               res.writeHead(200, { 'content-type': 'application/json' });
-              res.end(JSON.stringify({ allow: false, reason: 'ownership lease not held' }));
+              res.end(JSON.stringify({ allow: false, reason: 'policy_denied' }));
+              return;
+            }
+            const runSsh = async (preApproved: boolean) =>
+              this.options.sshProbe!({
+                alias: typeof call.alias === 'string' ? call.alias : '',
+                probe: call.probe as 'health' | 'log-tail' | 'command' | 'list',
+                lines: typeof call.lines === 'number' ? call.lines : undefined,
+                command: typeof call.command === 'string' ? call.command : undefined,
+                ...(preApproved ? { preApproved: true } : {}),
+              });
+            const sshErrorBody = (error: unknown) => ({
+              allow: false,
+              reason: error instanceof SshError ? error.code : 'probe_failed',
+              ...(error instanceof SshError && error.detail ? { detail: error.detail } : {}),
+            });
+            try {
+              const result = await runSsh(false);
+              res.writeHead(200, { 'content-type': 'application/json' });
+              res.end(JSON.stringify({ allow: true, output: result.output }));
+              return;
+            } catch (error) {
+              // Read-only, health, log-tail, list and
+              // exact-approved commands already ran (or
+              // failed for a real reason). Only
+              // approval_required enters the grant wait.
+              if (!(error instanceof SshError) || error.code !== 'approval_required') {
+                res.writeHead(200, { 'content-type': 'application/json' });
+                res.end(JSON.stringify(sshErrorBody(error)));
+                return;
+              }
+            }
+            // Non-read-only command without a declaration
+            // entry: wait for a one-use exact-action grant
+            // bound to the active run (R.23), then retry once.
+            if (!this.options.toolGate) {
+              res.writeHead(200, { 'content-type': 'application/json' });
+              res.end(JSON.stringify({ allow: false, reason: 'approval_unavailable' }));
+              return;
+            }
+            const toolCall = {
+              toolCallId: 'ssh-diagnostic',
+              name: 'ssh-diagnostic',
+              args: { alias: call.alias, probe: 'command', command: call.command },
+            };
+            const runId = [...this.activeRun.keys()][0];
+            const epoch = runId ? this.activeRun.get(runId)?.epoch : undefined;
+            if (this.options.toolGate.evaluate(toolCall, runId, epoch).verdict === 'allow') {
+              // A grant was already consumed by evaluate.
+              try {
+                const result = await runSsh(true);
+                res.writeHead(200, { 'content-type': 'application/json' });
+                res.end(JSON.stringify({ allow: true, output: result.output }));
+              } catch (error) {
+                res.writeHead(200, { 'content-type': 'application/json' });
+                res.end(JSON.stringify(sshErrorBody(error)));
+              }
+              return;
+            }
+            if (!runId) {
+              res.writeHead(200, { 'content-type': 'application/json' });
+              res.end(JSON.stringify({ allow: false, reason: 'approval_required' }));
+              return;
+            }
+            const denialKey = `${runId}:${toolCallDigest(toolCall)}`;
+            const priorDenials = this.denialCounts.get(denialKey) ?? 0;
+            if (priorDenials >= 2) {
+              res.writeHead(200, { 'content-type': 'application/json' });
+              res.end(JSON.stringify({ allow: false, reason: 'repeated-denial' }));
+              return;
+            }
+            this.denialCounts.set(denialKey, priorDenials + 1);
+            this.emit(
+              { type: 'run.approval_requested', tool: toolCall.name, args: toolCall.args },
+              runId,
+              epoch,
+            );
+            const deadline = Date.now() + (this.options.approvalTimeoutMs ?? 120_000);
+            let granted = false;
+            while (Date.now() < deadline) {
+              if (this.options.ownershipCheck && !this.options.ownershipCheck()) break;
+              await new Promise((resolve) => setTimeout(resolve, 250));
+              if (!this.activeRun.get(runId) || this.activeRun.get(runId)?.cancelling) break;
+              if (this.options.toolGate.isDeniedCall(toolCall, runId, epoch)) break;
+              if (this.options.toolGate.evaluate(toolCall, runId, epoch).verdict === 'allow') {
+                granted = true;
+                break;
+              }
+            }
+            if (!granted) {
+              res.writeHead(200, { 'content-type': 'application/json' });
+              res.end(JSON.stringify({ allow: false, reason: 'approval_required' }));
               return;
             }
             try {
-              const result = await this.options.sshProbe({
-                alias: call.alias,
-                probe: call.probe as 'health' | 'log-tail' | 'command',
-                lines: typeof call.lines === 'number' ? call.lines : undefined,
-                command: typeof call.command === 'string' ? call.command : undefined,
-              });
+              const result = await runSsh(true);
               res.writeHead(200, { 'content-type': 'application/json' });
               res.end(JSON.stringify({ allow: true, output: result.output }));
-            } catch {
+            } catch (error) {
               res.writeHead(200, { 'content-type': 'application/json' });
-              res.end(JSON.stringify({ allow: false, reason: 'ssh probe failed' }));
+              res.end(JSON.stringify(sshErrorBody(error)));
             }
             return;
           }

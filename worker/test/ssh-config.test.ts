@@ -88,10 +88,11 @@ describe('SSH target declaration (09.0a)', () => {
 
 describe('structured probes (09.0a)', () => {
   it('builds only enum commands with bounded line counts', () => {
-    expect(probeCommand({ kind: 'health' })).toBe("cat '/srv/synthetic/health.txt'");
-    expect(probeCommand({ kind: 'log-tail', lines: 20 })).toBe(
-      "tail -n 20 '/srv/synthetic/service.log'",
-    );
+    // No declared health/log file: health falls back to an
+    // ordinary diagnostic, log-tail explains the missing
+    // configuration (R.23) — never a synthetic fixture path.
+    expect(probeCommand({ kind: 'health' })).toBe('uptime');
+    expect(() => probeCommand({ kind: 'log-tail', lines: 20 })).toThrow('no log file is configured');
     expect(() => probeCommand({ kind: 'log-tail', lines: 0 })).toThrow('integer between');
     expect(() => probeCommand({ kind: 'log-tail', lines: 201 })).toThrow('integer between');
   });

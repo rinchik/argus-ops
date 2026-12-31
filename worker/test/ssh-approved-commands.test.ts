@@ -52,12 +52,12 @@ describe('exact-approved SSH commands (09.1a3)', () => {
     // Near-miss and destructive variants are denied before contact.
     await expect(
       handler({ alias: 'svc-1', probe: 'command', command: 'systemctl is-active svc.service; id' }),
-    ).rejects.toThrow('not in the approved list');
+    ).rejects.toMatchObject({ code: 'approval_required' });
     await expect(
       handler({ alias: 'svc-1', probe: 'command', command: 'sudo systemctl restart svc' }),
-    ).rejects.toThrow('not in the approved list');
-    await expect(handler({ alias: 'unknown', probe: 'command', command: 'id' })).rejects.toThrow(
-      'unknown SSH alias',
+    ).rejects.toMatchObject({ code: 'approval_required' });
+    await expect(handler({ alias: 'unknown', probe: 'command', command: 'id' })).rejects.toMatchObject(
+      { code: 'unknown_alias' },
     );
   });
 });

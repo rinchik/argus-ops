@@ -1,11 +1,13 @@
 /**
- * Argus SSH extension (09.0c2): exposes ONE read-only tool,
- * `ssh-diagnostic`, restricted to allowlisted health/log-tail
- * probes against declared targets. The tool never builds a
- * command: the worker's loopback gate server re-validates
- * alias, probe and line bounds, then executes through the
- * hardened OpenSSH config. Arbitrary remote commands are
- * not exposed here; they require exact-action approval.
+ * Argus SSH extension (09.0c2, R.23): exposes the `ssh-diagnostic`
+ * tool over declared targets. `list` discovers configured
+ * aliases; `health` and `log-tail` are read-only diagnostics;
+ * `command` runs a remote command — read-only-classified and
+ * exact-approved commands run directly, anything else waits
+ * for an exact-action approval in the worker gate. The tool
+ * never builds a local command: the worker gate re-validates
+ * alias, probe and command, then executes through the
+ * hardened OpenSSH config via the egress gateway.
  *
  * Self-contained (no imports), like the tool-gate extension:
  * Pi loads it in its own process.
@@ -16,12 +18,13 @@ const GATE_TOKEN = process.env['ARGUS_TOOL_GATE_TOKEN'];
 interface GateResponse {
   readonly allow: boolean;
   readonly reason?: string;
+  readonly detail?: string;
   readonly output?: string;
 }
 
 interface SshParams {
-  readonly alias: string;
-  readonly probe: 'health' | 'log-tail' | 'command';
+  readonly alias?: string;
+  readonly probe: 'health' | 'log-tail' | 'command' | 'list';
   readonly lines?: number;
   readonly command?: string;
 }
@@ -42,19 +45,16 @@ export default function argusSshExtension(pi: {
     name: 'ssh-diagnostic',
     label: 'SSH diagnostic',
     description:
-      'Run an allowlisted read-only SSH diagnostic probe (health or log-tail) against a declared target, or an exact-approved remote command (probe=command; the command must appear byte-identically in the target declaration or it is denied).',
+      'Run SSH operations against declared targets only. Use probe=list first to discover configured aliases and their approved commands, health for uptime (or a configured health file), log-tail for a configured log file, and command for any remote command (e.g. uptime, df -h, systemctl status <unit>). Read-only commands run directly; mutating, privilege-changing or opaque shell commands wait for exact-action approval. Match the alias exactly; never guess between similar aliases.',
     parameters: {
       type: 'object',
       properties: {
-        alias: { type: 'string', description: 'Declared target alias' },
-        probe: { type: 'string', enum: ['health', 'log-tail', 'command'] },
+        alias: { type: 'string', description: 'Declared target alias (required except for probe=list)' },
+        probe: { type: 'string', enum: ['health', 'log-tail', 'command', 'list'] },
         lines: { type: 'number', description: 'Lines for log-tail (1-200)' },
-        command: {
-          type: 'string',
-          description: 'Exact approved remote command (probe=command only)',
-        },
+        command: { type: 'string', description: 'Remote command to run (probe=command only)' },
       },
-      required: ['alias', 'probe'],
+      required: ['probe'],
     },
     async execute(_toolCallId, params) {
       if (!GATE_URL || !GATE_TOKEN) {
@@ -69,21 +69,29 @@ export default function argusSshExtension(pi: {
             'content-type': 'application/json',
           },
           body: JSON.stringify(params),
-          signal: AbortSignal.timeout(30_000),
+          // Approval waits can take up to the 120s gate window.
+          signal: AbortSignal.timeout(130_000),
         });
         response = (await result.json()) as GateResponse;
       } catch {
         return { content: [{ type: 'text', text: 'ssh diagnostic unavailable' }], details: {} };
       }
       if (!response.allow || typeof response.output !== 'string') {
+        const reason = response.reason ?? 'unknown';
         return {
           content: [
-            { type: 'text', text: `ssh diagnostic denied: ${response.reason ?? 'unknown'}` },
+            {
+              type: 'text',
+              text: `ssh ${reason}${response.detail ? `: ${response.detail}` : ''}`,
+            },
           ],
-          details: {},
+          details: { reason },
         };
       }
-      return { content: [{ type: 'text', text: response.output }], details: {} };
+      return {
+        content: [{ type: 'text', text: response.output }],
+        details: {},
+      };
     },
   });
 }
