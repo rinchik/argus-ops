@@ -96,8 +96,14 @@ export class NativeDispatch {
           throw new DispatchError(409, 'idempotency key already used with a different request');
         }
         if (prior && attachmentIds.length > 0) {
-          const priorAttachments = this.store.listAttachmentsForTask(prior.id).map((a) => a.id).sort();
-          if (priorAttachments.length > 0 && priorAttachments.join(',') !== attachmentIds.join(',')) {
+          const priorAttachments = this.store
+            .listAttachmentsForTask(prior.id)
+            .map((a) => a.id)
+            .sort();
+          if (
+            priorAttachments.length > 0 &&
+            priorAttachments.join(',') !== attachmentIds.join(',')
+          ) {
             throw new DispatchError(409, 'idempotency key already used with a different request');
           }
         }

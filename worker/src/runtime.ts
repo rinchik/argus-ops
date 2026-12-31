@@ -134,9 +134,8 @@ export function applyLocalCompactionBudget(runtimeDir: string): boolean {
   }
   if (Object.keys(overrides).length === 0) return false;
   const existingCompaction = (settings['compaction'] as Record<string, unknown> | undefined) ?? {};
-  const existingOverrides = (existingCompaction['modelOverrides'] as
-    | Record<string, unknown>
-    | undefined) ?? {};
+  const existingOverrides =
+    (existingCompaction['modelOverrides'] as Record<string, unknown> | undefined) ?? {};
   // Explicit per-model overrides in the owner's settings win
   // over generated budget overrides; generated entries only
   // fill models the owner has not configured. Other explicit

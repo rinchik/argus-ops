@@ -232,8 +232,7 @@ export class PiRpcProcess implements PiProcess {
   private activeSessionId: string | null = null;
   /** True when the active session has no file yet (first turn pending). */
   private activeSessionUnsaved = false;
-  private commandsCache: { sessionId: string; cwd: string | null; commands: unknown } | null =
-    null;
+  private commandsCache: { sessionId: string; cwd: string | null; commands: unknown } | null = null;
 
   constructor(private readonly options: PiRpcOptions) {
     this.spawnCwd = options.cwd;

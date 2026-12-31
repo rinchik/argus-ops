@@ -138,7 +138,10 @@ async function startFakeModel(opts: { slowSummaryMs?: number; usageTotal?: numbe
   return { port: (modelServer!.address() as { port: number }).port, stats };
 }
 
-async function makeProcess(port: number, opts: { compactionEnabled?: boolean } = {}): Promise<string[]> {
+async function makeProcess(
+  port: number,
+  opts: { compactionEnabled?: boolean } = {},
+): Promise<string[]> {
   dir = mkdtempSync(join(tmpdir(), 'argus-real-pi-compact-'));
   const agentDir = join(dir, 'agent');
   const sessionDir = join(dir, 'sessions');

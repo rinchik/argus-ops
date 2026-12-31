@@ -47,7 +47,8 @@ export function readInactiveSessionSnapshot(
     return null;
   }
   const cached = snapshotCache.get(file);
-  if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) return cached.snapshot;
+  if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size)
+    return cached.snapshot;
   const snapshot = parseInactiveSessionSnapshot(file, sessionId);
   if (snapshot) snapshotCache.set(file, { ...stat, snapshot });
   return snapshot;

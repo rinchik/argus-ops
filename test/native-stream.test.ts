@@ -250,7 +250,13 @@ describe('native session stream (05.3)', () => {
       payloadJson: JSON.stringify({ text: 'previous answer' }),
       epoch: 1,
     });
-    appendEvent(store, { runId: 'r-old', cursor: 2, type: 'run.done', payloadJson: '{}', epoch: 1 });
+    appendEvent(store, {
+      runId: 'r-old',
+      cursor: 2,
+      type: 'run.done',
+      payloadJson: '{}',
+      epoch: 1,
+    });
     // New task queued, no bridge run assigned yet.
     const conversation = store.createConversation({
       source: 'web',

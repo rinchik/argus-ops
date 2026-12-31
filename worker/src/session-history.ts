@@ -71,12 +71,19 @@ function projectContent(value: unknown): Record<string, unknown>[] | undefined {
     // later blocks are truncated to empty, never kept whole.
     for (const field of ['text', 'thinking'] as const) {
       if (typeof copy[field] === 'string') {
-        const sliced = (copy[field] as string).slice(0, Math.max(0, MAX_HISTORY_CONTENT_CHARS - used));
+        const sliced = (copy[field] as string).slice(
+          0,
+          Math.max(0, MAX_HISTORY_CONTENT_CHARS - used),
+        );
         copy[field] = sliced;
         used += sliced.length;
       }
     }
-    if (copy['type'] === 'image' && typeof copy['data'] === 'string' && copy['data'].length > MAX_HISTORY_MEDIA_CHARS) {
+    if (
+      copy['type'] === 'image' &&
+      typeof copy['data'] === 'string' &&
+      copy['data'].length > MAX_HISTORY_MEDIA_CHARS
+    ) {
       copy['data'] = copy['data'].slice(0, MAX_HISTORY_MEDIA_CHARS);
       copy['truncated'] = true;
     }

@@ -29,14 +29,7 @@
  * resolve to a single hostname are selected.
  */
 import { execFileSync } from 'node:child_process';
-import {
-  chmodSync,
-  existsSync,
-  readFileSync,
-  renameSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { chmodSync, existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 
@@ -66,7 +59,9 @@ function parseArgs(argv) {
     else if (arg === '--dry-run') args.dryRun = true;
     else throw new Error(`unknown argument: ${arg}`);
   }
-  args.credentialDir ??= dirname(args.output ?? join(homedir(), '.argus-ops', 'ssh', 'targets.json'));
+  args.credentialDir ??= dirname(
+    args.output ?? join(homedir(), '.argus-ops', 'ssh', 'targets.json'),
+  );
   args.output ??= join(args.credentialDir, 'targets.json');
   return args;
 }
@@ -117,7 +112,8 @@ function resolveAlias(configFile, alias) {
 function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!existsSync(args.config)) throw new Error(`SSH config not found: ${args.config}`);
-  if (!existsSync(args.credentialDir)) throw new Error(`credential dir not found: ${args.credentialDir}`);
+  if (!existsSync(args.credentialDir))
+    throw new Error(`credential dir not found: ${args.credentialDir}`);
 
   let selected = args.aliases;
   let priorByAlias = new Map();
@@ -167,7 +163,13 @@ function main() {
     const hostname = fields['hostname'];
     const port = Number(fields['port'] ?? 22);
     const user = fields['user'];
-    if (!hostname || hostname.includes('%') || !Number.isInteger(port) || port < 1 || port > 65535) {
+    if (
+      !hostname ||
+      hostname.includes('%') ||
+      !Number.isInteger(port) ||
+      port < 1 ||
+      port > 65535
+    ) {
       skipped.push(`${alias}: no single hostname/port resolved`);
       continue;
     }
@@ -217,7 +219,9 @@ function main() {
   const doc = { targets };
   const egressValue = [...new Set(egress)].join(',');
   if (args.dryRun) {
-    process.stdout.write(JSON.stringify(doc, null, 2) + `\nARGUS_EGRESS_SSH_HOSTS=${egressValue}\n`);
+    process.stdout.write(
+      JSON.stringify(doc, null, 2) + `\nARGUS_EGRESS_SSH_HOSTS=${egressValue}\n`,
+    );
     for (const entry of skipped) process.stderr.write(`skipped ${entry}\n`);
     return;
   }

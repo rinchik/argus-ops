@@ -304,19 +304,27 @@ describe('session history projection (UI.2a)', () => {
       [
         JSON.stringify({ type: 'session', version: 3, id: 'b1', cwd: '/projects/synth' }),
         JSON.stringify({
-          type: 'message', id: 'u1', parentId: null,
+          type: 'message',
+          id: 'u1',
+          parentId: null,
           message: { role: 'user', content: [{ type: 'text', text: 'question' }] },
         }),
         JSON.stringify({
-          type: 'message', id: 'a-old', parentId: 'u1',
+          type: 'message',
+          id: 'a-old',
+          parentId: 'u1',
           message: { role: 'assistant', content: [{ type: 'text', text: 'stale sibling' }] },
         }),
         JSON.stringify({
-          type: 'message', id: 'a-new', parentId: 'u1',
+          type: 'message',
+          id: 'a-new',
+          parentId: 'u1',
           message: { role: 'assistant', content: [{ type: 'text', text: 'selected answer' }] },
         }),
         JSON.stringify({
-          type: 'message', id: 'big', parentId: 'a-new',
+          type: 'message',
+          id: 'big',
+          parentId: 'a-new',
           message: {
             role: 'assistant',
             content: [

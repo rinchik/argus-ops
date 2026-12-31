@@ -116,7 +116,9 @@ describe('historyToSessionData', () => {
     });
     expect(data.context.messages[0]).toMatchObject({
       role: 'user',
-      content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'QUJD' } }],
+      content: [
+        { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'QUJD' } },
+      ],
     });
     expect(data.tree[0]?.children.map((c) => c.entry.id)).toEqual(['a-sibling']);
   });
