@@ -297,6 +297,53 @@ describe('session history projection (UI.2a)', () => {
     ).toEqual(['e1']);
   });
 
+  it('defaults to the selected ancestry, keeps full tree, and bounds text across blocks', () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-history-siblings-'));
+    writeFileSync(
+      join(dir, 'b1.jsonl'),
+      [
+        JSON.stringify({ type: 'session', version: 3, id: 'b1', cwd: '/projects/synth' }),
+        JSON.stringify({
+          type: 'message', id: 'u1', parentId: null,
+          message: { role: 'user', content: [{ type: 'text', text: 'question' }] },
+        }),
+        JSON.stringify({
+          type: 'message', id: 'a-old', parentId: 'u1',
+          message: { role: 'assistant', content: [{ type: 'text', text: 'stale sibling' }] },
+        }),
+        JSON.stringify({
+          type: 'message', id: 'a-new', parentId: 'u1',
+          message: { role: 'assistant', content: [{ type: 'text', text: 'selected answer' }] },
+        }),
+        JSON.stringify({
+          type: 'message', id: 'big', parentId: 'a-new',
+          message: {
+            role: 'assistant',
+            content: [
+              { type: 'text', text: 'x'.repeat(20_000) },
+              { type: 'text', text: 'y'.repeat(25_000) },
+            ],
+          },
+        }),
+      ].join('\n') + '\n',
+    );
+    const history = readSessionHistory(dir, 'b1');
+    // Default leaf is the last entry; only its ancestry shows.
+    expect(history?.leafId).toBe('big');
+    expect(history?.entries.map((e) => e.id)).toEqual(['u1', 'a-new', 'big']);
+    // Full navigation tree still lists the stale sibling.
+    expect(history?.treeEntries.map((e) => e.id)).toEqual(['u1', 'a-old', 'a-new', 'big']);
+    // Second block is truncated by the shared budget, not kept whole.
+    const big = history?.entries.find((e) => e.id === 'big');
+    expect(big?.content?.[0]?.['text']).toHaveLength(20_000);
+    expect(big?.content?.[1]?.['text']).toHaveLength(0);
+    // Explicit leaf still selects the other branch.
+    expect(readSessionHistory(dir, 'b1', { leafId: 'a-old' })?.entries.map((e) => e.id)).toEqual([
+      'u1',
+      'a-old',
+    ]);
+  });
+
   it('preserves tool results, model/thinking changes, usage and compaction (P.4e)', () => {
     seed();
     writeFileSync(

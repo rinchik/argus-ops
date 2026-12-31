@@ -98,6 +98,29 @@ describe('historyToSessionData', () => {
     expect(assistant2.content[0]).toEqual({ type: 'thinking', thinking: 'SECOND_THINK' });
   });
 
+  it('keeps a single image-only user entry and builds tree from treeEntries', () => {
+    const data = historyToSessionData('ref-1', {
+      ...history([
+        {
+          id: 'u1',
+          parentId: null,
+          type: 'message',
+          role: 'user',
+          content: [{ type: 'image', mimeType: 'image/png', data: 'QUJD' }],
+        },
+      ]),
+      treeEntries: [
+        { id: 'u1', parentId: null, type: 'message' },
+        { id: 'a-sibling', parentId: 'u1', type: 'message' },
+      ],
+    });
+    expect(data.context.messages[0]).toMatchObject({
+      role: 'user',
+      content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'QUJD' } }],
+    });
+    expect(data.tree[0]?.children.map((c) => c.entry.id)).toEqual(['a-sibling']);
+  });
+
   it('keeps error termination and empty tool results honest', () => {
     const data = historyToSessionData(
       'ref-1',

@@ -10,6 +10,9 @@ import { resolveSessionFile } from './session-discovery.js';
  */
 export const MAX_HISTORY_ENTRIES = 200;
 export const MAX_HISTORY_CONTENT_CHARS = 20_000;
+/** Separate bound for embedded media payloads, so one image
+ *  cannot consume the whole history response. */
+export const MAX_HISTORY_MEDIA_CHARS = 262_144;
 
 export interface HistoryEntry {
   readonly id: string;
@@ -40,6 +43,16 @@ export interface SessionHistory {
   readonly sessionId: string;
   readonly cwd?: string;
   readonly leafId: string | null;
+  /** Lightweight id/parent navigation for every entry, so
+   *  sibling branches stay discoverable when `entries` is
+   *  restricted to the selected ancestry. */
+  readonly treeEntries: readonly {
+    readonly id: string;
+    readonly parentId: string | null;
+    readonly type: string;
+    readonly timestamp?: string;
+    readonly name?: string;
+  }[];
   readonly entries: HistoryEntry[];
   readonly hasMore: boolean;
 }
@@ -54,12 +67,18 @@ function projectContent(value: unknown): Record<string, unknown>[] | undefined {
   for (const block of value) {
     if (typeof block !== 'object' || block === null) continue;
     const copy: Record<string, unknown> = { ...(block as Record<string, unknown>) };
+    // Text budget is shared across blocks: once exhausted,
+    // later blocks are truncated to empty, never kept whole.
     for (const field of ['text', 'thinking'] as const) {
-      if (typeof copy[field] === 'string' && used < MAX_HISTORY_CONTENT_CHARS) {
-        const value = copy[field] as string;
-        copy[field] = value.slice(0, MAX_HISTORY_CONTENT_CHARS - used);
-        used += (copy[field] as string).length;
+      if (typeof copy[field] === 'string') {
+        const sliced = (copy[field] as string).slice(0, Math.max(0, MAX_HISTORY_CONTENT_CHARS - used));
+        copy[field] = sliced;
+        used += sliced.length;
       }
+    }
+    if (copy['type'] === 'image' && typeof copy['data'] === 'string' && copy['data'].length > MAX_HISTORY_MEDIA_CHARS) {
+      copy['data'] = copy['data'].slice(0, MAX_HISTORY_MEDIA_CHARS);
+      copy['truncated'] = true;
     }
     blocks.push(copy);
     if (blocks.length >= 50) break;
@@ -168,20 +187,39 @@ export function readSessionHistory(
     return null;
   }
   const leafId = options.leafId ?? all.at(-1)?.id ?? null;
-  let window = all;
-  if (options.leafId) {
-    // Branch view: only the ancestor path ending at leafId.
+  // Default view is the selected ancestry (path to the leaf),
+  // never every sibling branch. The full navigation tree is
+  // returned separately as lightweight treeEntries so the
+  // branch navigator keeps all siblings without mixing them
+  // into the conversation. Cycles and missing parents stop
+  // the walk instead of looping.
+  const ancestorPath = (targetId: string | null): HistoryEntry[] => {
+    if (!targetId) return [];
     const byId = new Map(all.map((entry) => [entry.id, entry]));
     const path: HistoryEntry[] = [];
-    let cursor: string | null = options.leafId;
-    while (cursor) {
+    const seen = new Set<string>();
+    let cursor: string | null = targetId;
+    while (cursor && !seen.has(cursor)) {
+      seen.add(cursor);
       const entry = byId.get(cursor);
       if (!entry) break;
       path.unshift(entry);
       cursor = entry.parentId;
     }
-    window = path;
-  }
+    return path;
+  };
+  const treeEntries = all.map((entry) => ({
+    id: entry.id,
+    parentId: entry.parentId,
+    type: entry.type,
+    ...(entry.timestamp ? { timestamp: entry.timestamp } : {}),
+    ...(entry.name ? { name: entry.name } : {}),
+  }));
+  let window = options.leafId ? ancestorPath(options.leafId) : ancestorPath(leafId);
+  // A caller that explicitly asks for the whole file (no leaf
+  // resolvable) gets the ancestry only when a leaf exists;
+  // files with no entries stay empty.
+  if (!options.leafId && !leafId) window = all;
   if (options.before) {
     // Page within the selected window (ancestor path when a
     // leaf is given), not the raw file order, so older pages
@@ -194,6 +232,7 @@ export function readSessionHistory(
     sessionId,
     ...(cwd !== undefined ? { cwd } : {}),
     leafId,
+    treeEntries,
     entries: window.slice(-limit),
     hasMore,
   };

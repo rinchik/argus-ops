@@ -279,6 +279,7 @@ export function registerNativeSessionRoutes(
           sessionId: history['sessionId'] ?? row.native_id,
           cwd: history['cwd'] ?? null,
           leafId: history['leafId'] ?? null,
+          ...(Array.isArray(history['treeEntries']) ? { treeEntries: history['treeEntries'] } : {}),
           entries: history['entries'] ?? [],
           hasMore: history['hasMore'] ?? false,
           messageCount: match?.messageCount ?? null,

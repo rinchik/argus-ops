@@ -138,6 +138,15 @@ export interface HistoryDto {
   cwd: string | null;
   leafId: string | null;
   entries: HistoryEntryDto[];
+  /** Full navigation skeleton (id/parentId only) when the
+   *  worker supplies it; `entries` may be ancestry-only. */
+  treeEntries?: Array<{
+    id: string;
+    parentId: string | null;
+    type: string;
+    timestamp?: string;
+    name?: string;
+  }>;
   hasMore: boolean;
 }
 
@@ -224,9 +233,12 @@ function entryToMessage(entry: HistoryEntryDto): AgentMessage | null {
       .map(projectBlock)
       .filter((b): b is NonNullable<ReturnType<typeof projectBlock>> => b !== null)
       .filter((b) => b.type === 'text' || b.type === 'image');
+    // A single image-only entry must survive as a block array;
+    // collapsing to joined text drops the image entirely.
+    const hasImage = blocks.some((b) => b.type === 'image');
     return {
       role: 'user',
-      content: blocks.length > 1 ? (blocks as never) : (textBlocks.join('') ?? ''),
+      content: hasImage || blocks.length > 1 ? (blocks as never) : (textBlocks.join('') ?? ''),
       ...(Number.isFinite(timestamp) ? { timestamp } : {}),
     };
   }
@@ -296,6 +308,7 @@ export function historyToSessionData(ref: string, history: HistoryDto): SessionD
   const roots: SessionTreeNode[] = [];
   let thinkingLevel = 'off';
   let model: { provider: string; modelId: string } | null = null;
+  const messagesById = new Map<string, AgentMessage>();
   for (const entry of history.entries) {
     if (entry.type === 'thinking_level_change') {
       const parsed = entry as HistoryEntryDto & { level?: string; thinkingLevel?: string };
@@ -309,6 +322,18 @@ export function historyToSessionData(ref: string, history: HistoryDto): SessionD
       }
     }
     const message = entryToMessage(entry);
+    if (message) {
+      messages.push(message);
+      entryIds.push(entry.id);
+      messagesById.set(entry.id, message);
+    }
+  }
+  // Navigation tree: prefer the full treeEntries skeleton so
+  // sibling branches remain visible when `entries` is only the
+  // selected ancestry. Fall back to entries for older payloads.
+  const treeSource = history.treeEntries?.length ? history.treeEntries : history.entries;
+  for (const entry of treeSource) {
+    const message = messagesById.get(entry.id);
     const sessionEntry = {
       type: entry.type,
       id: entry.id,
@@ -322,10 +347,6 @@ export function historyToSessionData(ref: string, history: HistoryDto): SessionD
       nodes.get(entry.parentId)?.children.push(node);
     } else {
       roots.push(node);
-    }
-    if (message) {
-      messages.push(message);
-      entryIds.push(entry.id);
     }
   }
   return {
