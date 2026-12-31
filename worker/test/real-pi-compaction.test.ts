@@ -138,7 +138,7 @@ async function startFakeModel(opts: { slowSummaryMs?: number; usageTotal?: numbe
   return { port: (modelServer!.address() as { port: number }).port, stats };
 }
 
-async function makeProcess(port: number): Promise<string[]> {
+async function makeProcess(port: number, opts: { compactionEnabled?: boolean } = {}): Promise<string[]> {
   dir = mkdtempSync(join(tmpdir(), 'argus-real-pi-compact-'));
   const agentDir = join(dir, 'agent');
   const sessionDir = join(dir, 'sessions');
@@ -153,7 +153,7 @@ async function makeProcess(port: number): Promise<string[]> {
       defaultProvider: 'fake-local',
       defaultModel: 'fake-1',
       compaction: {
-        enabled: true,
+        enabled: opts.compactionEnabled ?? true,
         modelOverrides: { 'fake-local/fake-1': { reserveTokens: 7680, keepRecentTokens: 200 } },
       },
     }),
@@ -274,6 +274,23 @@ describe.skipIf(!PI_AVAILABLE)('real Pi automatic compaction (R.26)', () => {
     // The recall request itself carried the summary, not the
     // original history — the fact was recalled from it.
     expect(stats.lastNormalText).toContain('Summary of earlier conversation');
+    // Measured drop: the first turn's 1200-char assistant block
+    // is gone from the provider request after compaction, not
+    // merely shadowed by a summary marker.
+    expect(stats.lastNormalText).not.toContain('y'.repeat(200));
+  }, 120_000);
+
+  it('uncompacted control keeps the early assistant block in the request', async () => {
+    const { port, stats } = await startFakeModel();
+    const events = await makeProcess(port, { compactionEnabled: false });
+    await turn('run-1', 'first note: remember the codename', events);
+    await turn('run-2', 'add filler note one', events);
+    await turn('run-3', 'recall codename', events);
+    expect(compactionCount()).toBe(0);
+    // Without compaction the first assistant block is still
+    // sent verbatim — the contrast that proves the drop above
+    // is caused by compaction, not by Pi trimming.
+    expect(stats.lastNormalText).toContain('y'.repeat(200));
   }, 120_000);
 
   it('Stop during a slow manual compact settles and the next send works', async () => {
