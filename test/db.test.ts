@@ -210,6 +210,17 @@ describe('store: tasks and conversations', () => {
     });
     expect(s.submitRunForTask(task.id)).toBe('run-cmd-1');
     expect(s.latestSubmitRunForSession('native-1')).toBe('run-cmd-1');
+    // A newer queued task must not shadow the running one:
+    // Stop and stream binding target the executing work.
+    const queued = s.createTask({
+      conversationId: conversation.id,
+      source: 'web',
+      prompt: 'next',
+      piSessionId: 'native-1',
+    });
+    s.transitionTask(task.id, 'running');
+    expect(s.activeNativeTask('ns_test')?.id).toBe(task.id);
+    expect(s.queuedNativeTasks('ns_test').map((t) => t.id)).toEqual([queued.id]);
   });
 
   it('transitions tasks atomically and records history', () => {

@@ -576,6 +576,7 @@ export async function setTitleModel(model: string): Promise<void> {
 
 export interface ActiveTaskDto {
   busy: boolean;
+  queued?: Array<{ id: string; status: string; prompt: string }>;
   task: {
     id: string;
     status?: string;
@@ -619,6 +620,7 @@ export interface AgentStateDto {
 export async function fetchAgentState(ref: string): Promise<AgentStateDto> {
   const active = await argusFetch<{
     busy: boolean;
+    queued?: Array<{ id: string; status: string; prompt: string }>;
     task: {
       id?: string;
       model?: string | null;
@@ -694,7 +696,16 @@ export async function fetchAgentState(ref: string): Promise<AgentStateDto> {
       ...(isCompacting !== undefined ? { isCompacting } : {}),
       ...(autoCompactionEnabled !== undefined ? { autoCompactionEnabled } : {}),
       ...(contextUsage !== undefined ? { contextUsage } : {}),
-      queuedMessages: { steering: [], followUp: [] },
+      // Durable queued Argus turns are live state. Pi in-process
+      // steer/follow-up queues have no read-only RPC, so steering
+      // stays empty rather than invented; queued turns are
+      // reported as follow-ups.
+      queuedMessages: {
+        steering: [],
+        followUp: (active.queued ?? [])
+          .filter((q) => q.id !== active.task?.id)
+          .map((q) => q.prompt),
+      },
     },
   };
 }

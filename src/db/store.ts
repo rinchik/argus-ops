@@ -1805,16 +1805,32 @@ export class Store {
 
   /** Latest queued/running task for a native ref, or null.
    *  This is the authoritative busy source for reconciliation:
-   *  history reads never imply idle. */
+   *  history reads never imply idle. A running task wins over
+   *  a newer queued one so Stop targets the work actually
+   *  executing, not the next turn. */
   activeNativeTask(ref: string): TaskRow | null {
     const conversation = this.findConversation('web', `native:${ref}`);
     if (!conversation) return null;
     const row = this.db
       .prepare(
-        "SELECT * FROM tasks WHERE conversation_id = ? AND status IN ('queued', 'running') ORDER BY created_at DESC LIMIT 1",
+        "SELECT * FROM tasks WHERE conversation_id = ? AND status IN ('queued', 'running') ORDER BY CASE WHEN status = 'running' THEN 0 ELSE 1 END, created_at DESC LIMIT 1",
       )
       .get(conversation.id) as TaskRow | undefined;
     return row ?? null;
+  }
+
+  /** Queued (not yet running) tasks for a native ref, oldest
+   *  first. These are the durable queued turns behind the
+   *  queue display; in-process Pi steer/follow-up queues have
+   *  no read-only RPC and are not invented here. */
+  queuedNativeTasks(ref: string, limit = 20): TaskRow[] {
+    const conversation = this.findConversation('web', `native:${ref}`);
+    if (!conversation) return [];
+    return this.db
+      .prepare(
+        "SELECT * FROM tasks WHERE conversation_id = ? AND status = 'queued' ORDER BY created_at ASC LIMIT ?",
+      )
+      .all(conversation.id, limit) as TaskRow[];
   }
 
   /** Latest acked response body for a run (SSH diagnostics, 09.0b). */

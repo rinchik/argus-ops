@@ -213,8 +213,10 @@ export function registerNativeSessionRoutes(
       return reply.code(404).send({ error: { code: 'not_found', message: 'session not found' } });
     }
     const task = options.store.activeNativeTask(ref);
+    const queued = options.store.queuedNativeTasks(ref);
     return {
       busy: task !== null,
+      queued: queued.map((q) => ({ id: q.id, status: q.status, prompt: q.prompt })),
       task: task
         ? {
             id: task.id,
