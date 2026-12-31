@@ -34,6 +34,7 @@ const settled = await page
   .then(() => true)
   .catch(() => false);
 const text = await page.evaluate(() =>
+  // eslint-disable-next-line no-undef -- runs in the browser page
   [...document.querySelectorAll('[data-message-role="assistant"]')]
     .map((el) => el.textContent ?? '')
     .join('\n'),

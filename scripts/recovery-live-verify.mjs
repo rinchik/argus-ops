@@ -84,7 +84,8 @@ async function timedTurn(page, prompt, marker) {
   while (Date.now() < deadline && firstMs === null) {
     const visible = await page.evaluate(
       (m) =>
-        [...document.querySelectorAll('[data-message-role="assistant"]')].some((el) =>
+        // eslint-disable-next-line no-undef -- runs in the browser page
+  [...document.querySelectorAll('[data-message-role="assistant"]')].some((el) =>
           (el.textContent ?? '').includes(m),
         ),
       marker,
@@ -101,7 +102,8 @@ async function timedTurn(page, prompt, marker) {
 
 async function assistantText(page) {
   return page.evaluate(() =>
-    [...document.querySelectorAll('[data-message-role="assistant"]')]
+    // eslint-disable-next-line no-undef -- runs in the browser page
+  [...document.querySelectorAll('[data-message-role="assistant"]')]
       .map((el) => el.textContent ?? '')
       .join('\n---\n'),
   );
@@ -130,7 +132,7 @@ async function runCore(browser, label, viewport) {
   const after = await assistantText(page);
   check(
     `${label}: all three answers persist after reload`,
-    timings.every((_, i) => after.includes(`REC-${label}`)) && after.length > 50,
+    timings.every(() => after.includes(`REC-${label}`)) && after.length > 50,
     `${after.length} chars`,
   );
   check(`${label}: URL session stable`, page.url() === url, page.url());
