@@ -1,11 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -81,9 +75,7 @@ async function startFakeModel(): Promise<number> {
           );
           res.write(
             chunk({
-              tool_calls: [
-                { index: 0, function: { arguments: JSON.stringify(SSH_ARGS) } },
-              ],
+              tool_calls: [{ index: 0, function: { arguments: JSON.stringify(SSH_ARGS) } }],
             }),
           );
           res.write(chunk({}, 'tool_calls'));
@@ -100,7 +92,11 @@ async function startFakeModel(): Promise<number> {
             object: 'chat.completion',
             model: 'fake-1',
             choices: [
-              { index: 0, message: { role: 'assistant', content: 'synthetic reply' }, finish_reason: 'stop' },
+              {
+                index: 0,
+                message: { role: 'assistant', content: 'synthetic reply' },
+                finish_reason: 'stop',
+              },
             ],
           }),
         );
@@ -123,7 +119,8 @@ describe.skipIf(!PI_AVAILABLE)('real Pi SSH single approval (R.21-R.24)', () => 
     const sessionDir = join(dir, 'sessions');
     const cwd = join(dir, 'work');
     const creds = join(dir, 'creds');
-    for (const d of [agentDir, sessionDir, cwd, join(dir, 'home'), creds]) mkdirSync(d, { recursive: true });
+    for (const d of [agentDir, sessionDir, cwd, join(dir, 'home'), creds])
+      mkdirSync(d, { recursive: true });
     writeFileSync(
       join(agentDir, 'settings.json'),
       JSON.stringify({ defaultProvider: 'fake-local', defaultModel: 'fake-1' }),

@@ -76,9 +76,9 @@ describe('passive state reads (A -> B -> A polling)', () => {
       passive?: boolean;
     };
     expect(aAgain.passive).toBe(true);
-    await expect(
-      proc.sessionCommand!('no-such-session', { type: 'get_state' }),
-    ).rejects.toThrow('requested session not found');
+    await expect(proc.sessionCommand!('no-such-session', { type: 'get_state' })).rejects.toThrow(
+      'requested session not found',
+    );
     await expect(
       proc.sessionCommand!('no-such-session', { type: 'get_session_stats' }),
     ).rejects.toThrow('requested session not found');

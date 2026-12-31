@@ -160,7 +160,12 @@ describe('isReadOnlyRemoteCommand write vectors (follow-up)', () => {
     ]) {
       expect(isReadOnlyRemoteCommand(command), command).toBe(false);
     }
-    for (const command of ['journalctl -n 20 --no-pager', 'ip addr show', 'ip link show', 'ip route show']) {
+    for (const command of [
+      'journalctl -n 20 --no-pager',
+      'ip addr show',
+      'ip link show',
+      'ip route show',
+    ]) {
       expect(isReadOnlyRemoteCommand(command), command).toBe(true);
     }
   });
@@ -174,13 +179,23 @@ describe('SSH target configuration refresh (follow-up)', () => {
       targetsFile: file,
       credentialRoot: dir,
       runner: async (target) => {
-        seen.push({ alias: target.alias, address: target.address, port: target.port, username: target.username });
+        seen.push({
+          alias: target.alias,
+          address: target.address,
+          port: target.port,
+          username: target.username,
+        });
         return 'ok';
       },
     });
     await handler({ alias: 'dell', probe: 'health' });
     // Operator edits the declaration: new address/port/user.
-    writeFileSync(file, JSON.stringify({ targets: [{ ...baseTarget, address: '192.0.2.99', port: 2222, username: 'operator' }] }));
+    writeFileSync(
+      file,
+      JSON.stringify({
+        targets: [{ ...baseTarget, address: '192.0.2.99', port: 2222, username: 'operator' }],
+      }),
+    );
     await handler({ alias: 'dell', probe: 'health' });
     expect(seen).toEqual([
       { alias: 'dell', address: '192.0.2.10', port: 22, username: 'dell' },
@@ -188,7 +203,9 @@ describe('SSH target configuration refresh (follow-up)', () => {
     ]);
     // Alias removal: the exact alias no longer resolves.
     writeFileSync(file, JSON.stringify({ targets: [{ ...baseTarget, alias: 'dell2026' }] }));
-    await expect(handler({ alias: 'dell', probe: 'health' })).rejects.toMatchObject({ code: 'unknown_alias' });
+    await expect(handler({ alias: 'dell', probe: 'health' })).rejects.toMatchObject({
+      code: 'unknown_alias',
+    });
     await handler({ alias: 'dell2026', probe: 'health' });
     expect(seen.at(-1)).toMatchObject({ alias: 'dell2026' });
   });

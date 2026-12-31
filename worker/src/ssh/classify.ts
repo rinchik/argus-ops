@@ -100,8 +100,17 @@ export function isReadOnlyRemoteCommand(command: string): boolean {
     // `ip` has mutating subcommands (`ip link set`, `ip addr add`);
     // only the read-only show/list family runs automatically.
     const subcommand = tokens.slice(1).find((token) => !token.startsWith('-'));
-    if (!subcommand || !['addr', 'link', 'route', 'neigh', 'rule', 'policy', 'dev'].includes(subcommand)) return false;
-    if (tokens.some((token) => ['set', 'add', 'del', 'change', 'replace', 'flush', 'monitor'].includes(token))) return false;
+    if (
+      !subcommand ||
+      !['addr', 'link', 'route', 'neigh', 'rule', 'policy', 'dev'].includes(subcommand)
+    )
+      return false;
+    if (
+      tokens.some((token) =>
+        ['set', 'add', 'del', 'change', 'replace', 'flush', 'monitor'].includes(token),
+      )
+    )
+      return false;
   }
   if (program === 'grep') {
     // Recursive scans of whole filesystems are noise, not

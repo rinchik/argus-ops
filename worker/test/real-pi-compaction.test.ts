@@ -59,7 +59,12 @@ function textOf(body: { messages?: { content?: unknown }[] }): string {
  * actually in the request (summary or surviving history).
  */
 async function startFakeModel(opts: { slowSummaryMs?: number; usageTotal?: number } = {}) {
-  const stats = { summaryCalls: 0, normalCalls: 0, promptChars: [] as number[], lastNormalText: '' };
+  const stats = {
+    summaryCalls: 0,
+    normalCalls: 0,
+    promptChars: [] as number[],
+    lastNormalText: '',
+  };
   modelServer = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
@@ -70,9 +75,16 @@ async function startFakeModel(opts: { slowSummaryMs?: number; usageTotal?: numbe
       };
       const text = textOf(body);
       const isSummary =
-        /conversation to summarize|NEW conversation messages|earlier context from an ongoing conversation/i.test(text);
+        /conversation to summarize|NEW conversation messages|earlier context from an ongoing conversation/i.test(
+          text,
+        );
       const usageTotal = opts.usageTotal ?? 6010;
-      const usage = { prompt_tokens: usageTotal - 10, completion_tokens: 10, total_tokens: usageTotal, prompt_tokens_details: { cached_tokens: 0 } };
+      const usage = {
+        prompt_tokens: usageTotal - 10,
+        completion_tokens: 10,
+        total_tokens: usageTotal,
+        prompt_tokens_details: { cached_tokens: 0 },
+      };
       if (body.stream) {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
         if (isSummary) {
@@ -88,7 +100,9 @@ async function startFakeModel(opts: { slowSummaryMs?: number; usageTotal?: numbe
           // Any user message (continuations after compaction end
           // with an assistant message, not the original prompt).
           if (/recall codename/i.test(text)) {
-            res.write(chunk({ content: text.includes('SYNTH-FACT-42') ? 'SYNTH-FACT-42' : 'UNKNOWN' }));
+            res.write(
+              chunk({ content: text.includes('SYNTH-FACT-42') ? 'SYNTH-FACT-42' : 'UNKNOWN' }),
+            );
           } else if (/first note/i.test(text)) {
             res.write(chunk({ content: `Noted: SYNTH-FACT-42 ${'y'.repeat(1200)}` }));
           } else {
@@ -99,10 +113,20 @@ async function startFakeModel(opts: { slowSummaryMs?: number; usageTotal?: numbe
         res.write('data: [DONE]\n\n');
       } else {
         res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({
-          id: 'chatcmpl-synthetic', object: 'chat.completion', model: 'fake-1',
-          choices: [{ index: 0, message: { role: 'assistant', content: 'synthetic reply' }, finish_reason: 'stop' }],
-        }));
+        res.end(
+          JSON.stringify({
+            id: 'chatcmpl-synthetic',
+            object: 'chat.completion',
+            model: 'fake-1',
+            choices: [
+              {
+                index: 0,
+                message: { role: 'assistant', content: 'synthetic reply' },
+                finish_reason: 'stop',
+              },
+            ],
+          }),
+        );
       }
       res.end();
     });
@@ -144,7 +168,10 @@ async function makeProcess(port: number): Promise<string[]> {
           apiKey: 'synthetic-test-key',
           models: [
             {
-              id: 'fake-1', contextWindow: 8192, maxTokens: 4096, input: ['text'],
+              id: 'fake-1',
+              contextWindow: 8192,
+              maxTokens: 4096,
+              input: ['text'],
               cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
             },
           ],
@@ -153,7 +180,12 @@ async function makeProcess(port: number): Promise<string[]> {
     }),
   );
   proc = new PiRpcProcess({
-    piExecutable: 'pi', agentDir, sessionDir, cwd, homeDir: join(dir, 'home'), trustProject: true,
+    piExecutable: 'pi',
+    agentDir,
+    sessionDir,
+    cwd,
+    homeDir: join(dir, 'home'),
+    trustProject: true,
   });
   const events: string[] = [];
   proc.onEvent((event) => events.push((event as unknown as { type: string }).type));
@@ -180,7 +212,9 @@ function compactionCount(): number {
     for (const line of readFileSync(file, 'utf8').split('\n')) {
       try {
         if ((JSON.parse(line) as { type?: string }).type === 'compaction') count += 1;
-      } catch { /* malformed */ }
+      } catch {
+        /* malformed */
+      }
     }
   }
   return count;
@@ -247,14 +281,17 @@ describe.skipIf(!PI_AVAILABLE)('real Pi automatic compaction (R.26)', () => {
     const events = await makeProcess(port);
     await turn('run-1', 'first note: remember the codename', events);
     const sessionId = proc!.getActiveSessionId()!;
-    const compactPromise = proc!
-      .sessionCommand!(sessionId, { type: 'compact' })
-      .then(() => 'resolved' as const, () => 'rejected' as const);
+    const compactPromise = proc!.sessionCommand!(sessionId, { type: 'compact' }).then(
+      () => 'resolved' as const,
+      () => 'rejected' as const,
+    );
     // Wait until Pi actually reports compacting, then stop it.
     const compactDeadline = Date.now() + 10_000;
     let compacting = false;
     while (!compacting && Date.now() < compactDeadline) {
-      const state = (await proc!.sessionCommand!(sessionId, { type: 'get_state' }).catch(() => null)) as { isCompacting?: boolean } | null;
+      const state = (await proc!.sessionCommand!(sessionId, { type: 'get_state' }).catch(
+        () => null,
+      )) as { isCompacting?: boolean } | null;
       compacting = state?.isCompacting === true;
       if (!compacting) await new Promise((resolve) => setTimeout(resolve, 100));
     }
@@ -263,10 +300,7 @@ describe.skipIf(!PI_AVAILABLE)('real Pi automatic compaction (R.26)', () => {
       aborted?: boolean;
     };
     expect(aborted.aborted).toBe(true);
-    await Promise.race([
-      compactPromise,
-      new Promise((resolve) => setTimeout(resolve, 10_000)),
-    ]);
+    await Promise.race([compactPromise, new Promise((resolve) => setTimeout(resolve, 10_000))]);
     // Session stays usable after cancellation.
     await turn('run-2', 'add filler note after abort', events);
   }, 60_000);

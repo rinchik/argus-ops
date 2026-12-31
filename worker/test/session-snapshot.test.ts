@@ -15,10 +15,7 @@ function writeSession(id: string, lines: string[]): string {
   const file = join(dir, 'sessions', `${id}.jsonl`);
   writeFileSync(
     file,
-    JSON.stringify({ type: 'session', id, cwd: '/synthetic' }) +
-      '\n' +
-      lines.join('\n') +
-      '\n',
+    JSON.stringify({ type: 'session', id, cwd: '/synthetic' }) + '\n' + lines.join('\n') + '\n',
   );
   return join(dir, 'sessions');
 }
@@ -26,8 +23,19 @@ function writeSession(id: string, lines: string[]): string {
 describe('readInactiveSessionSnapshot (passive state reads)', () => {
   it('derives last model and thinking level from the file without touching Pi', () => {
     const sessionDir = writeSession('sess-b', [
-      JSON.stringify({ id: 'e1', parentId: null, type: 'model_change', provider: 'ollama', modelId: 'old-1' }),
-      JSON.stringify({ id: 'e2', parentId: 'e1', type: 'thinking_level_change', thinkingLevel: 'high' }),
+      JSON.stringify({
+        id: 'e1',
+        parentId: null,
+        type: 'model_change',
+        provider: 'ollama',
+        modelId: 'old-1',
+      }),
+      JSON.stringify({
+        id: 'e2',
+        parentId: 'e1',
+        type: 'thinking_level_change',
+        thinkingLevel: 'high',
+      }),
       JSON.stringify({
         id: 'e3',
         parentId: 'e2',
