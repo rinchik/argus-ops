@@ -55,17 +55,52 @@ Baseline: `3769b2b`. Commits (not pushed): `f969553`, `a173b33`,
 - Full `./scripts/verify.sh`: 329 control-plane, 83 web, 147 worker,
   19 egress, 15 relay tests pass; lint warnings only.
 
+## Follow-up completion (2026-12-31)
+
+- **Pi-hole connectivity resolved**: the real blocker was an abandoned
+  pilot Docker network (`argus-ops-pilot-92820_model`, `192.168.0.0/20`)
+  overlapping the LAN. Removing it restored egress-gateway reachability
+  to `192.168.0.121:443`. Browser acceptance: "Give me the latest 10
+  blocked queries in Pi-hole" returns 10 real GRAVITY-blocked records
+  (IDs 30439108–30439123) in one turn. All pilot/ssh-smoke networks are
+  now pinned to TEST-NET-2 `/28` blocks (`8eb946c`), and smoke
+  teardown removes containers before networks.
+- **Token accounting (R.18)**: per-round Pi usage now flows
+  `pi-rpc` → `run.message_end` → native-engine `message_end` → task
+  manager (summed). Browser-verified: `input_tokens=12414`,
+  `output_tokens=29`, `cache_read_tokens=288`.
+- **Approval UI (R.17)**: pi-web had no approval surface. Added
+  `ApprovalBanner` + `usePendingApprovals` polling `/v1/approvals`.
+  Browser-verified approve (file created), deny (not executed,
+  immediate release), approval after 35s delay, and Stop-during-
+  approval (cancelled, no banner after reload).
+- **Gate fix for approvals**: out-of-root writes were hard-denied as
+  `credential-path` before the grant check, so approvals could never
+  appear. Secret paths stay hard-denied; reads stay root-scoped;
+  mutating calls now reach the approval flow (`f32fe35`).
+- **Deterministic retry damping**: gate server fails fast on the
+  third identical `grant-invalid` denial per run (`repeated-denial`,
+  `02d942d`) instead of another 120s wait.
+- **Final gate**: `./scripts/verify.sh` exit 0 — 85 web, 148 worker,
+  19 egress, 15 relay tests pass. App left running at
+  `http://127.0.0.1:8090`. Nothing pushed.
+
 ## Residual risks / follow-ups
 
-- Pi-hole live results need a LAN route into the Docker Desktop VM
-  (owner-managed networking) or an existing scoped SSH/API path;
-  gate and skill execution are proven, network reachability is not.
 - QMD semantic search unavailable offline (model download blocked);
   keyword search works.
-- Wasted-inference measurement: before fix, Pi-hole attempts burned
-  multiple 120s approval waits per turn; after fix, a single gate-
-  allowed execution returns the real error in one tool call.
-  Token/cost counters on tasks remain `null` (separate follow-up).
 - `pi-worker-home` volume mount removed (EACCES on startup);
   worker-local HOME/QMD index is ephemeral and rebuilt by
   pi-memory on session start.
+- Stale pending approval rows from cancelled runs linger until
+  their 120s expiry; the banner filters expired rows, but rows
+  are not actively expired server-side.
+
+## Original residual risks (superseded 2026-12-31)
+
+- Pi-hole live results needed a LAN route into the Docker Desktop
+  VM; gate and skill execution were proven, reachability was not.
+  Resolved: abandoned pilot network overlapped the LAN.
+- Wasted-inference measurement was qualitative only; token/cost
+  counters on tasks remained `null`. Resolved: per-round usage is
+  now summed onto tasks (see Follow-up completion).
