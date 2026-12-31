@@ -40,7 +40,8 @@ const READ_ONLY_PROGRAMS = new Set([
 const SHELL_METACHARACTERS = /[;&|<>`$\\\n\r*?~]/;
 
 /** Operand tokens that could exfiltrate remote credentials. */
-const SECRET_OPERAND = /(^|\/)\.ssh(\/|$)|(^|\/)\.gnupg(\/|$)|id_(rsa|dsa|ecdsa|ed25519)|known_hosts|(\.aws\/credentials|\.aws\/config)|(^|\/)\.env($|\/)/;
+const SECRET_OPERAND =
+  /(^|\/)\.ssh(\/|$)|(^|\/)\.gnupg(\/|$)|id_(rsa|dsa|ecdsa|ed25519)|known_hosts|(\.aws\/credentials|\.aws\/config)|(^|\/)\.env($|\/)/;
 
 export function isReadOnlyRemoteCommand(command: string): boolean {
   if (!command || command.length > 500) return false;
@@ -60,7 +61,10 @@ export function isReadOnlyRemoteCommand(command: string): boolean {
     // Read-only subcommands only; start/stop/enable/restart
     // and friends require approval.
     const subcommand = tokens.slice(1).find((token) => !token.startsWith('-'));
-    if (!subcommand || !['status', 'is-active', 'is-enabled', 'show', 'list-units'].includes(subcommand)) {
+    if (
+      !subcommand ||
+      !['status', 'is-active', 'is-enabled', 'show', 'list-units'].includes(subcommand)
+    ) {
       return false;
     }
   }

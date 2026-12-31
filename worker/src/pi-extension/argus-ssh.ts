@@ -49,7 +49,10 @@ export default function argusSshExtension(pi: {
     parameters: {
       type: 'object',
       properties: {
-        alias: { type: 'string', description: 'Declared target alias (required except for probe=list)' },
+        alias: {
+          type: 'string',
+          description: 'Declared target alias (required except for probe=list)',
+        },
         probe: { type: 'string', enum: ['health', 'log-tail', 'command', 'list'] },
         lines: { type: 'number', description: 'Lines for log-tail (1-200)' },
         command: { type: 'string', description: 'Remote command to run (probe=command only)' },

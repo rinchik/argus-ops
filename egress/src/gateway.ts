@@ -302,7 +302,10 @@ export function createGateway(config: GatewayConfig): Server {
       // Reject at once with a distinct status so the caller
       // sees a misconfiguration instead of a hung tunnel,
       // and unrelated allowlisted destinations keep working.
-      if ((sshAllowed.includes(authority) || serviceAllowed.includes(authority)) && allowed.includes(authority)) {
+      if (
+        (sshAllowed.includes(authority) || serviceAllowed.includes(authority)) &&
+        allowed.includes(authority)
+      ) {
         socket.write(
           'HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: 0\r\n\r\n',
         );

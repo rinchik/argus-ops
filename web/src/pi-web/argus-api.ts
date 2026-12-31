@@ -607,9 +607,7 @@ export async function fetchAgentState(ref: string): Promise<AgentStateDto> {
   let isCompacting: boolean | undefined;
   let autoCompactionEnabled: boolean | undefined;
   let contextUsage:
-    | { percent: number | null; contextWindow: number; tokens: number | null }
-    | null
-    | undefined;
+    { percent: number | null; contextWindow: number; tokens: number | null } | null | undefined;
   try {
     const live = await sessionCommand<{
       model?: { provider: string; id: string };

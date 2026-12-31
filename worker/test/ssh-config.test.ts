@@ -95,7 +95,9 @@ describe('structured probes (09.0a)', () => {
     // ordinary diagnostic, log-tail explains the missing
     // configuration (R.23) — never a synthetic fixture path.
     expect(probeCommand({ kind: 'health' })).toBe('uptime');
-    expect(() => probeCommand({ kind: 'log-tail', lines: 20 })).toThrow('no log file is configured');
+    expect(() => probeCommand({ kind: 'log-tail', lines: 20 })).toThrow(
+      'no log file is configured',
+    );
     expect(() => probeCommand({ kind: 'log-tail', lines: 0 })).toThrow('integer between');
     expect(() => probeCommand({ kind: 'log-tail', lines: 201 })).toThrow('integer between');
   });

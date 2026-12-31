@@ -56,8 +56,8 @@ describe('exact-approved SSH commands (09.1a3)', () => {
     await expect(
       handler({ alias: 'svc-1', probe: 'command', command: 'sudo systemctl restart svc' }),
     ).rejects.toMatchObject({ code: 'approval_required' });
-    await expect(handler({ alias: 'unknown', probe: 'command', command: 'id' })).rejects.toMatchObject(
-      { code: 'unknown_alias' },
-    );
+    await expect(
+      handler({ alias: 'unknown', probe: 'command', command: 'id' }),
+    ).rejects.toMatchObject({ code: 'unknown_alias' });
   });
 });

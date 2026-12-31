@@ -137,8 +137,7 @@ export function applyLocalCompactionBudget(runtimeDir: string): boolean {
     ...((settings['compaction'] as Record<string, unknown> | undefined) ?? {}),
     modelOverrides: {
       ...(((settings['compaction'] as Record<string, unknown> | undefined)?.['modelOverrides'] as
-        | Record<string, unknown>
-        | undefined) ?? {}),
+        Record<string, unknown> | undefined) ?? {}),
       ...overrides,
     },
   };

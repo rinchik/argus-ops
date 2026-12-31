@@ -68,7 +68,10 @@ export function createSshProbeHandler(options: SshProbeExecution) {
       probe = { kind: 'log-tail', lines: request.lines ?? 20 };
     } else if (request.probe === 'command') {
       if (!request.command || request.command.length < 1 || request.command.length > 500) {
-        throw new SshError('unsupported_action', 'command probe requires a command of 1-500 characters');
+        throw new SshError(
+          'unsupported_action',
+          'command probe requires a command of 1-500 characters',
+        );
       }
       if (
         !request.preApproved &&
@@ -86,7 +89,12 @@ export function createSshProbeHandler(options: SshProbeExecution) {
     }
     const runner = options.runner ?? runSshProbe;
     try {
-      return { output: await runner(target, probe, { credentialRoot: options.credentialRoot, proxy: options.proxy }) };
+      return {
+        output: await runner(target, probe, {
+          credentialRoot: options.credentialRoot,
+          proxy: options.proxy,
+        }),
+      };
     } catch (error) {
       // A configured-health-file or log-file absence is a
       // specific explanation, not a transport failure.

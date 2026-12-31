@@ -260,7 +260,10 @@ describe('egress gateway SSH tunnel (09.1a4)', () => {
     });
     const gatewayPort = await listen(gateway);
     const status = await new Promise<string>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('CONNECT hung on conflicting authority')), 2_000);
+      const timer = setTimeout(
+        () => reject(new Error('CONNECT hung on conflicting authority')),
+        2_000,
+      );
       const socket = netConnect(gatewayPort, '127.0.0.1', () => {
         socket.write(`CONNECT 127.0.0.1:${sshPort} HTTP/1.1\r\nHost: 127.0.0.1:${sshPort}\r\n\r\n`);
       });

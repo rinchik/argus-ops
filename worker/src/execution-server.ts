@@ -57,7 +57,7 @@ export interface ExecutionServerConfig extends WorkerConfig {
     lines?: number;
     command?: string;
     preApproved?: boolean;
-  }) => Promise<{ output: string }>; 
+  }) => Promise<{ output: string }>;
   /** Shared pi-memory markdown directory (<agentDir>/memory). */
   readonly memoryDir?: string;
   /** Browser file browsing over allowed roots (06.1); mutations
@@ -867,7 +867,7 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
           sendJson(res, 502, {
             error:
               error instanceof Error && error.name === 'SshError'
-                ? (error as { code?: string }).code ?? 'probe_failed'
+                ? ((error as { code?: string }).code ?? 'probe_failed')
                 : 'probe_failed',
           });
           return;

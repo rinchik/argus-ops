@@ -24,7 +24,9 @@ function respond(cmd, data, success = true) {
 
 rl.on('line', (line) => {
   if (process.env.FAKE_PI_LOG) {
-    try { appendFileSync(process.env.FAKE_PI_LOG, JSON.stringify(JSON.parse(line)) + '\n'); } catch {}
+    try {
+      appendFileSync(process.env.FAKE_PI_LOG, JSON.stringify(JSON.parse(line)) + '\n');
+    } catch {}
   }
   let cmd;
   try {

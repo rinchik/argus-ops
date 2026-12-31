@@ -42,7 +42,10 @@ export function probeCommand(probe: SshProbe, target?: SshTarget): string {
         : 'uptime';
     case 'log-tail': {
       if (!Number.isInteger(probe.lines) || probe.lines < 1 || probe.lines > 200) {
-        throw new SshError('unsupported_action', 'log-tail lines must be an integer between 1 and 200');
+        throw new SshError(
+          'unsupported_action',
+          'log-tail lines must be an integer between 1 and 200',
+        );
       }
       if (!target?.diagnostics?.logFile) {
         throw new SshError(
@@ -85,13 +88,24 @@ export function classifySshFailure(error: unknown): SshError {
       'remote host key does not match the configured known_hosts; verify the host before changing trust data',
     );
   }
-  if (/permission denied|authentication failed|all configured authentication methods failed/i.test(stderr)) {
+  if (
+    /permission denied|authentication failed|all configured authentication methods failed/i.test(
+      stderr,
+    )
+  ) {
     return new SshError('auth_failed', 'remote authentication failed for the configured identity');
   }
   if (/proxycommand|connect.*proxy|proxy.*failed/i.test(stderr)) {
-    return new SshError('gateway_failure', 'the egress gateway tunnel failed before SSH could start');
+    return new SshError(
+      'gateway_failure',
+      'the egress gateway tunnel failed before SSH could start',
+    );
   }
-  if (/connection refused|connection reset|network is unreachable|no route to host|connection timed out/i.test(stderr)) {
+  if (
+    /connection refused|connection reset|network is unreachable|no route to host|connection timed out/i.test(
+      stderr,
+    )
+  ) {
     return new SshError('gateway_failure', 'the gateway could not reach the remote host');
   }
   const exitCode = typeof failure.code === 'number' ? failure.code : undefined;
@@ -102,7 +116,11 @@ export function classifySshFailure(error: unknown): SshError {
     if (exitCode === 127 || /command not found|no such file or directory/i.test(stderr)) {
       return new SshError('remote_missing', 'the remote command or file was not found', exitCode);
     }
-    return new SshError('remote_nonzero', `remote command exited with status ${exitCode}`, exitCode);
+    return new SshError(
+      'remote_nonzero',
+      `remote command exited with status ${exitCode}`,
+      exitCode,
+    );
   }
   return new SshError('probe_failed', 'SSH execution failed');
 }

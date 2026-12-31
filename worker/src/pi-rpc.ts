@@ -46,7 +46,7 @@ export interface PiRpcOptions {
     lines?: number;
     command?: string;
     preApproved?: boolean;
-  }) => Promise<{ output: string }>; 
+  }) => Promise<{ output: string }>;
   /** Explicit project-trust decision. Default false (--no-approve). */
   readonly trustProject?: boolean;
   /** Test override for the gate extension file. */

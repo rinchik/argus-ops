@@ -84,9 +84,9 @@ describe('createSshProbeHandler command lanes (R.23)', () => {
       credentialRoot: dir,
       runner: async (_t, probe) => `ran:${JSON.stringify(probe)}`,
     });
-    await expect(
-      handler({ alias: 'dell', probe: 'command', command: 'df -h' }),
-    ).resolves.toEqual({ output: 'ran:{"kind":"command","command":"df -h"}' });
+    await expect(handler({ alias: 'dell', probe: 'command', command: 'df -h' })).resolves.toEqual({
+      output: 'ran:{"kind":"command","command":"df -h"}',
+    });
     const listed = await handler({ alias: '', probe: 'list' });
     const aliases = JSON.parse(listed.output) as { alias: string; identityRef?: string }[];
     expect(aliases).toEqual([
@@ -147,20 +147,23 @@ describe('createSshProbeHandler command lanes (R.23)', () => {
 describe('classifySshFailure (R.23)', () => {
   it('maps transport, identity and execution failures to distinct categories', () => {
     expect(
-      classifySshFailure({ stderr: 'Warning: Permanently added host. Host key verification failed.' }),
+      classifySshFailure({
+        stderr: 'Warning: Permanently added host. Host key verification failed.',
+      }),
     ).toMatchObject({ code: 'host_key_mismatch' });
-    expect(
-      classifySshFailure({ stderr: 'Permission denied (publickey).' }),
-    ).toMatchObject({ code: 'auth_failed' });
+    expect(classifySshFailure({ stderr: 'Permission denied (publickey).' })).toMatchObject({
+      code: 'auth_failed',
+    });
     expect(
       classifySshFailure({ code: 127, stderr: 'bash: frobnicate: command not found' }),
     ).toMatchObject({ code: 'remote_missing', exitCode: 127 });
-    expect(
-      classifySshFailure({ code: 3, stderr: 'boom' }),
-    ).toMatchObject({ code: 'remote_nonzero', exitCode: 3 });
-    expect(
-      classifySshFailure({ code: 255, stderr: 'Connection refused' }),
-    ).toMatchObject({ code: 'gateway_failure' });
+    expect(classifySshFailure({ code: 3, stderr: 'boom' })).toMatchObject({
+      code: 'remote_nonzero',
+      exitCode: 3,
+    });
+    expect(classifySshFailure({ code: 255, stderr: 'Connection refused' })).toMatchObject({
+      code: 'gateway_failure',
+    });
     expect(classifySshFailure({ killed: true, signal: 'SIGTERM' })).toMatchObject({
       code: 'cancelled',
     });
