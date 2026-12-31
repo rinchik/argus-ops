@@ -970,10 +970,17 @@ export class PiRpcProcess implements PiProcess {
         return this.request({ type: 'clear_queue' });
       case 'compact': {
         await this.switchToSession(sessionId);
-        return this.request({
-          type: 'compact',
-          ...(str('customInstructions') ? { customInstructions: str('customInstructions') } : {}),
-        });
+        // Summary generation is a full model call over the
+        // active context; the generic 10s RPC timeout would
+        // falsely report it as failed. Use a long, bounded
+        // wait and let Stop/abort_compaction cancel it.
+        return this.request(
+          {
+            type: 'compact',
+            ...(str('customInstructions') ? { customInstructions: str('customInstructions') } : {}),
+          },
+          300_000,
+        );
       }
       case 'steer':
       case 'follow_up':

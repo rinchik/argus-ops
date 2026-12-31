@@ -576,12 +576,20 @@ export interface AgentStateDto {
     isBashRunning?: boolean;
     isCompacting?: boolean;
     autoCompactionEnabled?: boolean;
+    contextUsage?: {
+      percent: number | null;
+      contextWindow: number;
+      tokens: number | null;
+    } | null;
     queuedMessages?: { steering?: string[]; followUp?: string[] } | null;
   };
 }
 
-/** Session state: busy comes from actual queued/running tasks;
- *  history only supplies the last confirmed model/thinking.
+/** Session state: busy comes from actual queued/running tasks.
+ *  Live model/thinking/compaction/context usage come from the
+ *  worker (Pi `get_state` + `get_session_stats`), so ordinary
+ *  polls do not re-parse and re-download full history. History
+ *  is only the fallback when the worker state read fails.
  *  A failed busy read throws so reconciliation leaves the
  *  outcome unresolved instead of reporting idle. */
 export async function fetchAgentState(ref: string): Promise<AgentStateDto> {
@@ -596,19 +604,56 @@ export async function fetchAgentState(ref: string): Promise<AgentStateDto> {
   }>(`/v1/native-sessions/${encodeURIComponent(ref)}/active-task`);
   let model: { provider: string; id: string } | undefined;
   let thinkingLevel: string | undefined;
+  let isCompacting: boolean | undefined;
+  let autoCompactionEnabled: boolean | undefined;
+  let contextUsage:
+    | { percent: number | null; contextWindow: number; tokens: number | null }
+    | null
+    | undefined;
   try {
-    const data = await getSessionData(ref);
-    if (data.context.model) {
-      model = { provider: data.context.model.provider, id: data.context.model.modelId };
+    const live = await sessionCommand<{
+      model?: { provider: string; id: string };
+      thinkingLevel?: string;
+      isCompacting?: boolean;
+      autoCompactionEnabled?: boolean;
+    }>(ref, { type: 'get_state' });
+    if (live.model?.provider && live.model?.id) {
+      model = { provider: live.model.provider, id: live.model.id };
     }
-    thinkingLevel = data.context.thinkingLevel;
+    if (typeof live.thinkingLevel === 'string') thinkingLevel = live.thinkingLevel;
+    if (typeof live.isCompacting === 'boolean') isCompacting = live.isCompacting;
+    if (typeof live.autoCompactionEnabled === 'boolean') {
+      autoCompactionEnabled = live.autoCompactionEnabled;
+    }
+    try {
+      const stats = await sessionCommand<{
+        contextUsage?: {
+          percent: number | null;
+          contextWindow: number;
+          tokens: number | null;
+        } | null;
+      }>(ref, { type: 'get_session_stats' });
+      contextUsage = stats.contextUsage ?? null;
+    } catch {
+      // Context usage is telemetry; its absence is reported
+      // as unavailable rather than failing the state read.
+      contextUsage = undefined;
+    }
   } catch {
-    // History may be pending/unavailable while a turn is
+    // Worker state may be pending/unavailable while a turn is
     // queued; busy state above remains authoritative.
-    if (active.task?.model && active.task.provider) {
-      model = { provider: active.task.provider, id: active.task.model };
+    try {
+      const data = await getSessionData(ref);
+      if (data.context.model) {
+        model = { provider: data.context.model.provider, id: data.context.model.modelId };
+      }
+      thinkingLevel = data.context.thinkingLevel;
+    } catch {
+      if (active.task?.model && active.task.provider) {
+        model = { provider: active.task.provider, id: active.task.model };
+      }
+      thinkingLevel = active.task?.thinkingLevel ?? undefined;
     }
-    thinkingLevel = active.task?.thinkingLevel ?? undefined;
   }
   return {
     running: active.busy,
@@ -619,8 +664,9 @@ export async function fetchAgentState(ref: string): Promise<AgentStateDto> {
       isStreaming: active.busy,
       isPromptRunning: active.busy,
       isBashRunning: false,
-      isCompacting: false,
-      autoCompactionEnabled: true,
+      ...(isCompacting !== undefined ? { isCompacting } : {}),
+      ...(autoCompactionEnabled !== undefined ? { autoCompactionEnabled } : {}),
+      ...(contextUsage !== undefined ? { contextUsage } : {}),
       queuedMessages: { steering: [], followUp: [] },
     },
   };

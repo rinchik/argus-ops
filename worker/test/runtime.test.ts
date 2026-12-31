@@ -205,6 +205,50 @@ describe('prepareRuntimeAgentDir (04.9e7a)', () => {
     expect(readFileSync(join(runtime, 'models.json'), 'utf8')).toContain('providers');
   });
 
+  it('applies a local compaction working budget to the runtime copy only (R.26)', async () => {
+    const { prepareRuntimeAgentDir } = await import('../src/runtime.js');
+    const profile = mkdtempSync(join(tmpdir(), 'argus-profile-'));
+    const runtime = join(profile, 'runtime-agent');
+    const profileSettings = JSON.stringify({
+      compaction: { enabled: true, reserveTokens: 49152, keepRecentTokens: 16000 },
+    });
+    writeFileSync(join(profile, 'settings.json'), profileSettings);
+    writeFileSync(
+      join(profile, 'models.json'),
+      JSON.stringify({
+        providers: {
+          ollama: {
+            models: [
+              { id: 'big-local:30b', contextWindow: 262144 },
+              { id: 'small-local:2b', contextWindow: 16384 },
+            ],
+          },
+        },
+      }),
+    );
+    prepareRuntimeAgentDir(profile, runtime);
+    const runtimeSettings = JSON.parse(readFileSync(join(runtime, 'settings.json'), 'utf8')) as {
+      compaction: {
+        enabled: boolean;
+        reserveTokens: number;
+        keepRecentTokens: number;
+        modelOverrides: Record<string, { reserveTokens: number; keepRecentTokens: number }>;
+      };
+    };
+    // Owner enabled flag and ordinary settings survive; only a
+    // per-model working budget is added for large windows.
+    expect(runtimeSettings.compaction.enabled).toBe(true);
+    expect(runtimeSettings.compaction.reserveTokens).toBe(49152);
+    expect(runtimeSettings.compaction.modelOverrides['ollama/big-local:30b']).toEqual({
+      reserveTokens: 262144 - 32768,
+      keepRecentTokens: 8000,
+    });
+    // Windows already at/below the budget keep owner settings.
+    expect(runtimeSettings.compaction.modelOverrides['ollama/small-local:2b']).toBeUndefined();
+    // The shared profile file is never modified.
+    expect(readFileSync(join(profile, 'settings.json'), 'utf8')).toBe(profileSettings);
+  });
+
   it('adapts only allowlisted loopback endpoints in the runtime models copy (09.1a4)', async () => {
     const { prepareRuntimeAgentDir } = await import('../src/runtime.js');
     const profile = mkdtempSync(join(tmpdir(), 'argus-profile-'));

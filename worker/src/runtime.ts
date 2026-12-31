@@ -75,7 +75,77 @@ export function prepareRuntimeAgentDir(
   const gitTarget = join(runtimeDir, 'git');
   rmSync(gitTarget, { recursive: true, force: true });
   if (existsSync(gitSource)) cpSync(gitSource, gitTarget, { recursive: true, force: true });
+  applyLocalCompactionBudget(runtimeDir);
   return runtimeDir;
+}
+
+/** Local-performance working budget for Argus execution only
+ *  (R.26). Pi compacts when projected context exceeds
+ *  `contextWindow - reserveTokens`, so a per-model
+ *  `reserveTokens` derived from the catalog window sets a
+ *  working threshold far below the advertised maximum:
+ *  uncached prefill on the owner's 30B local model measures
+ *  ~130 tokens/s, so a 32k threshold keeps a turn usable
+ *  while the catalog window (up to 262144) does not.
+ *  Applied only to the worker-local runtime copy of
+ *  settings.json — the shared profile file and its
+ *  `compaction.enabled` flag are never touched, and
+ *  `keepRecentTokens` keeps the post-compaction context
+ *  well below the threshold so compaction does not churn.
+ *  Returns true when the runtime settings file changed. */
+export const LOCAL_COMPACTION_BUDGET_TOKENS = 32_768;
+export const LOCAL_COMPACTION_KEEP_RECENT_TOKENS = 8_000;
+
+export function applyLocalCompactionBudget(runtimeDir: string): boolean {
+  const settingsFile = join(runtimeDir, 'settings.json');
+  const modelsFile = join(runtimeDir, 'models.json');
+  if (!existsSync(settingsFile) || !existsSync(modelsFile)) return false;
+  let settings: Record<string, unknown>;
+  let modelsDoc: unknown;
+  try {
+    settings = JSON.parse(readFileSync(settingsFile, 'utf8')) as Record<string, unknown>;
+    modelsDoc = JSON.parse(readFileSync(modelsFile, 'utf8')) as unknown;
+  } catch {
+    return false;
+  }
+  const providers = (modelsDoc as { providers?: unknown }).providers;
+  if (!providers || typeof providers !== 'object' || Array.isArray(providers)) return false;
+  const overrides: Record<string, Record<string, number>> = {};
+  for (const [provider, entry] of Object.entries(providers as Record<string, unknown>)) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const models = (entry as { models?: unknown }).models;
+    if (!Array.isArray(models)) continue;
+    for (const model of models) {
+      if (!model || typeof model !== 'object' || Array.isArray(model)) continue;
+      const id = (model as { id?: unknown }).id;
+      const contextWindow = (model as { contextWindow?: unknown }).contextWindow;
+      if (
+        typeof id !== 'string' ||
+        typeof contextWindow !== 'number' ||
+        contextWindow <= LOCAL_COMPACTION_BUDGET_TOKENS + LOCAL_COMPACTION_KEEP_RECENT_TOKENS
+      ) {
+        continue;
+      }
+      overrides[`${provider}/${id}`] = {
+        reserveTokens: contextWindow - LOCAL_COMPACTION_BUDGET_TOKENS,
+        keepRecentTokens: LOCAL_COMPACTION_KEEP_RECENT_TOKENS,
+      };
+    }
+  }
+  if (Object.keys(overrides).length === 0) return false;
+  const compaction = {
+    ...((settings['compaction'] as Record<string, unknown> | undefined) ?? {}),
+    modelOverrides: {
+      ...(((settings['compaction'] as Record<string, unknown> | undefined)?.['modelOverrides'] as
+        | Record<string, unknown>
+        | undefined) ?? {}),
+      ...overrides,
+    },
+  };
+  writeFileSync(settingsFile, JSON.stringify({ ...settings, compaction }, null, 2) + '\n', {
+    mode: 0o600,
+  });
+  return true;
 }
 
 /** Rewrite host-loopback provider baseUrls in the runtime
