@@ -45,7 +45,7 @@ export default function argusSshExtension(pi: {
     name: 'ssh-diagnostic',
     label: 'SSH diagnostic',
     description:
-      'Run SSH operations against declared targets only. Use probe=list first to discover configured aliases and their approved commands, health for uptime (or a configured health file), log-tail for a configured log file, and command for any remote command (e.g. uptime, df -h, systemctl status <unit>). Read-only commands run directly; mutating, privilege-changing or opaque shell commands wait for exact-action approval. Match the alias exactly; never guess between similar aliases.',
+      'Run SSH operations against declared targets only. Use probe=list first to discover configured aliases and their approved commands, health for uptime (or a configured health file), log-tail for a configured log file, and command for any remote command (e.g. uptime, df -h, systemctl status <unit>). Read-only commands run directly; mutating, privilege-changing or opaque shell commands wait for exact-action approval. An exact alias name (e.g. "Dell" → alias dell) is unambiguous — use it directly; only ask when the name matches no alias or matches several aliases equally (e.g. "the Dell server" without a distinguishing detail when dell and dell2026 are both configured, prefer the alias literally named in the request).',
     parameters: {
       type: 'object',
       properties: {
