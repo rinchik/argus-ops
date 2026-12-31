@@ -486,6 +486,8 @@ export class PiRpcProcess implements PiProcess {
                   ARGUS_TOOL_GATE_TOKEN: this.gateToken,
                 }
               : {}),
+            // Test seam: fake-Pi command log (worker tests only).
+            ...(process.env['FAKE_PI_LOG'] ? { FAKE_PI_LOG: process.env['FAKE_PI_LOG'] } : {}),
           },
           stdio: ['pipe', 'pipe', 'pipe'],
         },
@@ -655,13 +657,21 @@ export class PiRpcProcess implements PiProcess {
               throw new Error('session header cwd is outside allowed project roots');
             }
           }
-          const data = await this.request<{ cancelled?: boolean }>({
-            type: 'switch_session',
-            sessionPath: file,
-          });
-          if (data.cancelled) throw new Error('session switch cancelled');
-          this.activeSessionId = turn.sessionId;
-          this.activeSessionUnsaved = false;
+          // Already on this session: a switch_session reloads
+          // the session and rebuilds the provider prefix, which
+          // defeats local prompt-cache reuse (measured
+          // cacheRead 288 vs 9433 across turns). Skip it.
+          if (this.activeSessionId === turn.sessionId && !this.activeSessionUnsaved) {
+            // Header cwd was validated above; prompt directly.
+          } else {
+            const data = await this.request<{ cancelled?: boolean }>({
+              type: 'switch_session',
+              sessionPath: file,
+            });
+            if (data.cancelled) throw new Error('session switch cancelled');
+            this.activeSessionId = turn.sessionId;
+            this.activeSessionUnsaved = false;
+          }
         } else if (await this.isActiveUnsavedSession(turn.sessionId)) {
           // First turn on a just-created session: Pi has no
           // file yet, but this id is its verified active
@@ -679,20 +689,32 @@ export class PiRpcProcess implements PiProcess {
         if (data.cancelled) throw new Error('new session cancelled');
         await this.refreshActiveSession();
       }
+      // Probe current model/thinking first: re-sending
+      // set_model/set_thinking_level for an unchanged pair
+      // writes redundant entries and rebuilds the provider
+      // prefix, defeating local prompt-cache reuse. Pi can
+      // reset the thinking level when changing model, so the
+      // level is re-applied whenever the model actually
+      // changed (its RPC command takes `level`; the stored
+      // entry uses `thinkingLevel`).
+      const before = await this.request<{
+        model?: { provider?: string; id?: string };
+        thinkingLevel?: string;
+      }>({ type: 'get_state' });
+      let modelChanged = false;
       if (turn.modelId) {
         const resolved = this.resolveModel(turn.provider, turn.modelId);
         if (!resolved) throw new Error('model cannot be resolved to a provider and model id');
-        await this.request({
-          type: 'set_model',
-          provider: resolved.provider,
-          modelId: resolved.modelId,
-        });
+        if (before.model?.provider !== resolved.provider || before.model?.id !== resolved.modelId) {
+          await this.request({
+            type: 'set_model',
+            provider: resolved.provider,
+            modelId: resolved.modelId,
+          });
+          modelChanged = true;
+        }
       }
-      // Pi can reset the thinking level when changing model, and its
-      // RPC command takes `level` (the stored entry uses
-      // `thinkingLevel`). Apply the level after the model so the
-      // requested pair is what Pi actually runs.
-      if (turn.thinkingLevel) {
+      if (turn.thinkingLevel && (modelChanged || before.thinkingLevel !== turn.thinkingLevel)) {
         await this.request({ type: 'set_thinking_level', level: turn.thinkingLevel });
       }
       // Verify the session's actual model before any prompt:
@@ -829,6 +851,10 @@ export class PiRpcProcess implements PiProcess {
    *  on whatever session Pi currently has loaded. */
   private async switchToSession(sessionId: string): Promise<void> {
     if (!sessionId || sessionId === 'pending') return;
+    // Already active: switching reloads the session and
+    // rebuilds the provider prefix; background reads/commands
+    // must not disturb the warm session (R.25).
+    if (this.activeSessionId === sessionId && !this.activeSessionUnsaved) return;
     const file = this.sessionFileFor(sessionId);
     if (file) {
       const data = await this.request<{ cancelled?: boolean }>({

@@ -5,6 +5,7 @@
 // used here by the fixture itself; the client under test frames
 // LF-only, which is what is being verified).
 import { createInterface } from 'node:readline';
+import { appendFileSync } from 'node:fs';
 
 const rl = createInterface({ input: process.stdin, terminal: false });
 let thinkingLevel = 'off';
@@ -22,6 +23,9 @@ function respond(cmd, data, success = true) {
 }
 
 rl.on('line', (line) => {
+  if (process.env.FAKE_PI_LOG) {
+    try { appendFileSync(process.env.FAKE_PI_LOG, JSON.stringify(JSON.parse(line)) + '\n'); } catch {}
+  }
   let cmd;
   try {
     cmd = JSON.parse(line);

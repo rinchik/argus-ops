@@ -160,6 +160,54 @@ describe('PiRpcProcess (04.1)', () => {
     ).resolves.toMatchObject({ thinkingLevel: 'high' });
   });
 
+  it('does not re-send set_model/set_thinking_level or switch_session when unchanged (R.25)', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-pi-rpc-dedup-'));
+    const logFile = join(dir, 'commands.jsonl');
+    process.env.FAKE_PI_LOG = logFile;
+    try {
+      proc = new PiRpcProcess({
+        piExecutable: process.execPath,
+        argsPrefix: [FAKE_PI],
+        agentDir: join(dir, 'agent'),
+        sessionDir: join(dir, 'sessions'),
+        cwd: dir,
+        homeDir: join(dir, 'home'),
+      });
+      await proc.ensureReady(5_000);
+      const turn = (runId: string) =>
+        proc!.submitTurn({
+          runId,
+          sessionId: 'synthetic-session-1',
+          prompt: 'again',
+          provider: 'synthetic-local',
+          modelId: 'local-1',
+          thinkingLevel: 'high',
+          epoch: 1,
+        });
+      await turn('run-dedup-1');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await turn('run-dedup-2');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      // Background state reads on the already-active session
+      // must not switch away and back.
+      await proc.sessionCommand!('synthetic-session-1', { type: 'get_state' });
+      await proc.sessionCommand!('synthetic-session-1', { type: 'get_state' });
+      const commands = readFileSync(logFile, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line) as { type: string });
+      const count = (type: string) => commands.filter((c) => c.type === type).length;
+      // The fixture already reports this model, so neither
+      // turn may re-send set_model; the level is set once
+      // (fixture starts at 'off') and never repeated.
+      expect(count('set_model')).toBe(0);
+      expect(count('set_thinking_level')).toBe(1);
+      expect(count('switch_session')).toBe(0);
+    } finally {
+      delete process.env.FAKE_PI_LOG;
+    }
+  });
+
   it('newSession returns the verified active id for the first turn', async () => {
     dir = mkdtempSync(join(tmpdir(), 'argus-pi-rpc-new-session-'));
     proc = new PiRpcProcess({
