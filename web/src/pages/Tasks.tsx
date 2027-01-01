@@ -45,7 +45,7 @@ export function Tasks() {
     <div className="page">
       <div className="page-head">
         <h1>Tasks</h1>
-        <p className="muted">Durable task queue. Read-only: submission happens through Discord.</p>
+        <p className="muted">Durable task queue. Read-only: submission happens through chat.</p>
       </div>
       <form
         className="filter-bar"
@@ -89,7 +89,7 @@ export function Tasks() {
       {error && !data ? <ErrorState error={error} onRetry={refresh} /> : null}
       {data && data.items.length === 0 ? (
         <EmptyState title="No tasks match these filters.">
-          Tasks appear here as Discord prompts are accepted.
+          Tasks appear here as chat prompts are accepted.
         </EmptyState>
       ) : null}
       {data && data.items.length > 0 ? (

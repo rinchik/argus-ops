@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { nativeGitDiff, nativeGitStatus } from '@/argus-api';
 import { argusFetch } from '@/argus-api';
 import { useI18n } from '@/hooks/useI18n';
@@ -16,6 +16,7 @@ export function GitView({ cwd }: { cwd: string | null }) {
   const [error, setError] = useState<string | null>(null);
   const [checkout, setCheckout] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  const loadSeqRef = useRef(0);
 
   const load = useCallback(async () => {
     if (!cwd) {
@@ -24,17 +25,26 @@ export function GitView({ cwd }: { cwd: string | null }) {
       setBranches(null);
       return;
     }
+    // Clear prior-repo data up front and ignore stale replies:
+    // a failed or superseded load must never present another
+    // project's status/diff/branches as current.
+    const seq = ++loadSeqRef.current;
     setError(null);
+    setStatus(null);
+    setDiff(null);
+    setBranches(null);
     try {
       const [statusRes, diffRes, branchesRes] = await Promise.all([
         nativeGitStatus(cwd),
         nativeGitDiff(cwd),
         argusFetch<{ branches: string }>(`/v1/native-git/branches?repo=${encodeURIComponent(cwd)}`),
       ]);
+      if (loadSeqRef.current !== seq) return;
       setStatus(statusRes.status);
       setDiff(diffRes.diff);
       setBranches(branchesRes.branches);
     } catch (e) {
+      if (loadSeqRef.current !== seq) return;
       setError(e instanceof Error ? e.message : String(e));
     }
   }, [cwd]);

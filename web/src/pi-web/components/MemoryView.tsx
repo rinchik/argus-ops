@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { argusFetch } from '@/argus-api';
 
 interface MemoryRecord {
@@ -19,14 +19,20 @@ export function MemoryView() {
     null,
   );
 
+  const loadSeqRef = useRef(0);
   const load = useCallback(async (q: string) => {
+    // Out-of-order responses must not resurrect a stale query's
+    // results over the latest search.
+    const seq = ++loadSeqRef.current;
     setError(null);
     try {
       const data = await argusFetch<{ records: MemoryRecord[] }>(
         `/v1/native-memory${q ? `?q=${encodeURIComponent(q)}` : ''}`,
       );
+      if (loadSeqRef.current !== seq) return;
       setRecords(data.records ?? []);
     } catch (e) {
+      if (loadSeqRef.current !== seq) return;
       setError(e instanceof Error ? e.message : String(e));
     }
   }, []);

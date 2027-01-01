@@ -46,13 +46,45 @@ export function OpsView() {
     void load();
   }, [load]);
 
-  if (error)
+  if (!overview) {
+    // Navigation and Refresh stay available on partial/total
+    // failure instead of hiding behind a bare error string.
     return (
-      <div style={{ padding: 16 }}>
-        {t('ops.unavailable')}: {error}
+      <div style={{ padding: 16, overflowY: 'auto', height: '100%' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h2 style={{ marginTop: 0 }}>{t('ops.title')}</h2>
+          <button type="button" onClick={() => void load()}>
+            {t('ops.refresh')}
+          </button>
+        </div>
+        <nav
+          aria-label="Operations pages"
+          style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}
+        >
+          {[
+            ['/overview', 'Overview'],
+            ['/tasks', 'Tasks'],
+            ['/conversations', 'Conversations'],
+            ['/executions', 'Executions'],
+            ['/audit', 'Audit'],
+            ['/analytics', 'Analytics'],
+            ['/resources', 'Resources'],
+          ].map(([href, label]) => (
+            <Link key={href} to={href}>
+              {label}
+            </Link>
+          ))}
+        </nav>
+        {error ? (
+          <p role="alert" style={{ color: 'var(--error, red)' }}>
+            {t('ops.unavailable')}: {error}
+          </p>
+        ) : (
+          <p>…</p>
+        )}
       </div>
     );
-  if (!overview) return <div style={{ padding: 16 }}>…</div>;
+  }
   return (
     <div style={{ padding: 16, overflowY: 'auto', height: '100%' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -79,6 +111,11 @@ export function OpsView() {
           </Link>
         ))}
       </nav>
+      {error && (
+        <p role="alert" style={{ color: 'var(--error, red)' }}>
+          {t('ops.unavailable')}: {error} — showing last good data.
+        </p>
+      )}
       <p>
         Uptime {overview.uptime_seconds}s · Tasks {overview.total_tasks} · Executions{' '}
         {overview.total_executions} · Conversations {overview.total_conversations} · Messages{' '}
