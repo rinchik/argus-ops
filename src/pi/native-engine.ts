@@ -574,9 +574,11 @@ export class NativeEngine implements PiEngine {
   /** Run a named Pi session command in the worker. */
   async sessionCommand(sessionId: string, command: Record<string, unknown>): Promise<unknown> {
     // Compaction summarizes the whole active context with a
-    // model call; the default 15s bridge wait would report a
-    // slow-but-healthy compact as a timeout.
-    const timeoutMs = command['type'] === 'compact' ? 300_000 : 15_000;
+    // model call; the default bridge wait would report a
+    // slow-but-healthy compact as a timeout. Non-compact
+    // commands get most of the 60s bridge TTL: the first Pi
+    // spawn / session switch can exceed 15s.
+    const timeoutMs = command['type'] === 'compact' ? 300_000 : 45_000;
     const response = await this.dispatchAndAwait(
       'session_command',
       { sessionId, command },

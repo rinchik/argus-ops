@@ -1125,7 +1125,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput(
       ? t(slashQuery ? 'chat.match' : 'chat.command')
       : t(slashQuery ? 'chat.matches' : 'chat.commands', { count: filteredSlashCommands.length });
   const hasInputText = Boolean(value.trim());
-  const canQueueStreamingMessage = hasInputText || attachedImages.length > 0;
+  const canQueueStreamingMessage = hasInputText;
   // Warn when images are attached but the selected model is known not to accept
   // image input (#584), including a resolved default. Unknown models stay silent.
   const showImageUnsupportedWarning =
@@ -1332,7 +1332,9 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput(
   const sendQueued = useCallback(
     (mode: 'steer' | 'followup') => {
       const msg = value.trim();
-      if (!msg && !attachedImages.length) return;
+      // Pi steer/follow_up require a text message; image-only
+      // input cannot be queued mid-stream and must wait for idle.
+      if (!msg) return;
       onAudioUnlock?.();
       if (
         !attachedImages.length &&

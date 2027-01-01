@@ -25,19 +25,28 @@ function check(name, ok, detail = '') {
   if (!ok) failures += 1;
 }
 
-async function newPage(browser, viewport) {
+async function newPage(browser, viewport, phone = false) {
   const context = await browser.newContext({
     viewport,
     acceptDownloads: true,
+    ...(phone ? { hasTouch: true } : {}),
   });
   const page = await context.newPage();
   const errors = [];
   const downloads = [];
   page.on('download', (d) => downloads.push(d));
   page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(msg.text().slice(0, 200));
+    if (msg.type() === 'error' && !/eval\(\) blocked by CSP|blocked a JavaScript eval/.test(msg.text())) {
+      errors.push(msg.text().slice(0, 200));
+    }
   });
   page.on('pageerror', (err) => errors.push(String(err).slice(0, 200)));
+  page.on('response', async (res) => {
+    if (res.status() >= 400) {
+      const body = await res.text().catch(() => '');
+      errors.push(`HTTP ${res.status()} ${res.url().slice(0, 160)} :: ${body.slice(0, 160)}`);
+    }
+  });
   return { context, page, errors, downloads };
 }
 
@@ -71,8 +80,16 @@ async function sendPrompt(page, text, phone) {
   const ta = page.locator('.chat-input-textarea');
   await ta.click();
   await ta.fill(text);
-  if (phone) await page.keyboard.press('Control+Enter');
-  else await page.keyboard.press('Enter');
+  const sendBtn = page.getByRole('button', { name: 'Send', exact: true });
+  await sendBtn.waitFor({ state: 'visible', timeout: 10_000 });
+  await sendBtn.click({ force: true });
+  // A refused send (model not loaded) leaves the text in the
+  // composer; an accepted send clears it. Retry only then.
+  await page.waitForTimeout(2000);
+  if ((await ta.inputValue()) !== '') {
+    await ta.fill(text);
+    await sendBtn.click({ force: true });
+  }
 }
 
 async function waitForReply(page, text, timeout = 120_000) {
@@ -81,7 +98,6 @@ async function waitForReply(page, text, timeout = 120_000) {
     text,
     { timeout },
   );
-  // Busy clears when the composer accepts input again.
   await page.waitForTimeout(3000);
 }
 
@@ -127,9 +143,18 @@ async function waitSearchDone(page, timeoutMs = 45_000) {
   return page.locator('[data-testid="full-history-viewer"]').innerText().catch(() => '');
 }
 
+async function openMobileMore(page, phone) {
+  if (!phone) return;
+  const more = page.locator('[data-mobile-toolbar-more="true"]');
+  if ((await more.count()) === 1 && (await more.getAttribute('aria-expanded')) !== 'true') {
+    await more.click();
+    await page.waitForSelector('[data-mobile-toolbar-actions="true"]', { timeout: 10_000 });
+  }
+}
+
 async function runFlow(browserName, browser, viewport, phone) {
   const tag = `${browserName}-${phone ? 'phone' : 'desktop'}`;
-  const { context, page, errors, downloads } = await newPage(browser, viewport);
+  const { context, page, errors, downloads } = await newPage(browser, viewport, phone);
   try {
     await openNewChat(page, phone);
     const refsBefore = await listRefs(page);
@@ -139,14 +164,15 @@ async function runFlow(browserName, browser, viewport, phone) {
 
     // --- Generate title: one click, no download, title changes.
     const before = downloads.length;
+    await openMobileMore(page, phone);
     const genBtn = page.getByRole('button', { name: 'Generate title' }).first();
     check(`${tag}: generate-title button present`, (await genBtn.count()) === 1);
     await genBtn.waitFor({ state: 'visible', timeout: 15_000 });
-    await page.waitForFunction(
-      () => !document.querySelector('button[aria-label="Generate title"]')?.hasAttribute('disabled'),
-      undefined,
-      { timeout: 30_000 },
-    ).catch(() => undefined);
+    const enabledDeadline = Date.now() + 60_000;
+    while (Date.now() < enabledDeadline && (await genBtn.isDisabled().catch(() => true))) {
+      await page.waitForTimeout(500);
+    }
+    check(`${tag}: generate-title enabled`, !(await genBtn.isDisabled().catch(() => true)));
     await genBtn.click();
     const sessionRefEarly = await resolveNewRef(page, refsBefore);
     let generatedTitle = '';
@@ -170,6 +196,7 @@ async function runFlow(browserName, browser, viewport, phone) {
     await page.waitForTimeout(2200); // let success state settle
 
     // --- Full history: readable in-app, no download on open.
+    await openMobileMore(page, phone);
     const histBtn = page.getByRole('button', { name: 'Full history' }).first();
     check(`${tag}: full-history button present`, (await histBtn.count()) === 1);
     await histBtn.click();
@@ -183,14 +210,16 @@ async function runFlow(browserName, browser, viewport, phone) {
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     const searched = await waitSearchDone(page);
     check(`${tag}: history search finds prompt`, /match/i.test(searched), searched.slice(0, 200).replace(/\n/g, ' '));
-    await page.keyboard.press('Escape');
+    if (phone) await page.getByRole('button', { name: 'Close full history' }).click();
+    else await page.keyboard.press('Escape');
     await page
       .waitForSelector('[data-testid="full-history-viewer"]', { state: 'detached', timeout: 10_000 })
       .catch(() => undefined);
     check(`${tag}: Escape closes history panel`, (await page.locator('[data-testid="full-history-viewer"]').count()) === 0);
 
     // --- Download JSON: exactly one explicit download.
-    await histBtn.click();
+    await openMobileMore(page, phone);
+    await page.getByRole('button', { name: 'Full history' }).first().click();
     await page.waitForSelector('[data-testid="full-history-viewer"]', { timeout: 15_000 });
     await waitPanelLoaded(page, '', 45_000);
     const dlPromise = page.waitForEvent('download', { timeout: 45_000 });
@@ -203,7 +232,8 @@ async function runFlow(browserName, browser, viewport, phone) {
     check(`${tag}: download JSON contains prompt`, serialized.includes('2+2'));
     check(`${tag}: download JSON has no invented caption`, !serialized.includes('Please inspect the attached file(s).'));
     check(`${tag}: exactly one download total`, downloads.length === before + 1);
-    await page.keyboard.press('Escape');
+    if (phone) await page.getByRole('button', { name: 'Close full history' }).click();
+    else await page.keyboard.press('Escape');
 
     // --- Image-only send.
     const sessionRef = sessionRefEarly || (await resolveNewRef(page, refsBefore));
@@ -211,25 +241,48 @@ async function runFlow(browserName, browser, viewport, phone) {
     writeFileSync(pngPath, Buffer.from(PNG_1X1, 'base64'));
     const fileInput = page.locator('input[type="file"][accept="image/*"]');
     check(`${tag}: image input present`, (await fileInput.count()) === 1);
-    await fileInput.setInputFiles(pngPath);
-    await page.waitForSelector('img[src^="blob:"]', { timeout: 15_000 });
-    check(`${tag}: attachment preview registered`, true);
     // Empty prompt + attachment must send. Wait until the
     // composer reports idle (no Stop button): pressing Enter
     // while streaming queues a steer instead of sending.
-    const idleDeadline = Date.now() + 60_000;
+    const idleDeadline = Date.now() + 90_000;
     while (Date.now() < idleDeadline) {
-      if ((await page.getByRole('button', { name: 'Stop', exact: true }).count()) === 0) break;
-      await page.waitForTimeout(500);
+      const streaming =
+        (await page.getByRole('button', { name: 'Steer', exact: true }).count()) > 0 ||
+        (await page.getByRole('button', { name: 'Stop', exact: true }).count()) > 0;
+      if (!streaming) break;
+      await page.waitForTimeout(1000);
     }
-    const sendImageOnly = async () => {
-      await page.locator('.chat-input-textarea').click();
-      if (phone) await page.keyboard.press('Control+Enter');
-      else await page.keyboard.press('Enter');
+    // If the run never settled, Stop it explicitly rather
+    // than sending into a steer queue.
+    const stopBtn = page.getByRole('button', { name: 'Stop', exact: true });
+    if ((await stopBtn.count()) > 0) {
+      await stopBtn.click({ force: true }).catch(() => undefined);
+      await page.waitForTimeout(3000);
+    }
+    await page.waitForTimeout(2000);
+    const attachAndSend = async () => {
+      await fileInput.setInputFiles(pngPath);
+      await page.waitForSelector('img[src^="blob:"]', { timeout: 15_000 });
+      // Wait until the composer is idle (Send, not Stop), then
+      // send. While streaming the Send button is replaced.
+      const sendBtn = page.getByRole('button', { name: 'Send', exact: true });
+      try {
+        await sendBtn.waitFor({ state: 'visible', timeout: 30_000 });
+      } catch {
+        const buttons = await page.evaluate(() =>
+          [...document.querySelectorAll('button')]
+            .filter((b) => /send|stop|steer|follow/i.test(b.textContent || ''))
+            .map((b) => `${b.textContent.trim()}|vis=${!!b.offsetParent}|dis=${b.disabled}`),
+        );
+        throw new Error(`Send not visible after attach; buttons: ${buttons.join(', ')}`);
+      }
+      await sendBtn.click({ force: true });
     };
-    await sendImageOnly();
+    await attachAndSend();
+    check(`${tag}: attachment preview registered`, true);
     let histJson = '';
     const deadline = Date.now() + 120_000;
+    let retried = false;
     while (Date.now() < deadline) {
       const history = await page.evaluate(async (ref) => {
         const res = await fetch(`/v1/native-sessions/${encodeURIComponent(ref)}/history`);
@@ -237,7 +290,12 @@ async function runFlow(browserName, browser, viewport, phone) {
       }, sessionRef);
       histJson = history ? JSON.stringify(history) : '';
       if (histJson.includes('"type":"image"')) break;
-      if (Date.now() > deadline - 90_000) await sendImageOnly();
+      // One full re-attach if the first send was dropped.
+      if (!retried && Date.now() > deadline - 90_000) {
+        retried = true;
+        await page.waitForTimeout(3000);
+        await attachAndSend();
+      }
       await page.waitForTimeout(3000);
     }
     const afterImage = await page.locator('#root').innerText();

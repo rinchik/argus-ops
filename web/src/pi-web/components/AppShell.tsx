@@ -968,15 +968,27 @@ export function AppShell() {
   // handleCwdChange relies on. Hydrate it from the session list so switching
   // worktrees right after creating a session doesn't close the chat.
   const hydrateSelectedSession = useCallback((sessionId: string) => {
-    void listNativeSessions()
-      .then((sessions) => {
-        const full = sessions.find((s: SessionInfo) => s.id === sessionId);
-        if (!full) return;
-        setSelectedSession((prev) =>
-          prev?.id === sessionId ? { ...prev, ...full, transient: full.transient ?? false } : prev,
-        );
-      })
-      .catch(() => {});
+    // Discovery reconciles asynchronously after a new session
+    // is created; a single lookup can miss it and leave the
+    // session transient (toolbar actions disabled) forever.
+    // Retry briefly until it appears.
+    void (async () => {
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        try {
+          const sessions = await listNativeSessions();
+          const full = sessions.find((s: SessionInfo) => s.id === sessionId);
+          if (full) {
+            setSelectedSession((prev) =>
+              prev?.id === sessionId ? { ...prev, ...full, transient: full.transient ?? false } : prev,
+            );
+            return;
+          }
+        } catch {
+          // Retry below.
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+    })();
   }, []);
 
   const handleOpenSession = useCallback(
@@ -1006,7 +1018,17 @@ export function AppShell() {
   const handleSessionCreated = useCallback(
     (session: SessionInfo, sourceDraftKey: string) => {
       setRefreshKey((k) => k + 1);
-      if (activeNewSessionDraftKeyRef.current !== sourceDraftKey) return;
+      // Ignore promotions from a superseded draft, but accept
+      // while still in the new-session state: the draft key in
+      // the ref can lag a re-render under slow responses, and
+      // dropping the promotion leaves the session transient
+      // (toolbar actions disabled) until a manual reload.
+      if (
+        activeNewSessionDraftKeyRef.current !== sourceDraftKey &&
+        !(newSessionCwd !== null && selectedSession === null)
+      ) {
+        return;
+      }
       invalidateWorkspaceRestore();
       activeNewSessionDraftKeyRef.current = null;
       setNewSessionCwd(null);
@@ -1014,7 +1036,7 @@ export function AppShell() {
       hydrateSelectedSession(session.id);
       router.replace(`?session=${encodeURIComponent(session.id)}`, { scroll: false });
     },
-    [invalidateWorkspaceRestore, router, hydrateSelectedSession],
+    [invalidateWorkspaceRestore, router, hydrateSelectedSession, newSessionCwd, selectedSession],
   );
 
   const deliverSessionNotification = useCallback(
