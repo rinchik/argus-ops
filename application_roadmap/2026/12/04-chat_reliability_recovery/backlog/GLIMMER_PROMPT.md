@@ -1,11 +1,11 @@
-# Muse Glimmer · Finish the verified recovery gaps
+# Muse Glimmer · Finish the owner workflow
 
-Read `AGENTS.md` and execute `application_roadmap/2026/12/04-chat_reliability_recovery/backlog/START_HERE.md` on top of `8a9b709`. Read the linked handoff recheck for the reproductions.
+Read `AGENTS.md`, then execute the full checklist in `application_roadmap/2026/12/04-chat_reliability_recovery/backlog/START_HERE.md` on top of `88866ed`. Read its latest reproductions and automatic title selection rules first.
 
-Complete the first repairs and all outstanding R.1–R.27 acceptance cases in sections 1–5 in one run. Preserve proven fixes. Start by removing the live verifier's automatic denial of unrelated approvals. Do not run that helper against the owner profile until it cannot decide any approvals. Keep approval and fault tests synthetic.
+Fix both toolbar actions first. Generate title currently sends zero requests. Make one click generate and persist a useful title using the most efficient available local model, selected programmatically. No compulsory picker, hardcoded model, hidden benchmark calls or changes to the active chat. Full history must open a readable, searchable, branch-aware in-app transcript. Download JSON must be a separate explicit action.
 
-Fix Stop cancelling the next turn after rejection, fresh image submission, retry identity, bridge query scans and inconsistent SSH refresh. Repair the verification scripts. Then finish the remaining long-chat, deployed compaction, model, tools, session, streaming and UI checks. Verify actual task outcomes and persisted results. A read-only Pi-hole request should use the existing skill directly without approval or needless retries.
+Then fix native image-only sends and ordinary Pi-hole requests without requiring the user to name a skill. Complete all remaining sections in the same run, including real compaction, long tool-heavy chats, model switching, SSH refresh through egress and every exposed control. Keep the working fixes. Never decide real approvals from verification scripts.
 
-Own implementation, focused tests, full Compose verification, deployment and rendered acceptance. Continue without asking for the next piece. Track progress in one phase note. Separate synthetic, API and live browser evidence by scenario, browser and width. Report any real blocker precisely and finish all independent work.
+Implement, test, deploy and verify the rendered workflows in Chromium and Firefox at desktop and phone widths. Confirm the correct session, actual backing effect and persistence. Keep one progress note, resume after context resets and proceed through independent work around any blocker. Separate synthetic, API and deployed evidence. Report a case as passed only when its outcome was observed.
 
-Preserve existing sessions, memory and scoped access. Commit locally, leave the app healthy at http://127.0.0.1:18090 and do not push. Return one concise handoff.
+Commit locally, preserve the owner's data and configuration, leave the app healthy at http://127.0.0.1:18090 and do not push. Return one concise handoff.

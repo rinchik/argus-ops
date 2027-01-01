@@ -40,8 +40,8 @@ Deployed at `http://127.0.0.1:18090` (Pi 1.12.0, bundle
    idempotency now requires exact attachment-set equality in
    both directions (zero↔one). Test covers add and remove.
 5. **Bridge lookup scans** (`faf4054`, migration 19).
-   Expression indexes on `op` + `json_extract(taskId/sessionId)`
-   + `created_at DESC`. Test asserts `SEARCH`, no `SCAN` /
+   Expression indexes on `op`, `json_extract(taskId/sessionId)`
+   and `created_at DESC`. Test asserts `SEARCH`, no `SCAN` /
    temp B-tree, and newest-match on a populated fixture.
 6. **SSH refresh** (`0a0f764`). Default selection is the
    config's Host set following `Include` the way OpenSSH
