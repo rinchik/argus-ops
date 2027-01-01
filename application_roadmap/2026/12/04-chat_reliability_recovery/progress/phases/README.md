@@ -1,6 +1,12 @@
 # Chat reliability recovery progress
 
-**Open · [single recovery assignment](../../backlog/START_HERE.md) after `8a9b709`.** Read the [handoff recheck](PHASE_R_HANDOFF_RECHECK.md) alongside the [implementation log](PHASE_R_GLIMMER_RECOVERY.md). Preserve passing work and record the remaining results by scenario. Host endpoint `http://127.0.0.1:18090`.
+**Recheck fixes deployed** — see
+[PHASE_R_RECHECK_FIXES.md](PHASE_R_RECHECK_FIXES.md) for the
+confirmed-defect fixes (verifier decisions removed, Stop
+binding, attachments, retry identity, bridge indexes, SSH
+refresh), full-gate and live-browser evidence, and the
+still-untested scenarios. Host endpoint
+`http://127.0.0.1:18090`.
 
 The [earlier review](PHASE_R_RECOVERY_REVIEW.md) and [first-save comparison](../../plans/CHAT_RELIABILITY_RECOVERY_MASTER_PLAN.md) document the baseline. Glimmer reports similar turn-two and turn-three timings after the reload fix. Actual first-paint timing and automatic compaction at the deployed threshold remain open.
 
