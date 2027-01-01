@@ -1967,6 +1967,18 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         // missed may still have a real run active for the same session, so keep
         // its SSE connection until server state says the wrapper is idle.
         if (sentSessionId) {
+          if (isNew && definitivelyRejected) {
+            // A rejected first turn created no task and no
+            // history file yet. Reconciling would loadSession
+            // into a 404 and flip the new chat into recovery;
+            // reset locally and keep the composer instead.
+            agentRunningRef.current = false;
+            closeEvents();
+            setAgentRunning(false);
+            setAgentPhase(null);
+            dispatch({ type: 'end' });
+            return;
+          }
           void reconcileAgentState(sentSessionId);
           return;
         }
