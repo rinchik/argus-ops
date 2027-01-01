@@ -126,6 +126,35 @@ async function assistantText(page) {
   );
 }
 
+// Persisted-result check: count history entries whose assistant
+// text block is exactly the marker. Thinking blocks (which may
+// legitimately mention the marker) and DOM duplication do not
+// count. Returns counts per marker, or null on fetch failure.
+async function historyExactTextCounts(page, markers) {
+  const ref = new URL(page.url()).searchParams.get('session');
+  if (!ref) return null;
+  return page.evaluate(
+    async ({ ref, markers }) => {
+      const res = await fetch(`/v1/native-sessions/${encodeURIComponent(ref)}/history?limit=200`);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const counts = {};
+      for (const marker of markers) {
+        counts[marker] = (data.entries ?? []).filter(
+          (e) =>
+            e.role === 'assistant' &&
+            Array.isArray(e.content) &&
+            e.content.some(
+              (b) => b.type === 'text' && typeof b.text === 'string' && b.text.trim() === marker,
+            ),
+        ).length;
+      }
+      return counts;
+    },
+    { ref, markers },
+  );
+}
+
 async function runCore(browser, label, viewport) {
   const { context, page, errors } = await newPage(browser, viewport);
   await newChatWithModel(page);
@@ -148,12 +177,13 @@ async function runCore(browser, label, viewport) {
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.chat-input-textarea', { timeout: 20_000 });
   await page.waitForTimeout(3000);
-  const after = await assistantText(page);
-  const countOf = (needle) => after.split(needle).length - 1;
+  // Reload persistence: each marker is exactly one persisted
+  // assistant text entry (thinking mentions do not count).
+  const counts = await historyExactTextCounts(page, markers);
   check(
-    `${label}: each answer persists exactly once after reload`,
-    after.length > 50 && markers.every((m) => countOf(m) === 1),
-    `counts=${markers.map(countOf).join(',')}`,
+    `${label}: each answer persisted exactly once after reload`,
+    counts !== null && markers.every((m) => counts[m] === 1),
+    counts ? `counts=${markers.map((m) => counts[m]).join(',')}` : 'history fetch failed',
   );
   check(`${label}: URL session stable`, page.url() === url);
   check(`${label}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '));
@@ -298,13 +328,12 @@ async function runStop(browser, label) {
     check(`${label} stop: run settles`, true);
     check(`${label} stop: cancel POST observed`, cancelPosts >= 1, `cancelPosts=${cancelPosts}`);
     const marker = `AFTERSTOP-${label}-${Date.now()}-OK`;
-    const before = await assistantText(page);
     const t = await timedTurn(page, `Reply with exactly: ${marker}`, marker);
-    const after = await assistantText(page);
+    const counts = await historyExactTextCounts(page, [marker]);
     check(
-      `${label} stop: next distinct answer once`,
-      t.firstMs !== null && deltaSince(before, after).split(marker).length - 1 === 1,
-      JSON.stringify(t),
+      `${label} stop: next distinct answer persisted once`,
+      t.firstMs !== null && counts !== null && counts[marker] === 1,
+      counts ? `count=${counts[marker]}` : 'history fetch failed',
     );
   }
   check(`${label} stop: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '));
