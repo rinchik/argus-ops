@@ -40,9 +40,10 @@ printf '{"agentDir":{"source":"/pi-profile","target":"/pi-profile","readOnly":tr
 
 cat > "$TMP/native.env" <<EOF
 ARGUS_API_TOKEN=dummy-token-for-render-check
+PIHOLE_APP_PASSWORD=synthetic-worker-only
 ARGUS_WEB_SESSION_SECRET=dummy-secret-for-render-check-0123456789
 ARGUS_AUTH_MODE=v2
-ARGUS_API_BIND=127.0.0.1
+ARGUS_API_BIND=192.0.2.1
 ARGUS_API_ALLOWED_HOSTS=localhost,127.0.0.1
 ARGUS_PI_PROVIDER=ollama
 ARGUS_PI_ALLOWED_MODELS=fake-local/fake-1
@@ -78,7 +79,6 @@ export PATH HOME TMPDIR
 
 RENDERED="$TMP/rendered.yaml"
 cd "$REPO"
-export ARGUS_NATIVE_ENV_FILE="$TMP/native.env"
 docker compose --env-file "$TMP/native.env" -p argus-ops-native-check \
   -f compose.yaml -f compose.native.yaml --profile bridge config >"$RENDERED" \
   || { echo 'check-native-config: compose config failed' >&2; exit 1; }
@@ -95,7 +95,14 @@ grep -Fq '0.0.0.0' "$RENDERED" && fail 'publishes on 0.0.0.0'
 [ "$(grep -c 'published:' "$RENDERED")" -eq 1 ] || fail 'expected exactly one published port'
 grep -Fq 'host_ip: 127.0.0.1' "$RENDERED" || fail 'API is not loopback-only'
 grep -Fq 'ARGUS_NATIVE_MODE: "true"' "$RENDERED" || fail 'native mode not set'
-grep -Fq 'ARGUS_AUTH_MODE: v2' "$RENDERED" || fail 'v2 auth not set'
+api_block() { awk '/^  argus:/{api=1; next} api && /^  [a-z]/{api=0} api' "$1"; }
+api_block "$RENDERED" | grep -Fq 'ARGUS_AUTH_MODE: legacy' || fail 'local auth mode changed'
+api_block "$RENDERED" | grep -Eq 'PIHOLE_|ARGUS_API_TOKEN|ARGUS_WEB_SESSION_SECRET' \
+  && fail 'worker or legacy credentials reached the API'
+worker_block "$RENDERED" | grep -Fq 'PIHOLE_APP_PASSWORD: synthetic-worker-only' \
+  || fail 'worker is missing its Pi-hole credential'
+api_block "$RENDERED" | grep -Fq 'frontend:' || fail 'native API missing frontend'
+api_block "$RENDERED" | grep -Fq 'publish:' && fail 'native API inherited base publish network'
 # Identity separation: each service mounts only its own
 # cert subdir, never the whole certs directory.
 awk '/^  argus:/,/^  pi-relay:/' "$RENDERED" | grep -Fq "source: $TMP/certs$" \

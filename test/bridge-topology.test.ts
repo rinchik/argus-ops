@@ -16,7 +16,7 @@ function serviceBlock(compose: string, name: string): string {
   const start = compose.indexOf(`  ${name}:`);
   expect(start, `${name} service exists`).toBeGreaterThanOrEqual(0);
   const rest = compose.slice(start);
-  const next = rest.slice(2).search(/\n\S/);
+  const next = rest.slice(2).search(/\n(?:\S| {2}[\w-]+:)/);
   return next === -1 ? rest : rest.slice(0, next + 2);
 }
 
@@ -35,7 +35,14 @@ describe('bridge topology (03.2a)', () => {
     expect(relay).toContain('networks: [bridge, execution]');
     const worker = serviceBlock(compose, 'pi-worker');
     expect(worker).toContain('networks: [execution, worker-egress]');
-    expect(serviceBlock(compose, 'argus')).toContain('networks: [bridge]');
+    expect(serviceBlock(compose, 'argus')).toContain('networks: [bridge, publish]');
+    const native = read('compose.native.yaml');
+    expect(serviceBlock(native, 'argus')).toContain('networks: !override [bridge, frontend]');
+    for (const file of [compose, native]) {
+      for (const name of ['pi-relay', 'pi-worker', 'pi-egress']) {
+        expect(serviceBlock(file, name)).not.toMatch(/networks:.*\b(publish|frontend)\b/);
+      }
+    }
   });
 
   it('publishes no host port for relay or worker and mounts no profile', () => {

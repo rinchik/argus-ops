@@ -14,8 +14,12 @@ and 2.0 do **not** create launchd/systemd services. See the
 The native overlay (`compose.native.yaml` + `docker/native.env`, from
 `docker/native.env.example`) is the deployable shared-profile
 configuration. It is **not** the legacy `compose.yaml` alone: the
-overlay replaces the control plane's `env_file` and volumes so
-`.env` and the `HOST_WORKSPACE` bind cannot leak in.
+overlay clears the control plane's `env_file` and replaces its volumes and
+network list. Compose uses `docker/native.env` for interpolation. Only named
+settings reach the API. Pi-hole credentials belong exclusively to the worker.
+The API joins `bridge` and `frontend`. The base-only `publish` network is
+excluded. Running plain `docker compose up` can replace the native API with
+the legacy image while leaving the native worker running.
 
 Boundaries enforced by the overlay and checked by
 `scripts/check-native-config.sh`:
@@ -75,12 +79,9 @@ Then recreate the worker and egress gateway:
 `docker compose --env-file docker/native.env -f compose.yaml -f compose.native.yaml --profile bridge up -d pi-worker pi-egress`.
 Synthetic self-test: `sh scripts/test-refresh-ssh-targets.sh`.
 
-- Only `argus` publishes a host port, loopback by default. A
-  non-loopback bind requires `ARGUS_API_ALLOWED_HOSTS` and v2
-  login (`ARGUS_AUTH_MODE=v2`); browser access uses the
-  operator's existing private VPN ingress terminating HTTPS in
-  front of loopback:8090. Host/Origin and CSRF validation are
-  enforced by Argus.
+Only `argus` publishes a host port. Keep the native no-login deployment on
+loopback. Host validation remains enabled. A healthy container alone does
+not prove the published port works or that the native API is running.
 
 For the first real installation, complete the approved profile/volume backup and ensure the CLI
 has released mutable state. Set the real profile, local model and scoped credential paths in the
@@ -92,7 +93,7 @@ docker compose --env-file docker/native.env -f compose.yaml \
   -f compose.native.yaml --profile bridge up -d --build
 ```
 
-Open the configured local application address (default `http://127.0.0.1:18090` on this machine) and authenticate.
+Open the configured local application address (default `http://127.0.0.1:18090` on this machine) without a login.
 The operator's own remote-access setup is outside these startup instructions. Use the same Compose
 project and native env for subsequent launches. The app and Compose already validate required
 configuration, ownership, identity and authorization. Troubleshoot actual startup errors using

@@ -32,18 +32,24 @@
 services:
   argus:
     image: argus-ops-native:latest
+    # Never inherit a legacy LAN bind together with the no-login API.
+    ports: !override
+      - '127.0.0.1:${ARGUS_API_HOST_PORT:-8090}:8090'
     # Host port publishing requires a non-internal network
     # (Docker Desktop never forwards ports on internal
     # networks). `frontend` carries only the published
     # loopback port; relay traffic stays on internal
     # `bridge`. No other service joins `frontend`.
-    networks: [bridge, frontend]
-    # Replace (not merge) the base env_file/volumes: native mode
-    # must not inherit .env or the HOST_WORKSPACE bind.
-    env_file: !override
-      - path: ${ARGUS_NATIVE_ENV_FILE:-docker/native.env}
-        required: true
+    networks: !override [bridge, frontend]
+    # The interpolation file also holds worker credentials. Never inject
+    # the whole file (or the legacy .env) into the control plane.
+    env_file: !reset []
     environment:
+      ARGUS_API_ALLOWED_HOSTS: ${ARGUS_API_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      ARGUS_PI_PROVIDER: ${ARGUS_PI_PROVIDER:-}
+      ARGUS_PI_ALLOWED_MODELS: ${ARGUS_PI_ALLOWED_MODELS:-}
+      ARGUS_PI_ALLOWED_ENDPOINTS: ${ARGUS_PI_ALLOWED_ENDPOINTS:-}
+      ARGUS_LOG_LEVEL: ${ARGUS_LOG_LEVEL:-info}
       ARGUS_NATIVE_MODE: 'true'
       ARGUS_BRIDGE_ENABLED: 'true'
       ARGUS_BRIDGE_CERT_FILE: /run/certs/bridge/bridge.crt
