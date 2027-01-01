@@ -1,24 +1,44 @@
+// Regression for Stop escaping a rejected send: delay the first
+// task POST, press Stop during the submit-ack window, then have
+// the server reject (400). A distinct second send must complete
+// with ZERO cancel requests — a stale abort intent from the
+// rejected send must not cancel the next task.
+// Run containerized (Playwright 1.52.0 image) against the
+// deployed app. Redacted output: counts and booleans only.
 import { chromium } from 'playwright-core';
-const BASE = 'http://127.0.0.1:18090';
+
+const BASE = process.env.ARGUS_BROWSER_BASE ?? 'http://127.0.0.1:18090';
+let failures = 0;
+const check = (name, ok, detail = '') => {
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
+  if (!ok) failures += 1;
+};
+
 const browser = await chromium.launch();
 const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
-page.on('console', (m) => console.log('CONSOLE', m.type(), m.text().slice(0, 300)));
-page.on('pageerror', (e) => console.log('PAGEERROR', String(e).slice(0, 300)));
-page.on('request', (r) => {
-  if (r.url().includes('/v1/')) {
-    console.log('REQ', r.method(), r.url().replace(BASE, ''), (r.postData() ?? '').slice(0, 160));
-  }
+let taskPosts = 0;
+let cancelPosts = 0;
+page.on('request', (req) => {
+  if (req.method() === 'POST' && req.url().endsWith('/v1/tasks')) taskPosts += 1;
+  if (req.method() === 'POST' && /\/v1\/tasks\/[^/]+\/cancel/.test(req.url())) cancelPosts += 1;
 });
-page.on('response', async (res) => {
-  if (res.url().includes('/v1/')) {
-    console.log(
-      'RES',
-      res.status(),
-      res.url().replace(BASE, ''),
-      (await res.text().catch(() => '')).slice(0, 160),
-    );
+let firstPost = true;
+await page.route('**/v1/tasks', async (route) => {
+  if (route.request().method() === 'POST' && firstPost) {
+    firstPost = false;
+    await new Promise((r) => setTimeout(r, 2400));
+    await route.fulfill({
+      status: 400,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        error: { code: 'synthetic_rejection', message: 'synthetic rejection for stop repro' },
+      }),
+    });
+    return;
   }
+  await route.continue();
 });
+
 await page.goto(BASE, { waitUntil: 'load' });
 await page.waitForSelector('.chat-input-textarea', { timeout: 20_000 });
 const toggle = page.getByRole('button', { name: /show sidebar/i }).first();
@@ -34,28 +54,44 @@ await page
   .filter({ hasText: model.name ?? model.id })
   .first()
   .waitFor({ timeout: 30_000 });
+
 const ta = page.locator('.chat-input-textarea');
 await ta.click();
-await ta.fill('Write a long essay of at least 400 words about the history of local computing.');
+await ta.fill('restore-me-draft');
 await ta.press('Enter');
-const deadline = Date.now() + 15_000;
-while (Date.now() < deadline && (await ta.inputValue()) !== '') await page.waitForTimeout(200);
-await page.getByRole('button', { name: 'Stop', exact: true }).first().waitFor({ timeout: 60_000 });
-// Wait for first streamed assistant text: a real running state,
-// past the submit-ack window.
-await page.locator('[data-message-role="assistant"]').first().waitFor({ timeout: 120_000 });
-console.log('First assistant text at', new Date().toISOString());
-console.log('Stop visible at', new Date().toISOString());
-await page.getByRole('button', { name: 'Stop', exact: true }).first().click();
-console.log('Stop clicked at', new Date().toISOString());
-const settled = await page
+await page
   .getByRole('button', { name: 'Stop', exact: true })
   .first()
-  .waitFor({ state: 'hidden', timeout: 90_000 })
-  .then(() => true)
-  .catch(() => false);
-console.log('SETTLED:', settled, 'at', new Date().toISOString());
-const rootText = (await page.locator('#root').innerText()).slice(0, 500);
-console.log('ROOT:', rootText.replace(/\n/g, ' | '));
+  .waitFor({ timeout: 15_000 });
+await page.getByRole('button', { name: 'Stop', exact: true }).first().click();
+const deadline = Date.now() + 15_000;
+while (Date.now() < deadline && (await ta.inputValue()) !== 'restore-me-draft') {
+  await page.waitForTimeout(200);
+}
+check('rejected send: draft restored', (await ta.inputValue()) === 'restore-me-draft');
+check('rejected send: exactly one task POST', taskPosts === 1, `taskPosts=${taskPosts}`);
+check('rejected send: no cancel for unaccepted send', cancelPosts === 0, `cancelPosts=${cancelPosts}`);
+
+const marker = `STOPREPRO-${Date.now()}-OK`;
+await ta.click();
+await ta.fill(`Reply with exactly: ${marker}`);
+await ta.press('Enter');
+const settleDeadline = Date.now() + 240_000;
+let seen = false;
+while (Date.now() < settleDeadline && !seen) {
+  seen = await page.evaluate(
+    (m) => [...document.querySelectorAll('[data-message-role="assistant"]')].some((el) => (el.textContent ?? '').includes(m)),
+    marker,
+  );
+  if (!seen) await page.waitForTimeout(250);
+}
+await page
+  .getByRole('button', { name: 'Stop', exact: true })
+  .first()
+  .waitFor({ state: 'hidden', timeout: 240_000 })
+  .catch(() => undefined);
+check('second send: marker appears', seen);
+check('second send: no stale cancel', cancelPosts === 0, `cancelPosts=${cancelPosts}`);
 await browser.close();
-process.exit(settled ? 0 : 1);
+console.log(failures === 0 ? 'STOP-REPRO PASS' : `STOP-REPRO FAIL (${failures})`);
+process.exit(failures === 0 ? 0 : 1);

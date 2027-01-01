@@ -16,16 +16,26 @@ function check(name, ok, detail = '') {
   if (!ok) failures += 1;
 }
 
+function stripUrl(url) {
+  // Redacted evidence only: never log query strings (session refs).
+  try {
+    const parsed = new URL(url);
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return 'redacted-url';
+  }
+}
+
 async function newPage(browser, viewport = { width: 1440, height: 900 }) {
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   const errors = [];
   page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(msg.text());
+    if (msg.type() === 'error') errors.push(msg.text().slice(0, 200));
   });
-  page.on('pageerror', (err) => errors.push(String(err)));
+  page.on('pageerror', (err) => errors.push(String(err).slice(0, 200)));
   page.on('response', (res) => {
-    if (res.status() >= 500) errors.push(`HTTP ${res.status()} ${res.url()}`);
+    if (res.status() >= 500) errors.push(`HTTP ${res.status()} ${stripUrl(res.url())}`);
   });
   return { context, page, errors };
 }
@@ -56,22 +66,29 @@ async function sendOnce(page, text) {
   const ta = page.locator('.chat-input-textarea');
   await ta.click();
   await ta.fill(text);
-  await ta.press('Enter');
-  // Confirm the composer cleared (send fired) — no blind resends.
-  // (Poll via locators: the app CSP forbids eval-based waits.)
+  // Phone-width Enter inserts a newline; the Send button is the
+  // submit path there. Desktop uses Enter, with the Send button
+  // only as a fallback if Enter was dropped before focus settled.
+  const width = page.viewportSize()?.width ?? 1440;
+  const useButtonFirst = width <= 600;
   const deadline = Date.now() + 15_000;
-  while (Date.now() < deadline && (await ta.inputValue()) !== '') {
-    await page.waitForTimeout(200);
-  }
-  if ((await ta.inputValue()) !== '') {
-    // Firefox can drop the first Enter before focus settles;
-    // the Send button is the same submit path.
-    await page.getByRole('button', { name: 'Send', exact: true }).first().click();
+  const waitCleared = async () => {
     while (Date.now() < deadline && (await ta.inputValue()) !== '') {
       await page.waitForTimeout(200);
     }
+  };
+  if (useButtonFirst) {
+    await page.getByRole('button', { name: 'Send', exact: true }).first().click();
+    await waitCleared();
+  } else {
+    await ta.press('Enter');
+    await waitCleared();
+    if ((await ta.inputValue()) !== '') {
+      await page.getByRole('button', { name: 'Send', exact: true }).first().click();
+      await waitCleared();
+    }
   }
-  if ((await ta.inputValue()) !== '') throw new Error('composer did not clear after Enter');
+  if ((await ta.inputValue()) !== '') throw new Error('composer did not clear after send');
 }
 
 // Send and measure: send -> first assistant-role text visible,
@@ -113,8 +130,10 @@ async function runCore(browser, label, viewport) {
   const { context, page, errors } = await newPage(browser, viewport);
   await newChatWithModel(page);
   const timings = [];
+  const markers = [];
   for (let i = 1; i <= 3; i += 1) {
     const marker = `REC-${label}-${Date.now()}-${i}-OK`;
+    markers.push(marker);
     const t = await timedTurn(page, `Reply with exactly: ${marker}`, marker);
     timings.push(t);
     check(`${label} turn ${i}: exact assistant reply`, t.firstMs !== null, JSON.stringify(t));
@@ -130,19 +149,21 @@ async function runCore(browser, label, viewport) {
   await page.waitForSelector('.chat-input-textarea', { timeout: 20_000 });
   await page.waitForTimeout(3000);
   const after = await assistantText(page);
+  const countOf = (needle) => after.split(needle).length - 1;
   check(
-    `${label}: all three answers persist after reload`,
-    timings.every(() => after.includes(`REC-${label}`)) && after.length > 50,
-    `${after.length} chars`,
+    `${label}: each answer persists exactly once after reload`,
+    after.length > 50 && markers.every((m) => countOf(m) === 1),
+    `counts=${markers.map(countOf).join(',')}`,
   );
-  check(`${label}: URL session stable`, page.url() === url, page.url());
+  check(`${label}: URL session stable`, page.url() === url);
   check(`${label}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '));
   await context.close();
 }
 
-// Wait for the run to settle, denying any stray approval the
-// model requests for opaque shell work (the skill/API path
-// needs none). Denial is safe: the model retries.
+// Wait for the run to settle WITHOUT deciding any approval.
+// The verifier never approves or denies: a pending approval is
+// a signal the supported path needed one, which is reported
+// (read-only count only) instead of being papered over.
 async function waitSettled(page, timeoutMs = 300_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -152,49 +173,55 @@ async function waitSettled(page, timeoutMs = 300_000) {
       .isHidden()
       .catch(() => false);
     if (hidden) return true;
-    const pending = await page.evaluate(async () => {
-      const data = await (await fetch('/v1/approvals?status=pending')).json();
-      return data.items ?? [];
-    });
-    for (const item of pending) {
-      await page.evaluate(async (id) => {
-        await fetch(`/v1/approvals/${id}/decide`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ decision: 'denied' }),
-        });
-      }, item.id);
-    }
     await page.waitForTimeout(2000);
   }
+  let pendingCount = -1;
+  try {
+    const data = await page.evaluate(async () =>
+      (await fetch('/v1/approvals?status=pending')).json(),
+    );
+    pendingCount = Array.isArray(data.items) ? data.items.length : -1;
+  } catch {
+    pendingCount = -1;
+  }
+  console.log(`INFO waitSettled timed out; pending approvals (read-only count)=${pendingCount}`);
   return false;
+}
+
+// Assistant text added since a previous snapshot, so earlier
+// answers or errors can never satisfy a later tool check.
+function deltaSince(before, after) {
+  return after.startsWith(before) ? after.slice(before.length) : after;
 }
 
 async function runTools(browser, label) {
   const { context, page, errors } = await newPage(browser);
   await newChatWithModel(page);
   // whoami: read-only, inline, persisted.
+  let before = await assistantText(page);
   await sendOnce(page, 'Run whoami in the shell and report the output.');
   check(`${label} whoami: settles`, await waitSettled(page));
-  const who = await assistantText(page);
-  check(`${label} whoami: worker output present`, /worker/.test(who), who.slice(0, 120));
+  let delta = deltaSince(before, await assistantText(page));
+  check(`${label} whoami: worker output present`, /worker/.test(delta), `delta=${delta.length} chars`);
   // Dell uptime via the named alias only.
+  before = await assistantText(page);
   await sendOnce(page, 'Run uptime on Dell and report the output.');
   check(`${label} dell uptime: settles`, await waitSettled(page));
-  const dell = await assistantText(page);
+  delta = deltaSince(before, await assistantText(page));
   check(
     `${label} dell uptime: uptime output present`,
-    /up \d+ (day|user|minute|second)|load average/i.test(dell),
-    dell.slice(0, 160),
+    /up \d+ (day|user|minute|second)|load average/i.test(delta),
+    `delta=${delta.length} chars`,
   );
   // Pi-hole latest blocked queries via the existing skill.
+  before = await assistantText(page);
   await sendOnce(page, 'Give me the latest 10 blocked queries in Pi-hole.');
   check(`${label} pihole: settles`, await waitSettled(page, 300_000));
-  const pihole = await assistantText(page);
+  delta = deltaSince(before, await assistantText(page));
   check(
     `${label} pihole: blocked query domains reported`,
-    /gravity|blocked/i.test(pihole) && pihole.length > 200,
-    `${pihole.length} chars`,
+    /gravity|blocked/i.test(delta) && delta.length > 200,
+    `delta=${delta.length} chars`,
   );
   check(`${label} tools: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '));
   await context.close();
@@ -202,6 +229,10 @@ async function runTools(browser, label) {
 
 async function runRejectionRestore(browser, label) {
   const { context, page } = await newPage(browser);
+  let taskPosts = 0;
+  page.on('request', (req) => {
+    if (req.method() === 'POST' && req.url().endsWith('/v1/tasks')) taskPosts += 1;
+  });
   await page.route('**/v1/tasks', async (route) => {
     if (route.request().method() === 'POST') {
       await route.fulfill({
@@ -225,15 +256,24 @@ async function runRejectionRestore(browser, label) {
     await page.waitForTimeout(200);
   }
   check(
+    `${label} rejection: task POST was observed`,
+    taskPosts >= 1,
+    `taskPosts=${taskPosts}`,
+  );
+  check(
     `${label} rejection: draft restored after HTTP 400`,
     (await ta.inputValue()) === 'restore-me-draft',
-    JSON.stringify(await ta.inputValue()),
+    `valueLen=${(await ta.inputValue()).length}`,
   );
   await context.close();
 }
 
 async function runStop(browser, label) {
   const { context, page, errors } = await newPage(browser);
+  let cancelPosts = 0;
+  page.on('request', (req) => {
+    if (req.method() === 'POST' && /\/v1\/tasks\/[^/]+\/cancel/.test(req.url())) cancelPosts += 1;
+  });
   await newChatWithModel(page);
   await sendOnce(
     page,
@@ -256,9 +296,16 @@ async function runStop(browser, label) {
       .first()
       .waitFor({ state: 'hidden', timeout: 120_000 });
     check(`${label} stop: run settles`, true);
+    check(`${label} stop: cancel POST observed`, cancelPosts >= 1, `cancelPosts=${cancelPosts}`);
     const marker = `AFTERSTOP-${label}-${Date.now()}-OK`;
+    const before = await assistantText(page);
     const t = await timedTurn(page, `Reply with exactly: ${marker}`, marker);
-    check(`${label} stop: next distinct answer saved`, t.firstMs !== null);
+    const after = await assistantText(page);
+    check(
+      `${label} stop: next distinct answer once`,
+      t.firstMs !== null && deltaSince(before, after).split(marker).length - 1 === 1,
+      JSON.stringify(t),
+    );
   }
   check(`${label} stop: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '));
   await context.close();

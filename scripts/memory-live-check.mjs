@@ -18,6 +18,11 @@ await page
   .filter({ hasText: model.name ?? model.id })
   .first()
   .waitFor({ timeout: 30_000 });
+const before = await page.evaluate(() =>
+  [...document.querySelectorAll('[data-message-role="assistant"]')]
+    .map((el) => el.textContent ?? '')
+    .join('\n'),
+);
 const ta = page.locator('.chat-input-textarea');
 await ta.click();
 await ta.fill('Use memory_search to search my memory for "ZEPHYR-42" and report what you find.');
@@ -33,14 +38,15 @@ const settled = await page
   .waitFor({ state: 'hidden', timeout: 300_000 })
   .then(() => true)
   .catch(() => false);
-const text = await page.evaluate(() =>
-  // eslint-disable-next-line no-undef -- runs in the browser page
+const after = await page.evaluate(() =>
   [...document.querySelectorAll('[data-message-role="assistant"]')]
     .map((el) => el.textContent ?? '')
     .join('\n'),
 );
+const delta = after.startsWith(before) ? after.slice(before.length) : after;
+const found = delta.split('ZEPHYR-42').length - 1;
 console.log('SETTLED:', settled);
-console.log('FOUND ZEPHYR-42:', /ZEPHYR-42/.test(text));
-console.log('ASSISTANT:', text.slice(0, 400).replace(/\n/g, ' '));
+console.log('ASSISTANT_DELTA_ZEPHYR42_COUNT:', found);
+console.log('ASSISTANT_DELTA_LENGTH:', delta.length);
 await browser.close();
-process.exit(settled && /ZEPHYR-42/.test(text) ? 0 : 1);
+process.exit(settled && found >= 1 && delta.length > 20 ? 0 : 1);
