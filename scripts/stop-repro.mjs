@@ -81,8 +81,8 @@ const settleDeadline = Date.now() + 240_000;
 let seen = false;
 while (Date.now() < settleDeadline && !seen) {
   seen = await page.evaluate(
-    // eslint-disable-next-line no-undef -- runs in the browser page
     (m) =>
+      // eslint-disable-next-line no-undef -- runs in the browser page
       [...document.querySelectorAll('[data-message-role="assistant"]')].some((el) =>
         (el.textContent ?? '').includes(m),
       ),
