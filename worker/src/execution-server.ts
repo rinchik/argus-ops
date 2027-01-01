@@ -970,6 +970,10 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         return;
       }
       if (request.op === 'submit') {
+        if (!request.prompt && !request.images?.length) {
+          sendJson(res, 400, { error: 'submit requires a prompt or images' });
+          return;
+        }
         const runId = `run-${request.id}`;
         let outcome;
         try {

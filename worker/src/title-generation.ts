@@ -257,6 +257,7 @@ async function callTitleModel(input: {
   proxy: string;
   entry: ProfileModel;
   excerpt: string;
+  timeoutMs?: number;
 }): Promise<string> {
   const response = await requestViaProxy(
     input.proxy,
@@ -275,12 +276,12 @@ async function callTitleModel(input: {
       stream: false,
       temperature: 0,
       // Reasoning-capable models spend tokens thinking before
-      // emitting content (measured: 186 completion tokens for
+      // emitting content (measured: 223 completion tokens for
       // the smallest local model); a tiny cap returns empty
-      // content. 256 still bounds a one-line title call.
-      max_tokens: 256,
+      // content. 512 still bounds a one-line title call.
+      max_tokens: 512,
     }),
-    TITLE_HTTP_TIMEOUT_MS,
+    input.timeoutMs ?? TITLE_HTTP_TIMEOUT_MS,
   );
   if (response.statusCode !== 200) {
     throw new Error(`title model request failed (${response.statusCode})`);
@@ -332,27 +333,37 @@ export async function generateSessionTitle(input: {
   }
 
   let lastError: unknown;
+  const deadline = Date.now() + 62_000;
+  let attempts = 0;
   for (const candidate of ranked.slice(0, MAX_ATTEMPTS)) {
+    if (attempts >= 4 || Date.now() >= deadline) break;
     const entry = candidate.model;
     if (!entry.baseUrl) continue;
-    const started = Date.now();
-    try {
-      const title = await callTitleModel({ proxy, entry, excerpt });
-      recordTitleObservation(
-        entry,
-        candidate.installedName,
-        Date.now() - started,
-        candidate.warm,
-      );
-      return { title, model: entry.id, provider: entry.provider };
-    } catch (error) {
-      lastError = error;
-      // Definite failure only: a definite HTTP error or an
-      // invalid/empty response. A timeout is ambiguous (the
-      // model may still be loading), so stop after the first
-      // ambiguous attempt rather than double-spending a cold
-      // load on a second model.
-      if (error instanceof Error && /timed out/i.test(error.message)) break;
+    // A timeout usually means a cold load or GPU contention
+    // with the chat model; retry the same model once before
+    // spending the budget on a larger candidate.
+    const tries = 2;
+    for (let attempt = 0; attempt < tries && attempts < 4 && Date.now() < deadline; attempt += 1) {
+      attempts += 1;
+      const started = Date.now();
+      try {
+        const title = await callTitleModel({
+          proxy,
+          entry,
+          excerpt,
+          timeoutMs: Math.min(TITLE_HTTP_TIMEOUT_MS, Math.max(5_000, deadline - Date.now())),
+        });
+        recordTitleObservation(
+          entry,
+          candidate.installedName,
+          Date.now() - started,
+          candidate.warm,
+        );
+        return { title, model: entry.id, provider: entry.provider };
+      } catch (error) {
+        lastError = error;
+        if (!(error instanceof Error && /timed out/i.test(error.message))) break;
+      }
     }
   }
   throw lastError instanceof Error ? lastError : new Error('title generation failed');

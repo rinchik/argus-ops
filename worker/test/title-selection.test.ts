@@ -133,6 +133,15 @@ describe('title model selection', () => {
     expect(selectTitleModel([small, big], changed)?.model.id).toBe('small-2b');
   });
 
+  it('ignores a slow first observation (one-off cold load)', () => {
+    const inv = inventory([
+      { name: 'small-2b', sizeBytes: 1_674_000_000 },
+      { name: 'mid-8b', sizeBytes: 5_000_000_000 },
+    ]);
+    recordTitleObservation(small, 'small-2b', 45_000, false);
+    expect(selectTitleModel([small, mid], inv)?.model.id).toBe('small-2b');
+  });
+
   it('breaks ties deterministically by provider then id', () => {
     const a = model({ id: 'zeta', reasoning: false });
     const b = model({ id: 'alpha', reasoning: false });

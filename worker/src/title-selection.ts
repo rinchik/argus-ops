@@ -123,7 +123,16 @@ export function scoreTitleCandidate(
   warm: boolean,
 ): number {
   const observation = titleObservations.get(`${model.provider}/${model.id}`);
-  if (observation && (!observation.digest || !info?.digest || observation.digest === info.digest)) {
+  // Only a genuinely fast observed title is evidence of
+  // efficiency. A slow first call is usually a one-off cold
+  // load; treating it as permanent evidence would rank the
+  // smallest model below every larger one for the process
+  // lifetime.
+  if (
+    observation &&
+    observation.latencyMs < 20_000 &&
+    (!observation.digest || !info?.digest || observation.digest === info.digest)
+  ) {
     // Observed latency (seconds) scaled onto the byte-cost
     // axis so one fast observation can beat a cold load.
     return observation.latencyMs * 1_000_000;

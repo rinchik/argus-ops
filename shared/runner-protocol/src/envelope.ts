@@ -50,7 +50,10 @@ export const SubmitRequestSchema = z.object({
   // (09.1a4); the worker rejects missing ids instead of
   // silently starting a new session.
   sessionId: idSchema.optional(),
-  prompt: z.string().min(1).max(LIMITS.maxPromptChars),
+  // Empty is valid when the turn carries images: Pi accepts
+  // an image-only prompt. The worker rejects a turn with
+  // neither text nor images.
+  prompt: z.string().max(LIMITS.maxPromptChars),
   modelId: idSchema.optional(),
   /** Explicit provider for modelId (ids may contain `/`). */
   provider: z.string().min(1).max(256).optional(),

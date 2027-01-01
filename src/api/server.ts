@@ -410,7 +410,7 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
       'Content-Security-Policy',
       // style-src 'unsafe-inline' is required by the React UI's inline
       // style props; no inline scripts are served.
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
     );
     // DNS-rebinding guard: a browser resolving a hostile name to 127.0.0.1
     // would send that name as Host. Only loopback/allowlisted names pass.
