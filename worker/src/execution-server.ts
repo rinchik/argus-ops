@@ -359,16 +359,16 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
         return;
       }
       if (request.op === 'generate_title') {
-        if (!config.piSessionDir || !request.sessionId || !request.modelId) {
-          sendJson(res, 400, { error: 'generate_title requires sessionId and modelId' });
+        if (!config.piSessionDir || !request.sessionId) {
+          sendJson(res, 400, { error: 'generate_title requires sessionId' });
           return;
         }
         try {
-          const title = await generateSessionTitle({
+          const generated = await generateSessionTitle({
             agentDir: config.piAgentDir,
             sessionDir: config.piSessionDir,
             sessionId: request.sessionId,
-            model: request.modelId,
+            ...(request.modelId ? { model: request.modelId } : {}),
             allowedEndpoints: config.allowedEndpoints ?? [],
           });
           journal.markDone(request.id, sha256Hex(raw));
@@ -378,7 +378,9 @@ export function createExecutionServer(config: ExecutionServerConfig, pi: PiProce
             id: request.id,
             epoch: request.epoch,
             op: 'generate_title',
-            title,
+            title: generated.title,
+            model: generated.model,
+            provider: generated.provider,
           });
         } catch (error) {
           sendJson(res, 502, {

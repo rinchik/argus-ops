@@ -30,6 +30,7 @@ describe('title generation helpers (P.4c)', () => {
         JSON.stringify({
           type: 'message',
           id: 'm2',
+          parentId: 'm1',
           message: { role: 'assistant', content: [{ type: 'text', text: 'Looking into it' }] },
         }),
       ].join('\n'),

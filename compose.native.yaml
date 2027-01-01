@@ -237,7 +237,10 @@ services:
       # the model against the authoritative profile catalog.
       # Do not feed ARGUS_PI_ALLOWED_MODELS here: it is a
       # legacy fallback list and would block catalog models.
-      EGRESS_ALLOWED_PATHS: /v1/chat/completions
+      # /api/tags and /api/ps are read-only Ollama metadata
+      # used only to rank automatic title-model selection;
+      # no model management paths are allowlisted.
+      EGRESS_ALLOWED_PATHS: /v1/chat/completions,/api/tags,/api/ps
       # Full host:port CSV for CONNECT mediation: the local
       # model endpoint plus approved SSH target addresses.
       EGRESS_ALLOWED_CONNECT_HOSTS: ${ARGUS_EGRESS_CONNECT_HOSTS:-${ARGUS_OLLAMA_HOST:-host.docker.internal}:${ARGUS_OLLAMA_PORT:-11434}}

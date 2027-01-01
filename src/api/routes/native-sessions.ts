@@ -659,7 +659,15 @@ export function registerNativeSessionRoutes(
   });
 
   app.post('/v1/native-sessions/:ref/generate-title', async (req, reply) => {
-    const parsed = titleModelSchema.partial().safeParse(req.body ?? {});
+    const parsed = z
+      .object({
+        model: z.string().min(1).max(512).optional(),
+        /** Title the client saw when it clicked; a different
+         *  stored title at completion means a manual rename
+         *  landed during generation and must not be overwritten. */
+        baseTitle: z.string().max(200).nullable().optional(),
+      })
+      .safeParse(req.body ?? {});
     if (!parsed.success) {
       return reply
         .code(400)
@@ -674,27 +682,54 @@ export function registerNativeSessionRoutes(
         error: { code: 'sessions_unavailable', message: 'native engine is not configured' },
       });
     }
-    const model = parsed.data.model ?? options.store.getPreference('titleModel');
-    if (!model) {
-      // First use: the browser shows the profile model picker.
-      return reply
-        .code(428)
-        .send({ error: { code: 'title_model_required', message: 'choose a default title model' } });
-    }
-    let title: string;
+    // One click, one title call on the normal path. An explicit
+    // request model or a stored owner override is honoured; a
+    // stale override (no longer in the local catalog) falls
+    // back to automatic selection instead of a 428 picker.
+    const storedTitleModel = options.store.getPreference('titleModel');
+    const requested =
+      parsed.data.model || (storedTitleModel && storedTitleModel !== 'auto' ? storedTitleModel : undefined);
+    let generated: { title: string; model: string; provider?: string };
     try {
-      title = await options.engine.generateTitle(row.native_id, model);
-    } catch {
-      return reply
-        .code(502)
-        .send({ error: { code: 'title_generation_failed', message: 'title generation failed' } });
+      generated = await options.engine.generateTitle(
+        row.native_id,
+        requested ?? undefined,
+      );
+    } catch (error) {
+      if (
+        requested &&
+        error instanceof Error &&
+        /not in the local profile catalog|not a local profile model/.test(error.message)
+      ) {
+        if (!parsed.data.model) options.store.setPreference('titleModel', 'auto');
+        try {
+          generated = await options.engine.generateTitle(row.native_id);
+        } catch {
+          return reply.code(502).send({
+            error: { code: 'title_generation_failed', message: 'title generation failed' },
+          });
+        }
+      } else {
+        return reply.code(502).send({
+          error: { code: 'title_generation_failed', message: 'title generation failed' },
+        });
+      }
     }
-    const outcome = await renameNative(ref, title);
+    const current = options.store.getNativeSessionByRef(ref);
+    if (
+      parsed.data.baseTitle !== undefined &&
+      current?.title != null &&
+      parsed.data.baseTitle != null &&
+      current.title !== parsed.data.baseTitle
+    ) {
+      return { ok: true, ref, title: current.title, model: generated.model, skipped: true };
+    }
+    const outcome = await renameNative(ref, generated.title);
     if (outcome !== 'ok') {
       return reply
         .code(502)
         .send({ error: { code: 'native_rename_failed', message: 'native session rename failed' } });
     }
-    return { ok: true, ref, title, model };
+    return { ok: true, ref, title: generated.title, model: generated.model };
   });
 }

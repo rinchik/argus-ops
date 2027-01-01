@@ -548,14 +548,27 @@ export class NativeEngine implements PiEngine {
     return response['sessionId'];
   }
 
-  /** Generate a native session title with the selected local
-   *  model via the worker (P.4c); creates no conversation entry. */
-  async generateTitle(sessionId: string, modelId: string): Promise<string> {
-    const response = await this.dispatchAndAwait('generate_title', { sessionId, modelId }, 60_000);
+  /** Generate a native session title with a local model via
+   *  the worker (P.4c); creates no conversation entry. With no
+   *  modelId the worker selects the most efficient available
+   *  local model automatically. */
+  async generateTitle(
+    sessionId: string,
+    modelId?: string,
+  ): Promise<{ title: string; model: string; provider?: string }> {
+    const response = await this.dispatchAndAwait(
+      'generate_title',
+      { sessionId, ...(modelId ? { modelId } : {}) },
+      70_000,
+    );
     if (typeof response['title'] !== 'string' || !response['title']) {
       throw new TaskError('command_rejected', 'worker did not return a title');
     }
-    return response['title'];
+    return {
+      title: response['title'],
+      model: typeof response['model'] === 'string' ? response['model'] : (modelId ?? ''),
+      ...(typeof response['provider'] === 'string' ? { provider: response['provider'] } : {}),
+    };
   }
 
   /** Run a named Pi session command in the worker. */
@@ -876,8 +889,23 @@ export class NativeEngine implements PiEngine {
     return Promise.resolve({ commands: [] });
   }
 
-  getAvailableModels(): Promise<AvailableModelsResponseData> {
-    return Promise.resolve({ models: [] });
+  /** Model summaries from the worker's authoritative profile
+   *  catalog, so capability checks (e.g. image input) see real
+   *  declarations instead of an empty list. */
+  async getAvailableModels(): Promise<AvailableModelsResponseData> {
+    const catalog = await this.listModelCatalog();
+    return {
+      models: catalog.models.map((m) => ({
+        id: m.id,
+        provider: m.provider,
+        ...(m.name ? { name: m.name } : {}),
+        ...(m.api ? { api: m.api } : {}),
+        ...(m.reasoning !== undefined ? { reasoning: m.reasoning } : {}),
+        ...(m.contextWindow !== undefined ? { contextWindow: m.contextWindow } : {}),
+        ...(m.maxTokens !== undefined ? { maxTokens: m.maxTokens } : {}),
+        ...(m.input ? { input: m.input } : {}),
+      })),
+    };
   }
 
   isRunning(): boolean {
