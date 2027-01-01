@@ -60,12 +60,21 @@ node scripts/refresh-ssh-targets.mjs \
   --env-file docker/native.env
 ```
 
-Only aliases whose identity file is already provisioned in
-`keys/` (mode 0400) are imported; `ProxyJump`, agent and
-certificate hosts are reported and skipped. Existing
-`diagnostics` and `approvedCommands` declarations are preserved.
-Then recreate the worker so it reloads the file:
-`docker compose --env-file docker/native.env -f compose.yaml -f compose.native.yaml --profile bridge up -d --build pi-worker`.
+With no `--alias`, the config is authoritative: every `Host`
+block (including `Include` files, resolved the way OpenSSH
+resolves them) is refreshed, so additions appear and aliases
+removed from the config drop out. Use `--alias` for an
+explicit set and `--remove` to exclude one. Only aliases
+whose identity file is already provisioned in `keys/` (mode
+0400) are imported; `ProxyJump`, agent and certificate hosts
+are reported and skipped. Prior `diagnostics` and
+`approvedCommands` are preserved only when the resolved
+host, port, user and identity are unchanged — authorization
+never carries to a different destination. Targets and the
+env allowlist are validated before either file is replaced.
+Then recreate the worker and egress gateway:
+`docker compose --env-file docker/native.env -f compose.yaml -f compose.native.yaml --profile bridge up -d pi-worker pi-egress`.
+Synthetic self-test: `sh scripts/test-refresh-ssh-targets.sh`.
 
 - Only `argus` publishes a host port, loopback by default. A
   non-loopback bind requires `ARGUS_API_ALLOWED_HOSTS` and v2
