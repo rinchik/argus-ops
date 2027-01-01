@@ -10,6 +10,7 @@ const LIVE_SCRIPTS = [
   'scripts/memory-live-check.mjs',
   'scripts/recovery-browser-verify.mjs',
   'scripts/stop-repro.mjs',
+  'scripts/title-history-browser-verify.mjs',
 ];
 
 describe('live verification scripts', () => {
@@ -29,5 +30,14 @@ describe('live verification scripts', () => {
   it('recovery-live-verify waits for settlement without deciding', () => {
     const text = readFileSync('scripts/recovery-live-verify.mjs', 'utf8');
     expect(text).toContain('WITHOUT deciding any approval');
+  });
+  it('title/history checks cannot force, cancel or replay a send to recover', () => {
+    const script = readFileSync('scripts/title-history-browser-verify.mjs', 'utf8');
+    expect(script).not.toMatch(
+      /document\.body\.innerText|force:\s*true|\.reload\(|\/cancel|['"]Stop['"]/,
+    );
+    expect(script).toContain('data-message-role="assistant"');
+    expect(script).toContain('data-message-text');
+    expect(script).not.toMatch(/\.body\.slice\(|\.url\(\)\.slice\(|error\.message\.slice\(/);
   });
 });
