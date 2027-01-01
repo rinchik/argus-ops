@@ -42,3 +42,14 @@ export function consumeAbortIntent(
 ): boolean {
   return abortIntentMatches(intent, promptRunId, sessionId);
 }
+
+/** Clear a ref's intent when it belongs to the given run.
+ *  Kept as a helper: the hook's flow analysis narrows the ref
+ *  after the send branches, so direct reads in the catch can
+ *  degrade to never. */
+export function clearAbortIntentForRun(
+  ref: { current: AbortIntent | null },
+  promptRunId: number,
+): void {
+  if (ref.current?.promptRunId === promptRunId) ref.current = null;
+}

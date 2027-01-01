@@ -25,6 +25,7 @@ import { normalizeToolCalls } from '@/lib/normalize';
 import { isPromptRejectedError, sendAgentCommand } from '@/lib/agent-client';
 import {
   abortIntentMatches,
+  clearAbortIntentForRun,
   consumeAbortIntent,
   recordAbortIntent,
   type AbortIntent,
@@ -1943,8 +1944,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         if (definitivelyRejected) {
           // Rejection describes only this send; drop its Stop
           // intent so the next distinct send is never cancelled.
-          const intent = abortIntentRef.current;
-          if (intent?.promptRunId === promptRunId) abortIntentRef.current = null;
+          clearAbortIntentForRun(abortIntentRef, promptRunId);
         }
         // A transport/proxy failure after dispatch is ambiguous: the server may
         // have accepted the prompt before the response was lost. Keep SSE alive
