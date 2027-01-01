@@ -214,28 +214,53 @@ describe('native dispatch (05.2)', () => {
       canDispatch: () => true,
     });
     const ref = refForNativeId('native-1');
-    const attachment = { id: 'a'.repeat(64) + '.png', filename: 'a.png', mimeType: 'image/png', sizeBytes: 3 };
+    const attachment = {
+      id: 'a'.repeat(64) + '.png',
+      filename: 'a.png',
+      mimeType: 'image/png',
+      sizeBytes: 3,
+    };
     const first = await dispatch.submit({
-      nativeSessionRef: ref, prompt: 'hello', idempotencyKey: 'key-att', model: 'local-1', provider: 'ollama',
+      nativeSessionRef: ref,
+      prompt: 'hello',
+      idempotencyKey: 'key-att',
+      model: 'local-1',
+      provider: 'ollama',
     });
     await expect(
       dispatch.submit({
-        nativeSessionRef: ref, prompt: 'hello', idempotencyKey: 'key-att', model: 'local-1', provider: 'ollama',
+        nativeSessionRef: ref,
+        prompt: 'hello',
+        idempotencyKey: 'key-att',
+        model: 'local-1',
+        provider: 'ollama',
         attachments: [attachment],
       }),
     ).rejects.toMatchObject({ status: 409 });
     const replay = await dispatch.submit({
-      nativeSessionRef: ref, prompt: 'hello', idempotencyKey: 'key-att', model: 'local-1', provider: 'ollama',
+      nativeSessionRef: ref,
+      prompt: 'hello',
+      idempotencyKey: 'key-att',
+      model: 'local-1',
+      provider: 'ollama',
     });
     expect(replay).toMatchObject({ taskId: first.taskId, idempotent: true });
     // Reverse direction: attachment first, then bare.
     await dispatch.submit({
-      nativeSessionRef: ref, prompt: 'hello', idempotencyKey: 'key-att2', model: 'local-1', provider: 'ollama',
+      nativeSessionRef: ref,
+      prompt: 'hello',
+      idempotencyKey: 'key-att2',
+      model: 'local-1',
+      provider: 'ollama',
       attachments: [attachment],
     });
     await expect(
       dispatch.submit({
-        nativeSessionRef: ref, prompt: 'hello', idempotencyKey: 'key-att2', model: 'local-1', provider: 'ollama',
+        nativeSessionRef: ref,
+        prompt: 'hello',
+        idempotencyKey: 'key-att2',
+        model: 'local-1',
+        provider: 'ollama',
       }),
     ).rejects.toMatchObject({ status: 409 });
   });

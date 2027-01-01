@@ -202,7 +202,11 @@ async function runTools(browser, label) {
   await sendOnce(page, 'Run whoami in the shell and report the output.');
   check(`${label} whoami: settles`, await waitSettled(page));
   let delta = deltaSince(before, await assistantText(page));
-  check(`${label} whoami: worker output present`, /worker/.test(delta), `delta=${delta.length} chars`);
+  check(
+    `${label} whoami: worker output present`,
+    /worker/.test(delta),
+    `delta=${delta.length} chars`,
+  );
   // Dell uptime via the named alias only.
   before = await assistantText(page);
   await sendOnce(page, 'Run uptime on Dell and report the output.');
@@ -255,11 +259,7 @@ async function runRejectionRestore(browser, label) {
   while (Date.now() < deadline && (await ta.inputValue()) !== 'restore-me-draft') {
     await page.waitForTimeout(200);
   }
-  check(
-    `${label} rejection: task POST was observed`,
-    taskPosts >= 1,
-    `taskPosts=${taskPosts}`,
-  );
+  check(`${label} rejection: task POST was observed`, taskPosts >= 1, `taskPosts=${taskPosts}`);
   check(
     `${label} rejection: draft restored after HTTP 400`,
     (await ta.inputValue()) === 'restore-me-draft',

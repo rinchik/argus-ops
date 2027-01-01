@@ -127,7 +127,10 @@ async function chatTurn(page, token) {
     .getByRole('button', { name: 'Stop', exact: true })
     .first()
     .waitFor({ state: 'hidden', timeout: 240_000 });
-  check('chatTurn: token appears exactly once in assistant role', (await assistantCount(page, token)) === 1);
+  check(
+    'chatTurn: token appears exactly once in assistant role',
+    (await assistantCount(page, token)) === 1,
+  );
 }
 
 // Negative control for the thinking visibility fix: with no stored
@@ -160,34 +163,34 @@ const chromiumBrowser = await chromium.launch();
   if (!CRASHING) {
     console.log('SKIP chromium crashing/bare-URL blocks: ARGUS_CRASHING_SESSION not set');
   } else {
-  await loadCrashing(page);
-  check(
-    'chromium crashing: no page errors on first load',
-    errors.length === 0,
-    errors.slice(0, 2).join(' | '),
-  );
-  await page.reload({ waitUntil: 'load' });
-  await page.waitForSelector('#root', { timeout: 15_000 });
-  await page.waitForTimeout(4000);
-  check(
-    'chromium crashing: history survives reload',
-    (await page.locator('#root').innerText()).length > 1000,
-  );
-  check(
-    'chromium crashing: no page errors after reload',
-    errors.length === 0,
-    errors.slice(0, 2).join(' | '),
-  );
+    await loadCrashing(page);
+    check(
+      'chromium crashing: no page errors on first load',
+      errors.length === 0,
+      errors.slice(0, 2).join(' | '),
+    );
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('#root', { timeout: 15_000 });
+    await page.waitForTimeout(4000);
+    check(
+      'chromium crashing: history survives reload',
+      (await page.locator('#root').innerText()).length > 1000,
+    );
+    check(
+      'chromium crashing: no page errors after reload',
+      errors.length === 0,
+      errors.slice(0, 2).join(' | '),
+    );
 
-  // Bare URL restores the same session from tab memory.
-  await page.goto(BASE, { waitUntil: 'load' });
-  await page.waitForTimeout(4000);
-  check(
-    'chromium bare URL: restores remembered session',
-    (await page.locator('#root').innerText()).length > 1000 &&
-      new URL(page.url()).searchParams.get('session') === CRASHING,
-  );
-  check('chromium bare URL: no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
+    // Bare URL restores the same session from tab memory.
+    await page.goto(BASE, { waitUntil: 'load' });
+    await page.waitForTimeout(4000);
+    check(
+      'chromium bare URL: restores remembered session',
+      (await page.locator('#root').innerText()).length > 1000 &&
+        new URL(page.url()).searchParams.get('session') === CRASHING,
+    );
+    check('chromium bare URL: no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
   }
 
   // Fresh chat: exact reply, Stop visibility, second turn.
@@ -264,20 +267,20 @@ const firefoxBrowser = await firefox.launch();
   if (!CRASHING) {
     console.log('SKIP firefox crashing blocks: ARGUS_CRASHING_SESSION not set');
   } else {
-  await loadCrashing(page);
-  check('firefox crashing: no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
-  await page.reload({ waitUntil: 'load' });
-  await page.waitForSelector('#root', { timeout: 15_000 });
-  await page.waitForTimeout(4000);
-  check(
-    'firefox crashing: history survives reload',
-    (await page.locator('#root').innerText()).length > 1000,
-  );
-  check(
-    'firefox crashing: no page errors after reload',
-    errors.length === 0,
-    errors.slice(0, 2).join(' | '),
-  );
+    await loadCrashing(page);
+    check('firefox crashing: no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('#root', { timeout: 15_000 });
+    await page.waitForTimeout(4000);
+    check(
+      'firefox crashing: history survives reload',
+      (await page.locator('#root').innerText()).length > 1000,
+    );
+    check(
+      'firefox crashing: no page errors after reload',
+      errors.length === 0,
+      errors.slice(0, 2).join(' | '),
+    );
   }
   await newChatWithModel(page);
   await chatTurn(page, `R10FF-${Date.now()}-OK`);

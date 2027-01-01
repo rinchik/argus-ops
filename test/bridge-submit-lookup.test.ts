@@ -28,11 +28,35 @@ function seed() {
      VALUES (?, ?, ?, 'd', ?, 0, 'done', ?, '2999-01-01T00:00:00.000Z')`,
   );
   for (let i = 0; i < 200; i += 1) {
-    insert.run(`other-${i}`, `run-other-${i}`, 'state', '{}', `2026-01-01T00:00:${String(i % 60).padStart(2, '0')}.000Z`);
+    insert.run(
+      `other-${i}`,
+      `run-other-${i}`,
+      'state',
+      '{}',
+      `2026-01-01T00:00:${String(i % 60).padStart(2, '0')}.000Z`,
+    );
   }
-  insert.run('s1', 'run-old', 'submit', JSON.stringify({ taskId: 'task-1', sessionId: 'sess-1' }), '2026-01-02T00:00:00.000Z');
-  insert.run('s2', 'run-new', 'submit', JSON.stringify({ taskId: 'task-1', sessionId: 'sess-1' }), '2026-01-03T00:00:00.000Z');
-  insert.run('s3', 'run-other-task', 'submit', JSON.stringify({ taskId: 'task-2', sessionId: 'sess-2' }), '2026-01-04T00:00:00.000Z');
+  insert.run(
+    's1',
+    'run-old',
+    'submit',
+    JSON.stringify({ taskId: 'task-1', sessionId: 'sess-1' }),
+    '2026-01-02T00:00:00.000Z',
+  );
+  insert.run(
+    's2',
+    'run-new',
+    'submit',
+    JSON.stringify({ taskId: 'task-1', sessionId: 'sess-1' }),
+    '2026-01-03T00:00:00.000Z',
+  );
+  insert.run(
+    's3',
+    'run-other-task',
+    'submit',
+    JSON.stringify({ taskId: 'task-2', sessionId: 'sess-2' }),
+    '2026-01-04T00:00:00.000Z',
+  );
 }
 
 describe('bridge submit lookups', () => {

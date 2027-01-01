@@ -65,8 +65,7 @@ block (including `Include` files, resolved the way OpenSSH
 resolves them) is refreshed, so additions appear and aliases
 removed from the config drop out. Use `--alias` for an
 explicit set and `--remove` to exclude one. Only aliases
-whose identity file is already provisioned in `keys/` (mode
-0400) are imported; `ProxyJump`, agent and certificate hosts
+whose identity file is already provisioned in `keys/` (mode 0400) are imported; `ProxyJump`, agent and certificate hosts
 are reported and skipped. Prior `diagnostics` and
 `approvedCommands` are preserved only when the resolved
 host, port, user and identity are unchanged — authorization

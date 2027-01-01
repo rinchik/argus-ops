@@ -59,10 +59,7 @@ const ta = page.locator('.chat-input-textarea');
 await ta.click();
 await ta.fill('restore-me-draft');
 await ta.press('Enter');
-await page
-  .getByRole('button', { name: 'Stop', exact: true })
-  .first()
-  .waitFor({ timeout: 15_000 });
+await page.getByRole('button', { name: 'Stop', exact: true }).first().waitFor({ timeout: 15_000 });
 await page.getByRole('button', { name: 'Stop', exact: true }).first().click();
 const deadline = Date.now() + 15_000;
 while (Date.now() < deadline && (await ta.inputValue()) !== 'restore-me-draft') {
@@ -70,7 +67,11 @@ while (Date.now() < deadline && (await ta.inputValue()) !== 'restore-me-draft') 
 }
 check('rejected send: draft restored', (await ta.inputValue()) === 'restore-me-draft');
 check('rejected send: exactly one task POST', taskPosts === 1, `taskPosts=${taskPosts}`);
-check('rejected send: no cancel for unaccepted send', cancelPosts === 0, `cancelPosts=${cancelPosts}`);
+check(
+  'rejected send: no cancel for unaccepted send',
+  cancelPosts === 0,
+  `cancelPosts=${cancelPosts}`,
+);
 
 const marker = `STOPREPRO-${Date.now()}-OK`;
 await ta.click();
@@ -80,7 +81,10 @@ const settleDeadline = Date.now() + 240_000;
 let seen = false;
 while (Date.now() < settleDeadline && !seen) {
   seen = await page.evaluate(
-    (m) => [...document.querySelectorAll('[data-message-role="assistant"]')].some((el) => (el.textContent ?? '').includes(m)),
+    (m) =>
+      [...document.querySelectorAll('[data-message-role="assistant"]')].some((el) =>
+        (el.textContent ?? '').includes(m),
+      ),
     marker,
   );
   if (!seen) await page.waitForTimeout(250);

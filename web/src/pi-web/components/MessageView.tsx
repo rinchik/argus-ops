@@ -480,10 +480,7 @@ function UserMessageView({
             : '';
         if (!src) {
           return (
-            <span
-              key={i}
-              style={{ fontSize: 12, color: 'var(--text-dim)', alignSelf: 'center' }}
-            >
+            <span key={i} style={{ fontSize: 12, color: 'var(--text-dim)', alignSelf: 'center' }}>
               Image omitted in history projection (oversized)
             </span>
           );

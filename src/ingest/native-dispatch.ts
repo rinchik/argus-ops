@@ -104,10 +104,7 @@ export class NativeDispatch {
             .map((a) => a.id)
             .sort();
           if (priorAttachments.join(',') !== attachmentIds.join(',')) {
-            throw new DispatchError(
-              409,
-              'idempotency key already used with a different request',
-            );
+            throw new DispatchError(409, 'idempotency key already used with a different request');
           }
         }
         return { taskId: existing, idempotent: true, nativeSessionId: session.native_id };
