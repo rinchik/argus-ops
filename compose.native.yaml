@@ -153,6 +153,13 @@ services:
       HTTP_PROXY: http://pi-egress:3128
       HTTPS_PROXY: http://pi-egress:3128
       NO_PROXY: 127.0.0.1,localhost,pi-worker,pi-relay,argus
+      # Pi-hole skill config, worker only: the skill reads
+      # PIHOLE_* from the process environment (precedence over
+      # any .env file), so no .env file is mounted. Traffic
+      # goes through pi-egress as an allowlisted service host.
+      PIHOLE_BASE_URL: ${PIHOLE_BASE_URL:-}
+      PIHOLE_APP_PASSWORD: ${PIHOLE_APP_PASSWORD:-}
+      PIHOLE_INSECURE_TLS: ${PIHOLE_INSECURE_TLS:-}
     # Name resolution only: Pi resolves the approved host
     # endpoint name, but internal networks still block any
     # direct route to the host gateway; model traffic is

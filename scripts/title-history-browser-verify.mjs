@@ -44,6 +44,9 @@ async function newPage(browser, viewport, phone = false) {
   page.on('response', async (res) => {
     if (res.status() >= 400) {
       const body = await res.text().catch(() => '');
+      // Cancelling a task that completed in the meantime is a
+      // benign race (correct 409), not a defect.
+      if (res.status() === 409 && body.includes('not_cancellable')) return;
       errors.push(`HTTP ${res.status()} ${res.url().slice(0, 160)} :: ${body.slice(0, 160)}`);
     }
   });
