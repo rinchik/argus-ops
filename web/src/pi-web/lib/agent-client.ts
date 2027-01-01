@@ -49,6 +49,7 @@ export async function sendAgentCommand<T = unknown>(
               'Attached images exceed the 900KB turn limit; attach smaller images',
               400,
               'attachment_too_large',
+              false,
             );
           }
           attachmentIds = [];
@@ -56,16 +57,41 @@ export async function sendAgentCommand<T = unknown>(
             const data = typeof img.data === 'string' ? img.data : '';
             const mimeType = typeof img.mimeType === 'string' ? img.mimeType : 'image/png';
             if (!data) continue;
-            const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-            const response = await fetch('/v1/attachments', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/octet-stream',
-                'x-filename': `attachment-${index + 1}.${mimeType.split('/')[1] ?? 'bin'}`,
-                Accept: 'application/json',
-              },
-              body: bytes,
-            });
+            let bytes: Uint8Array;
+            try {
+              bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+            } catch {
+              // Invalid image bytes: no task exists yet, so this
+              // is a definite rejection with an actionable error.
+              throw new AgentCommandError(
+                `Attachment ${index + 1} is not valid image data; remove it and try again`,
+                400,
+                'invalid_attachment',
+                false,
+              );
+            }
+            let response: Response;
+            try {
+              response = await fetch('/v1/attachments', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/octet-stream',
+                  'x-filename': `attachment-${index + 1}.${mimeType.split('/')[1] ?? 'bin'}`,
+                  Accept: 'application/json',
+                },
+                body: bytes,
+              });
+            } catch {
+              // Upload precedes task creation: no task can exist
+              // yet, so a dropped upload connection is definite
+              // (not an ambiguous task submission).
+              throw new AgentCommandError(
+                'Attachment upload connection failed; the message was not sent',
+                502,
+                'upload_failed',
+                false,
+              );
+            }
             if (!response.ok) {
               // Upload precedes task creation: definitely not accepted.
               throw new AgentCommandError(
@@ -75,7 +101,17 @@ export async function sendAgentCommand<T = unknown>(
                 false,
               );
             }
-            const uploaded = (await response.json()) as { attachment?: { id?: string } };
+            let uploaded: { attachment?: { id?: string } };
+            try {
+              uploaded = (await response.json()) as { attachment?: { id?: string } };
+            } catch {
+              throw new AgentCommandError(
+                'Attachment upload returned an unreadable response; the message was not sent',
+                502,
+                'upload_failed',
+                false,
+              );
+            }
             if (!uploaded.attachment?.id)
               throw new AgentCommandError(
                 'Attachment upload returned no id',

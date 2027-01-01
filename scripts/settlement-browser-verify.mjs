@@ -54,6 +54,36 @@ page.on('pageerror', (err) => consoleErrors.push(String(err)));
 page.on('response', (res) => {
   if (res.status() >= 400) badResponses.push(`${res.status()} ${new URL(res.url()).pathname}`);
 });
+// Accepted-task correlation: every task POST the browser makes,
+// by idempotency key, and the task ids the server returned.
+const taskPosts = [];
+const acceptedTaskIds = [];
+page.on('request', (req) => {
+  if (req.method() === 'POST' && new URL(req.url()).pathname === '/v1/tasks') {
+    try {
+      taskPosts.push(JSON.parse(req.postData() ?? '{}').idempotencyKey ?? null);
+    } catch {
+      taskPosts.push(null);
+    }
+  }
+});
+page.on('response', async (res) => {
+  if (res.request().method() === 'POST' && new URL(res.url()).pathname === '/v1/tasks' && res.ok()) {
+    try {
+      const body = await res.json();
+      if (body.taskId) acceptedTaskIds.push(body.taskId);
+    } catch {
+      // Body already consumed elsewhere; count checks still apply.
+    }
+  }
+});
+// Hold busy polls: settlement must come from terminal events,
+// not from a fast poll. Observed idle is delayed by design;
+// Stop-hidden must still follow promptly after it.
+await page.route('**/active-task', async (route) => {
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  await route.continue();
+});
 
 await page.goto(BASE, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('#root', { timeout: 15_000 });
@@ -172,16 +202,40 @@ await sendTurn(`SETTLE-${stamp}-TWO`);
 const ref = new URL(page.url()).searchParams.get('session');
 const history = await page.evaluate(
   async (r) =>
-    (await fetch(`/v1/native-sessions/${encodeURIComponent(r)}/history?limit=20`)).json(),
+    (await fetch(`/v1/native-sessions/${encodeURIComponent(r)}/history?limit=50`)).json(),
   ref,
 );
-const assistantCount = (history.entries ?? []).filter(
-  (e) => e.type === 'message' && e.role === 'assistant',
-).length;
+const entryText = (entry) =>
+  (entry.content ?? [])
+    .filter((block) => block.type === 'text')
+    .map((block) => block.text ?? '')
+    .join(' ');
+const entriesFor = (token) =>
+  (history.entries ?? []).filter((e) => e.type === 'message' && entryText(e).includes(token));
 check(
-  'settlement: one saved assistant entry per send',
-  assistantCount === 2,
-  `got ${assistantCount}`,
+  'settlement: exactly one task POST per idempotency key',
+  taskPosts.length === 2 && new Set(taskPosts).size === 2 && taskPosts.every(Boolean),
+  `posts=${taskPosts.length} distinctKeys=${new Set(taskPosts).size}`,
+);
+check(
+  'settlement: exactly one accepted task id per turn',
+  acceptedTaskIds.length === 2 && new Set(acceptedTaskIds).size === 2,
+  `accepted=${acceptedTaskIds.length}`,
+);
+for (const suffix of ['ONE', 'TWO']) {
+  const token = `SETTLE-${stamp}-${suffix}`;
+  const roles = entriesFor(token).map((e) => e.role);
+  check(
+    `settlement: ${suffix.toLowerCase()} saved exactly once per role`,
+    roles.filter((r) => r === 'user').length === 1 &&
+      roles.filter((r) => r === 'assistant').length === 1,
+    `roles=${roles.join(',') || 'none'}`,
+  );
+}
+// Negative control: a marker that was never sent must not appear.
+check(
+  'settlement: unsent marker absent from history',
+  entriesFor(`SETTLE-${stamp}-NEVER`).length === 0,
 );
 
 await page.reload({ waitUntil: 'load' });
@@ -191,6 +245,22 @@ const body = await page.locator('#root').innerText();
 check(
   'settlement: both answers persist after reload',
   body.includes(`SETTLE-${stamp}-ONE`) && body.includes(`SETTLE-${stamp}-TWO`),
+);
+const reloadedHistory = await page.evaluate(
+  async (r) =>
+    (await fetch(`/v1/native-sessions/${encodeURIComponent(r)}/history?limit=50`)).json(),
+  ref,
+);
+const reloadedCounts = ['ONE', 'TWO'].map((suffix) => {
+  const token = `SETTLE-${stamp}-${suffix}`;
+  return (reloadedHistory.entries ?? []).filter(
+    (e) => e.type === 'message' && e.role === 'assistant' && entryText(e).includes(token),
+  ).length;
+});
+check(
+  'settlement: history unchanged by reload (one assistant answer per turn)',
+  reloadedCounts.every((count) => count === 1),
+  `counts=${reloadedCounts.join(',')}`,
 );
 check(
   'settlement: no page/console errors',

@@ -59,4 +59,70 @@ describe('sendAgentCommand prompt errors', () => {
       provider: 'ollama',
     });
   });
+
+  it('treats oversize, invalid, failed and dropped uploads as definite rejections', async () => {
+    const tinyPng = btoa('synthetic-png');
+    // Oversize: guard fires before any fetch.
+    const oversize = await sendAgentCommand('ns_1', {
+      type: 'prompt',
+      message: 'look',
+      images: [{ data: 'A'.repeat(900_001), mimeType: 'image/png' }],
+    }).catch((e: unknown) => e);
+    expect(isPromptRejectedError(oversize)).toBe(true);
+    expect(oversize).toMatchObject({ code: 'attachment_too_large', accepted: false });
+    // Invalid base64 bytes: definite, actionable.
+    const invalid = await sendAgentCommand('ns_1', {
+      type: 'prompt',
+      message: 'look',
+      images: [{ data: 'not!base64', mimeType: 'image/png' }],
+    }).catch((e: unknown) => e);
+    expect(isPromptRejectedError(invalid)).toBe(true);
+    expect(invalid).toMatchObject({ code: 'invalid_attachment', accepted: false });
+    // HTTP failure on the first upload: definite; task POST never runs.
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === '/v1/attachments') return { ok: false, status: 500, json: async () => ({}) };
+      throw new Error('task POST must not run');
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const failed = await sendAgentCommand('ns_1', {
+      type: 'prompt',
+      message: 'look',
+      images: [{ data: tinyPng, mimeType: 'image/png' }],
+    }).catch((e: unknown) => e);
+    expect(isPromptRejectedError(failed)).toBe(true);
+    expect(failed).toMatchObject({ code: 'upload_failed', accepted: false });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // Dropped upload connection: definite, not ambiguous.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('network failure');
+      }),
+    );
+    const dropped = await sendAgentCommand('ns_1', {
+      type: 'prompt',
+      message: 'look',
+      images: [{ data: tinyPng, mimeType: 'image/png' }],
+    }).catch((e: unknown) => e);
+    expect(isPromptRejectedError(dropped)).toBe(true);
+    expect(dropped).toMatchObject({ code: 'upload_failed', accepted: false });
+    // Malformed JSON from a 200 upload: definite.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => {
+          throw new SyntaxError('bad json');
+        },
+      })),
+    );
+    const malformed = await sendAgentCommand('ns_1', {
+      type: 'prompt',
+      message: 'look',
+      images: [{ data: tinyPng, mimeType: 'image/png' }],
+    }).catch((e: unknown) => e);
+    expect(isPromptRejectedError(malformed)).toBe(true);
+    expect(malformed).toMatchObject({ code: 'upload_failed', accepted: false });
+  });
 });

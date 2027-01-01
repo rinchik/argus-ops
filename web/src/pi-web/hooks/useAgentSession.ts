@@ -1327,7 +1327,10 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         const wasRunning = settleUiStage();
         if (promptWasPending) {
           notifyPromptStage(runId);
-        } else if (agentWasActive && wasRunning) {
+        } else if (agentWasActive && wasRunning && notifiedPromptRunIdRef.current !== runId) {
+          // prompt_done may already have notified for this run;
+          // one completion per logical stage, never two.
+          notifiedPromptRunIdRef.current = runId;
           onAgentEnd?.();
         }
         if (sid) scheduleEventStreamClose(sid);
@@ -1560,7 +1563,12 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
             void loadSession(sid);
             scheduleEventStreamClose(sid);
           }
-          if (wasRunning && !notified) onAgentEnd?.();
+          // prompt_done already notified for this run: do not
+          // complete the stage a second time.
+          if (wasRunning && !notified && notifiedPromptRunIdRef.current !== promptRunIdRef.current) {
+            notifiedPromptRunIdRef.current = promptRunIdRef.current;
+            onAgentEnd?.();
+          }
           break;
         }
         case 'prompt_done':
