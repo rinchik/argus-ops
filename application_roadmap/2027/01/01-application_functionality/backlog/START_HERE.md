@@ -2,10 +2,9 @@
 
 Read [the audit](../progress/phases/PHASE_A_IMPLEMENTATION.md) and [development plan](../plans/DEVELOPMENT_PLAN.md). Start with the first open item. Work through independent items if a live check is blocked. [Copy-ready prompt](ARGUS_PROMPT.md).
 
-## D0 · P0 · Local deployment and topology · A01
+## D0 · Resolved · Local deployment and topology · A01
 
-- [ ] Reproduce with `./scripts/verify.sh -- npm run test -- test/bridge-topology.test.ts test/verify-isolation.test.ts test/worker-mount-policy.test.ts`. Compare base and native Compose using synthetic values. Inspect the API's new publish network and existing native frontend network together. Preserve concurrent owner changes. Keep one deliberate publication path and strict separation of the internal networks. Check each service's actual membership, mounts and ports, including negative cases. Correct the test helper that consumes sibling services. Do not merely relax line 38.
-- [ ] Keep default 8090 and the intended local 127.0.0.1:18090 deployment, Host validation, internal mTLS and private worker/relay/gateway. Do not overwrite an independently changed owner binding or configure remote access. If it conflicts with local acceptance, record the conflict and continue isolated work. Verify local health, served bundle, browser ownership and persistence after an authorized native-overlay recreation.
+- [x] Native loopback and bridge isolation restored in d74a66a. The [phase note](../progress/phases/PHASE_A_IMPLEMENTATION.md#d0--deployment-recovery) records the passing checks and the separate owner-managed LAN access. Preserve the native overlay and loopback binding.
 
 ## D1 · P0 · Prevent unintended actions · A02–A03
 

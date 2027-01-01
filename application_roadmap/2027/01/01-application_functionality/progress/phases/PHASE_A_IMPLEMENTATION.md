@@ -46,4 +46,13 @@ Paths below are relative to the repository. Browser components, hooks and lib pa
 
 ## Handoff
 
-Audit and roadmap only. No schema or application changes. New files live in this track, with entry links in the repository and recovery docs. Use the local Git history for the documentation commit. Continue with [D0 and D1](../../backlog/START_HERE.md). Keep deployment findings separate from browser failures.
+Audit and roadmap only. No schema or application changes. New files live in this track, with entry links in the repository and recovery docs. Use the local Git history for the documentation commit. Continue with [D1](../../backlog/START_HERE.md). Keep deployment findings separate from browser failures.
+
+## D0 · Deployment recovery
+
+Resolved after the audit. The API had been recreated with the base Compose file alone. The native worker, relay and egress were still present. A synthetic responder reproduced empty replies on the Mac LAN bind from both the Mac and Dell, while the loopback control succeeded. The underlying Docker LAN issue remains. No Docker settings changed.
+
+- Argus commit `d74a66a` updates compose.native.yaml, docs/deployment.md, scripts/check-native-config.sh and test/bridge-topology.test.ts. Native Compose overrides the legacy port and networks, and explicitly selects API settings. Pi-hole credentials remain on the worker. Recreated only the API with its existing native image and volumes. No migration or profile transfer.
+- Synthetic config check passed, focused topology, mount and isolation cases passed 17/17, and the full `./scripts/verify.sh` passed after correcting a lint error. Live loopback health and overview returned 200. Unknown Host returned 421. Browser retained ownership. Bundle `index-CCVRypTw.js`.
+- The owner authorized a separate home-LAN route. Pi-hole now points to Caddy. The homelab-infra change `84b09c3` restricts direct peers to the approved home subnet and uses a private Unix socket over one operator SSH connection. The active API allowlist includes the Caddy hostname. Verified trusted HTTPS for the UI, health, overview, profile and native models, three stream snapshots and 403 for a non-LAN peer. No live inference or SSH key changes.
+- The connection is session-based. After disconnect or reboot use the homelab-infra Caddy README. Local service does not depend on SSH. No automatic restart service was installed. Keep this separate from worker SSH tools. Next task is D1.
