@@ -38,7 +38,10 @@ const browser = await lane.engine.launch();
 const context = await browser.newContext({
   viewport: lane.viewport,
   ...(lane.isMobile
-    ? { ...(lane.engine === chromium ? { isMobile: true } : {}), hasTouch: true }
+    ? {
+        ...(lane.engine === chromium ? { isMobile: true } : {}),
+        hasTouch: true,
+      }
     : {}),
 });
 const page = await context.newPage();
@@ -55,7 +58,9 @@ page.on('response', (res) => {
 await page.goto(BASE, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('#root', { timeout: 15_000 });
 
-const catalog = await page.evaluate(async () => (await fetch('/v1/native-resources/models')).json());
+const catalog = await page.evaluate(async () =>
+  (await fetch('/v1/native-resources/models')).json(),
+);
 const model = catalog.models.find((m) => m.id === catalog.defaultModel) ?? catalog.models[0];
 check('settlement: default model available', Boolean(model), model?.id ?? 'none');
 if (!model) process.exit(1);
@@ -66,10 +71,17 @@ if (lane.isMobile) {
 }
 await page.getByRole('button', { name: 'New chat' }).first().click();
 await page.waitForSelector('.chat-input-textarea', { timeout: 15_000 });
-const modelButton = page.locator('button').filter({ hasText: model.name ?? model.id }).first();
+const modelButton = page
+  .locator('button')
+  .filter({ hasText: model.name ?? model.id })
+  .first();
 await modelButton.click();
 await page.waitForTimeout(800);
-await page.locator('button').filter({ hasText: model.name ?? model.id }).nth(1).click();
+await page
+  .locator('button')
+  .filter({ hasText: model.name ?? model.id })
+  .nth(1)
+  .click();
 await page.waitForTimeout(800);
 
 async function activeBusy(ref) {
@@ -103,10 +115,7 @@ async function sendTurn(token) {
   // poll page.url() from Node (waitForFunction is blocked by CSP
   // in Firefox and waitForURL expects a navigation).
   const promoteDeadline = Date.now() + 30_000;
-  while (
-    !new URL(page.url()).searchParams.has('session') &&
-    Date.now() < promoteDeadline
-  ) {
+  while (!new URL(page.url()).searchParams.has('session') && Date.now() < promoteDeadline) {
     await page.waitForTimeout(250);
   }
   const ref = new URL(page.url()).searchParams.get('session');
@@ -128,11 +137,18 @@ async function sendTurn(token) {
     }
     await page.waitForTimeout(250);
   }
-  check(`settlement: ${token.split('-').at(-1).toLowerCase()} server busy cycle observed`, busyIdleAt !== null);
+  check(
+    `settlement: ${token.split('-').at(-1).toLowerCase()} server busy cycle observed`,
+    busyIdleAt !== null,
+  );
   if (!textSeen) {
     // The assistant entry can land via the post-run history load a
     // moment after busy flips; wait for it instead of failing.
-    await page.getByText(token, { exact: false }).nth(1).waitFor({ timeout: 15_000 }).catch(() => {});
+    await page
+      .getByText(token, { exact: false })
+      .nth(1)
+      .waitFor({ timeout: 15_000 })
+      .catch(() => {});
     textSeen = (await page.getByText(token, { exact: false }).count()) >= 2;
   }
   check(`settlement: ${token.split('-').at(-1).toLowerCase()} answer rendered`, textSeen);
@@ -155,13 +171,18 @@ await sendTurn(`SETTLE-${stamp}-TWO`);
 
 const ref = new URL(page.url()).searchParams.get('session');
 const history = await page.evaluate(
-  async (r) => (await fetch(`/v1/native-sessions/${encodeURIComponent(r)}/history?limit=20`)).json(),
+  async (r) =>
+    (await fetch(`/v1/native-sessions/${encodeURIComponent(r)}/history?limit=20`)).json(),
   ref,
 );
 const assistantCount = (history.entries ?? []).filter(
   (e) => e.type === 'message' && e.role === 'assistant',
 ).length;
-check('settlement: one saved assistant entry per send', assistantCount === 2, `got ${assistantCount}`);
+check(
+  'settlement: one saved assistant entry per send',
+  assistantCount === 2,
+  `got ${assistantCount}`,
+);
 
 await page.reload({ waitUntil: 'load' });
 await page.waitForSelector('.chat-input-textarea', { timeout: 30_000 });
