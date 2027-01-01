@@ -9,11 +9,22 @@
 import { chromium, firefox } from 'playwright-core';
 
 const BASE = process.env.ARGUS_BROWSER_BASE ?? 'http://127.0.0.1:18090';
-const CRASHING = process.env.ARGUS_CRASHING_SESSION ?? 'ns_NNGREKPe3RGTlIyoQhTTuETq';
+// No default session id: the crashing-session block runs only
+// when the operator supplies a synthetic/specific ref via env.
+const CRASHING = process.env.ARGUS_CRASHING_SESSION || null;
 let failures = 0;
 function check(name, ok, detail = '') {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
   if (!ok) failures += 1;
+}
+
+function stripUrl(url) {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return 'redacted-url';
+  }
 }
 
 async function newPage(browser, viewport = { width: 1440, height: 900 }) {
@@ -21,16 +32,15 @@ async function newPage(browser, viewport = { width: 1440, height: 900 }) {
   const page = await context.newPage();
   const errors = [];
   page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(msg.text());
+    if (msg.type() === 'error') errors.push(msg.text().slice(0, 200));
   });
-  page.on('pageerror', (err) => errors.push(String(err)));
+  page.on('pageerror', (err) => errors.push(String(err).slice(0, 200)));
   page.on('response', (res) => {
-    if (res.status() >= 500) errors.push(`HTTP ${res.status()} ${res.url()}`);
+    if (res.status() >= 500) errors.push(`HTTP ${res.status()} ${stripUrl(res.url())}`);
   });
   page.on('requestfailed', (req) => {
-    // Reload/navigation aborts in-flight streams; those are not failures.
     if (req.url().includes('/v1/') && !/ABORT/i.test(req.failure()?.errorText ?? ''))
-      errors.push(`requestfailed ${req.url()}`);
+      errors.push(`requestfailed ${stripUrl(req.url())}`);
   });
   return { context, page, errors };
 }
@@ -79,6 +89,11 @@ async function sendPrompt(page, text) {
   const ta = page.locator('.chat-input-textarea');
   await ta.click();
   await ta.fill(text);
+  // Phone-width Enter inserts a newline; Send is the submit path.
+  if ((page.viewportSize()?.width ?? 1440) <= 600) {
+    await page.getByRole('button', { name: 'Send', exact: true }).first().click();
+    return;
+  }
   await ta.click();
   await page.keyboard.press('Enter');
   // Firefox can drop the first Enter before focus settles; retry once.
@@ -88,6 +103,16 @@ async function sendPrompt(page, text) {
   if ((await ta.inputValue()) !== '') {
     await page.getByRole('button', { name: 'Send', exact: true }).first().click();
   }
+}
+
+async function assistantCount(page, needle) {
+  return page.evaluate(
+    (n) =>
+      [...document.querySelectorAll('[data-message-role="assistant"]')].filter((el) =>
+        (el.textContent ?? '').includes(n),
+      ).length,
+    needle,
+  );
 }
 
 async function chatTurn(page, token) {
@@ -102,6 +127,7 @@ async function chatTurn(page, token) {
     .getByRole('button', { name: 'Stop', exact: true })
     .first()
     .waitFor({ state: 'hidden', timeout: 240_000 });
+  check('chatTurn: token appears exactly once in assistant role', (await assistantCount(page, token)) === 1);
 }
 
 // Negative control for the thinking visibility fix: with no stored
@@ -131,6 +157,9 @@ async function checkThinkingVisible(page, label) {
 const chromiumBrowser = await chromium.launch();
 {
   const { context, page, errors } = await newPage(chromiumBrowser);
+  if (!CRASHING) {
+    console.log('SKIP chromium crashing/bare-URL blocks: ARGUS_CRASHING_SESSION not set');
+  } else {
   await loadCrashing(page);
   check(
     'chromium crashing: no page errors on first load',
@@ -157,9 +186,9 @@ const chromiumBrowser = await chromium.launch();
     'chromium bare URL: restores remembered session',
     (await page.locator('#root').innerText()).length > 1000 &&
       new URL(page.url()).searchParams.get('session') === CRASHING,
-    page.url(),
   );
   check('chromium bare URL: no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
+  }
 
   // Fresh chat: exact reply, Stop visibility, second turn.
   await newChatWithModel(page);
@@ -232,6 +261,9 @@ await chromiumBrowser.close();
 const firefoxBrowser = await firefox.launch();
 {
   const { context, page, errors } = await newPage(firefoxBrowser);
+  if (!CRASHING) {
+    console.log('SKIP firefox crashing blocks: ARGUS_CRASHING_SESSION not set');
+  } else {
   await loadCrashing(page);
   check('firefox crashing: no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
   await page.reload({ waitUntil: 'load' });
@@ -246,6 +278,7 @@ const firefoxBrowser = await firefox.launch();
     errors.length === 0,
     errors.slice(0, 2).join(' | '),
   );
+  }
   await newChatWithModel(page);
   await chatTurn(page, `R10FF-${Date.now()}-OK`);
   check('firefox chat: exact reply renders', true);
