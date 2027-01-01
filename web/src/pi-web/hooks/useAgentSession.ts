@@ -36,6 +36,7 @@ import {
   setSessionViewSnapshot,
 } from '@/lib/session-view-cache';
 import { clearDraft, rekeyDraft, restoreDraftSubmission } from '@/lib/draft-store';
+import { PromptStageNotifier } from '@/lib/prompt-stage-notifier';
 import { getPreferredToolPreset, setPreferredToolPreset } from '@/lib/tool-preset-preference';
 import {
   CONFIGURED_TOOL_PRESET,
@@ -451,7 +452,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const agentRunningRef = useRef(false);
   const sdkAgentActiveRef = useRef(false);
   const rpcPromptPendingRef = useRef(false);
-  const notifiedPromptRunIdRef = useRef(-1);
+  const promptStageNotifierRef = useRef(new PromptStageNotifier());
   const bashRunningRef = useRef(false);
   const bashRecoveryIdRef = useRef(0);
   const handleAgentEventRef = useRef<((event: AgentEvent) => void) | null>(null);
@@ -1217,8 +1218,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
 
   const notifyPromptStage = useCallback(
     (runId: number) => {
-      if (notifiedPromptRunIdRef.current === runId) return false;
-      notifiedPromptRunIdRef.current = runId;
+      if (!promptStageNotifierRef.current.claim(runId)) return false;
       onAgentEnd?.();
       return true;
     },
@@ -1327,10 +1327,11 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         const wasRunning = settleUiStage();
         if (promptWasPending) {
           notifyPromptStage(runId);
-        } else if (agentWasActive && wasRunning && notifiedPromptRunIdRef.current !== runId) {
-          // prompt_done may already have notified for this run;
-          // one completion per logical stage, never two.
-          notifiedPromptRunIdRef.current = runId;
+        } else if (
+          agentWasActive &&
+          wasRunning &&
+          promptStageNotifierRef.current.claim(runId)
+        ) {
           onAgentEnd?.();
         }
         if (sid) scheduleEventStreamClose(sid);
@@ -1565,8 +1566,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           }
           // prompt_done already notified for this run: do not
           // complete the stage a second time.
-          if (wasRunning && !notified && notifiedPromptRunIdRef.current !== promptRunIdRef.current) {
-            notifiedPromptRunIdRef.current = promptRunIdRef.current;
+          if (wasRunning && !notified && promptStageNotifierRef.current.claim(promptRunIdRef.current)) {
             onAgentEnd?.();
           }
           break;
