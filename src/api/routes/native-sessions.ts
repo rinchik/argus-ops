@@ -53,10 +53,22 @@ export function registerNativeSessionRoutes(
     if (!options.engine) return false;
     try {
       discovered = await options.engine.discoverSessions();
+      discoveredAt = Date.now();
       return true;
     } catch {
       return false;
     }
+  };
+
+  // History pages (including busy-poll page loads) must not
+  // re-run full worker discovery per page: reuse the last
+  // successful discovery for a few seconds. List/reconcile
+  // paths keep calling refreshDiscovered directly.
+  const DISCOVERY_CACHE_MS = 5_000;
+  let discoveredAt = 0;
+  const refreshDiscoveredCached = async (): Promise<boolean> => {
+    if (discovered && Date.now() - discoveredAt < DISCOVERY_CACHE_MS) return true;
+    return refreshDiscovered();
   };
 
   const reconcile = async (): Promise<void> => {
@@ -240,7 +252,7 @@ export function registerNativeSessionRoutes(
         .code(404)
         .send({ error: { code: 'session_archived', message: 'session has been archived' } });
     }
-    if (options.engine) await refreshDiscovered();
+    if (options.engine) await refreshDiscoveredCached();
     const match =
       (discovered ?? []).find((summary) => summary.id === row.native_id) ??
       files?.list().find((summary) => summary.id === row.native_id);
