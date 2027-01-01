@@ -53,7 +53,9 @@ describe('migrations', () => {
     const { db, fts5 } = openDatabase(join(dir, 'test.db'));
     expect(fts5).toBe(true);
     const first = runMigrations(db, fts5);
-    expect(first.applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+    expect(first.applied).toEqual([
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+    ]);
     expect(first.latestVersion).toBe(19);
     const second = runMigrations(db, fts5);
     expect(second.applied).toEqual([]);
@@ -103,7 +105,9 @@ describe('migrations', () => {
     ).run();
 
     const result = runMigrations(db, fts5);
-    expect(result.applied).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+    expect(result.applied).toEqual([
+      2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+    ]);
     const rows = db.prepare('SELECT * FROM messages ORDER BY id').all() as {
       role: string;
       direction: string;
