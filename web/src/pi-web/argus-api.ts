@@ -80,20 +80,32 @@ interface NativeSessionRow {
   updatedAt: string;
 }
 
-export async function listNativeSessions(limit = 200): Promise<SessionInfo[]> {
-  const data = await argusFetch<{ items: NativeSessionRow[] }>(
-    `/v1/native-sessions?limit=${limit}&offset=0`,
-  );
-  return data.items.map((row) => ({
-    path: row.ref,
-    id: row.ref,
-    cwd: row.cwd ?? row.projectScope ?? '',
-    ...(row.title ? { name: row.title } : {}),
-    created: row.createdAt,
-    modified: row.updatedAt,
-    messageCount: row.messageCount ?? 0,
-    firstMessage: row.title ?? '',
-  }));
+/** Every native session, walked in server-capped 200-row
+ *  pages. A single request only ever returns the 200 most
+ *  recent sessions, so older deep links and searches must
+ *  page through the offsets instead of trusting one fetch. */
+export async function listNativeSessions(): Promise<SessionInfo[]> {
+  const all: SessionInfo[] = [];
+  const pageSize = 200;
+  for (let offset = 0; offset < pageSize * 50; offset += pageSize) {
+    const data = await argusFetch<{ items: NativeSessionRow[] }>(
+      `/v1/native-sessions?limit=${pageSize}&offset=${offset}`,
+    );
+    for (const row of data.items) {
+      all.push({
+        path: row.ref,
+        id: row.ref,
+        cwd: row.cwd ?? row.projectScope ?? '',
+        ...(row.title ? { name: row.title } : {}),
+        created: row.createdAt,
+        modified: row.updatedAt,
+        messageCount: row.messageCount ?? 0,
+        firstMessage: row.title ?? '',
+      });
+    }
+    if (data.items.length < pageSize) break;
+  }
+  return all;
 }
 
 /** Resolve one opaque ref directly, regardless of list pagination. */
@@ -168,9 +180,10 @@ export async function fetchSessionHistory(
  *  newest page (200-entry server cap per request). The result
  *  preserves file order and the first page's leaf/cwd, so
  *  long sessions export completely instead of stopping at
- *  the first 200 entries. Repeated or missing cursors stop
- *  the walk instead of looping or presenting a partial
- *  result as complete. */
+ *  the first 200 entries. A missing, empty or repeated cursor
+ *  or the page cap stops the walk and the result keeps
+ *  `hasMore: true` — a partial walk is never presented as
+ *  complete, so search/export can refuse to overclaim. */
 export async function fetchFullSessionHistory(
   ref: string,
   options: { leafId?: string } = {},
@@ -184,24 +197,64 @@ export async function fetchFullSessionHistory(
   while (hasMore && before && !seenCursors.has(before) && pages <= 100) {
     seenCursors.add(before);
     const page = await fetchSessionHistory(ref, { limit: 200, before, ...options });
-    if (page.entries.length === 0) break;
+    if (page.entries.length === 0) {
+      // Empty page with hasMore set: the cursor cannot advance.
+      return { ...first, entries, hasMore: true };
+    }
     entries.unshift(...page.entries);
     hasMore = page.hasMore;
-    before = page.entries[0]?.id;
+    const next = page.entries[0]?.id;
+    if (!hasMore) break;
+    if (!next || seenCursors.has(next)) {
+      // Repeated or missing cursor while more pages claim to
+      // exist: the walk would loop. Partial by construction.
+      return { ...first, entries, hasMore: true };
+    }
+    before = next;
     pages += 1;
+  }
+  if (hasMore) {
+    // Page cap or first page without a cursor while hasMore
+    // is set: partial by construction.
+    return { ...first, entries, hasMore: true };
   }
   return { ...first, entries, hasMore: false };
 }
 
-/** Strip private thinking blocks for export. Native originals
- *  stay in the session file; the downloaded JSON is a shared
- *  artifact and never carries reasoning. */
+/** Credential-looking patterns scrubbed from export text.
+ *  Native originals stay in the session file; the downloaded
+ *  JSON is a shared artifact and must not carry secrets that
+ *  happened to pass through tool output or prompts. */
+const EXPORT_SECRET_PATTERNS: Array<[RegExp, string]> = [
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[redacted private key]'],
+  [/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/g, '$1[redacted]'],
+  [/\b(AKIA[0-9A-Z]{16})\b/g, '[redacted aws key]'],
+  [/\b((?:password|passwd|secret|api[_-]?key|token|credential)["'\s:=]+)[^\s"'`,;]+/gi, '$1[redacted]'],
+  [/\b(sk-[A-Za-z0-9_-]{12,})\b/g, '[redacted key]'],
+];
+
+export function redactExportText(text: string): string {
+  return EXPORT_SECRET_PATTERNS.reduce((acc, [pattern, replacement]) => acc.replace(pattern, replacement), text);
+}
+
+/** Strip private thinking blocks and credential-looking
+ *  values for export. Native originals stay in the session
+ *  file; the downloaded JSON is a shared artifact. */
 export function sanitizeHistoryForExport(history: HistoryDto): HistoryDto {
   return {
     ...history,
     entries: history.entries.map((entry) =>
       entry.content
-        ? { ...entry, content: entry.content.filter((block) => block['type'] !== 'thinking') }
+        ? {
+            ...entry,
+            content: entry.content
+              .filter((block) => block['type'] !== 'thinking')
+              .map((block) =>
+                block['type'] === 'text' && typeof block['text'] === 'string'
+                  ? { ...block, text: redactExportText(block['text']) }
+                  : block,
+              ),
+          }
         : entry,
     ),
   };
@@ -960,7 +1013,7 @@ export async function searchNativeSessions(q: string): Promise<{
         snippet: string;
       }>;
     }>(`/v1/native-sessions/search?q=${encodeURIComponent(q)}`),
-    listNativeSessions(1000),
+    listNativeSessions(),
   ]);
   const byRef = new Map(sessions.map((session) => [session.id, session]));
   const results: Awaited<ReturnType<typeof searchNativeSessions>>['results'] = [];

@@ -20,6 +20,23 @@ afterEach(async () => {
   if (dir) rmSync(dir, { recursive: true, force: true });
 });
 
+describe('native session catalog paging', () => {
+  it('listAllNativeSessions walks past the 200-row page cap', () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-catalog-'));
+    const { db, fts5 } = openDatabase(join(dir, 'test.db'));
+    runMigrations(db, fts5);
+    store = new Store(db, fts5);
+    for (let i = 0; i < 250; i += 1) {
+      store.upsertNativeSession({
+        nativeId: `native-${i}`,
+        ref: refForNativeId(`native-${i}`),
+      });
+    }
+    expect(store.listNativeSessions({ limit: 200 }).length).toBe(200);
+    expect(store.listAllNativeSessions().length).toBe(250);
+  });
+});
+
 describe('native history projection (07.4)', () => {
   it('serves history with unknown usage and links tasks to the native turn', async () => {
     dir = mkdtempSync(join(tmpdir(), 'argus-history-'));

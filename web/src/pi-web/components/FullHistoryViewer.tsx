@@ -73,6 +73,9 @@ export function FullHistoryViewer({
   const [searchState, setSearchState] = useState<{
     query: string;
     matches: { entryId: string; role: string; snippet: string }[];
+    /** True when the history walk stopped before the oldest
+     *  entry, so matches may be missing. */
+    partial?: boolean;
   } | null>(null);
   const [downloading, setDownloading] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -183,8 +186,8 @@ export function FullHistoryViewer({
       });
       setHistory(full);
       setEntries([...full.entries]);
-      setHasMore(false);
-      setSearchState({ query, matches });
+      setHasMore(full.hasMore);
+      setSearchState({ query, matches, ...(full.hasMore ? { partial: true } : {}) });
     } catch (err) {
       if (requestSeqRef.current !== seq) return;
       setError(err instanceof Error ? err.message : 'History search failed');
@@ -206,6 +209,11 @@ export function FullHistoryViewer({
       const full = await fetchFullSessionHistory(sessionRef, {
         ...(leafId ? { leafId } : {}),
       });
+      if (full.hasMore) {
+        // Never download a partial history as if it were complete.
+        setError('History is incomplete — download cancelled instead of saving a partial file.');
+        return;
+      }
       const sanitized = sanitizeHistoryForExport(full);
       const blob = new Blob([JSON.stringify(sanitized, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -356,6 +364,12 @@ export function FullHistoryViewer({
           {searchState.matches.length === 0
             ? `No matches for “${searchState.query}” in this branch.`
             : `${searchState.matches.length} match${searchState.matches.length === 1 ? '' : 'es'} for “${searchState.query}”`}
+          {searchState.partial
+            ? ' · Search incomplete — older history could not be loaded, so results may be missing.'
+            : ''}
+          {searchState.matches.length > 50
+            ? ` · Showing first 50 of ${searchState.matches.length} matches.`
+            : ''}
           <ul
             style={{
               margin: '8px 0 0',

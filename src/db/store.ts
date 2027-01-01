@@ -2078,6 +2078,20 @@ export class Store {
       .all(limit, offset) as NativeSessionRow[];
   }
 
+  /** Every catalog row, walked in 200-row pages. Used where
+   *  a bounded catalog would silently drop older sessions
+   *  (content-search ref mapping); callers that only need the
+   *  recent slice should use listNativeSessions directly. */
+  listAllNativeSessions(options: { includeArchived?: boolean } = {}): NativeSessionRow[] {
+    const rows: NativeSessionRow[] = [];
+    for (let offset = 0; offset < 100_000; offset += 200) {
+      const page = this.listNativeSessions({ ...options, limit: 200, offset });
+      rows.push(...page);
+      if (page.length < 200) break;
+    }
+    return rows;
+  }
+
   /** Record a worker-confirmed archive. Idempotent: returns
    *  true only when this call set the marker. The row, and
    *  every task/metric/audit record referencing it, is kept. */

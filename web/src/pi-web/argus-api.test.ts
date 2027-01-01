@@ -1,9 +1,96 @@
-import { describe, expect, it } from 'vitest';
-import { historyToSessionData, type HistoryDto } from './argus-api';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  fetchFullSessionHistory,
+  historyToSessionData,
+  redactExportText,
+  sanitizeHistoryForExport,
+  type HistoryDto,
+} from './argus-api';
 
 function history(entries: HistoryDto['entries']): HistoryDto {
   return { sessionId: 'ref-1', cwd: '/projects/synth', leafId: 'a2', entries, hasMore: false };
 }
+
+describe('fetchFullSessionHistory completeness', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const entry = (id: string) => ({
+    id,
+    parentId: null,
+    type: 'message',
+    role: 'user',
+    content: [{ type: 'text', text: id }],
+  });
+  const pageJson = (entries: unknown[], hasMore: boolean) => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      sessionId: 'ref-1',
+      cwd: '/synth',
+      leafId: 'e1',
+      entries,
+      hasMore,
+    }),
+  });
+  const stubFetch = (handler: (url: string) => Promise<unknown>) =>
+    vi.stubGlobal('fetch', vi.fn((url: string) => handler(url)));
+
+  it('walks all pages in file order and reports complete', async () => {
+    stubFetch(async (url) =>
+      url.includes('before=e1')
+        ? pageJson([entry('e3'), entry('e2')], false)
+        : pageJson([entry('e1')], true),
+    );
+    const full = await fetchFullSessionHistory('ref-1');
+    expect(full.hasMore).toBe(false);
+    expect(full.entries.map((e) => e.id)).toEqual(['e3', 'e2', 'e1']);
+  });
+
+  it('keeps hasMore when a page is empty with hasMore set', async () => {
+    stubFetch(async (url) =>
+      url.includes('before=e1') ? pageJson([], true) : pageJson([entry('e1')], true),
+    );
+    const full = await fetchFullSessionHistory('ref-1');
+    expect(full.hasMore).toBe(true);
+    expect(full.entries.map((e) => e.id)).toEqual(['e1']);
+  });
+
+  it('keeps hasMore on a repeated cursor instead of looping', async () => {
+    stubFetch(async () => pageJson([entry('e1')], true));
+    const full = await fetchFullSessionHistory('ref-1');
+    expect(full.hasMore).toBe(true);
+  });
+});
+
+describe('export sanitization', () => {
+  it('strips thinking and redacts credential-looking values', () => {
+    const sanitized = sanitizeHistoryForExport(
+      history([
+        {
+          id: 'a1',
+          parentId: null,
+          type: 'message',
+          role: 'assistant',
+          content: [
+            { type: 'thinking', thinking: 'secret reasoning' },
+            {
+              type: 'text',
+              text: 'token: ghp_synthetic123456 Authorization: Bearer abcdefgh1234 password=hunter2',
+            },
+          ],
+        },
+      ]),
+    );
+    const blocks = sanitized.entries[0]?.content ?? [];
+    expect(blocks.some((b) => b['type'] === 'thinking')).toBe(false);
+    const text = String(blocks.find((b) => b['type'] === 'text')?.['text']);
+    expect(text).not.toContain('hunter2');
+    expect(text).not.toContain('abcdefgh1234');
+    expect(text).toContain('[redacted]');
+    expect(redactExportText('-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----')).toBe(
+      '[redacted private key]',
+    );
+  });
+});
 
 describe('historyToSessionData', () => {
   it('reconstructs Pi rounds: arguments, provider/model, stopReason, toolResult correlation', () => {

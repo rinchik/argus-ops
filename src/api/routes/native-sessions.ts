@@ -154,7 +154,7 @@ export function registerNativeSessionRoutes(
     try {
       const matches = await options.engine.searchHistory(query);
       const byNativeId = new Map(
-        options.store.listNativeSessions({ limit: 1000 }).map((r) => [r.native_id, r]),
+        options.store.listAllNativeSessions().map((r) => [r.native_id, r]),
       );
       const results = matches.flatMap((match) => {
         const row = byNativeId.get(match.sessionId);
