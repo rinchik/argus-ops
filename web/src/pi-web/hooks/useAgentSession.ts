@@ -1539,8 +1539,20 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         case 'agent_settled': {
           const agentWasActive = sdkAgentActiveRef.current;
           sdkAgentActiveRef.current = false;
-          if (!agentWasActive || rpcPromptPendingRef.current) break;
-
+          if (!agentWasActive) break;
+          // Fallback if prompt_done was missed (e.g. stream reconnect
+          // resumed past it): agent_settled is terminal for the pinned
+          // task, so complete the pending prompt exactly once here
+          // instead of waiting for the 15s reconciliation poll.
+          // notifyPromptStage still guards against a later prompt_done
+          // for the same run double-notifying.
+          const promptWasPending = rpcPromptPendingRef.current;
+          let notified = false;
+          if (promptWasPending) {
+            rpcPromptPendingRef.current = false;
+            optimisticUserMessageKeyRef.current = null;
+            notified = notifyPromptStage(promptRunIdRef.current);
+          }
           const sid = sessionIdRef.current;
           const wasRunning = settleUiStage();
           setIsCompacting(false);
@@ -1548,7 +1560,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
             void loadSession(sid);
             scheduleEventStreamClose(sid);
           }
-          if (wasRunning) onAgentEnd?.();
+          if (wasRunning && !notified) onAgentEnd?.();
           break;
         }
         case 'prompt_done':

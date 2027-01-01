@@ -265,9 +265,14 @@ export function createArgusEventSource(sessionRef: string, taskId?: string): Age
         break;
       case 'run.done':
         // Flush a final round that had no message_end (e.g. an
-        // older worker), then settle the run.
+        // older worker), then settle the run. prompt_done must
+        // precede agent_settled: the hook clears rpcPromptPending
+        // on prompt_done and suppresses a lone agent_settled while
+        // a prompt is pending, so omitting it leaves Send disabled
+        // until the 15s reconciliation poll.
         flushMessage();
         emit({ type: 'agent_end' });
+        emit({ type: 'prompt_done' });
         emit({ type: 'agent_settled' });
         reset();
         break;
@@ -277,6 +282,7 @@ export function createArgusEventSource(sessionRef: string, taskId?: string): Age
           errorMessage: typeof payload['message'] === 'string' ? payload['message'] : 'Run failed',
         });
         emit({ type: 'agent_end' });
+        emit({ type: 'prompt_done' });
         emit({ type: 'agent_settled' });
         reset();
         break;

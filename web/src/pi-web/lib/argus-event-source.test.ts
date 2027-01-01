@@ -244,6 +244,30 @@ describe('argus-event-source', () => {
     ]);
   });
 
+  it('emits prompt_done before agent_settled on run.done so the composer settles immediately', () => {
+    vi.stubGlobal('EventSource', FakeEventSource);
+    const { emitted, es } = makeSource('task-settle');
+    es.fire('event', frame('run.started'));
+    es.fire('event', frame('run.delta', { phase: 'delta', contentIndex: 0, text: 'answer' }));
+    es.fire('event', frame('run.done'));
+    const tail = emitted.slice(-3).map((e) => e.type);
+    expect(tail).toEqual(['agent_end', 'prompt_done', 'agent_settled']);
+  });
+
+  it('emits prompt_done before agent_settled on run.error', () => {
+    vi.stubGlobal('EventSource', FakeEventSource);
+    const { emitted, es } = makeSource('task-error');
+    es.fire('event', frame('run.started'));
+    es.fire('event', frame('run.error', { message: 'boom' }));
+    expect(emitted.map((e) => e.type)).toEqual([
+      'agent_start',
+      'prompt_error',
+      'agent_end',
+      'prompt_done',
+      'agent_settled',
+    ]);
+  });
+
   it('pins the stream to the task in the URL', () => {
     vi.stubGlobal('EventSource', FakeEventSource);
     const { es } = makeSource('task-42');
