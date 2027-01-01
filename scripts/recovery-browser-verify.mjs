@@ -108,6 +108,7 @@ async function sendPrompt(page, text) {
 async function assistantCount(page, needle) {
   return page.evaluate(
     (n) =>
+      // eslint-disable-next-line no-undef -- runs in the browser page
       [...document.querySelectorAll('[data-message-role="assistant"]')].filter((el) =>
         (el.textContent ?? '').includes(n),
       ).length,
