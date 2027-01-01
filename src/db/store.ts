@@ -97,7 +97,8 @@ export interface MessageRow {
 
 export interface AttachmentRow {
   id: string;
-  message_id: number;
+  /** Null for an uploaded row not yet bound to a task. */
+  message_id: number | null;
   task_id: string | null;
   filename: string;
   mime_type: string;
@@ -945,7 +946,7 @@ export class Store {
 
   createAttachment(input: {
     id: string;
-    messageId: number;
+    messageId: number | null;
     taskId: string | null;
     filename: string;
     mimeType: string;
@@ -956,7 +957,7 @@ export class Store {
     const now = new Date().toISOString();
     this.db
       .prepare(
-        `INSERT INTO message_attachments (id, message_id, task_id, filename, mime_type, size_bytes, sha256, source, created_at)
+        `INSERT OR IGNORE INTO message_attachments (id, message_id, task_id, filename, mime_type, size_bytes, sha256, source, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
@@ -986,9 +987,32 @@ export class Store {
   getAttachment(id: string): AttachmentRow | null {
     return (
       (this.db
-        .prepare('SELECT * FROM message_attachments WHERE id = ?')
+        .prepare('SELECT * FROM message_attachments WHERE id = ? ORDER BY rowid DESC LIMIT 1')
         .get(id) as AttachmentRow) ?? null
     );
+  }
+
+  /** Newest upload row not yet bound to any task, or null. */
+  getUnboundAttachment(id: string): AttachmentRow | null {
+    return (
+      (this.db
+        .prepare(
+          'SELECT * FROM message_attachments WHERE id = ? AND message_id IS NULL AND task_id IS NULL ORDER BY rowid DESC LIMIT 1',
+        )
+        .get(id) as AttachmentRow) ?? null
+    );
+  }
+
+  /** Bind an unbound upload row to a task/message. False when
+   *  the row is already bound (possibly to another task, where
+   *  the caller records a separate per-task row instead). */
+  bindAttachment(id: string, messageId: number, taskId: string): boolean {
+    const result = this.db
+      .prepare(
+        'UPDATE message_attachments SET message_id = ?, task_id = ? WHERE id = ? AND message_id IS NULL AND task_id IS NULL',
+      )
+      .run(messageId, taskId, id);
+    return result.changes > 0;
   }
 
   listAttachmentsForTask(taskId: string): AttachmentRow[] {

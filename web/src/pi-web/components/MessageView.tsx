@@ -478,6 +478,16 @@ function UserMessageView({
           : flat.data
             ? `data:${flat.mimeType};base64,${flat.data}`
             : '';
+        if (!src) {
+          return (
+            <span
+              key={i}
+              style={{ fontSize: 12, color: 'var(--text-dim)', alignSelf: 'center' }}
+            >
+              Image omitted in history projection (oversized)
+            </span>
+          );
+        }
         return (
           <ImagePreview key={i} src={src}>
             <img

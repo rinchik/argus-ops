@@ -102,29 +102,7 @@ describe('attachment upload/download', () => {
     const { attachment } = up.json() as { attachment: { id: string; mimeType: string } };
     expect(attachment.mimeType).toBe('image/png');
 
-    // The upload is stored; record metadata so the download route resolves it.
-    const conversation = h.store.createConversation({
-      source: 'web',
-      channelId: 'c1',
-      guildId: null,
-    });
-    const message = h.store.appendMessage({
-      conversationId: conversation.id,
-      taskId: null,
-      role: 'user',
-      content: 'shot',
-    });
-    h.store.createAttachment({
-      id: attachment.id,
-      messageId: message.id,
-      taskId: null,
-      filename: 'shot.png',
-      mimeType: 'image/png',
-      sizeBytes: PNG.length,
-      sha256: attachment.id.replace(/\.png$/, ''),
-      source: 'web',
-    });
-
+    // Download resolves from the upload row alone (no hand seeding).
     const down = await h.app.inject({ method: 'GET', url: `/v1/attachments/${attachment.id}` });
     expect(down.statusCode).toBe(200);
     expect(down.headers['content-type']).toBe('image/png');
@@ -197,5 +175,46 @@ describe('attachment upload/download', () => {
       payload: { prompt: 'describe', attachmentIds: ['f'.repeat(64) + '.png'] },
     });
     expect(bad.statusCode).toBe(400);
+  });
+
+  it('upload then submit uses the returned id without hand-seeded metadata', async () => {
+    const h = await makeHarness();
+    const up = await h.app.inject({
+      method: 'POST',
+      url: '/v1/attachments',
+      headers: { 'content-type': 'application/octet-stream', 'x-filename': 'shot.png' },
+      payload: PNG,
+    });
+    expect(up.statusCode).toBe(201);
+    const { attachment } = up.json() as { attachment: { id: string } };
+    expect(h.store.getUnboundAttachment(attachment.id)).not.toBeNull();
+    const ok = await h.app.inject({
+      method: 'POST',
+      url: '/v1/tasks',
+      payload: { prompt: 'describe', attachmentIds: [attachment.id] },
+    });
+    expect(ok.statusCode).toBe(201);
+    expect(h.submissions[0]?.attachments).toHaveLength(1);
+  });
+
+  it('accepts an attachment alone, with no prompt', async () => {
+    const h = await makeHarness();
+    const stored = h.mediaStore.save(PNG, 'shot.png', 'web');
+    // Upload row via the public route for identical bytes.
+    const up = await h.app.inject({
+      method: 'POST',
+      url: '/v1/attachments',
+      headers: { 'content-type': 'application/octet-stream', 'x-filename': 'shot.png' },
+      payload: PNG,
+    });
+    expect(up.statusCode).toBe(201);
+    void stored;
+    const ok = await h.app.inject({
+      method: 'POST',
+      url: '/v1/tasks',
+      payload: { attachmentIds: [stored.id] },
+    });
+    expect(ok.statusCode).toBe(201);
+    expect(h.submissions[0]?.attachments).toHaveLength(1);
   });
 });

@@ -467,6 +467,59 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 18,
+    name: 'attachment-upload-rows',
+    up(db) {
+      // Uploads now create metadata rows before any task exists,
+      // so message_id is nullable, and the same content id may
+      // be bound to several tasks (repeated bytes on multiple
+      // turns). A surrogate row key replaces the id PK; a
+      // partial unique index still prevents duplicate rows for
+      // one (attachment, task) pair. All existing rows move.
+      db.exec(`
+        CREATE TABLE message_attachments_v2 (
+          row_id INTEGER PRIMARY KEY AUTOINCREMENT,
+          id TEXT NOT NULL,
+          message_id INTEGER REFERENCES messages(id),
+          task_id TEXT REFERENCES tasks(id),
+          filename TEXT NOT NULL,
+          mime_type TEXT NOT NULL,
+          size_bytes INTEGER NOT NULL,
+          sha256 TEXT NOT NULL,
+          source TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        INSERT INTO message_attachments_v2
+          (id, message_id, task_id, filename, mime_type, size_bytes, sha256, source, created_at)
+          SELECT id, message_id, task_id, filename, mime_type, size_bytes, sha256, source, created_at
+          FROM message_attachments;
+        DROP TABLE message_attachments;
+        ALTER TABLE message_attachments_v2 RENAME TO message_attachments;
+        CREATE INDEX IF NOT EXISTS idx_message_attachments_message ON message_attachments(message_id);
+        CREATE INDEX IF NOT EXISTS idx_message_attachments_task ON message_attachments(task_id);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_message_attachments_id_task
+          ON message_attachments(id, task_id) WHERE task_id IS NOT NULL;
+      `);
+    },
+  },
+  {
+    version: 19,
+    name: 'bridge-submit-lookups',
+    up(db) {
+      // Exact submit lookups filter on json_extract(payload_json)
+      // plus op; expression indexes turn SCAN + temp B-tree
+      // ORDER BY into indexed searches on populated journals.
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS idx_bridge_commands_submit_task
+          ON bridge_commands(op, json_extract(payload_json, '$.taskId'), created_at DESC)
+          WHERE op = 'submit';
+        CREATE INDEX IF NOT EXISTS idx_bridge_commands_submit_session
+          ON bridge_commands(op, json_extract(payload_json, '$.sessionId'), created_at DESC)
+          WHERE op = 'submit';
+      `);
+    },
+  },
 ];
 
 export interface MigrationResult {

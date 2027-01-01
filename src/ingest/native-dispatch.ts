@@ -95,16 +95,19 @@ export class NativeDispatch {
         ) {
           throw new DispatchError(409, 'idempotency key already used with a different request');
         }
-        if (prior && attachmentIds.length > 0) {
+        // Attachment set must match exactly, including
+        // transitions between zero and one attachment; a
+        // subset/superset is a different request, not a replay.
+        if (prior) {
           const priorAttachments = this.store
             .listAttachmentsForTask(prior.id)
             .map((a) => a.id)
             .sort();
-          if (
-            priorAttachments.length > 0 &&
-            priorAttachments.join(',') !== attachmentIds.join(',')
-          ) {
-            throw new DispatchError(409, 'idempotency key already used with a different request');
+          if (priorAttachments.join(',') !== attachmentIds.join(',')) {
+            throw new DispatchError(
+              409,
+              'idempotency key already used with a different request',
+            );
           }
         }
         return { taskId: existing, idempotent: true, nativeSessionId: session.native_id };

@@ -84,7 +84,11 @@ function projectContent(value: unknown): Record<string, unknown>[] | undefined {
       typeof copy['data'] === 'string' &&
       copy['data'].length > MAX_HISTORY_MEDIA_CHARS
     ) {
-      copy['data'] = copy['data'].slice(0, MAX_HISTORY_MEDIA_CHARS);
+      // Never slice base64 mid-stream: a partial payload is
+      // undecodable. Drop the payload and flag truncation so
+      // the UI shows an honest placeholder; the native
+      // original remains in the session file.
+      delete copy['data'];
       copy['truncated'] = true;
     }
     blocks.push(copy);

@@ -352,6 +352,36 @@ describe('session history projection (UI.2a)', () => {
     ]);
   });
 
+  it('drops oversized image payloads instead of slicing base64', () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-history-'));
+    const nested = join(dir, '2026-12-28');
+    mkdirSync(nested, { recursive: true });
+    writeFileSync(
+      join(nested, 'big.jsonl'),
+      [
+        JSON.stringify({ type: 'session', version: 3, id: 'big', cwd: '/projects/synth' }),
+        JSON.stringify({
+          type: 'message',
+          id: 'u1',
+          parentId: null,
+          message: {
+            role: 'user',
+            content: [
+              { type: 'text', text: 'look' },
+              { type: 'image', mimeType: 'image/png', data: 'A'.repeat(262_145) },
+              { type: 'image', mimeType: 'image/png', data: 'QUJD' },
+            ],
+          },
+        }),
+      ].join('\n') + '\n',
+    );
+    const history = readSessionHistory(dir, 'big');
+    const content = history?.entries[0]?.content ?? [];
+    expect(content[1]).toMatchObject({ type: 'image', truncated: true });
+    expect(content[1]).not.toHaveProperty('data');
+    expect(content[2]).toMatchObject({ type: 'image', data: 'QUJD' });
+  });
+
   it('preserves tool results, model/thinking changes, usage and compaction (P.4e)', () => {
     seed();
     writeFileSync(

@@ -1019,6 +1019,21 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     const filename = String(req.headers['x-filename'] ?? 'attachment');
     try {
       const stored = options.mediaStore.save(req.body, filename, 'web');
+      // Metadata row first: task submission resolves ids through
+      // the store, so an upload without a row is unusable.
+      // Re-uploading identical bytes reuses the unbound row.
+      if (!options.store.getUnboundAttachment(stored.id)) {
+        options.store.createAttachment({
+          id: stored.id,
+          messageId: null,
+          taskId: null,
+          filename: stored.filename,
+          mimeType: stored.mimeType,
+          sizeBytes: stored.sizeBytes,
+          sha256: stored.sha256,
+          source: 'web',
+        });
+      }
       return reply.code(201).send({
         attachment: {
           id: stored.id,

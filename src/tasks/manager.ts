@@ -626,10 +626,14 @@ export class TaskManager {
   }
 
   /** Record attachment metadata for a submitted task's user message.
-   *  Best-effort: a duplicate or bad ref must not lose the task itself. */
+   *  Best-effort: a duplicate or bad ref must not lose the task itself.
+   *  Upload rows are bound in place; a content id already bound to a
+   *  different task gets its own per-task row, so repeated bytes on
+   *  multiple turns each dispatch correctly. */
   private recordAttachments(messageId: number, taskId: string, input: SubmitInput): void {
     for (const attachment of input.attachments ?? []) {
       try {
+        if (this.opts.store.bindAttachment(attachment.id, messageId, taskId)) continue;
         this.opts.store.createAttachment({
           id: attachment.id,
           messageId,
