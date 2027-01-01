@@ -39,7 +39,7 @@ services:
       # Docker Desktop for macOS resolves host.docker.internal automatically;
       # this keeps the same name working on Linux hosts.
       - 'host.docker.internal:host-gateway'
-    networks: [bridge]
+    networks: [bridge, publish]
     volumes:
       # All persistent state lives outside the writable container layer:
       # SQLite database, logs, artifacts, workspace. Rebuilding or replacing
@@ -132,6 +132,13 @@ networks:
   # `worker-egress` is the worker's sole outbound path.
   bridge:
     internal: true
+  # Docker publishes host ports only through a container's default-gateway
+  # network; a container attached exclusively to internal networks has
+  # nowhere to publish (moby/moby#53256, confirmed expected behaviour).
+  # `publish` is the API container's routable interface for its published
+  # port; it adds an unused outbound path to the API only — relay/worker/
+  # egress remain internal-only.
+  publish: {}
   execution:
     internal: true
   worker-egress:
