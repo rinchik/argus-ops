@@ -424,6 +424,39 @@ describe('read-only Bash diagnostics (R.16)', () => {
     }
   });
 
+  it('allows jq as a piped filter on reviewed skill output, not arbitrary piped code', () => {
+    const gate = scoped();
+    const skill =
+      '/var/lib/argus/home/pi-agent/git/forgejo.home.arpa/rinchik/homelab-skills/skills/pihole';
+    const base = `cd ${skill} && python3 scripts/pihole.py queries --length 10 --status GRAVITY`;
+    expect(
+      gate.evaluate({
+        toolCallId: 'x',
+        name: 'bash',
+        args: { command: `${base} | jq -r '.queries[] | .domain'` },
+      }),
+    ).toEqual({ verdict: 'allow', reason: 'safe-read' });
+    expect(
+      gate.evaluate({
+        toolCallId: 'x',
+        name: 'bash',
+        args: { command: `${base} | head -c 4000` },
+      }),
+    ).toEqual({ verdict: 'allow', reason: 'safe-read' });
+    for (const command of [
+      `${base} | jq -f /etc/passwd`,
+      `${base} | jq '.queries[$x]'`,
+      `${base} | jq -r '.queries[]' | rm -rf /`,
+      `${base} | python3 -c 'import sys; print(sys.stdin.read())'`,
+      `${base} | sed -n '1p'`,
+      `${base} | awk '{print}'`,
+    ]) {
+      expect(gate.evaluate({ toolCallId: 'x', name: 'bash', args: { command } }).verdict).toBe(
+        'deny',
+      );
+    }
+  });
+
   it('denies direct model reads of .env but allows samples and skill files', () => {
     const gate = scoped();
     expect(
