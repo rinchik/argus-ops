@@ -129,13 +129,9 @@ development contained in Docker Compose, subject to the security boundaries belo
 
 ## Roadmap and implementation workflow
 
-- Active work is chat reliability recovery under
-  `application_roadmap/2026/12/04-chat_reliability_recovery/`. Prioritize long-chat performance
-  (R.25–R.27), then passwordless SSH and remote commands (R.21–R.24).
-  Start with this track's `backlog/START_HERE.md` and execute
-  the first unblocked task and continue through subsequent tasks in small commits. Verify the
-  affected behavior, update the relevant phase note and reuse existing acceptance evidence.
-  Read linked plan sections and ADRs only when needed to implement the current task.
+- Active work follows `application_roadmap/2027/01/01-application_functionality/backlog/START_HERE.md`.
+  Use its ordered tasks and audit, then the linked December R.1–R.27 acceptance cases.
+  Continue through independent work in verified slices. Prioritize R.25–R.27 before R.21–R.24.
 - Use `application_roadmap/YYYY/MM/<next-index>-<track_name>/` for every new initiative, numbered
   from `01` each month. Each track has `plans/`, `backlog/`, and `progress/phases/` (plus optional
   `progress/artifacts/` for redacted evidence). Update `application_roadmap/README.md`. Never repurpose
