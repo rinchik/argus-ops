@@ -1,5 +1,7 @@
 # Chat reliability recovery progress
 
+**Resume at the [interrupted verifier review](PHASE_R_VERIFIER_RESTART.md).** The browser script now follows the accepted task. Prompt settlement still needs a runtime fix. Use the [current assignment](../../backlog/GLIMMER_PROMPT.md).
+
 **Open · [Generate title, Full history and remaining acceptance](../../backlog/START_HERE.md).** The [review of build 88866ed](PHASE_R_TITLE_HISTORY_REVIEW.md) records the toolbar failures, image-only rejection and local title-model inventory. The [previous handoff](PHASE_R_RECHECK_FIXES.md) covers migrations 18/19, Stop, attachments, bridge indexes, SSH refresh and live core turns. Preserve those fixes. Host endpoint `http://127.0.0.1:18090`.
 
 The [earlier review](PHASE_R_RECOVERY_REVIEW.md) and [first-save comparison](../../plans/CHAT_RELIABILITY_RECOVERY_MASTER_PLAN.md) document the baseline. Glimmer reports similar turn-two and turn-three timings after the reload fix. Actual first-paint timing and automatic compaction at the deployed threshold remain open.

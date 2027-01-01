@@ -47,6 +47,7 @@ Track numbering starts at `01` in each month. Historical tracks retain their ori
 ### 04 · Chat reliability recovery (active · consolidated R.1–R.27)
 
 - [Start here · consolidated implementation checklist](2026/12/04-chat_reliability_recovery/backlog/START_HERE.md)
+- [Verifier cleanup and delayed Send reproduction](2026/12/04-chat_reliability_recovery/progress/phases/PHASE_R_VERIFIER_RESTART.md)
 - [Title, history and image-only reproductions](2026/12/04-chat_reliability_recovery/progress/phases/PHASE_R_TITLE_HISTORY_REVIEW.md)
 - [Master plan and investigation findings](2026/12/04-chat_reliability_recovery/plans/CHAT_RELIABILITY_RECOVERY_MASTER_PLAN.md)
 - [P0 · Long-chat performance and context management](2026/12/04-chat_reliability_recovery/backlog/LONG_CHAT_RECOVERY.md)
