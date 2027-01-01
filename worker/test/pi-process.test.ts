@@ -208,6 +208,40 @@ describe('PiRpcProcess (04.1)', () => {
     }
   });
 
+  it('forwards only the configured PIHOLE_* names into the Pi child env', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-pi-rpc-pihole-env-'));
+    const dumpFile = join(dir, 'env.json');
+    process.env.FAKE_PI_ENV_DUMP = dumpFile;
+    process.env.PIHOLE_BASE_URL = 'https://pihole.synthetic.test/';
+    process.env.PIHOLE_APP_PASSWORD = 'synthetic-only';
+    process.env.PIHOLE_INSECURE_TLS = '1';
+    process.env.ARGUS_TEST_LEAK = 'must-not-forward';
+    try {
+      proc = new PiRpcProcess({
+        piExecutable: process.execPath,
+        argsPrefix: [FAKE_PI],
+        agentDir: join(dir, 'agent'),
+        sessionDir: join(dir, 'sessions'),
+        cwd: dir,
+        homeDir: join(dir, 'home'),
+      });
+      await proc.ensureReady(5_000);
+      const dumped = JSON.parse(readFileSync(dumpFile, 'utf8')) as Record<string, unknown>;
+      expect(dumped).toEqual({
+        PIHOLE_BASE_URL: 'https://pihole.synthetic.test/',
+        PIHOLE_APP_PASSWORD: 'synthetic-only',
+        PIHOLE_INSECURE_TLS: '1',
+        LEAKED: null,
+      });
+    } finally {
+      delete process.env.FAKE_PI_ENV_DUMP;
+      delete process.env.PIHOLE_BASE_URL;
+      delete process.env.PIHOLE_APP_PASSWORD;
+      delete process.env.PIHOLE_INSECURE_TLS;
+      delete process.env.ARGUS_TEST_LEAK;
+    }
+  });
+
   it('does not reload after the first reply flushes the session file (first-save transition)', async () => {
     dir = mkdtempSync(join(tmpdir(), 'argus-pi-rpc-first-save-'));
     const logFile = join(dir, 'commands.jsonl');

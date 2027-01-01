@@ -11,6 +11,20 @@ import { join } from 'node:path';
 const rl = createInterface({ input: process.stdin, terminal: false });
 let thinkingLevel = 'off';
 
+// Test seam: report which skill credentials the child env carried,
+// plus a canary that must never be forwarded.
+if (process.env.FAKE_PI_ENV_DUMP) {
+  writeFileSync(
+    process.env.FAKE_PI_ENV_DUMP,
+    JSON.stringify({
+      PIHOLE_BASE_URL: process.env.PIHOLE_BASE_URL ?? null,
+      PIHOLE_APP_PASSWORD: process.env.PIHOLE_APP_PASSWORD ?? null,
+      PIHOLE_INSECURE_TLS: process.env.PIHOLE_INSECURE_TLS ?? null,
+      LEAKED: process.env.ARGUS_TEST_LEAK ?? null,
+    }),
+  );
+}
+
 function respond(cmd, data, success = true) {
   process.stdout.write(
     JSON.stringify({

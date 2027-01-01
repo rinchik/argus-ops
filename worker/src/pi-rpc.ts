@@ -637,6 +637,20 @@ export class PiRpcProcess implements PiProcess {
             ...(process.env['HTTP_PROXY'] ? { HTTP_PROXY: process.env['HTTP_PROXY'] } : {}),
             ...(process.env['HTTPS_PROXY'] ? { HTTPS_PROXY: process.env['HTTPS_PROXY'] } : {}),
             ...(process.env['NO_PROXY'] ? { NO_PROXY: process.env['NO_PROXY'] } : {}),
+            // Pi-hole skill credentials (worker only, compose.native.yaml):
+            // the skill merges PIHOLE_* from the process environment with
+            // top precedence, and its bash tool inherits this child env.
+            // Forward exactly these three names; never pass through
+            // the worker's whole environment.
+            ...(process.env['PIHOLE_BASE_URL']
+              ? { PIHOLE_BASE_URL: process.env['PIHOLE_BASE_URL'] }
+              : {}),
+            ...(process.env['PIHOLE_APP_PASSWORD']
+              ? { PIHOLE_APP_PASSWORD: process.env['PIHOLE_APP_PASSWORD'] }
+              : {}),
+            ...(process.env['PIHOLE_INSECURE_TLS']
+              ? { PIHOLE_INSECURE_TLS: process.env['PIHOLE_INSECURE_TLS'] }
+              : {}),
             ...(this.options.extensionEnv ?? {}),
             ...(this.options.toolGate && gatePort
               ? {
@@ -648,6 +662,9 @@ export class PiRpcProcess implements PiProcess {
             ...(process.env['FAKE_PI_LOG'] ? { FAKE_PI_LOG: process.env['FAKE_PI_LOG'] } : {}),
             ...(process.env['FAKE_PI_SESSION_DIR']
               ? { FAKE_PI_SESSION_DIR: process.env['FAKE_PI_SESSION_DIR'] }
+              : {}),
+            ...(process.env['FAKE_PI_ENV_DUMP']
+              ? { FAKE_PI_ENV_DUMP: process.env['FAKE_PI_ENV_DUMP'] }
               : {}),
           },
           stdio: ['pipe', 'pipe', 'pipe'],
