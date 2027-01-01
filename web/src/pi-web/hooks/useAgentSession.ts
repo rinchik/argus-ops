@@ -24,6 +24,12 @@ import { isBlockingExtensionUiRequest } from '@/lib/browser-notifications';
 import { normalizeToolCalls } from '@/lib/normalize';
 import { isPromptRejectedError, sendAgentCommand } from '@/lib/agent-client';
 import {
+  abortIntentMatches,
+  consumeAbortIntent,
+  recordAbortIntent,
+  type AbortIntent,
+} from '@/lib/abort-intent';
+import {
   deleteSessionViewSnapshot,
   getSessionViewSnapshot,
   setSessionViewSnapshot,
@@ -465,10 +471,10 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const defaultThinkingLevelRef = useRef<ConcreteThinkingLevel | null>(null);
   const promptRunIdRef = useRef(0);
   const activeTaskIdRef = useRef<string | null>(null);
-  // Stop pressed before the submit acknowledgment arrived: the
-  // intent is honoured as soon as the accepted task id lands,
-  // instead of aborting the shared Pi process blindly.
-  const abortRequestedRef = useRef(false);
+  // Stop pressed before the submit acknowledgment arrived: bound
+  // to the originating prompt run (and session once known) so it
+  // can never cancel a later distinct send.
+  const abortIntentRef = useRef<AbortIntent | null>(null);
   const optimisticUserMessageKeyRef = useRef<string | null>(null);
   const modelSwitchPendingRef = useRef(false);
   const draftKeyAliasesRef = useRef(new Map<string, string>());
@@ -1315,6 +1321,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         rpcPromptPendingRef.current = false;
         sdkAgentActiveRef.current = false;
         activeTaskIdRef.current = null;
+        if (abortIntentRef.current?.promptRunId === runId) abortIntentRef.current = null;
         optimisticUserMessageKeyRef.current = null;
         const wasRunning = settleUiStage();
         if (promptWasPending) {
@@ -1332,7 +1339,20 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     async (sid: string, runId?: number) => {
       await delay(PROMPT_SETTLE_INITIAL_DELAY_MS);
       const startedAt = Date.now();
-
+      // Lost acknowledgment + Stop: the server may have accepted
+      // the original send. Cancel the active task only when the
+      // intent is bound to this run and session.
+      if (runId !== undefined && abortIntentMatches(abortIntentRef.current, runId, sid)) {
+        abortIntentRef.current = null;
+        try {
+          const active = await fetchActiveTask(sid);
+          if (active.busy && active.task?.id) {
+            await cancelNativeTask(active.task.id).catch(() => undefined);
+          }
+        } catch {
+          // Settlement polling below still finishes the UI.
+        }
+      }
       while (agentRunningRef.current && Date.now() - startedAt < PROMPT_SETTLE_MAX_MS) {
         if (runId !== undefined && promptRunIdRef.current !== runId) return;
         try {
@@ -1802,6 +1822,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       const promptRunId = promptRunIdRef.current + 1;
       cancelEventStreamGrace();
       rpcPromptPendingRef.current = true;
+      // A new send supersedes any intent left by a prior send.
+      abortIntentRef.current = null;
       // One idempotency key per logical send, shared by both
       // branches below. A later intentional send generates a
       // fresh one; retries of this send reuse this key.
@@ -1861,8 +1883,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           });
           activeTaskIdRef.current = submitted?.taskId ?? null;
           maintainEventsConnected(sid, submitted?.taskId);
-          if (abortRequestedRef.current) {
-            abortRequestedRef.current = false;
+          if (consumeAbortIntent(abortIntentRef.current, promptRunId, sid)) {
+            abortIntentRef.current = null;
             if (submitted?.taskId) {
               void cancelNativeTask(submitted.taskId).catch((cancelError) => {
                 addNotice({
@@ -1874,6 +1896,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
                 });
               });
             }
+          } else {
+            abortIntentRef.current = null;
           }
           promoteNewSession(1, message);
         } else if (session) {
@@ -1891,8 +1915,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           });
           activeTaskIdRef.current = submitted?.taskId ?? null;
           maintainEventsConnected(session.id, submitted?.taskId);
-          if (abortRequestedRef.current) {
-            abortRequestedRef.current = false;
+          if (consumeAbortIntent(abortIntentRef.current, promptRunId, session.id)) {
+            abortIntentRef.current = null;
             if (submitted?.taskId) {
               void cancelNativeTask(submitted.taskId).catch((cancelError) => {
                 addNotice({
@@ -1904,6 +1928,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
                 });
               });
             }
+          } else {
+            abortIntentRef.current = null;
           }
         } else {
           throw new Error('No active session for the prompt');
@@ -1914,6 +1940,11 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       } catch (e) {
         console.error('Failed to send message:', e);
         const definitivelyRejected = !promptRequestStarted || isPromptRejectedError(e);
+        if (definitivelyRejected) {
+          // Rejection describes only this send; drop its Stop
+          // intent so the next distinct send is never cancelled.
+          if (abortIntentRef.current?.promptRunId === promptRunId) abortIntentRef.current = null;
+        }
         // A transport/proxy failure after dispatch is ambiguous: the server may
         // have accepted the prompt before the response was lost. Keep SSE alive
         // until server state confirms the run is idle.
@@ -2012,11 +2043,14 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     const sid = sessionIdRef.current;
     if (!sid) {
       // The prompt submit is still in flight (session not yet
-      // bound): record the intent so handleSend cancels the
-      // accepted task as soon as its id lands, instead of
-      // dropping the Stop silently.
+      // bound): record the intent for this run so handleSend
+      // cancels the accepted task as soon as its id lands.
       if (rpcPromptPendingRef.current || agentRunningRef.current) {
-        abortRequestedRef.current = true;
+        abortIntentRef.current = recordAbortIntent(
+          abortIntentRef.current,
+          promptRunIdRef.current,
+          null,
+        );
       }
       return;
     }
@@ -2050,6 +2084,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       try {
         await cancelNativeTask(taskId);
         activeTaskIdRef.current = null;
+        if (abortIntentRef.current?.sessionId === sid) abortIntentRef.current = null;
         return;
       } catch (e) {
         // Already terminal (409): the run is settled; reconcile
@@ -2069,9 +2104,14 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     }
     if (rpcPromptPendingRef.current || agentRunningRef.current) {
       // Submit acknowledgment has not landed yet: remember the
-      // intent; handleSend cancels the accepted task as soon as
-      // its id arrives. Never abort the shared process blindly.
-      abortRequestedRef.current = true;
+      // intent for this run; handleSend cancels the accepted
+      // task as soon as its id arrives. Never abort the shared
+      // process blindly.
+      abortIntentRef.current = recordAbortIntent(
+        abortIntentRef.current,
+        promptRunIdRef.current,
+        sid,
+      );
       return;
     }
     try {
