@@ -463,10 +463,16 @@ export interface PendingApproval {
   requested_at: string;
   expires_at: string | null;
   run_id: string | null;
+  /** Session the approval is bound to, when the server
+   *  resolved one from trusted run/task state. */
+  session_id?: string | null;
 }
 
-export async function listPendingApprovals(): Promise<PendingApproval[]> {
-  const data = await argusFetch<{ items?: PendingApproval[] }>('/v1/approvals?status=pending');
+export async function listPendingApprovals(sessionId?: string | null): Promise<PendingApproval[]> {
+  const query = sessionId
+    ? `/v1/approvals?status=pending&session=${encodeURIComponent(sessionId)}`
+    : '/v1/approvals?status=pending';
+  const data = await argusFetch<{ items?: PendingApproval[] }>(query);
   return (data.items ?? []).filter(
     (a) =>
       a.status === 'pending' && (!a.expires_at || new Date(a.expires_at).getTime() > Date.now()),

@@ -1095,7 +1095,9 @@ export function ChatWindow({
     ? (modelThinkingLevelMaps[`${displayModelValue.provider}:${displayModelValue.modelId}`] ?? null)
     : null;
 
-  const { pending: pendingApprovals, decide: decideApproval } = usePendingApprovals();
+  const { pending: pendingApprovals, decide: decideApproval } = usePendingApprovals(
+    session?.id ?? sessionIdRef.current ?? null,
+  );
   const chatInputElement = (
     <ChatInput
       ref={chatInputRef}
@@ -1890,13 +1892,19 @@ export function ChatWindow({
             </div>
           </div>
         )}
-        {pendingApprovals.map((approval) => (
-          <ApprovalBanner
-            key={approval.id}
-            approval={approval}
-            onDecide={(id, decision) => void decideApproval(id, decision)}
-          />
-        ))}
+        {pendingApprovals
+          .filter(
+            (approval) =>
+              !approval.session_id ||
+              approval.session_id === (session?.id ?? sessionIdRef.current),
+          )
+          .map((approval) => (
+            <ApprovalBanner
+              key={approval.id}
+              approval={approval}
+              onDecide={(id, decision) => decideApproval(id, decision)}
+            />
+          ))}
         {chatInputElement}
         <ExtensionStatusBar statuses={extensionStatuses} widgets={extensionWidgets} />
       </div>

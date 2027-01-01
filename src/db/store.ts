@@ -1564,6 +1564,28 @@ export class Store {
       .all(now, limit) as ApprovalRow[];
   }
 
+  /** Pending approvals bound to one native session, newest first.
+   *  A trusted binding is a submit bridge command for the
+   *  approval's run recording this session, or a task whose
+   *  pi_session_id is this session. Unbound approvals (no run,
+   *  no submit record) are never shown over a conversation:
+   *  they stay visible only in the unfiltered pending list. */
+  listPendingApprovalsForSession(sessionId: string, limit = 50): ApprovalRow[] {
+    const now = new Date().toISOString();
+    this.expirePendingApprovals(now);
+    return this.db
+      .prepare(
+        `SELECT * FROM approvals WHERE status = 'pending'
+           AND (expires_at IS NULL OR expires_at > ?)
+           AND (run_id IN (SELECT run_id FROM bridge_commands
+                             WHERE op = 'submit'
+                               AND json_extract(payload_json, '$.sessionId') = ?)
+                OR task_id IN (SELECT id FROM tasks WHERE pi_session_id = ?))
+           ORDER BY requested_at DESC LIMIT ?`,
+      )
+      .all(now, sessionId, sessionId, clampLimit(limit)) as ApprovalRow[];
+  }
+
   countNativeSessions(): number {
     return (this.db.prepare('SELECT COUNT(*) AS c FROM native_sessions').get() as { c: number }).c;
   }

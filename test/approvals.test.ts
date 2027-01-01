@@ -14,6 +14,7 @@ import {
   decideApproval,
   requestApproval,
 } from '../src/tasks/approvals.js';
+import { enqueueCommand } from '../src/bridge/commands.js';
 
 let dir: string;
 let store: Store;
@@ -95,6 +96,73 @@ describe('approval grants (04.5)', () => {
         runId: 'run-1',
       }),
     ).toBe(false);
+  });
+
+  it('session-scoped pending list shows only approvals bound to that session', async () => {
+    const s = freshStore();
+    const mine = requestApproval(s, {
+      taskId: null,
+      action: 'mine',
+      epoch: 1,
+      runId: 'run-mine',
+      ttlMs: 60_000,
+    });
+    const other = requestApproval(s, {
+      taskId: null,
+      action: 'other',
+      epoch: 1,
+      runId: 'run-other',
+      ttlMs: 60_000,
+    });
+    const unbound = requestApproval(s, {
+      taskId: null,
+      action: 'unbound',
+      epoch: 1,
+      runId: 'run-unbound',
+      ttlMs: 60_000,
+    });
+    enqueueCommand(s, {
+      id: 'cmd-mine',
+      runId: 'run-mine',
+      op: 'submit',
+      payloadJson: JSON.stringify({ sessionId: 'session-a', taskId: 'task-a' }),
+      epoch: 1,
+      ttlMs: 60_000,
+    });
+    enqueueCommand(s, {
+      id: 'cmd-other',
+      runId: 'run-other',
+      op: 'submit',
+      payloadJson: JSON.stringify({ sessionId: 'session-b', taskId: 'task-b' }),
+      epoch: 1,
+      ttlMs: 60_000,
+    });
+    // Unfiltered list still shows all three (counts/diagnostics).
+    expect(s.listPendingApprovals().map((a) => a.id).sort()).toEqual(
+      [mine.id, other.id, unbound.id].sort(),
+    );
+    expect(s.listPendingApprovalsForSession('session-a').map((a) => a.id)).toEqual([mine.id]);
+    expect(s.listPendingApprovalsForSession('session-b').map((a) => a.id)).toEqual([other.id]);
+    expect(s.listPendingApprovalsForSession('session-c')).toEqual([]);
+    const app = await createApiServer({
+      store: s,
+      metrics: new MetricsRegistry(),
+      logger: createLogger({ level: 'fatal', service: 'test', sink: () => undefined }),
+      serviceStatus: () => ({ database: 'ok', pi: 'running' }),
+      startedAtMs: Date.now(),
+    });
+    try {
+      const scoped = await app.inject({
+        method: 'GET',
+        url: '/v1/approvals?status=pending&session=session-a',
+      });
+      expect(scoped.statusCode).toBe(200);
+      expect((scoped.json() as { items: { id: string }[] }).items.map((i) => i.id)).toEqual([
+        mine.id,
+      ]);
+    } finally {
+      await app.close();
+    }
   });
 
   it('expired pending approvals are not counted, listed, or decidable', async () => {

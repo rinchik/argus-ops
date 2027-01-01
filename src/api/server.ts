@@ -1385,7 +1385,13 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
 
   app.get('/v1/approvals', (req) => {
     if ((req.query as { status?: string }).status === 'pending') {
-      const items = options.store.listPendingApprovals();
+      const session = (req.query as { session?: string }).session;
+      // Session-scoped reads show only approvals whose run/task
+      // is bound to that session (trusted server state); the
+      // unfiltered list is kept for counts and diagnostics.
+      const items = session
+        ? options.store.listPendingApprovalsForSession(session)
+        : options.store.listPendingApprovals();
       return { items, total: items.length, limit: items.length, offset: 0 };
     }
     const items = options.store.listAllApprovals(200);

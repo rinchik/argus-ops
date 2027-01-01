@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { PendingApproval } from '@/argus-api';
 
 /** Bounded, untrusted-safe summary of the exact action awaiting
@@ -21,14 +22,29 @@ function actionSummary(approval: PendingApproval): string {
 }
 
 /** Approval request card shown above the composer while the
- *  worker gate holds a blocked tool call. */
+ *  worker gate holds a blocked tool call. Buttons disable
+ *  while a decision is in flight and a failed decision stays
+ *  visible inline — the promise is never dropped. */
 export function ApprovalBanner({
   approval,
   onDecide,
 }: {
   approval: PendingApproval;
-  onDecide: (id: string, decision: 'approved' | 'denied') => void;
+  onDecide: (id: string, decision: 'approved' | 'denied') => Promise<void>;
 }) {
+  const [deciding, setDeciding] = useState<'approved' | 'denied' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const handleDecide = async (decision: 'approved' | 'denied') => {
+    if (deciding) return;
+    setDeciding(decision);
+    setError(null);
+    try {
+      await onDecide(approval.id, decision);
+    } catch {
+      setError('Decision failed — the request may have expired. It will refresh shortly.');
+      setDeciding(null);
+    }
+  };
   const tool = (() => {
     try {
       const parsed = JSON.parse(approval.details ?? '') as { tool?: unknown };
@@ -59,6 +75,13 @@ export function ApprovalBanner({
           ? ` · expires ${new Date(approval.expires_at).toLocaleTimeString()}`
           : ''}
       </div>
+      {(approval.task_id || approval.run_id) && (
+        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+          {approval.task_id ? `task ${approval.task_id.slice(0, 8)}` : ''}
+          {approval.task_id && approval.run_id ? ' · ' : ''}
+          {approval.run_id ? `run ${approval.run_id.slice(0, 8)}` : ''}
+        </div>
+      )}
       <div
         style={{
           fontSize: 12,
@@ -74,7 +97,8 @@ export function ApprovalBanner({
       <div style={{ display: 'flex', gap: 8 }}>
         <button
           type="button"
-          onClick={() => onDecide(approval.id, 'approved')}
+          disabled={deciding !== null}
+          onClick={() => void handleDecide('approved')}
           style={{
             padding: '6px 14px',
             background: '#16a34a',
@@ -82,26 +106,34 @@ export function ApprovalBanner({
             border: 'none',
             borderRadius: 6,
             fontWeight: 600,
-            cursor: 'pointer',
+            cursor: deciding ? 'wait' : 'pointer',
+            opacity: deciding ? 0.6 : 1,
           }}
         >
           Approve once
         </button>
         <button
           type="button"
-          onClick={() => onDecide(approval.id, 'denied')}
+          disabled={deciding !== null}
+          onClick={() => void handleDecide('denied')}
           style={{
             padding: '6px 14px',
             background: 'var(--bg)',
             color: 'var(--text)',
             border: '1px solid var(--border)',
             borderRadius: 6,
-            cursor: 'pointer',
+            cursor: deciding ? 'wait' : 'pointer',
+            opacity: deciding ? 0.6 : 1,
           }}
         >
           Deny
         </button>
       </div>
+      {error && (
+        <div role="alert" style={{ fontSize: 12, color: '#dc2626' }}>
+          {error}
+        </div>
+      )}
     </div>
   );
 }

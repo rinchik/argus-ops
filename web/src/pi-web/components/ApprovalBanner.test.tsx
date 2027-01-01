@@ -37,4 +37,13 @@ describe('ApprovalBanner', () => {
     expect(summary.textContent!.length).toBeLessThanOrEqual(241);
     expect(summary.textContent).toContain('"content"');
   });
+
+  it('surfaces a failed decision inline and keeps the banner actionable', async () => {
+    const onDecide = vi.fn().mockRejectedValueOnce(new Error('HTTP 410'));
+    const { container } = render(<ApprovalBanner approval={approval} onDecide={onDecide} />);
+    const button = container.querySelector<HTMLButtonElement>('button');
+    button?.click();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Decision failed/);
+    expect(button).not.toBeDisabled();
+  });
 });
