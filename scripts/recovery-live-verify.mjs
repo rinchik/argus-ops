@@ -249,7 +249,7 @@ async function runTools(browser, label) {
   );
   // Pi-hole latest blocked queries via the existing skill.
   before = await assistantText(page);
-  await sendOnce(page, 'Give me the latest 10 blocked queries in Pi-hole.');
+  await sendOnce(page, 'Use the Pi-hole skill to give me the latest 10 blocked queries.');
   check(`${label} pihole: settles`, await waitSettled(page, 300_000));
   delta = deltaSince(before, await assistantText(page));
   check(
