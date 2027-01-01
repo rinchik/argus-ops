@@ -1,11 +1,11 @@
-# Muse Glimmer · Complete Argus recovery in one run
+# Muse Glimmer · Finish the verified recovery gaps
 
-Read `AGENTS.md`, then execute the entire checklist in `application_roadmap/2026/12/04-chat_reliability_recovery/backlog/START_HERE.md`. Read its linked independent review first. The checklist consolidates R.1–R.27. Use older cards for details as needed.
+Read `AGENTS.md` and execute `application_roadmap/2026/12/04-chat_reliability_recovery/backlog/START_HERE.md` on top of `8a9b709`. Read the linked handoff recheck for the reproductions.
 
-Start with the reproduced failures. Fix previous-answer replay while a new task is queued, lost drafts on rejection, first-save reloads, repeated file reads, wrong-branch history, missing images, stale approvals and overwritten compaction settings. Add permanent regressions. Then finish every remaining workflow, including long chats, model switching, thinking, Stop, archive, skills, memory, host SSH continuity, approvals and the full control inventory.
+Complete the first repairs and all outstanding R.1–R.27 acceptance cases in sections 1–5 in one run. Preserve proven fixes. Start by removing the live verifier's automatic denial of unrelated approvals. Do not run that helper against the owner profile until it cannot decide any approvals. Keep approval and fault tests synthetic.
 
-Own implementation, tests, deployment and browser verification end to end. Keep working through all sections without waiting for another prompt. Use one progress note to resume after context resets. Reuse valid evidence and keep fixing failed scenarios. Continue independent work around genuine blockers. Keep actual chat usable throughout.
+Fix Stop cancelling the next turn after rejection, fresh image submission, retry identity, bridge query scans and inconsistent SSH refresh. Repair the verification scripts. Then finish the remaining long-chat, deployed compaction, model, tools, session, streaming and UI checks. Verify actual task outcomes and persisted results. A read-only Pi-hole request should use the existing skill directly without approval or needless retries.
 
-Verify the deployed build with the existing local Pi profile, Chromium and Firefox, desktop and mobile. Measure browser latency and real automatic compaction. Separate isolated, API and deployed evidence. Keep sensitive material private. Preserve the owner's profile, history, existing scoped access and port settings. No new routine preflights, hidden inference or blind resends.
+Own implementation, focused tests, full Compose verification, deployment and rendered acceptance. Continue without asking for the next piece. Track progress in one phase note. Separate synthetic, API and live browser evidence by scenario, browser and width. Report any real blocker precisely and finish all independent work.
 
-Commit locally, leave the verified app running at http://127.0.0.1:18090 and do not push. Return one concise handoff with changes, measured results and any exact remaining gaps.
+Preserve existing sessions, memory and scoped access. Commit locally, leave the app healthy at http://127.0.0.1:18090 and do not push. Return one concise handoff.

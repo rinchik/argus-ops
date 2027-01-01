@@ -1,8 +1,8 @@
 # Chat reliability recovery progress
 
-**Open · [one consolidated R.1–R.27 assignment](../../backlog/START_HERE.md).** The [independent review](PHASE_R_RECOVERY_REVIEW.md) records the 616-test baseline, deployed read-only browser checks, isolated failures and unverified workflows. Continue in one implementation note with per-scenario evidence. [Previous implementation handoff](PHASE_R_FOLLOWUP_IMPLEMENTATION.md) through `df01c7c`. The host endpoint is `http://127.0.0.1:18090`.
+**Open · [single recovery assignment](../../backlog/START_HERE.md) after `8a9b709`.** Read the [handoff recheck](PHASE_R_HANDOFF_RECHECK.md) alongside the [implementation log](PHASE_R_GLIMMER_RECOVERY.md). Preserve passing work and record the remaining results by scenario. Host endpoint `http://127.0.0.1:18090`.
 
-A [controlled Pi comparison](../../plans/CHAT_RELIABILITY_RECOVERY_MASTER_PLAN.md) reproduced a redundant same-session reload on turn two after the first file appeared. Reconciling saved state once kept the synthetic system prompt stable. Production timing impact and automatic compaction at 32,768 tokens remain unverified.
+The [earlier review](PHASE_R_RECOVERY_REVIEW.md) and [first-save comparison](../../plans/CHAT_RELIABILITY_RECOVERY_MASTER_PLAN.md) document the baseline. Glimmer reports similar turn-two and turn-three timings after the reload fix. Actual first-paint timing and automatic compaction at the deployed threshold remain open.
 
 - [R.16–R.20 follow-up](PHASE_R16_R20_IMPLEMENTATION.md) reports restored Pi-hole queries, browser approval handling, keyword search, model selection, archive and per-round usage summed into tasks. Preserve those results. Carry forward pending approval cleanup, remaining control coverage and offline semantic search limitations.
 - [R.1–R.15 evidence](PHASE_R_IMPLEMENTATION.md) and [original planning record](PHASE_0_IMPLEMENTATION.md) remain available for regression context.

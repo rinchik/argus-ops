@@ -1,8 +1,8 @@
 # Argus Ops chat reliability recovery
 
-**Active · [complete recovery checklist](../backlog/START_HERE.md) and [independent R.1–R.27 review](../progress/phases/PHASE_R_RECOVERY_REVIEW.md).** Fix task binding and rejected sends first. Address first-save latency, passive reads, history, compaction and approvals, then complete the rendered workflow and control inventory in the same assignment. Keep the [previous working fixes](../progress/phases/PHASE_R_FOLLOWUP_IMPLEMENTATION.md). This machine uses `127.0.0.1:18090` with Compose default and container port 8090.
+**Active · [single implementation and acceptance checklist](../backlog/START_HERE.md) after `8a9b709`.** The [handoff recheck](../progress/phases/PHASE_R_HANDOFF_RECHECK.md) records new failures with reproducible controls. Preserve the [implemented fixes](../progress/phases/PHASE_R_GLIMMER_RECOVERY.md). This machine uses `127.0.0.1:18090` with Compose default and container port 8090.
 
-## Current review · first save triggers a needless reload
+## Earlier review · first-save reload fixed in the worker
 
 The last API run took **98.4 s → 52.2 s → 2.0 s** with `muse-glimmer-1.5:30b-nvfp4` and low thinking. There is a reproducible worker defect on turn two. Its contribution to deployed latency still needs measurement.
 
