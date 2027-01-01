@@ -314,7 +314,9 @@ export const GenerateTitleRequestSchema = z.object({
   ...baseRequest,
   op: z.literal('generate_title'),
   sessionId: z.string().min(1).max(256),
-  modelId: idSchema,
+  // Omitted: the worker selects the most efficient available
+  // local model automatically.
+  modelId: idSchema.optional(),
 });
 
 export const RunnerRequestSchema = z.discriminatedUnion('op', [
@@ -417,6 +419,8 @@ export const GenerateTitleResponseSchema = z.object({
   ...baseResponse,
   op: z.literal('generate_title'),
   title: z.string().min(1).max(80),
+  model: z.string().min(1).max(512).optional(),
+  provider: z.string().min(1).max(256).optional(),
 });
 
 export const SessionHistoryResponseSchema = z.object({

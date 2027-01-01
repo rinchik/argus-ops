@@ -22,6 +22,21 @@ import {
  * alternative is tried after a definite failure.
  */
 
+/** Profile catalogs list host loopback endpoints (127.0.0.1);
+ *  the worker reaches the host only via the Docker gateway
+ *  hostname, which is also the egress allowlist entry. */
+function workerReachableEndpoint(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') {
+      parsed.hostname = 'host.docker.internal';
+    }
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
 const TITLE_HTTP_TIMEOUT_MS = 50_000;
 const METADATA_TIMEOUT_MS = 3_000;
 const METADATA_CACHE_MS = 60_000;
@@ -60,7 +75,13 @@ export function boundedSessionExcerpt(sessionDir: string, sessionId: string): st
 }
 
 export function validateTitle(raw: string): string {
-  const title = raw
+  // Some local models leak a <think> block into `content`;
+  // the title, when present, follows it. Drop think blocks
+  // (closed or truncated by the token cap) before judging.
+  const withoutThink = raw
+    .replace(/<think>[\s\S]*?<\/think>/gi, ' ')
+    .replace(/<think>[\s\S]*$/gi, ' ');
+  const title = withoutThink
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^["']|["']$/g, '')
@@ -239,7 +260,7 @@ async function callTitleModel(input: {
 }): Promise<string> {
   const response = await requestViaProxy(
     input.proxy,
-    `${input.entry.baseUrl!.replace(/\/+$/, '')}/chat/completions`,
+    `${workerReachableEndpoint(input.entry.baseUrl!.replace(/\/+$/, ''))}/chat/completions`,
     'POST',
     JSON.stringify({
       model: input.entry.id,
@@ -247,13 +268,17 @@ async function callTitleModel(input: {
         {
           role: 'system',
           content:
-            'Generate a concise session title (max 8 words, plain text, no quotes). Reply with only the title.',
+            'You write titles for chat sessions. Given a transcript excerpt, reply with ONLY a short title of at most 8 words, plain text, no quotes, no explanation.',
         },
-        { role: 'user', content: input.excerpt },
+        { role: 'user', content: `Transcript excerpt:\n${input.excerpt}\n\nTitle:` },
       ],
       stream: false,
       temperature: 0,
-      max_tokens: 32,
+      // Reasoning-capable models spend tokens thinking before
+      // emitting content (measured: 186 completion tokens for
+      // the smallest local model); a tiny cap returns empty
+      // content. 256 still bounds a one-line title call.
+      max_tokens: 256,
     }),
     TITLE_HTTP_TIMEOUT_MS,
   );
@@ -300,7 +325,7 @@ export async function generateSessionTitle(input: {
     // rank on catalog evidence alone.
     const first = catalog.models.find((m) => m.provider === 'ollama' && m.baseUrl);
     const inventory = first
-      ? await fetchInventory(proxy, originOf(first.baseUrl!))
+      ? await fetchInventory(proxy, originOf(workerReachableEndpoint(first.baseUrl!)))
       : { installed: [], fromMetadata: false };
     ranked = rankTitleCandidates(catalog.models, inventory);
     if (ranked.length === 0) throw new Error('no available local model for title generation');

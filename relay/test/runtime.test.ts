@@ -112,6 +112,38 @@ function stubExecution(workerStatus = 200): ExecutionClient & { calls: unknown[]
 }
 
 describe('relay runtime (04.9c)', () => {
+  it('forwards generate_title without a modelId for automatic selection', async () => {
+    const command: BridgeCommandRow = {
+      id: 'cmd-title',
+      run_id: 'run-cmd-title',
+      op: 'generate_title',
+      payload_json: JSON.stringify({
+        protocolVersion: 1,
+        kind: 'request',
+        id: 'cmd-title',
+        epoch: 1,
+        op: 'generate_title',
+        sessionId: 'native-1',
+      }),
+      epoch: 1,
+      status: 'pending',
+    };
+    const { bridge, completed } = stubBridge([command]);
+    const execution = stubExecution();
+    const runtime = new RelayRuntime({
+      bridge,
+      execution,
+      workerId: 'worker-1',
+      pollIntervalMs: 10,
+    });
+    await runtime.tick();
+    expect(execution.calls).toEqual([
+      expect.objectContaining({ op: 'generate_title', sessionId: 'native-1' }),
+    ]);
+    expect(execution.calls[0]).not.toHaveProperty('modelId');
+    expect(completed).toContain('cmd-title');
+  });
+
   it('forwards file/terminal/media ops to the worker (06.1-06.3)', async () => {
     const fileCommand: BridgeCommandRow = {
       id: 'cmd-file',

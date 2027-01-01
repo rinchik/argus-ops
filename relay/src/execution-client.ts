@@ -49,6 +49,7 @@ export interface ExecutionClient {
       | 'session_history'
       | 'set_enabled_models'
       | 'search_history'
+      | 'generate_title'
       | 'session_command'
       | 'git_status'
       | 'git_diff'

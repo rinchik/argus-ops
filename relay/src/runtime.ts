@@ -738,6 +738,17 @@ function toExecutionInput(
       ...(typeof request['maxMatches'] === 'number' ? { maxMatches: request['maxMatches'] } : {}),
     };
   }
+  if (request['op'] === 'generate_title' && typeof request['sessionId'] === 'string') {
+    return {
+      protocolVersion: 1,
+      kind: 'request',
+      id: typeof request['id'] === 'string' ? request['id'] : command.id,
+      epoch: typeof request['epoch'] === 'number' ? request['epoch'] : command.epoch,
+      op: 'generate_title',
+      sessionId: request['sessionId'],
+      ...(typeof request['modelId'] === 'string' ? { modelId: request['modelId'] } : {}),
+    };
+  }
   if (
     request['op'] === 'session_command' &&
     typeof request['sessionId'] === 'string' &&
