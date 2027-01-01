@@ -1,5 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { sep } from 'node:path';
 
 /**
@@ -7,11 +9,26 @@ import { sep } from 'node:path';
  * never model-callable. Each session is a lease: recent
  * authentication flag, cwd inside an allowed root, byte/
  * rate/duration bounds. The shell runs under a real PTY
- * allocated by util-linux `script` (no node-pty dependency):
- * line discipline, echo, job control and window size are
- * genuine terminal semantics. Child processes are killed on
- * close and on lease expiry — no orphans.
+ * allocated by the reviewed `pty/terminal-pty.py` bridge
+ * (no node-pty dependency): line discipline, echo, job
+ * control and window size are genuine terminal semantics.
+ * Resize travels on a separate control fd — never as
+ * keystrokes in the shell's input stream. Child processes
+ * are killed on close and on lease expiry — no orphans.
  */
+
+/** Reviewed PTY bridge, resolved from both `src/` (vitest)
+ *  and `dist/` (production) layouts: `../pty/terminal-pty.py`. */
+const PTY_HELPER = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '..',
+  'pty',
+  'terminal-pty.py',
+);
+
+function ptyHelperAvailable(): boolean {
+  return existsSync(PTY_HELPER) && existsSync('/usr/bin/python3');
+}
 export interface TerminalLeaseOptions {
   readonly roots: readonly string[];
   readonly maxBytes?: number;
@@ -60,11 +77,12 @@ export class TerminalManager {
     if (!inside) throw new TerminalError('cwd outside allowed roots');
     // Prefer bash (real line editing: End/Home/arrows bind
     // properly); dash prints raw escape sequences for keys
-    // it does not bind (P.3c).
+    // it does not bind (P.3c). The bridge allocates the PTY
+    // out-of-band; fd 3 is its control channel (RESIZE).
     const shell = existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh';
-    const child = spawn('script', ['-qec', `${shell} -i`, '/dev/null'], {
+    const child = spawn('python3', [PTY_HELPER, shell], {
       cwd: canonical,
-      stdio: ['pipe', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
       env: { ...process.env, TERM: 'xterm-256color' },
     });
     const session: Session = {
@@ -85,8 +103,12 @@ export class TerminalManager {
       session.nextOffset += text.length;
       while (session.chunks.length > 200) session.chunks.shift();
     };
-    // `script` merges the PTY slave's stdout/stderr into its
-    // own stdout; stderr here is script's own diagnostics.
+    // PTY bridge stderr carries only helper diagnostics.
+    child.on('error', () => {
+      // Spawn failure (missing python3/helper): mark exited so
+      // output()/resize report failure instead of hanging.
+      session.exitCode = session.exitCode ?? -1;
+    });
     child.stdout?.on('data', record);
     child.on('exit', (code) => {
       session.exitCode = code ?? -1;
@@ -136,9 +158,13 @@ export class TerminalManager {
     session.child.stdin?.write(data);
   }
 
-  /** Set the PTY window size through the shell's own `stty`;
-   *  the ioctl lands on the PTY slave, so `stty size` and
-   *  full-screen programs see the real dimensions. */
+  /** Set the PTY window size out-of-band: the ioctl lands on
+   *  the PTY master via the bridge's control fd (fd 3) and the
+   *  foreground process group receives SIGWINCH. No byte is
+   *  written to the shell's input stream, so a half-typed
+   *  line or a foreground stdin reader can never receive the
+   *  resize. Throws 'unsupported' when the bridge is absent
+   *  rather than falling back to injected keystrokes. */
   resize(id: string, cols: number, rows: number): void {
     const session = this.sessions.get(id);
     if (!session) throw new TerminalError('terminal not open');
@@ -146,9 +172,14 @@ export class TerminalManager {
       throw new TerminalError('invalid terminal size');
     }
     if (session.cols === cols && session.rows === rows) return;
+    if (!ptyHelperAvailable()) throw new TerminalError('terminal resize unsupported');
+    const control = session.child.stdio[3] as unknown as NodeJS.WriteStream | null;
+    if (!control || session.exitCode !== null) {
+      throw new TerminalError('terminal resize unsupported');
+    }
     session.cols = cols;
     session.rows = rows;
-    session.child.stdin?.write(`stty -echo; stty rows ${rows} cols ${cols}; stty echo\n`);
+    control.write(`RESIZE ${cols} ${rows}\n`);
   }
 
   close(id: string): boolean {

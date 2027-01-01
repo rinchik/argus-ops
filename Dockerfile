@@ -32,10 +32,11 @@ RUN npm run build
 FROM deps AS dev
 WORKDIR /app
 # git for the worker git-service tests (06.4); worker image
-# already installs it the same way. util-linux provides `script`
-# for the PTY terminal (06.3).
+# already installs it the same way. util-linux retained for
+# other diagnostics; python3 runs the reviewed PTY bridge
+# (worker/pty/terminal-pty.py) used by terminal tests.
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends bash git util-linux \
+  && apt-get install -y --no-install-recommends bash git util-linux python3 \
   && rm -rf /var/lib/apt/lists/*
 # Pi pin (09.1a1): @earendil-works/pi-coding-agent@1.12.0, the latest
 # stable security-patched release (fixes GHSA-rfgr-cjwv-66j6).
@@ -105,6 +106,7 @@ COPY worker/package.json worker/package-lock.json ./
 COPY shared/runner-protocol/package.json shared/runner-protocol/package-lock.json ../shared/runner-protocol/
 RUN npm ci --omit=dev --ignore-scripts && npm --prefix ../shared/runner-protocol ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY --from=worker-build --chown=worker:worker /app/worker/dist ./dist
+COPY worker/pty/terminal-pty.py ./pty/terminal-pty.py
 COPY --from=worker-build --chown=worker:worker /app/shared/runner-protocol/dist ../shared/runner-protocol/dist
 USER worker
 EXPOSE 8092

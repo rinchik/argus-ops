@@ -41,6 +41,54 @@ describe('TerminalManager lease (06.3)', () => {
     manager.close('t-pty');
   });
 
+  it('resize injects no bytes into a half-typed line and reports real dimensions', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-terminal-resize-'));
+    const manager = new TerminalManager({ roots: [dir], authenticatedRecently: true });
+    manager.open('t-half', dir);
+    // Half-typed line, no newline: a stdin-injected `stty ...\n`
+    // would submit and corrupt this line.
+    manager.input('t-half', 'echo half-typed');
+    manager.resize('t-half', 120, 40);
+    manager.input('t-half', ' OK\n');
+    manager.input('t-half', 'stty size\n');
+    let text = '';
+    for (let i = 0; i < 60 && !text.includes('40 120'); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      text = manager
+        .output('t-half')
+        .events.map((e) => (e.type === 'output' ? e.data : ''))
+        .join('');
+    }
+    expect(text).toContain('half-typed OK');
+    expect(text).not.toContain('stty rows');
+    expect(text).toContain('40 120');
+    // Cursor-based read: replaying from an earlier offset returns
+    // only new output (reconnect-safe).
+    const first = manager.output('t-half');
+    const resumed = manager.output('t-half', first.nextOffset);
+    expect(resumed.events).toEqual([]);
+    manager.close('t-half');
+  });
+
+  it('resize does not feed a foreground stdin reader', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-terminal-reader-'));
+    const manager = new TerminalManager({ roots: [dir], authenticatedRecently: true });
+    manager.open('t-cat', dir);
+    manager.input('t-cat', 'cat\n');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    manager.resize('t-cat', 90, 25);
+    manager.input('t-cat', 'reader-marker\n');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const text = manager
+      .output('t-cat')
+      .events.map((e) => (e.type === 'output' ? e.data : ''))
+      .join('');
+    expect(text).toContain('reader-marker');
+    expect(text).not.toContain('stty rows');
+    manager.input('t-cat', 'exit\n');
+    manager.close('t-cat');
+  });
+
   it('rejects unauthenticated sessions and enforces byte bounds', () => {
     dir = mkdtempSync(join(tmpdir(), 'argus-terminal-'));
     const unauth = new TerminalManager({ roots: [dir], authenticatedRecently: false });

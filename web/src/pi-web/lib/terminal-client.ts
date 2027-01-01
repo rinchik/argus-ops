@@ -8,10 +8,16 @@ export async function terminalRequest(
   const method = options?.method ?? 'GET';
   const body = options?.body ? (JSON.parse(String(options.body)) as Record<string, unknown>) : {};
   let url: string;
+  // Honor the caller's cancellation together with the deadline:
+  // replacing the signal with a bare timeout silently ignored
+  // aborts (e.g. unmounting a terminal tab mid-request).
+  const signal = options?.signal
+    ? AbortSignal.any([options.signal, AbortSignal.timeout(15_000)])
+    : AbortSignal.timeout(15_000);
   const init: RequestInit = {
     method,
     headers: { 'Content-Type': 'application/json' },
-    ...(options?.signal ? { signal: options.signal } : {}),
+    signal,
   };
   const idMatch = path.match(/^\/api\/terminal\/([^/]+)$/);
   if (path === '/api/terminal' && method === 'POST') {
@@ -40,7 +46,7 @@ export async function terminalRequest(
   } else {
     throw new Error(`unsupported terminal request: ${method} ${path}`);
   }
-  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(15_000) });
+  const response = await fetch(url, init);
   const data = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
   if (!response.ok) throw new Error(data.error?.message ?? `HTTP ${response.status}`);
   return data as { id?: string; cwd?: string };
