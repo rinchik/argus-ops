@@ -19,6 +19,7 @@ import { MemoryView } from './MemoryView';
 import { GitView } from './GitView';
 import { OpsView } from './OpsView';
 import { TerminalPanel } from './TerminalPanel';
+import { FullHistoryViewer } from './FullHistoryViewer';
 import {
   newTerminalTab,
   restoreTerminalTabs,
@@ -80,14 +81,10 @@ import type { ToolEntry } from '@/lib/tool-presets';
 import { getSessionFamily } from '@/lib/session-family';
 import {
   ArgusApiError,
-  fetchFullSessionHistory,
   fetchNativeSession,
   generateNativeTitle,
-  listNativeModels,
   listNativeSessions,
   nativeFileRoots,
-  setTitleModel,
-  TitleModelRequiredError,
 } from '@/argus-api';
 import { getLastSettingsSection, type SettingsSection } from '@/lib/settings-navigation';
 
@@ -348,10 +345,12 @@ export function AppShell() {
   // Session stats (tokens + cost) — populated by ChatWindow, displayed in top bar
   const [sessionStats, setSessionStats] = useState<SessionStatsInfo | null>(null);
   const [autoNameStatus, setAutoNameStatus] = useState<AutoNameStatus>({ kind: 'idle' });
-  const [historyExportError, setHistoryExportError] = useState<string | null>(null);
+  const [fullHistorySessionId, setFullHistorySessionId] = useState<string | null>(null);
   const autoNameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeSessionIdRef = useRef<string | null>(selectedSession?.id ?? null);
   activeSessionIdRef.current = selectedSession?.id ?? null;
+  const selectedSessionRef = useRef(selectedSession);
+  selectedSessionRef.current = selectedSession;
   const handleSessionStatsChange = useCallback((stats: SessionStatsInfo | null) => {
     setSessionStats(stats);
   }, []);
@@ -1096,10 +1095,10 @@ export function AppShell() {
     [deliverSessionNotification, selectedSession, translate],
   );
 
-  const [titleModelPicker, setTitleModelPicker] = useState<{
-    models: string[];
-    selected: string;
-  } | null>(null);
+  // In-flight title generations by originating session, so a
+  // duplicate click on one session never races itself while a
+  // different session may still be named independently.
+  const autoNameInFlightRef = useRef<Set<string>>(new Set());
 
   const applyGeneratedTitle = useCallback((sessionId: string, title: string) => {
     setRefreshKey((key) => key + 1);
@@ -1112,39 +1111,36 @@ export function AppShell() {
     );
   }, []);
 
+  // Reads the session from a ref, not render state: after an
+  // asynchronous restore the previous callback captured a null
+  // session and returned early forever. Pending/success/error
+  // are reported only while the originating session is still
+  // active; the server always renames the originating ref.
   const handleAutoName = useCallback(async () => {
-    const sessionId = selectedSession?.id;
-    if (!sessionId || autoNameStatus.kind === 'naming') return;
+    const sessionId = activeSessionIdRef.current;
+    if (!sessionId || autoNameInFlightRef.current.has(sessionId)) return;
+    autoNameInFlightRef.current.add(sessionId);
+    const baseTitle = selectedSessionRef.current?.name ?? null;
     if (autoNameTimerRef.current) clearTimeout(autoNameTimerRef.current);
     setActiveTopPanel(null);
     setAutoNameStatus({ kind: 'naming' });
     try {
-      const { title } = await generateNativeTitle(sessionId);
-      applyGeneratedTitle(sessionId, title);
+      const result = await generateNativeTitle(sessionId, { baseTitle });
+      if (!result.skipped) applyGeneratedTitle(sessionId, result.title);
+      if (activeSessionIdRef.current !== sessionId) return;
       setAutoNameStatus({ kind: 'success' });
       autoNameTimerRef.current = setTimeout(() => setAutoNameStatus({ kind: 'idle' }), 1800);
     } catch (error) {
-      if (error instanceof TitleModelRequiredError) {
-        // First use: pick a real profile model and save it as
-        // the default title model (P.4c); never guess one.
-        const { models } = await listNativeModels();
-        setTitleModelPicker(
-          models.length > 0
-            ? {
-                models: models.map((m) => `${m.provider}/${m.id}`),
-                selected: `${models[0]!.provider}/${models[0]!.id}`,
-              }
-            : null,
-        );
-        setAutoNameStatus({ kind: 'idle' });
-        return;
-      }
       if (activeSessionIdRef.current !== sessionId) return;
       const message = error instanceof Error ? error.message : String(error);
       setAutoNameStatus({ kind: 'error', message });
+      // The button stays enabled so the next click retries;
+      // the timer only clears the message, not the state.
       autoNameTimerRef.current = setTimeout(() => setAutoNameStatus({ kind: 'idle' }), 5000);
+    } finally {
+      autoNameInFlightRef.current.delete(sessionId);
     }
-  }, [applyGeneratedTitle, autoNameStatus.kind]);
+  }, [applyGeneratedTitle]);
 
   useEffect(() => {
     if (autoNameTimerRef.current) clearTimeout(autoNameTimerRef.current);
@@ -1326,27 +1322,15 @@ export function AppShell() {
     [fileTabs, terminalTabs],
   );
 
-  const handleViewFullHistory = useCallback(async () => {
-    if (!selectedSession) return;
-    setHistoryExportError(null);
-    try {
-      // Page through the complete native history (not just the
-      // first 200 entries) and offer it as an explicit download;
-      // the browser never opens a blob URL or host path.
-      const history = await fetchFullSessionHistory(selectedSession.id);
-      const blob = new Blob([JSON.stringify(history, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `argus-history-${selectedSession.id}.json`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch (error) {
-      setHistoryExportError(error instanceof Error ? error.message : 'History export failed');
-    }
-  }, [selectedSession]);
+  // Full history is a readable in-app view, not a download:
+  // it opens immediately on the current branch and the JSON
+  // export stays a separate explicit action inside it. The
+  // underlying chat is never unmounted, so drafts, scroll
+  // and focus survive closing the viewer.
+  const handleViewFullHistory = useCallback(() => {
+    const sessionId = selectedSessionRef.current?.id;
+    if (sessionId) setFullHistorySessionId(sessionId);
+  }, []);
 
   // Show chat area if a session is selected, or if we have a cwd to start a new session in
   const effectiveNewSessionCwd =
@@ -3249,41 +3233,6 @@ export function AppShell() {
 
           {/* Chat content */}
           <div style={{ flex: 1, overflow: 'hidden', position: 'relative' }}>
-            {historyExportError && (
-              <div
-                role="alert"
-                style={{
-                  position: 'absolute',
-                  top: 12,
-                  left: 12,
-                  right: 12,
-                  zIndex: 30,
-                  padding: '8px 12px',
-                  background: 'var(--bg-panel)',
-                  border: '1px solid var(--border)',
-                  borderRadius: 8,
-                  fontSize: 13,
-                  display: 'flex',
-                  gap: 12,
-                  alignItems: 'center',
-                }}
-              >
-                <span style={{ flex: 1 }}>{historyExportError}</span>
-                <button
-                  type="button"
-                  onClick={() => setHistoryExportError(null)}
-                  aria-label="Dismiss history error"
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    cursor: 'pointer',
-                    color: 'inherit',
-                  }}
-                >
-                  ×
-                </button>
-              </div>
-            )}
             {showChat ? (
               <ChatWindow
                 key={sessionKey}
@@ -3703,79 +3652,12 @@ export function AppShell() {
           </div>
         </div>
       </div>
-      {titleModelPicker !== null && (
-        <div
-          role="dialog"
-          aria-label="Choose default title model"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.45)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000,
-          }}
-        >
-          <div
-            style={{
-              background: 'var(--bg-panel)',
-              border: '1px solid var(--border)',
-              borderRadius: 8,
-              padding: 16,
-              maxWidth: 420,
-              width: '90%',
-            }}
-          >
-            <p style={{ margin: '0 0 12px' }}>
-              Choose a local model to use for session titles. It will be saved as the default title
-              model.
-            </p>
-            <select
-              aria-label="Title model"
-              value={titleModelPicker.selected}
-              onChange={(event) =>
-                setTitleModelPicker({ ...titleModelPicker, selected: event.target.value })
-              }
-              style={{ width: '100%', padding: 8, marginBottom: 12 }}
-            >
-              {titleModelPicker.models.map((model) => (
-                <option key={model} value={model}>
-                  {model}
-                </option>
-              ))}
-            </select>
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-              <button type="button" onClick={() => setTitleModelPicker(null)}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={!titleModelPicker.selected}
-                onClick={() => {
-                  const model = titleModelPicker.selected;
-                  setTitleModelPicker(null);
-                  if (!model || !selectedSession?.id) return;
-                  void (async () => {
-                    try {
-                      await setTitleModel(model);
-                      const { title } = await generateNativeTitle(selectedSession.id, model);
-                      applyGeneratedTitle(selectedSession.id, title);
-                      setAutoNameStatus({ kind: 'success' });
-                    } catch (error) {
-                      setAutoNameStatus({
-                        kind: 'error',
-                        message: error instanceof Error ? error.message : String(error),
-                      });
-                    }
-                  })();
-                }}
-              >
-                Save &amp; generate
-              </button>
-            </div>
-          </div>
-        </div>
+      {fullHistorySessionId && (
+        <FullHistoryViewer
+          ref={fullHistorySessionId}
+          title={selectedSession?.name ?? null}
+          onClose={() => setFullHistorySessionId(null)}
+        />
       )}
       {settingsSection && (
         <SettingsPanel

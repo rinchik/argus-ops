@@ -131,6 +131,8 @@ export interface HistoryEntryDto {
   isError?: boolean;
   resultDetails?: unknown;
   usage?: Record<string, number>;
+  /** Compaction / branch-summary payload (worker projection). */
+  details?: string;
 }
 
 export interface HistoryDto {
@@ -166,23 +168,43 @@ export async function fetchSessionHistory(
  *  newest page (200-entry server cap per request). The result
  *  preserves file order and the first page's leaf/cwd, so
  *  long sessions export completely instead of stopping at
- *  the first 200 entries. */
+ *  the first 200 entries. Repeated or missing cursors stop
+ *  the walk instead of looping or presenting a partial
+ *  result as complete. */
 export async function fetchFullSessionHistory(
   ref: string,
   options: { leafId?: string } = {},
 ): Promise<HistoryDto> {
   const first = await fetchSessionHistory(ref, { limit: 200, ...options });
   const entries: HistoryEntryDto[] = [...first.entries];
+  const seenCursors = new Set<string>();
   let before = first.entries[0]?.id;
   let hasMore = first.hasMore;
-  while (hasMore && before) {
+  let pages = 1;
+  while (hasMore && before && !seenCursors.has(before) && pages <= 100) {
+    seenCursors.add(before);
     const page = await fetchSessionHistory(ref, { limit: 200, before, ...options });
     if (page.entries.length === 0) break;
     entries.unshift(...page.entries);
     hasMore = page.hasMore;
     before = page.entries[0]?.id;
+    pages += 1;
   }
   return { ...first, entries, hasMore: false };
+}
+
+/** Strip private thinking blocks for export. Native originals
+ *  stay in the session file; the downloaded JSON is a shared
+ *  artifact and never carries reasoning. */
+export function sanitizeHistoryForExport(history: HistoryDto): HistoryDto {
+  return {
+    ...history,
+    entries: history.entries.map((entry) =>
+      entry.content
+        ? { ...entry, content: entry.content.filter((block) => block['type'] !== 'thinking') }
+        : entry,
+    ),
+  };
 }
 
 function projectBlock(block: Record<string, unknown>): AssistantContentBlock | null {
@@ -545,26 +567,20 @@ export async function renameNativeSession(ref: string, title: string): Promise<v
   });
 }
 
-export class TitleModelRequiredError extends Error {}
-
+/** One-click title generation. The backend selects the most
+ *  efficient available local model automatically; an explicit
+ *  model is only sent for a deliberate override. */
 export async function generateNativeTitle(
   ref: string,
-  model?: string,
-): Promise<{ title: string; model: string }> {
-  try {
-    return await argusFetch(`/v1/native-sessions/${encodeURIComponent(ref)}/generate-title`, {
-      method: 'POST',
-      body: JSON.stringify(model ? { model } : {}),
-    });
-  } catch (error) {
-    if (
-      error instanceof ArgusApiError &&
-      (error.status === 428 || error.code === 'title_model_required')
-    ) {
-      throw new TitleModelRequiredError('choose a default title model');
-    }
-    throw error;
-  }
+  options: { model?: string; baseTitle?: string | null } = {},
+): Promise<{ title: string; model: string; skipped?: boolean }> {
+  return argusFetch(`/v1/native-sessions/${encodeURIComponent(ref)}/generate-title`, {
+    method: 'POST',
+    body: JSON.stringify({
+      ...(options.model ? { model: options.model } : {}),
+      ...(options.baseTitle !== undefined ? { baseTitle: options.baseTitle } : {}),
+    }),
+  });
 }
 
 export async function setTitleModel(model: string): Promise<void> {
