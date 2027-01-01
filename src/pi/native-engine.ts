@@ -537,11 +537,17 @@ export class NativeEngine implements PiEngine {
     };
   }
 
-  /** Create a fresh Pi session via the worker; returns the Pi-issued id. */
+  /** Create a fresh Pi session via the worker; returns the Pi-issued id.
+   *  Spawning/restoring the Pi child after a long turn can
+   *  exceed the 15s default, so use the session_command wait. */
   async createSession(cwd?: string): Promise<string> {
-    const response = await this.dispatchAndAwait('new_session', {
-      ...(cwd ? { cwd } : {}),
-    });
+    const response = await this.dispatchAndAwait(
+      'new_session',
+      {
+        ...(cwd ? { cwd } : {}),
+      },
+      60_000,
+    );
     if (typeof response['sessionId'] !== 'string') {
       throw new TaskError('command_rejected', 'worker did not report a session id');
     }
