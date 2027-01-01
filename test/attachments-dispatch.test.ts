@@ -153,6 +153,36 @@ describe('attachment dispatch', () => {
     expect(store.listAttachmentsForTask(task!.id)).toHaveLength(1);
   });
 
+  it('sends an image-only turn with an empty prompt and no invented caption', async () => {
+    const { pi, media } = makeHarness();
+    const stored = media.save(PNG, 'shot.png', 'web');
+    const conversation = store.createConversation({
+      source: 'web',
+      channelId: 'c1',
+      guildId: null,
+    });
+    const { task } = await manager.submit({
+      conversationId: conversation.id,
+      source: 'web',
+      prompt: '',
+      notifyKey: conversation.id,
+      attachments: [
+        {
+          id: stored.id,
+          filename: stored.filename,
+          mimeType: stored.mimeType,
+          sizeBytes: stored.sizeBytes,
+        },
+      ],
+    });
+    expect(task).not.toBeNull();
+    await waitForStatus(task!.id, 'completed');
+    expect(pi.promptCalls).toHaveLength(1);
+    expect(pi.promptCalls[0]?.message).toBe('');
+    expect(pi.promptCalls[0]?.images).toHaveLength(1);
+    expect(store.getTask(task!.id)?.prompt).toBe('');
+  });
+
   it('fails the task explicitly when the model declares no image input', async () => {
     const { pi, media } = makeHarness();
     pi.modelInput = ['text'];

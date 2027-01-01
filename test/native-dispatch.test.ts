@@ -265,6 +265,29 @@ describe('native dispatch (05.2)', () => {
     ).rejects.toMatchObject({ status: 409 });
   });
 
+  it('accepts an image-only turn with an empty prompt and rejects a bare empty prompt', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-dispatch-'));
+    const { db, fts5 } = openDatabase(join(dir, 'test.db'));
+    runMigrations(db, fts5);
+    store = new Store(db, fts5);
+    store.upsertNativeSession({ nativeId: 'native-1', ref: refForNativeId('native-1') });
+    const submitted: { prompt: string }[] = [];
+    const dispatch = new NativeDispatch(store, fakeOps(submitted), {
+      runnerConnected: () => true,
+      canDispatch: () => true,
+    });
+    const result = await dispatch.submit({
+      nativeSessionRef: refForNativeId('native-1'),
+      prompt: '',
+      attachments: [{ id: 'att-1', filename: 'shot.png', mimeType: 'image/png', sizeBytes: 12 }],
+    });
+    expect(result.idempotent).toBe(false);
+    expect(submitted).toEqual([{ prompt: '' }]);
+    await expect(
+      dispatch.submit({ nativeSessionRef: refForNativeId('native-1'), prompt: '' }),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
   it('rejects offline and CLI-owned profiles with 503', async () => {
     dir = mkdtempSync(join(tmpdir(), 'argus-dispatch-'));
     const { db, fts5 } = openDatabase(join(dir, 'test.db'));

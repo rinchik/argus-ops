@@ -205,7 +205,7 @@ export class IngestService {
         return this.ops.submit({
           conversationId: conversation.id,
           source: input.source,
-          prompt: text.length > 0 ? text : 'Please inspect the attached file(s).',
+          prompt: text,
           notifyKey: conversation.id,
           ...sender,
           attachments: input.attachments,

@@ -924,15 +924,17 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
     // when no nativeSessionRef is supplied.
     if (parsed.data.nativeSessionRef) {
       if (!options.nativeDispatch) return reply.code(503).send(webIngestUnavailable());
-      if (!parsed.data.prompt) {
+      // An image-only turn is valid: attachments carry the
+      // request and the prompt stays empty (no invented text).
+      if (!parsed.data.prompt && !parsed.data.attachmentIds?.length) {
         return reply.code(400).send({
-          error: { code: 'invalid_body', message: 'prompt is required for native dispatch' },
+          error: { code: 'invalid_body', message: 'prompt or attachmentIds is required for native dispatch' },
         });
       }
       try {
         const result = await options.nativeDispatch.submit({
           nativeSessionRef: parsed.data.nativeSessionRef,
-          prompt: parsed.data.prompt,
+          prompt: parsed.data.prompt ?? '',
           idempotencyKey: parsed.data.idempotencyKey,
           model: parsed.data.model,
           provider: parsed.data.provider,

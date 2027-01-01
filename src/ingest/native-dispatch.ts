@@ -50,6 +50,7 @@ export class NativeDispatch {
 
   async submit(input: {
     nativeSessionRef: string;
+    /** May be empty for an attachment-only (image) turn. */
     prompt: string;
     idempotencyKey?: string;
     model?: string;
@@ -63,6 +64,9 @@ export class NativeDispatch {
     }
     if (!this.options.canDispatch()) {
       throw new DispatchError(503, 'profile is not owned by the browser');
+    }
+    if (!input.prompt && !(input.attachments?.length ?? 0)) {
+      throw new DispatchError(400, 'prompt or attachments are required');
     }
     const session = this.store.getNativeSessionByRef(input.nativeSessionRef);
     if (!session) throw new DispatchError(404, 'native session not found');
