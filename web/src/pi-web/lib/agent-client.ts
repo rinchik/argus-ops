@@ -3,7 +3,12 @@
 // through the typed session_command bridge (Pi RPC); nothing is
 // simulated locally. Prompt submission creates a real task first,
 // then the caller attaches to the live event stream.
-import { forkNativeSession, sessionCommand, submitNativeTask } from '@/argus-api';
+import {
+  forkNativeSession,
+  sessionCommand,
+  storedAuthHeaders,
+  submitNativeTask,
+} from '@/argus-api';
 import { ArgusApiError } from '@/argus-api';
 
 export class AgentCommandError extends Error {
@@ -78,6 +83,7 @@ export async function sendAgentCommand<T = unknown>(
                   'Content-Type': 'application/octet-stream',
                   'x-filename': `attachment-${index + 1}.${mimeType.split('/')[1] ?? 'bin'}`,
                   Accept: 'application/json',
+                  ...storedAuthHeaders(),
                 },
                 body: bytes,
               });
