@@ -3,10 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  clearTitleMetadataCache,
-  generateSessionTitle,
-} from '../src/title-generation.js';
+import { clearTitleMetadataCache, generateSessionTitle } from '../src/title-generation.js';
 import { clearTitleObservations } from '../src/title-selection.js';
 
 let dir: string;

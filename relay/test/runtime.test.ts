@@ -134,6 +134,7 @@ describe('relay runtime (04.9c)', () => {
       bridge,
       execution,
       workerId: 'worker-1',
+      epoch: 1,
       pollIntervalMs: 10,
     });
     await runtime.tick();

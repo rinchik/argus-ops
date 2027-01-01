@@ -979,7 +979,9 @@ export function AppShell() {
           const full = sessions.find((s: SessionInfo) => s.id === sessionId);
           if (full) {
             setSelectedSession((prev) =>
-              prev?.id === sessionId ? { ...prev, ...full, transient: full.transient ?? false } : prev,
+              prev?.id === sessionId
+                ? { ...prev, ...full, transient: full.transient ?? false }
+                : prev,
             );
             return;
           }

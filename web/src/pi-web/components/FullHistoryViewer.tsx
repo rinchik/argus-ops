@@ -356,13 +356,27 @@ export function FullHistoryViewer({
           {searchState.matches.length === 0
             ? `No matches for “${searchState.query}” in this branch.`
             : `${searchState.matches.length} match${searchState.matches.length === 1 ? '' : 'es'} for “${searchState.query}”`}
-          <ul style={{ margin: '8px 0 0', padding: 0, listStyle: 'none', maxHeight: 160, overflow: 'auto' }}>
+          <ul
+            style={{
+              margin: '8px 0 0',
+              padding: 0,
+              listStyle: 'none',
+              maxHeight: 160,
+              overflow: 'auto',
+            }}
+          >
             {searchState.matches.slice(0, 50).map((match) => (
               <li key={match.entryId}>
                 <button
                   type="button"
                   onClick={() => jumpTo(match.entryId)}
-                  style={{ textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', padding: '4px 0' }}
+                  style={{
+                    textAlign: 'left',
+                    background: 'none',
+                    border: 'none',
+                    cursor: 'pointer',
+                    padding: '4px 0',
+                  }}
                 >
                   <strong>{match.role}</strong> · {match.snippet}
                 </button>

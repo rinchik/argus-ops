@@ -36,7 +36,10 @@ async function newPage(browser, viewport, phone = false) {
   const downloads = [];
   page.on('download', (d) => downloads.push(d));
   page.on('console', (msg) => {
-    if (msg.type() === 'error' && !/eval\(\) blocked by CSP|blocked a JavaScript eval/.test(msg.text())) {
+    if (
+      msg.type() === 'error' &&
+      !/eval\(\) blocked by CSP|blocked a JavaScript eval/.test(msg.text())
+    ) {
       errors.push(msg.text().slice(0, 200));
     }
   });
@@ -79,7 +82,7 @@ async function openNewChat(page, phone) {
   return phone;
 }
 
-async function sendPrompt(page, text, phone) {
+async function sendPrompt(page, text) {
   const ta = page.locator('.chat-input-textarea');
   await ta.click();
   await ta.fill(text);
@@ -96,11 +99,9 @@ async function sendPrompt(page, text, phone) {
 }
 
 async function waitForReply(page, text, timeout = 120_000) {
-  await page.waitForFunction(
-    (needle) => document.body.innerText.includes(needle),
-    text,
-    { timeout },
-  );
+  await page.waitForFunction((needle) => document.body.innerText.includes(needle), text, {
+    timeout,
+  });
   await page.waitForTimeout(3000);
 }
 
@@ -112,14 +113,16 @@ async function listRefs(page) {
 }
 
 async function resolveNewRef(page, before) {
-  await page.waitForFunction(
-    async (beforeArr) => {
-      const data = await fetch('/v1/native-sessions?limit=50').then((r) => r.json());
-      return (data.items ?? []).some((i) => !beforeArr.includes(i.ref));
-    },
-    [...before.keys()],
-    { timeout: 30_000 },
-  ).catch(() => undefined);
+  await page
+    .waitForFunction(
+      async (beforeArr) => {
+        const data = await fetch('/v1/native-sessions?limit=50').then((r) => r.json());
+        return (data.items ?? []).some((i) => !beforeArr.includes(i.ref));
+      },
+      [...before.keys()],
+      { timeout: 30_000 },
+    )
+    .catch(() => undefined);
   const now = await listRefs(page);
   for (const ref of now.keys()) if (!before.has(ref)) return ref;
   return '';
@@ -128,22 +131,40 @@ async function resolveNewRef(page, before) {
 async function waitPanelLoaded(page, needle = '2+2', timeoutMs = 45_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const text = await page.locator('[data-testid="full-history-viewer"]').innerText().catch(() => '');
+    const text = await page
+      .locator('[data-testid="full-history-viewer"]')
+      .innerText()
+      .catch(() => '');
     const loaded = text.match(/Read-only · (\d+) loaded/);
-    if (loaded && Number(loaded[1]) > 0 && !text.includes('Loading history…') && text.includes(needle)) return text;
+    if (
+      loaded &&
+      Number(loaded[1]) > 0 &&
+      !text.includes('Loading history…') &&
+      text.includes(needle)
+    )
+      return text;
     await page.waitForTimeout(500);
   }
-  return page.locator('[data-testid="full-history-viewer"]').innerText().catch(() => '');
+  return page
+    .locator('[data-testid="full-history-viewer"]')
+    .innerText()
+    .catch(() => '');
 }
 
 async function waitSearchDone(page, timeoutMs = 45_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const text = await page.locator('[data-testid="full-history-viewer"]').innerText().catch(() => '');
+    const text = await page
+      .locator('[data-testid="full-history-viewer"]')
+      .innerText()
+      .catch(() => '');
     if (/\b\d+ match(es)? for|No matches for/.test(text)) return text;
     await page.waitForTimeout(500);
   }
-  return page.locator('[data-testid="full-history-viewer"]').innerText().catch(() => '');
+  return page
+    .locator('[data-testid="full-history-viewer"]')
+    .innerText()
+    .catch(() => '');
 }
 
 async function openMobileMore(page, phone) {
@@ -161,7 +182,7 @@ async function runFlow(browserName, browser, viewport, phone) {
   try {
     await openNewChat(page, phone);
     const refsBefore = await listRefs(page);
-    await sendPrompt(page, PROMPT, phone);
+    await sendPrompt(page, PROMPT);
     await waitForReply(page, '4');
     check(`${tag}: text reply rendered`, true);
 
@@ -180,21 +201,32 @@ async function runFlow(browserName, browser, viewport, phone) {
     const sessionRefEarly = await resolveNewRef(page, refsBefore);
     let generatedTitle = '';
     if (sessionRefEarly) {
-      await page.waitForFunction(
-        async (ref) => {
-          const data = await fetch(`/v1/native-sessions/${encodeURIComponent(ref)}`).then((r) => r.json());
-          return Boolean(data.title && data.title !== 'What is 2+2? Answer with just the number.');
-        },
-        sessionRefEarly,
-        { timeout: 90_000 },
-      ).catch(() => undefined);
-      const data = await page.evaluate(async (ref) =>
-        fetch(`/v1/native-sessions/${encodeURIComponent(ref)}`).then((r) => r.json()),
+      await page
+        .waitForFunction(
+          async (ref) => {
+            const data = await fetch(`/v1/native-sessions/${encodeURIComponent(ref)}`).then((r) =>
+              r.json(),
+            );
+            return Boolean(
+              data.title && data.title !== 'What is 2+2? Answer with just the number.',
+            );
+          },
+          sessionRefEarly,
+          { timeout: 90_000 },
+        )
+        .catch(() => undefined);
+      const data = await page.evaluate(
+        async (ref) =>
+          fetch(`/v1/native-sessions/${encodeURIComponent(ref)}`).then((r) => r.json()),
         sessionRefEarly,
       );
       generatedTitle = data.title ?? '';
     }
-    check(`${tag}: title replaced first-message fallback`, generatedTitle.length > 0 && generatedTitle !== PROMPT, generatedTitle);
+    check(
+      `${tag}: title replaced first-message fallback`,
+      generatedTitle.length > 0 && generatedTitle !== PROMPT,
+      generatedTitle,
+    );
     check(`${tag}: no download on generate title`, downloads.length === before);
     await page.waitForTimeout(2200); // let success state settle
 
@@ -212,13 +244,23 @@ async function runFlow(browserName, browser, viewport, phone) {
     await search.fill('2+2');
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     const searched = await waitSearchDone(page);
-    check(`${tag}: history search finds prompt`, /match/i.test(searched), searched.slice(0, 200).replace(/\n/g, ' '));
+    check(
+      `${tag}: history search finds prompt`,
+      /match/i.test(searched),
+      searched.slice(0, 200).replace(/\n/g, ' '),
+    );
     if (phone) await page.getByRole('button', { name: 'Close full history' }).click();
     else await page.keyboard.press('Escape');
     await page
-      .waitForSelector('[data-testid="full-history-viewer"]', { state: 'detached', timeout: 10_000 })
+      .waitForSelector('[data-testid="full-history-viewer"]', {
+        state: 'detached',
+        timeout: 10_000,
+      })
       .catch(() => undefined);
-    check(`${tag}: Escape closes history panel`, (await page.locator('[data-testid="full-history-viewer"]').count()) === 0);
+    check(
+      `${tag}: Escape closes history panel`,
+      (await page.locator('[data-testid="full-history-viewer"]').count()) === 0,
+    );
 
     // --- Download JSON: exactly one explicit download.
     await openMobileMore(page, phone);
@@ -233,7 +275,10 @@ async function runFlow(browserName, browser, viewport, phone) {
     const parsed = JSON.parse(readFileSync(filePath, 'utf8'));
     const serialized = JSON.stringify(parsed);
     check(`${tag}: download JSON contains prompt`, serialized.includes('2+2'));
-    check(`${tag}: download JSON has no invented caption`, !serialized.includes('Please inspect the attached file(s).'));
+    check(
+      `${tag}: download JSON has no invented caption`,
+      !serialized.includes('Please inspect the attached file(s).'),
+    );
     check(`${tag}: exactly one download total`, downloads.length === before + 1);
     if (phone) await page.getByRole('button', { name: 'Close full history' }).click();
     else await page.keyboard.press('Escape');
@@ -302,13 +347,30 @@ async function runFlow(browserName, browser, viewport, phone) {
       await page.waitForTimeout(3000);
     }
     const afterImage = await page.locator('#root').innerText();
-    check(`${tag}: image-only send accepted (no Choose-a-model error)`, !/Choose a model/i.test(afterImage));
-    check(`${tag}: image-only turn persisted with image block`, histJson.includes('"type":"image"'));
-    check(`${tag}: no invented caption persisted`, !histJson.includes('Please inspect the attached file(s).'));
+    check(
+      `${tag}: image-only send accepted (no Choose-a-model error)`,
+      !/Choose a model/i.test(afterImage),
+    );
+    check(
+      `${tag}: image-only turn persisted with image block`,
+      histJson.includes('"type":"image"'),
+    );
+    check(
+      `${tag}: no invented caption persisted`,
+      !histJson.includes('Please inspect the attached file(s).'),
+    );
   } catch (error) {
-    check(`${tag}: flow completed`, false, error instanceof Error ? error.message.slice(0, 160) : String(error));
+    check(
+      `${tag}: flow completed`,
+      false,
+      error instanceof Error ? error.message.slice(0, 160) : String(error),
+    );
   } finally {
-    check(`${tag}: no console/page errors`, errors.length === 0, [...new Set(errors)].slice(0, 4).join(' | '));
+    check(
+      `${tag}: no console/page errors`,
+      errors.length === 0,
+      [...new Set(errors)].slice(0, 4).join(' | '),
+    );
     await context.close();
   }
 }
@@ -317,10 +379,14 @@ const ONLY = process.env.ARGUS_BROWSER_ONLY ?? '';
 const chrome = await chromium.launch();
 const ff = await firefox.launch();
 try {
-  if (!ONLY || ONLY === 'chromium-desktop') await runFlow('chromium', chrome, { width: 1440, height: 900 }, false);
-  if (!ONLY || ONLY === 'firefox-desktop') await runFlow('firefox', ff, { width: 1440, height: 900 }, false);
-  if (!ONLY || ONLY === 'chromium-phone') await runFlow('chromium', chrome, { width: 390, height: 844 }, true);
-  if (!ONLY || ONLY === 'firefox-phone') await runFlow('firefox', ff, { width: 390, height: 844 }, true);
+  if (!ONLY || ONLY === 'chromium-desktop')
+    await runFlow('chromium', chrome, { width: 1440, height: 900 }, false);
+  if (!ONLY || ONLY === 'firefox-desktop')
+    await runFlow('firefox', ff, { width: 1440, height: 900 }, false);
+  if (!ONLY || ONLY === 'chromium-phone')
+    await runFlow('chromium', chrome, { width: 390, height: 844 }, true);
+  if (!ONLY || ONLY === 'firefox-phone')
+    await runFlow('firefox', ff, { width: 390, height: 844 }, true);
 } finally {
   await chrome.close();
   await ff.close();

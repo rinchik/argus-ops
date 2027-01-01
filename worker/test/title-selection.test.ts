@@ -111,10 +111,7 @@ describe('title model selection', () => {
         .id,
     ).toBe('small-2b');
     expect(
-      selectTitleModel(
-        [small],
-        inventory([{ name: 'small-2b', sizeBytes: 1, completion: false }]),
-      ),
+      selectTitleModel([small], inventory([{ name: 'small-2b', sizeBytes: 1, completion: false }])),
     ).toBeUndefined();
   });
 

@@ -136,7 +136,10 @@ function requestViaProxy(
           chunks.push(chunk);
         });
         res.on('end', () =>
-          resolve({ statusCode: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }),
+          resolve({
+            statusCode: res.statusCode ?? 0,
+            body: Buffer.concat(chunks).toString('utf8'),
+          }),
         );
       },
     );
@@ -177,7 +180,12 @@ function parseTags(body: string): InstalledModelInfo[] {
   };
   const models: InstalledModelInfo[] = [];
   for (const entry of parsed.models ?? []) {
-    const name = typeof entry.name === 'string' ? entry.name : typeof entry.model === 'string' ? entry.model : '';
+    const name =
+      typeof entry.name === 'string'
+        ? entry.name
+        : typeof entry.model === 'string'
+          ? entry.model
+          : '';
     if (!name) continue;
     const capabilities = Array.isArray(entry.capabilities)
       ? entry.capabilities.filter((v): v is string => typeof v === 'string')
@@ -185,7 +193,9 @@ function parseTags(body: string): InstalledModelInfo[] {
     models.push({
       name,
       ...(typeof entry.size === 'number' && entry.size > 0 ? { sizeBytes: entry.size } : {}),
-      ...(parseParameterSize(entry.details) ? { parameterSize: parseParameterSize(entry.details) } : {}),
+      ...(parseParameterSize(entry.details)
+        ? { parameterSize: parseParameterSize(entry.details) }
+        : {}),
       ...(capabilities.length ? { completion: capabilities.includes('completion') } : {}),
       ...(typeof entry.digest === 'string' ? { digest: entry.digest } : {}),
     });
@@ -217,13 +227,25 @@ async function fetchInventory(
     return metadataCache.inventory;
   }
   try {
-    const tags = await requestViaProxy(proxy, `${origin}/api/tags`, 'GET', undefined, METADATA_TIMEOUT_MS);
+    const tags = await requestViaProxy(
+      proxy,
+      `${origin}/api/tags`,
+      'GET',
+      undefined,
+      METADATA_TIMEOUT_MS,
+    );
     if (tags.statusCode !== 200) return fallback;
     const installed = parseTags(tags.body);
     if (installed.length === 0) return fallback;
     let warm: Set<string> | undefined;
     try {
-      const ps = await requestViaProxy(proxy, `${origin}/api/ps`, 'GET', undefined, METADATA_TIMEOUT_MS);
+      const ps = await requestViaProxy(
+        proxy,
+        `${origin}/api/ps`,
+        'GET',
+        undefined,
+        METADATA_TIMEOUT_MS,
+      );
       if (ps.statusCode === 200) warm = parseWarm(ps.body);
     } catch {
       // Residency is a ranking hint only.

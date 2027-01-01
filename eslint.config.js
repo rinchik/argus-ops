@@ -56,6 +56,8 @@ export default tseslint.config(
         fetch: 'readonly',
         URL: 'readonly',
         setTimeout: 'readonly',
+        Buffer: 'readonly',
+        document: 'readonly',
       },
     },
     extends: [tseslint.configs.disableTypeChecked],

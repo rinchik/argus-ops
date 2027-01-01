@@ -688,13 +688,11 @@ export function registerNativeSessionRoutes(
     // back to automatic selection instead of a 428 picker.
     const storedTitleModel = options.store.getPreference('titleModel');
     const requested =
-      parsed.data.model || (storedTitleModel && storedTitleModel !== 'auto' ? storedTitleModel : undefined);
+      parsed.data.model ||
+      (storedTitleModel && storedTitleModel !== 'auto' ? storedTitleModel : undefined);
     let generated: { title: string; model: string; provider?: string };
     try {
-      generated = await options.engine.generateTitle(
-        row.native_id,
-        requested ?? undefined,
-      );
+      generated = await options.engine.generateTitle(row.native_id, requested ?? undefined);
     } catch (error) {
       if (
         requested &&

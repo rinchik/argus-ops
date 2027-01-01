@@ -739,11 +739,12 @@ export class TaskManager {
     // still inlined below, since Pi has no other way to see them.
     let prompt = task.prompt;
     if (fileNotes.length > 0) {
-      prompt += prompt.trim().length > 0
-        ? this.opts.native
-          ? `\n\nAttached file contents:\n${fileNotes.join('\n')}`
-          : `\n\nAttached files (inspect with read/bash; do not execute):\n${fileNotes.join('\n')}`
-        : `Attached file contents:\n${fileNotes.join('\n')}`;
+      prompt +=
+        prompt.trim().length > 0
+          ? this.opts.native
+            ? `\n\nAttached file contents:\n${fileNotes.join('\n')}`
+            : `\n\nAttached files (inspect with read/bash; do not execute):\n${fileNotes.join('\n')}`
+          : `Attached file contents:\n${fileNotes.join('\n')}`;
     }
     return { prompt, ...(images.length > 0 ? { images } : {}) };
   }

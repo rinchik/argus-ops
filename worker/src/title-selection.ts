@@ -160,9 +160,7 @@ export function rankTitleCandidates(
   const candidates: TitleCandidate[] = [];
   for (const model of catalogModels) {
     if (!model.baseUrl) continue;
-    const info = inventory.fromMetadata
-      ? matchInstalled(model.id, inventory.installed)
-      : undefined;
+    const info = inventory.fromMetadata ? matchInstalled(model.id, inventory.installed) : undefined;
     if (inventory.fromMetadata && !info) continue;
     if (!isTextCompletion(model, info)) continue;
     const warm = info ? (inventory.warm?.has(info.name) ?? false) : false;
@@ -175,7 +173,8 @@ export function rankTitleCandidates(
   }
   candidates.sort((a, b) => {
     if (a.score !== b.score) return a.score - b.score;
-    if (a.model.provider !== b.model.provider) return a.model.provider.localeCompare(b.model.provider);
+    if (a.model.provider !== b.model.provider)
+      return a.model.provider.localeCompare(b.model.provider);
     return a.model.id.localeCompare(b.model.id);
   });
   return candidates;

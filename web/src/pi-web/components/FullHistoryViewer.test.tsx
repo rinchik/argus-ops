@@ -1,13 +1,14 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../hooks/useI18n';
+import type * as ArgusApi from '@/argus-api';
 import { FullHistoryViewer } from './FullHistoryViewer';
 
 const fetchSessionHistory = vi.fn();
 const fetchFullSessionHistory = vi.fn();
 
 vi.mock('@/argus-api', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/argus-api')>();
+  const actual = await importOriginal<typeof ArgusApi>();
   return {
     ...actual,
     fetchSessionHistory: (...args: unknown[]) => fetchSessionHistory(...args),

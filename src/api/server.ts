@@ -928,7 +928,10 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
       // request and the prompt stays empty (no invented text).
       if (!parsed.data.prompt && !parsed.data.attachmentIds?.length) {
         return reply.code(400).send({
-          error: { code: 'invalid_body', message: 'prompt or attachmentIds is required for native dispatch' },
+          error: {
+            code: 'invalid_body',
+            message: 'prompt or attachmentIds is required for native dispatch',
+          },
         });
       }
       try {
