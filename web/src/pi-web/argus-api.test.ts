@@ -32,7 +32,10 @@ describe('fetchFullSessionHistory completeness', () => {
     }),
   });
   const stubFetch = (handler: (url: string) => Promise<unknown>) =>
-    vi.stubGlobal('fetch', vi.fn((url: string) => handler(url)));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => handler(url)),
+    );
 
   it('walks all pages in file order and reports complete', async () => {
     stubFetch(async (url) =>

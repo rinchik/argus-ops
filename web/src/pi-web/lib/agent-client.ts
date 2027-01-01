@@ -57,7 +57,7 @@ export async function sendAgentCommand<T = unknown>(
             const data = typeof img.data === 'string' ? img.data : '';
             const mimeType = typeof img.mimeType === 'string' ? img.mimeType : 'image/png';
             if (!data) continue;
-            let bytes: Uint8Array;
+            let bytes: Uint8Array<ArrayBuffer>;
             try {
               bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
             } catch {

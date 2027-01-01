@@ -19,12 +19,7 @@ import { sep } from 'node:path';
 
 /** Reviewed PTY bridge, resolved from both `src/` (vitest)
  *  and `dist/` (production) layouts: `../pty/terminal-pty.py`. */
-const PTY_HELPER = join(
-  dirname(fileURLToPath(import.meta.url)),
-  '..',
-  'pty',
-  'terminal-pty.py',
-);
+const PTY_HELPER = join(dirname(fileURLToPath(import.meta.url)), '..', 'pty', 'terminal-pty.py');
 
 function ptyHelperAvailable(): boolean {
   return existsSync(PTY_HELPER) && existsSync('/usr/bin/python3');

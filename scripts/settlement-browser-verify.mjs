@@ -68,7 +68,11 @@ page.on('request', (req) => {
   }
 });
 page.on('response', async (res) => {
-  if (res.request().method() === 'POST' && new URL(res.url()).pathname === '/v1/tasks' && res.ok()) {
+  if (
+    res.request().method() === 'POST' &&
+    new URL(res.url()).pathname === '/v1/tasks' &&
+    res.ok()
+  ) {
     try {
       const body = await res.json();
       if (body.taskId) acceptedTaskIds.push(body.taskId);

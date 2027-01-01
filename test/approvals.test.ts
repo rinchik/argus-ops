@@ -138,9 +138,12 @@ describe('approval grants (04.5)', () => {
       ttlMs: 60_000,
     });
     // Unfiltered list still shows all three (counts/diagnostics).
-    expect(s.listPendingApprovals().map((a) => a.id).sort()).toEqual(
-      [mine.id, other.id, unbound.id].sort(),
-    );
+    expect(
+      s
+        .listPendingApprovals()
+        .map((a) => a.id)
+        .sort(),
+    ).toEqual([mine.id, other.id, unbound.id].sort());
     expect(s.listPendingApprovalsForSession('session-a').map((a) => a.id)).toEqual([mine.id]);
     expect(s.listPendingApprovalsForSession('session-b').map((a) => a.id)).toEqual([other.id]);
     expect(s.listPendingApprovalsForSession('session-c')).toEqual([]);

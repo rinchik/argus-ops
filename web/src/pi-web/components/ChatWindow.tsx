@@ -1895,8 +1895,7 @@ export function ChatWindow({
         {pendingApprovals
           .filter(
             (approval) =>
-              !approval.session_id ||
-              approval.session_id === (session?.id ?? sessionIdRef.current),
+              !approval.session_id || approval.session_id === (session?.id ?? sessionIdRef.current),
           )
           .map((approval) => (
             <ApprovalBanner

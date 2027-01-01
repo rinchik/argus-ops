@@ -226,15 +226,24 @@ export async function fetchFullSessionHistory(
  *  JSON is a shared artifact and must not carry secrets that
  *  happened to pass through tool output or prompts. */
 const EXPORT_SECRET_PATTERNS: Array<[RegExp, string]> = [
-  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[redacted private key]'],
+  [
+    /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
+    '[redacted private key]',
+  ],
   [/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/g, '$1[redacted]'],
   [/\b(AKIA[0-9A-Z]{16})\b/g, '[redacted aws key]'],
-  [/\b((?:password|passwd|secret|api[_-]?key|token|credential)["'\s:=]+)[^\s"'`,;]+/gi, '$1[redacted]'],
+  [
+    /\b((?:password|passwd|secret|api[_-]?key|token|credential)["'\s:=]+)[^\s"'`,;]+/gi,
+    '$1[redacted]',
+  ],
   [/\b(sk-[A-Za-z0-9_-]{12,})\b/g, '[redacted key]'],
 ];
 
 export function redactExportText(text: string): string {
-  return EXPORT_SECRET_PATTERNS.reduce((acc, [pattern, replacement]) => acc.replace(pattern, replacement), text);
+  return EXPORT_SECRET_PATTERNS.reduce(
+    (acc, [pattern, replacement]) => acc.replace(pattern, replacement),
+    text,
+  );
 }
 
 /** Strip private thinking blocks and credential-looking
