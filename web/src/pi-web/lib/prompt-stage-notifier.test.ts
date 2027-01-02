@@ -26,7 +26,17 @@ describe('PromptStageNotifier', () => {
     expect(notifier.claim(2)).toBe(true);
     expect(notifier.claim(2)).toBe(false);
     expect(notifier.wasNotified(2)).toBe(true);
-    expect(notifier.wasNotified(1)).toBe(false);
+    expect(notifier.wasNotified(1)).toBe(true);
+  });
+
+  it('never re-notifies a delayed older run after a newer run claims', () => {
+    const notifier = new PromptStageNotifier();
+    expect(notifier.claim(1)).toBe(true);
+    expect(notifier.claim(2)).toBe(true);
+    // Stale prompt_done/agent_settled frame for run 1 arriving
+    // during run 2 must not fire a second completion.
+    expect(notifier.claim(1)).toBe(false);
+    expect(notifier.wasNotified(1)).toBe(true);
   });
 
   it('reports whether a run already notified', () => {

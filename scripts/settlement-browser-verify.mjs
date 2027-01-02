@@ -1,11 +1,15 @@
 // Live chat-settlement proof against the deployed app.
 // One lane, two distinct turns, no reload-recovery tricks.
-// Measures server busy->idle -> Stop hidden (composer usable),
-// which isolates terminal-event settlement from model latency:
-// a poll-only settlement shows up as ~15s, a terminal-event
-// settlement as well under 3s. Also checks that typing makes
-// Send enabled and that each send saves exactly one assistant
-// entry in native history. Run inside the pinned Playwright
+// Measures server busy->idle -> Stop hidden -> Send enabled
+// with a typed draft, which isolates terminal-event settlement
+// from model latency: a poll-only settlement shows up as ~15s,
+// a terminal-event settlement as well under 3s. The 1.5s delay
+// on **/active-task also delays this verifier's own busy poll,
+// so busy-idle is a lagging observation; the Stop-hidden and
+// Send-enabled deltas are measured from that observation and
+// are therefore upper bounds on true terminal-event latency.
+// Also checks that typing makes Send enabled and that each send
+// saves exactly one assistant entry in native history. Run inside the pinned Playwright
 // 1.52.0 image, --network host:
 //   docker run --rm --network host -v "$PWD/scripts:/scripts:ro" \
 //     mcr.microsoft.com/playwright:v1.52.0-noble sh -c '
@@ -198,6 +202,21 @@ async function sendTurn(token) {
     delta < SETTLE_BUDGET_MS,
     `busy-idle->Stop-hidden ${delta}ms (budget ${SETTLE_BUDGET_MS}ms), turn ${Date.now() - started}ms`,
   );
+  // Send readiness is the usable signal, not just Stop hiding:
+  // a typed draft must enable Send promptly after settlement.
+  const draftStarted = Date.now();
+  await textarea.fill('draft readiness check');
+  const sendReady = page.getByRole('button', { name: 'Send', exact: true }).first();
+  const sendEnabled = await sendReady
+    .waitFor({ state: 'visible', timeout: 3_000 })
+    .then(() => sendReady.isEnabled())
+    .catch(() => false);
+  check(
+    `settlement: ${token.split('-').at(-1).toLowerCase()} Send enabled for a typed draft after settle`,
+    sendEnabled,
+    `Stop-hidden->Send-enabled ${Date.now() - draftStarted}ms`,
+  );
+  await textarea.fill('');
 }
 
 const stamp = Date.now();
@@ -268,9 +287,14 @@ check(
   `counts=${reloadedCounts.join(',')}`,
 );
 check(
+  'settlement: no HTTP errors',
+  badResponses.length === 0,
+  badResponses.slice(0, 3).join(' | '),
+);
+check(
   'settlement: no page/console errors',
   consoleErrors.length === 0,
-  [...badResponses.slice(0, 3), ...consoleErrors.slice(0, 2)].join(' | '),
+  consoleErrors.slice(0, 2).join(' | '),
 );
 
 await browser.close();
