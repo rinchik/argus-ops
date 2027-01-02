@@ -361,6 +361,9 @@ export function registerNativeSessionRoutes(
         title: parsed.data.title,
         projectScope: parsed.data.projectScope,
       });
+      // The new session must view as present, not missing:
+      // refresh discovery instead of serving the stale cache.
+      await refreshDiscovered();
       return reply.code(201).send(view(row));
     }
     if (!files || !options.sessionDir) {
@@ -443,6 +446,7 @@ export function registerNativeSessionRoutes(
         projectScope: row.project_scope,
         parentNativeId: row.native_id,
       });
+      await refreshDiscovered();
       return reply.code(201).send(view(forked));
     }
     if (!files || !options.sessionDir) {

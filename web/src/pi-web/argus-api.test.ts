@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   fetchFullSessionHistory,
   historyToSessionData,
+  listNativeSessions,
   redactExportText,
   sanitizeHistoryForExport,
   type HistoryDto,
@@ -61,6 +62,34 @@ describe('fetchFullSessionHistory completeness', () => {
     stubFetch(async () => pageJson([entry('e1')], true));
     const full = await fetchFullSessionHistory('ref-1');
     expect(full.hasMore).toBe(true);
+  });
+});
+
+describe('listNativeSessions paging', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('pages past 10,000 sessions instead of silently truncating', async () => {
+    // 51 full pages of 200 (10,200 rows) then a short final page.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const offset = Number(new URL(url, 'http://localhost').searchParams.get('offset') ?? 0);
+        const count = offset < 10_200 ? 200 : 37;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            items: Array.from({ length: count }, (_, i) => ({
+              ref: `ref-${offset + i}`,
+              createdAt: '2027-01-01T00:00:00.000Z',
+              updatedAt: '2027-01-01T00:00:00.000Z',
+            })),
+          }),
+        };
+      }),
+    );
+    const sessions = await listNativeSessions();
+    expect(sessions).toHaveLength(10_237);
+    expect(sessions.at(-1)?.id).toBe('ref-10236');
   });
 });
 

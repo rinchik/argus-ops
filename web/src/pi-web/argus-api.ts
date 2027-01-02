@@ -95,7 +95,7 @@ interface NativeSessionRow {
 export async function listNativeSessions(): Promise<SessionInfo[]> {
   const all: SessionInfo[] = [];
   const pageSize = 200;
-  for (let offset = 0; offset < pageSize * 50; offset += pageSize) {
+  for (let offset = 0; ; offset += pageSize) {
     const data = await argusFetch<{ items: NativeSessionRow[] }>(
       `/v1/native-sessions?limit=${pageSize}&offset=${offset}`,
     );
