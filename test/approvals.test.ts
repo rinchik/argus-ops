@@ -98,8 +98,15 @@ describe('approval grants (04.5)', () => {
     ).toBe(false);
   });
 
-  it('session-scoped pending list shows only approvals bound to that session', async () => {
+  it('session-scoped pending list resolves opaque refs to distinct native session ids', async () => {
     const s = freshStore();
+    // Browser refs are opaque and deliberately different from
+    // the native Pi session ids carried by submit payloads and
+    // task pi_session_id values.
+    s.upsertNativeSession({ nativeId: 'native-uuid-a', ref: 'ref-alpha-001' });
+    s.upsertNativeSession({ nativeId: 'native-uuid-b', ref: 'ref-beta-002' });
+    s.upsertNativeSession({ nativeId: 'native-uuid-c', ref: 'ref-archived-003' });
+    s.markNativeSessionArchived('ref-archived-003');
     const mine = requestApproval(s, {
       taskId: null,
       action: 'mine',
@@ -114,6 +121,13 @@ describe('approval grants (04.5)', () => {
       runId: 'run-other',
       ttlMs: 60_000,
     });
+    const archived = requestApproval(s, {
+      taskId: null,
+      action: 'archived',
+      epoch: 1,
+      runId: 'run-archived',
+      ttlMs: 60_000,
+    });
     const unbound = requestApproval(s, {
       taskId: null,
       action: 'unbound',
@@ -125,7 +139,7 @@ describe('approval grants (04.5)', () => {
       id: 'cmd-mine',
       runId: 'run-mine',
       op: 'submit',
-      payloadJson: JSON.stringify({ sessionId: 'session-a', taskId: 'task-a' }),
+      payloadJson: JSON.stringify({ sessionId: 'native-uuid-a', taskId: 'task-a' }),
       epoch: 1,
       ttlMs: 60_000,
     });
@@ -133,20 +147,30 @@ describe('approval grants (04.5)', () => {
       id: 'cmd-other',
       runId: 'run-other',
       op: 'submit',
-      payloadJson: JSON.stringify({ sessionId: 'session-b', taskId: 'task-b' }),
+      payloadJson: JSON.stringify({ sessionId: 'native-uuid-b', taskId: 'task-b' }),
       epoch: 1,
       ttlMs: 60_000,
     });
-    // Unfiltered list still shows all three (counts/diagnostics).
+    enqueueCommand(s, {
+      id: 'cmd-archived',
+      runId: 'run-archived',
+      op: 'submit',
+      payloadJson: JSON.stringify({ sessionId: 'native-uuid-c', taskId: 'task-c' }),
+      epoch: 1,
+      ttlMs: 60_000,
+    });
+    // Store method takes the native id directly.
+    expect(s.listPendingApprovalsForSession('native-uuid-a').map((a) => a.id)).toEqual([mine.id]);
+    expect(s.listPendingApprovalsForSession('native-uuid-b').map((a) => a.id)).toEqual([other.id]);
+    // The opaque ref itself matches nothing at the store level.
+    expect(s.listPendingApprovalsForSession('ref-alpha-001')).toEqual([]);
+    // Unfiltered list still shows all four (counts/diagnostics).
     expect(
       s
         .listPendingApprovals()
         .map((a) => a.id)
         .sort(),
-    ).toEqual([mine.id, other.id, unbound.id].sort());
-    expect(s.listPendingApprovalsForSession('session-a').map((a) => a.id)).toEqual([mine.id]);
-    expect(s.listPendingApprovalsForSession('session-b').map((a) => a.id)).toEqual([other.id]);
-    expect(s.listPendingApprovalsForSession('session-c')).toEqual([]);
+    ).toEqual([mine.id, other.id, archived.id, unbound.id].sort());
     const app = await createApiServer({
       store: s,
       metrics: new MetricsRegistry(),
@@ -155,14 +179,33 @@ describe('approval grants (04.5)', () => {
       startedAtMs: Date.now(),
     });
     try {
+      // HTTP layer resolves the ref: only the bound approval shows.
       const scoped = await app.inject({
         method: 'GET',
-        url: '/v1/approvals?status=pending&session=session-a',
+        url: '/v1/approvals?status=pending&session=ref-alpha-001',
       });
       expect(scoped.statusCode).toBe(200);
       expect((scoped.json() as { items: { id: string }[] }).items.map((i) => i.id)).toEqual([
         mine.id,
       ]);
+      const otherScoped = await app.inject({
+        method: 'GET',
+        url: '/v1/approvals?status=pending&session=ref-beta-002',
+      });
+      expect((otherScoped.json() as { items: { id: string }[] }).items.map((i) => i.id)).toEqual([
+        other.id,
+      ]);
+      // Unknown and archived refs match nothing, never the global list.
+      const unknown = await app.inject({
+        method: 'GET',
+        url: '/v1/approvals?status=pending&session=ref-does-not-exist',
+      });
+      expect((unknown.json() as { items: unknown[] }).items).toEqual([]);
+      const archivedScoped = await app.inject({
+        method: 'GET',
+        url: '/v1/approvals?status=pending&session=ref-archived-003',
+      });
+      expect((archivedScoped.json() as { items: unknown[] }).items).toEqual([]);
     } finally {
       await app.close();
     }

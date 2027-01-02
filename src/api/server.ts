@@ -1383,12 +1383,22 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
   app.get('/v1/approvals', (req) => {
     if ((req.query as { status?: string }).status === 'pending') {
       const session = (req.query as { session?: string }).session;
-      // Session-scoped reads show only approvals whose run/task
-      // is bound to that session (trusted server state); the
-      // unfiltered list is kept for counts and diagnostics.
-      const items = session
-        ? options.store.listPendingApprovalsForSession(session)
-        : options.store.listPendingApprovals();
+      // Session-scoped reads take the browser's opaque ref and
+      // resolve it server-side to the native Pi session id that
+      // bridge submit payloads and task pi_session_id values
+      // carry. Unknown or archived refs match nothing: an
+      // approval must never surface over the wrong conversation.
+      // The unfiltered list is kept for counts and diagnostics.
+      let items;
+      if (!session) {
+        items = options.store.listPendingApprovals();
+      } else {
+        const row = options.store.getNativeSessionByRef(session);
+        items =
+          row && !row.archived_at
+            ? options.store.listPendingApprovalsForSession(row.native_id)
+            : [];
+      }
       return { items, total: items.length, limit: items.length, offset: 0 };
     }
     const items = options.store.listAllApprovals(200);

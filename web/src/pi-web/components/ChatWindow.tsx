@@ -1892,18 +1892,15 @@ export function ChatWindow({
             </div>
           </div>
         )}
-        {pendingApprovals
-          .filter(
-            (approval) =>
-              !approval.session_id || approval.session_id === (session?.id ?? sessionIdRef.current),
-          )
-          .map((approval) => (
-            <ApprovalBanner
-              key={approval.id}
-              approval={approval}
-              onDecide={(id, decision) => decideApproval(id, decision)}
-            />
-          ))}
+        {/* Scoped server-side by opaque ref; the hook never
+            polls the unfiltered list for an unsaved chat. */}
+        {pendingApprovals.map((approval) => (
+          <ApprovalBanner
+            key={approval.id}
+            approval={approval}
+            onDecide={(id, decision) => decideApproval(id, decision)}
+          />
+        ))}
         {chatInputElement}
         <ExtensionStatusBar statuses={extensionStatuses} widgets={extensionWidgets} />
       </div>
