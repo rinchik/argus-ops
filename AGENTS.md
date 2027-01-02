@@ -53,9 +53,9 @@ development contained in Docker Compose, subject to the security boundaries belo
 2. **Local access only, no login.** Bind the application to loopback by default and never publish a
    host port on `0.0.0.0`, enable a public tunnel, or expose raw Pi RPC, the runner, Ollama, SQLite
    or a shell port. Use `ARGUS_AUTH_MODE=legacy` with no `ARGUS_API_TOKEN`: the loopback-only
-  binding is the access control for HTTP. The owner has authorized one additional home-LAN
-  route via Caddy under ADR-0031. Only the dedicated mTLS listener may be published on the
-  selected Mac LAN address. Keep the local HTTP port on loopback. There is no browser login,
+   binding is the access control for HTTP. The owner has authorized one additional home-LAN
+   route via Caddy under ADR-0031. Only the dedicated mTLS listener may be published on the
+   selected Mac LAN address. Keep the local HTTP port on loopback. There is no browser login,
    session cookie, CSRF token or password prompt for local use. Keep Host validation. The owner
    manages VPN and remote ingress independently; remote-device/VPN testing is outside local launch
    acceptance. Internal bridge/execution traffic remains mTLS-authenticated between services.
