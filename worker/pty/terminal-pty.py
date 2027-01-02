@@ -19,7 +19,9 @@ The shell runs as a session leader with the slave as its controlling
 terminal, so job control, echo and line editing are genuine PTY
 semantics. The helper exits when the shell exits or when stdin /
 control reach EOF; the parent kills it on close, which closes the
-master and delivers SIGHUP to the shell.
+master and delivers SIGHUP to the shell. The helper propagates the
+child's real exit status (exit code, or 128+signal) as its own, so
+the terminal layer reports what the shell actually did.
 """
 
 import fcntl
@@ -35,6 +37,26 @@ TIOCSWINSZ = termios.TIOCSWINSZ
 
 def set_winsize(fd: int, cols: int, rows: int) -> None:
     fcntl.ioctl(fd, TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+
+
+def write_all(fd: int, data: bytes) -> None:
+    """Write every byte; os.write may return short counts."""
+    view = memoryview(data)
+    while view:
+        written = os.write(fd, view)
+        view = view[written:]
+
+
+def decode_status(status: int) -> int:
+    if os.WIFEXITED(status):
+        return os.WEXITSTATUS(status)
+    if os.WIFSIGNALED(status):
+        return 128 + os.WTERMSIG(status)
+    return 1
+
+
+class _Terminate(Exception):
+    """Raised by the SIGTERM/SIGINT handler to stop the loop and reap."""
 
 
 def main() -> int:
@@ -66,7 +88,34 @@ def main() -> int:
     os.close(slave)
     control = os.fdopen(3, "rb", buffering=0)
 
-    def terminate(signum, _frame):
+    reaped: int | None = None
+
+    def poll_child() -> int | None:
+        nonlocal reaped
+        if reaped is not None:
+            return reaped
+        try:
+            done, status = os.waitpid(pid, os.WNOHANG)
+        except ChildProcessError:
+            reaped = 0
+            return reaped
+        if done:
+            reaped = decode_status(status)
+        return reaped
+
+    def reap_blocking() -> int:
+        nonlocal reaped
+        if reaped is not None:
+            return reaped
+        try:
+            _done, status = os.waitpid(pid, 0)
+        except ChildProcessError:
+            reaped = 0
+        else:
+            reaped = decode_status(status)
+        return reaped
+
+    def terminate(signum: int, _frame: object) -> None:
         try:
             os.killpg(pid, signal.SIGTERM)
         except OSError:
@@ -75,7 +124,7 @@ def main() -> int:
             os.close(master)
         except OSError:
             pass
-        raise SystemExit(0)
+        raise _Terminate()
 
     signal.signal(signal.SIGTERM, terminate)
     signal.signal(signal.SIGINT, terminate)
@@ -112,41 +161,44 @@ def main() -> int:
                 continue
             if not ready:
                 # Reap check: exit once the shell has exited.
-                done, _status = os.waitpid(pid, os.WNOHANG)
-                if done:
-                    return 0
+                if poll_child() is not None:
+                    break
                 continue
             for fd in ready:
                 if fd == 0:
                     data = os.read(0, 65536)
                     if not data:
+                        # Stdin EOF: closing the master delivers
+                        # SIGHUP; reap below reports the status.
                         os.close(master)
-                        return 0
-                    os.write(master, data)
+                        return reap_blocking()
+                    write_all(master, data)
                 elif fd == master:
                     try:
                         data = os.read(master, 65536)
                     except OSError:
-                        return 0
+                        return reap_blocking()
                     if not data:
-                        return 0
-                    os.write(1, data)
+                        return reap_blocking()
+                    write_all(1, data)
                 else:
                     data = os.read(fd, 4096)
                     if not data:
+                        # Control EOF only removes that channel;
+                        # the session lives on stdin/master.
                         fds.remove(fd)
                         continue
                     control_buffer += data
                     while b"\n" in control_buffer:
                         line, control_buffer = control_buffer.split(b"\n", 1)
                         handle_control_line(line)
-            done, _status = os.waitpid(pid, os.WNOHANG)
-            if done:
-                return 0
-    except SystemExit:
-        return 0
+            if poll_child() is not None:
+                break
+    except _Terminate:
+        return reap_blocking()
     except OSError:
-        return 0
+        return reap_blocking()
+    return reap_blocking()
 
 
 if __name__ == "__main__":

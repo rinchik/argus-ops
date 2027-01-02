@@ -89,6 +89,52 @@ describe('TerminalManager lease (06.3)', () => {
     manager.close('t-cat');
   });
 
+  it('reports the shell exit status and reopens the same id after exit', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-terminal-exit-'));
+    const manager = new TerminalManager({ roots: [dir], authenticatedRecently: true });
+    manager.open('t-exit', dir);
+    manager.input('t-exit', 'exit 3\n');
+    let result = manager.output('t-exit');
+    for (let i = 0; i < 60 && !result.exited; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      result = manager.output('t-exit');
+    }
+    expect(result.exited).toBe(true);
+    expect(result.events.at(-1)).toEqual({ type: 'exit', exitCode: 3 });
+    // Reopen: the stale exited record must not block or be
+    // deleted from under the replacement by its cleanup timer.
+    manager.open('t-exit', dir);
+    expect(manager.active()).toEqual(['t-exit']);
+    manager.input('t-exit', 'echo reopened\n');
+    let text = '';
+    for (let i = 0; i < 40 && !text.includes('reopened'); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      text = manager
+        .output('t-exit')
+        .events.map((e) => (e.type === 'output' ? e.data : ''))
+        .join('');
+    }
+    expect(text).toContain('reopened');
+    manager.close('t-exit');
+  });
+
+  it('delivers large output without truncation (short-write safe forwarding)', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'argus-terminal-large-'));
+    const manager = new TerminalManager({ roots: [dir], authenticatedRecently: true });
+    manager.open('t-large', dir);
+    manager.input('t-large', 'head -c 120000 /dev/zero | tr "\\0" x\n');
+    let text = '';
+    for (let i = 0; i < 100 && !text.includes('x'.repeat(120000)); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      text = manager
+        .output('t-large')
+        .events.map((e) => (e.type === 'output' ? e.data : ''))
+        .join('');
+    }
+    expect(text).toContain('x'.repeat(120000));
+    manager.close('t-large');
+  });
+
   it('rejects unauthenticated sessions and enforces byte bounds', () => {
     dir = mkdtempSync(join(tmpdir(), 'argus-terminal-'));
     const unauth = new TerminalManager({ roots: [dir], authenticatedRecently: false });

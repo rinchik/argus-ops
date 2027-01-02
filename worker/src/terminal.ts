@@ -62,7 +62,15 @@ export class TerminalManager {
   open(id: string, cwd: string): void {
     if (!this.options.authenticatedRecently)
       throw new TerminalError('recent authentication required');
-    if (this.sessions.has(id)) throw new TerminalError('terminal already open');
+    const existing = this.sessions.get(id);
+    if (existing && existing.exitCode !== null) {
+      // An exited session is retained briefly for output/exit
+      // replay; reopening the id supersedes that stale record.
+      clearTimeout(existing.timer);
+      this.sessions.delete(id);
+    } else if (existing) {
+      throw new TerminalError('terminal already open');
+    }
     const canonical = existsSync(cwd) ? realpathSync(cwd) : null;
     if (!canonical) throw new TerminalError('cwd does not exist');
     const inside = this.options.roots.some((root) => {
@@ -80,17 +88,23 @@ export class TerminalManager {
       stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
       env: { ...process.env, TERM: 'xterm-256color' },
     });
+    const maxDurationMs = this.options.maxDurationMs ?? 15 * 60 * 1000;
     const session: Session = {
       child,
       bytes: 0,
-      expiresAt: Date.now() + (this.options.maxDurationMs ?? 15 * 60 * 1000),
-      timer: setTimeout(() => this.close(id), this.options.maxDurationMs ?? 15 * 60 * 1000),
+      expiresAt: Date.now() + maxDurationMs,
+      timer: setTimeout(() => undefined, 0),
       chunks: [],
       nextOffset: 0,
       exitCode: null,
       cols: 80,
       rows: 24,
     };
+    // Identity-guarded: a stale expiry must never close a
+    // replacement session that reused the id.
+    session.timer = setTimeout(() => {
+      if (this.sessions.get(id) === session) this.close(id);
+    }, maxDurationMs);
     session.timer.unref?.();
     const record = (data: Buffer): void => {
       const text = data.toString('utf8');
@@ -109,8 +123,11 @@ export class TerminalManager {
       session.exitCode = code ?? -1;
       clearTimeout(session.timer);
       // Keep the session briefly so output/exit can be read after exit;
-      // expiry cleanup happens on close or next lease check.
-      session.timer = setTimeout(() => this.sessions.delete(id), 60_000);
+      // the identity guard prevents this stale timer from deleting a
+      // replacement session that reused the id.
+      session.timer = setTimeout(() => {
+        if (this.sessions.get(id) === session) this.sessions.delete(id);
+      }, 60_000);
       session.timer.unref?.();
     });
     this.sessions.set(id, session);
@@ -143,7 +160,7 @@ export class TerminalManager {
     const session = this.sessions.get(id);
     if (!session) throw new TerminalError('terminal not open');
     if (Date.now() > session.expiresAt) {
-      this.close(id);
+      if (this.sessions.get(id) === session) this.close(id);
       throw new TerminalError('lease expired');
     }
     if (session.bytes + data.length > (this.options.maxBytes ?? 1_000_000)) {
