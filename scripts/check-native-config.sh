@@ -167,4 +167,15 @@ awk '/^  pi-worker:/,/^volumes:/' "$RENDERED" | grep -A6 '^    networks:' | grep
 awk '/^  pi-relay:/,/^  pi-worker:/' "$RENDERED" | grep -Fq 'ARGUS_API_TOKEN' \
   && fail 'relay receives the API token'
 
+# The optional final overlay adds only the authenticated HTTPS socket.
+ARGUS_CADDY_LAN_IP=192.0.2.10 docker compose --env-file "$TMP/native.env" \
+  -p argus-ops-native-check -f compose.yaml -f compose.native.yaml -f compose.caddy.yaml \
+  --profile bridge config >"$RENDERED" || fail 'Caddy overlay did not render'
+[ "$(grep -c 'published:' "$RENDERED")" -eq 2 ] || fail 'unexpected Caddy port count'
+api_block "$RENDERED" | grep -Fq 'host_ip: 127.0.0.1' || fail 'local listener missing'
+api_block "$RENDERED" | grep -A3 'host_ip: 192.0.2.10' | grep -Fq 'target: 8443' \
+  || fail 'LAN must terminate on the TLS listener'
+api_block "$RENDERED" | grep -Fq 'ARGUS_CADDY_MTLS: "true"' || fail 'mTLS disabled'
+api_block "$RENDERED" | grep -A2 'target: /run/certs/caddy' | grep -Fq 'read_only: true' \
+  || fail 'Caddy identity must be read only'
 echo 'check-native-config: PASS'

@@ -21,6 +21,7 @@ import { DEFAULT_CONTEXT_MAX_BYTES, DEFAULT_CONTEXT_MESSAGES } from './tasks/con
 import { IngestService, type TaskOperations } from './ingest/service.js';
 import { NotifierRegistry } from './core/notifier-registry.js';
 import { createApiServer, type ServiceStatus } from './api/server.js';
+import { createCaddyListener } from './api/caddy.js';
 import { createBridgeListener } from './bridge/listener.js';
 import { enrollBridgeIdentitiesFromFile } from './bridge/enrollment.js';
 import { collectResourceInventory } from './pi/resources.js';
@@ -378,6 +379,10 @@ export async function createApp(
     }),
   });
 
+  const caddy =
+    config.native.enabled && env['ARGUS_CADDY_MTLS'] === 'true'
+      ? createCaddyListener(api, '/run/certs/caddy')
+      : null;
   const bridge =
     config.bridge.enabled && config.bridge.certFile && config.bridge.keyFile
       ? createBridgeListener(
@@ -412,6 +417,12 @@ export async function createApp(
       manager.start();
       await api.listen({ host: config.api.host, port: config.api.port });
       logger.info({ host: config.api.host, port: config.api.port }, 'api listening');
+      if (caddy) {
+        await new Promise<void>((resolve, reject) => {
+          caddy.once('error', reject);
+          caddy.listen(8443, '0.0.0.0', resolve);
+        });
+      }
       if (bridge) {
         await new Promise<void>((resolve, reject) => {
           bridge.once('error', reject);
@@ -425,6 +436,16 @@ export async function createApp(
     async stop(): Promise<void> {
       logger.info({}, 'shutdown initiated');
       const steps: [string, () => Promise<void>][] = [['api', () => api.close()]];
+      if (caddy) {
+        steps.unshift([
+          'caddy',
+          () =>
+            new Promise<void>((resolve) => {
+              caddy.close(() => resolve());
+              caddy.closeAllConnections();
+            }),
+        ]);
+      }
       if (bridge) {
         steps.push(['bridge', () => new Promise<void>((resolve) => bridge.close(() => resolve()))]);
       }

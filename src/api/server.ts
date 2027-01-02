@@ -335,12 +335,9 @@ export async function createApiServer(options: ApiServerOptions): Promise<Fastif
   );
 
   const requireAuth = async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
-    // No token configured: the loopback-only host publish is
-    // the access control (the same as the local Pi CLI). The
-    // socket peer is not consulted — Docker Desktop forwards
-    // loopback-published ports from its VM gateway address,
-    // and the container networks are internal-only, so any
-    // request reaching this guard came through that publish.
+    // Native HTTP is published on loopback only. The optional second
+    // listener authenticates Caddy at the TLS handshake before routing.
+    // Docker Desktop can replace the original peer with its VM gateway.
     if (!options.token) return;
     const header = req.headers.authorization ?? '';
     const expected = `Bearer ${options.token}`;

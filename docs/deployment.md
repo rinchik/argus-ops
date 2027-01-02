@@ -426,3 +426,15 @@ worker Pi child, and only then marks ownership released —
 an interrupted release stays `uncertain` until explicit
 reconciliation. Never auto-acquire after restart. The CLI
 handoff helper and real fence arrive in 04.8a.
+
+## Direct Caddy access
+
+For this Mac use all three files for any deployment that recreates the API. Omitting the last overlay removes the direct Caddy listener. Use the existing ignored native env file with `ARGUS_CADDY_LAN_IP` set to the Mac's specific LAN IPv4 address and `argus.home.arpa` included in `ARGUS_API_ALLOWED_HOSTS`. Never use a wildcard address. The optional overlay leaves host loopback port 18090 (default 8090) intact.
+
+```sh
+docker compose --env-file docker/native.env -f compose.yaml -f compose.native.yaml -f compose.caddy.yaml --profile bridge up -d --build
+```
+
+The Dell connects to Mac TCP 18443. Container port 8443 requires the dedicated client certificate. No browser secret or SSH tunnel is used. Keep Docker allowed by the Mac firewall. “Block all incoming connections” prevents the direct connection even when Docker appears allowed. Check local and HTTPS `/v1/overview` after deployment. See [ADR-0031](decisions/ADR-0031-direct-caddy-ingress.md).
+
+For initial provisioning or renewal generate a separate self-signed P-256 certificate on each endpoint with OpenSSL. On the Mac use the private `caddy` subdirectory of `ARGUS_NATIVE_CERTS_DIR` with `server.key`, `server.crt`, DNS SAN `argus.home.arpa`, serverAuth and CA false. On the Dell use the Caddy deployment's private `.argus` directory with `client.key`, `client.crt`, clientAuth and CA false. Exchange only the public certificates via the trusted management connection. Restrict key access to each service and its owner. Renew before 2029-04-06 for the initial pair. Recreate the API and force Caddy to reload its TLS files. Confirm a direct request without a client certificate still fails and HTTPS through the Dell works. For local-only rollback omit the final overlay and recreate the API. Leave the loopback bind and worker intact.

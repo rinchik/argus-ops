@@ -1,0 +1,15 @@
+# Optional final overlay for the owner-operated Caddy upstream.
+# Keep the original loopback HTTP mapping. Only the mTLS listener goes on LAN.
+services:
+  argus:
+    environment:
+      ARGUS_CADDY_MTLS: 'true'
+    ports:
+      - '${ARGUS_CADDY_LAN_IP:?set the Mac LAN address}:18443:8443'
+    volumes:
+      - type: bind
+        source: ${ARGUS_NATIVE_CERTS_DIR:?native certs directory required}/caddy
+        target: /run/certs/caddy
+        read_only: true
+        bind:
+          create_host_path: false
