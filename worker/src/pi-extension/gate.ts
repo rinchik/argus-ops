@@ -330,7 +330,7 @@ const BASH_FILE_INSPECTION = new Set([
   'du',
 ]);
 const SHELL_METACHAR = /[;|&<>()$`\\"'\n\r{}*?~#]/;
-const PIPE_FILTERS = new Set(['head', 'tail', 'wc', 'grep', 'sort', 'uniq', 'cat', 'jq']);
+const PIPE_FILTERS = new Set(['head', 'tail', 'wc', 'grep', 'sort', 'uniq', 'cat']);
 
 /** Split a Bash command into segments on `&&`, `||`, `;` and
  *  `|`, respecting single/double quotes. Returns null on
@@ -477,13 +477,7 @@ function isAutoAllowedBash(call: ToolCall, allowedRoots?: readonly string[]): bo
   if (!segments) return false;
   let cwd: string | undefined;
   for (const segment of segments) {
-    const headWord = /^\s*(\S+)/.exec(segment.text)?.[1];
-    // jq filters are quoted literals that may themselves
-    // contain `|`/brackets; parse the segment structurally
-    // instead of generic tokenization.
-    const jqTokens = segment.piped && headWord === 'jq' ? parseJqSegment(segment.text) : null;
-    if (segment.piped && headWord === 'jq' && jqTokens === null) return false;
-    const tokens = jqTokens ?? tokenizeSegment(segment.text, /^\s*echo\b/.test(segment.text));
+    const tokens = tokenizeSegment(segment.text, /^\s*echo\b/.test(segment.text));
     if (!tokens) return false;
     const head = tokens[0]!;
     if (head === 'cd') {
@@ -500,21 +494,6 @@ function isAutoAllowedBash(call: ToolCall, allowedRoots?: readonly string[]): bo
   return true;
 }
 
-/** Parse a piped `jq` segment into tokens: `jq`, display
- *  flags, and exactly one quoted literal filter. Returns
- *  null for unquoted filters, multiple filters, -f file
- *  input, or trailing content. */
-function parseJqSegment(text: string): string[] | null {
-  const match = /^jq\s+((?:(?:-[a-zA-Z-]+|--[a-z-]+)\s+)*)(?:'([^']*)'|"([^"]*)")\s*$/.exec(
-    text.trim(),
-  );
-  if (!match) return null;
-  const flags = (match[1] ?? '').trim() ? (match[1] ?? '').trim().split(/\s+/) : [];
-  const filter = match[2] ?? match[3] ?? '';
-  if (!filter || filter.includes('$') || filter.includes('`')) return null;
-  return ['jq', ...flags, filter];
-}
-
 function isAutoAllowedSegment(
   tokens: string[],
   allowedRoots: readonly string[] | undefined,
@@ -527,37 +506,6 @@ function isAutoAllowedSegment(
   }
   if (BASH_FILE_INSPECTION.has(head)) {
     return tokens.slice(1).every((token) => pathTokenOk(token, allowedRoots));
-  }
-  if (head === 'jq') {
-    // Piped jq only: safe display flags plus at most one literal
-    // filter. No -f file input, no path arguments, no shell
-    // interpolation — jq here only reshapes stdin text.
-    const rest = tokens.slice(1);
-    let filters = 0;
-    for (const token of rest) {
-      if (token.startsWith('-')) {
-        if (
-          ![
-            '-r',
-            '-c',
-            '-s',
-            '-n',
-            '-e',
-            '--raw-output',
-            '--compact-output',
-            '--slurp',
-            '--null-input',
-          ].includes(token)
-        ) {
-          return false;
-        }
-        continue;
-      }
-      filters += 1;
-      if (filters > 1 || token.includes('/') || token.includes('$') || token.includes('`'))
-        return false;
-    }
-    return true;
   }
   if (head === 'python3') return isAutoAllowedSkillScript(tokens, allowedRoots, cwd);
   if (head === 'getent') {

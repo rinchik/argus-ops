@@ -424,18 +424,33 @@ describe('read-only Bash diagnostics (R.16)', () => {
     }
   });
 
-  it('allows jq as a piped filter on reviewed skill output, not arbitrary piped code', () => {
+  it('does not auto-allow jq: the deployed worker has no jq, so every jq form needs a grant', () => {
     const gate = scoped();
     const skill =
       '/var/lib/argus/home/pi-agent/git/forgejo.home.arpa/rinchik/homelab-skills/skills/pihole';
     const base = `cd ${skill} && python3 scripts/pihole.py queries --length 10 --status GRAVITY`;
-    expect(
-      gate.evaluate({
-        toolCallId: 'x',
-        name: 'bash',
-        args: { command: `${base} | jq -r '.queries[] | .domain'` },
-      }),
-    ).toEqual({ verdict: 'allow', reason: 'safe-read' });
+    // Piped, non-piped, file-input and env-dumping jq forms all
+    // fall through to the exact-grant check (no grant here).
+    for (const command of [
+      `${base} | jq -r '.queries[] | .domain'`,
+      `${base} | jq -c .`,
+      `jq . /etc/passwd`,
+      `jq . somefile`,
+      `jq -n env`,
+      `${base} | jq -f /etc/passwd`,
+      `${base} | jq '.queries[$x]'`,
+      `${base} | jq -r '.queries[]' | rm -rf /`,
+    ]) {
+      const decision = gate.evaluate({ toolCallId: 'x', name: 'bash', args: { command } });
+      expect(decision.verdict).toBe('deny');
+      // Path-based forms hit the credential hard denial; the
+      // rest fall through to the exact-grant check.
+      expect(['grant-invalid', 'credential-path']).toContain(
+        decision.verdict === 'deny' ? decision.reason : '',
+      );
+    }
+    // Bounded pipe filters on reviewed skill output still work
+    // without jq: the skill's own output is the bounded source.
     expect(
       gate.evaluate({
         toolCallId: 'x',
@@ -443,18 +458,16 @@ describe('read-only Bash diagnostics (R.16)', () => {
         args: { command: `${base} | head -c 4000` },
       }),
     ).toEqual({ verdict: 'allow', reason: 'safe-read' });
-    for (const command of [
-      `${base} | jq -f /etc/passwd`,
-      `${base} | jq '.queries[$x]'`,
-      `${base} | jq -r '.queries[]' | rm -rf /`,
-      `${base} | python3 -c 'import sys; print(sys.stdin.read())'`,
-      `${base} | sed -n '1p'`,
-      `${base} | awk '{print}'`,
-    ]) {
-      expect(gate.evaluate({ toolCallId: 'x', name: 'bash', args: { command } }).verdict).toBe(
-        'deny',
-      );
-    }
+    // A one-use grant for the exact jq digest still permits it.
+    const granted = new ToolGate(
+      {
+        consume: (digest) => digest === toolCallDigest({ name: 'bash', args: { command: `jq .` } }),
+      },
+      { allowedRoots: ROOTS },
+    );
+    expect(
+      granted.evaluate({ toolCallId: 'x', name: 'bash', args: { command: 'jq .' } }),
+    ).toEqual({ verdict: 'allow', reason: 'grant' });
   });
 
   it('denies direct model reads of .env but allows samples and skill files', () => {
