@@ -4,6 +4,8 @@ Use the [audit](../progress/phases/PHASE_A_IMPLEMENTATION.md) for the baseline a
 
 ## Release sequence
 
+**Current owner priority.** Complete the [D3 and D6 pass](../backlog/ARGUS_PROMPT.md) before D4. Diagnose false missing-session warnings, preserve recoverable history and give Sessions the full available sidebar height with Explorer collapsed on startup. Verify the Codex-style layout on desktop and phone. Resume R.25–R.27 next.
+
 1. **Local deployment and operator intent · D0–D1.** Resolve the changed network contract. Ensure an approval belongs to the visible work and a terminal resize cannot submit input. These affect which actions the operator authorizes. They take precedence over feature work.
 2. **Dependable conversations · D2–D3.** Establish trustworthy per-task browser assertions before measuring performance. Repair completion, recovery of unsent work and incomplete exports. Preserve the existing terminal event order, session identity, real retry stages and native history.
 3. **Sustained chat and infrastructure · D4–D5.** Finish R.25–R.27 before R.21–R.24. Reuse the [previous optimization and SSH work](../../../../2026/12/04-chat_reliability_recovery/progress/phases/PHASE_R25_R27_SSH_IMPLEMENTATION.md). Compare the same local model, effort, tools, memory and synthetic input through direct Pi and Argus. Preserve working skill discovery and isolate time spent obtaining results from time spent generating the answer.

@@ -138,3 +138,7 @@ The 10 commits following 1b33033 correct the earlier 11-commit implementation. P
 - D3 removed the 10,000-row cap. Verify forward progress on repeated catalog pages. Pin subsequent history pages to the first response's leaf when the active branch changes. Finish image-only and captioned input across missing browser lanes.
 - D5 now checks ordered domains against GRAVITY tool data and persisted assistant history. This does not independently prove freshness across all blocked statuses or rendered rows. In scripts/d5-live-probe.mjs a failed active-task HTTP read returns null and can mark the run completed after busySeen. Require explicit busy false and the matching successful task, run and tool results. Include negative controls for failed reads and wrong calls. Verify final Dell and whoami answers separately from tool text.
 - Finish memory keyword and semantic availability checks, Firefox Overview → Tasks diagnosis, control inventory and release evidence. No migration or deployment changes in this review.
+
+## Owner priority after b4fa612
+
+The [Glimmer prompt](../../backlog/ARGUS_PROMPT.md), backlog and development plan now put D3 session recovery and D6 workspace cleanup ahead of D4. The hook handles all history 404s together and Explorer defaults open. Actual file loss remains unconfirmed. This planning change leaves runtime and owner data untouched. Validate the recovery cases and layout in the prompt before resuming the D4 baseline.
