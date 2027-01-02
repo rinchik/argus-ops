@@ -53,7 +53,9 @@ development contained in Docker Compose, subject to the security boundaries belo
 2. **Local access only, no login.** Bind the application to loopback by default and never publish a
    host port on `0.0.0.0`, enable a public tunnel, or expose raw Pi RPC, the runner, Ollama, SQLite
    or a shell port. Use `ARGUS_AUTH_MODE=legacy` with no `ARGUS_API_TOKEN`: the loopback-only
-   binding is the access control, the same as the local Pi CLI harness. There is no browser login,
+  binding is the access control for HTTP. The owner has authorized one additional home-LAN
+  route via Caddy under ADR-0031. Only the dedicated mTLS listener may be published on the
+  selected Mac LAN address. Keep the local HTTP port on loopback. There is no browser login,
    session cookie, CSRF token or password prompt for local use. Keep Host validation. The owner
    manages VPN and remote ingress independently; remote-device/VPN testing is outside local launch
    acceptance. Internal bridge/execution traffic remains mTLS-authenticated between services.
@@ -132,6 +134,10 @@ development contained in Docker Compose, subject to the security boundaries belo
 - Active work follows `application_roadmap/2027/01/01-application_functionality/backlog/START_HERE.md`.
   Use its ordered tasks and audit, then the linked December R.1–R.27 acceptance cases.
   Continue through independent work in verified slices. Prioritize R.25–R.27 before R.21–R.24.
+- This Mac uses `docker compose --env-file docker/native.env -f compose.yaml -f compose.native.yaml -f compose.caddy.yaml --profile bridge up -d --build`.
+  Preserve all three files on API recreation. Plain Compose selects the legacy API and omitting
+  the last overlay disconnects Caddy. Keep browser access token-free. Never reintroduce the
+  SSH tunnel. The owner's separate firewall, DNS and Caddy setup is documented in ADR-0031.
 - Use `application_roadmap/YYYY/MM/<next-index>-<track_name>/` for every new initiative, numbered
   from `01` each month. Each track has `plans/`, `backlog/`, and `progress/phases/` (plus optional
   `progress/artifacts/` for redacted evidence). Update `application_roadmap/README.md`. Never repurpose
