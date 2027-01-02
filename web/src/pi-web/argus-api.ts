@@ -25,15 +25,6 @@ export class ArgusApiError extends Error {
  *  argusFetch (terminal, attachments, worktrees). Empty when
  *  no token is stored — loopback no-login deployments are
  *  unaffected. */
-export function storedAuthHeaders(): Record<string, string> {
-  try {
-    const token = localStorage.getItem('argus.apiToken');
-    return token ? { Authorization: `Bearer ${token}` } : {};
-  } catch {
-    return {};
-  }
-}
-
 export async function argusFetch<T>(path: string, init?: RequestInit): Promise<T> {
   // Only send a JSON content type when there is a body: Fastify
   // rejects a bodyless request declared as application/json
@@ -47,9 +38,6 @@ export async function argusFetch<T>(path: string, init?: RequestInit): Promise<T
   // LAN bind) require a bearer token on every /v1 call except
   // health. Loopback no-login deployments have no stored token
   // and send nothing — behavior is unchanged there.
-  if (!('Authorization' in headers) && !('authorization' in headers)) {
-    Object.assign(headers, storedAuthHeaders());
-  }
   if (init?.body !== undefined && !('Content-Type' in headers) && !('content-type' in headers)) {
     headers['Content-Type'] = 'application/json';
   }

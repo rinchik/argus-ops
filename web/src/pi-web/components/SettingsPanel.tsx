@@ -119,10 +119,6 @@ function GeneralSettings({
   const [shellError, setShellError] = useState<string | null>(null);
   const [thinkingExpanded, setThinkingExpanded] = useState(isThinkingExpandedByDefault);
   const [pushRegistering, setPushRegistering] = useState(false);
-  const [apiTokenInput, setApiTokenInput] = useState('');
-  const [apiTokenStored, setApiTokenStored] = useState(
-    () => localStorage.getItem('argus.apiToken') !== null,
-  );
   const [pushStatus, setPushStatus] = useState<{ kind: 'ok' | 'error'; message: string } | null>(
     null,
   );
@@ -354,49 +350,6 @@ function GeneralSettings({
           )}
         </section>
       )}
-
-      <section className="settings-general-section">
-        <h3 className="settings-general-heading">Local API token</h3>
-        <p className="settings-general-description">
-          Only needed when the server requires ARGUS_API_TOKEN (e.g. a LAN bind). Stored in this
-          browser only; loopback deployments without a token need nothing here.
-        </p>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <input
-            type="password"
-            aria-label="Local API token"
-            value={apiTokenInput}
-            onChange={(e) => setApiTokenInput(e.target.value)}
-            placeholder={
-              apiTokenStored ? 'Token stored — enter a new one to replace' : 'Paste token'
-            }
-            style={{ flex: 1, padding: '6px 8px', minWidth: 0 }}
-          />
-          <ConfigButton
-            variant="secondary"
-            onClick={() => {
-              if (apiTokenInput.trim()) {
-                localStorage.setItem('argus.apiToken', apiTokenInput.trim());
-                setApiTokenStored(true);
-                setApiTokenInput('');
-              }
-            }}
-          >
-            Save
-          </ConfigButton>
-          {apiTokenStored && (
-            <ConfigButton
-              variant="secondary"
-              onClick={() => {
-                localStorage.removeItem('argus.apiToken');
-                setApiTokenStored(false);
-              }}
-            >
-              Clear
-            </ConfigButton>
-          )}
-        </div>
-      </section>
 
       <section className="settings-general-section">
         <h3 className="settings-general-heading">{t('settings.pushPermission')}</h3>

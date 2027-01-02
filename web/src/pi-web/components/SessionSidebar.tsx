@@ -10,7 +10,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
-import { fetchAppVersions, storedAuthHeaders } from '@/argus-api';
+import { fetchAppVersions } from '@/argus-api';
 import type { SessionInfo } from '@/lib/types';
 import { listSessionFamilies } from '@/lib/session-family';
 import { loadExplorerOpen, saveExplorerOpen } from '@/lib/file-explorer-state';
@@ -1032,7 +1032,7 @@ export function SessionSidebar({
     try {
       const res = await fetch('/v1/native-git/worktree', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...storedAuthHeaders() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           repo: worktreeState.projectRoot,
           path: `${worktreeState.projectRoot}--${branch}`,
@@ -1083,7 +1083,7 @@ export function SessionSidebar({
         void force;
         const res = await fetch('/v1/native-git/worktree', {
           method: 'DELETE',
-          headers: { 'Content-Type': 'application/json', ...storedAuthHeaders() },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ repo: worktreeState.projectRoot, path }),
         });
         const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
@@ -2732,7 +2732,6 @@ function SessionItem({
       // failure surfaces instead of pretending success.
       const res = await fetch(`/v1/native-sessions/${encodeURIComponent(session.id)}`, {
         method: 'DELETE',
-        headers: storedAuthHeaders(),
       });
       if (!res.ok) {
         const detail = (await res.json().catch(() => null)) as {

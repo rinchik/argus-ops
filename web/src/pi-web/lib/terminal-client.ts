@@ -1,7 +1,6 @@
 // Terminal transport (Argus port). Donor calls map onto the typed
 // /v1/native-terminals routes; output is polled from the worker
 // ring buffer instead of a donor SSE route.
-import { storedAuthHeaders } from '@/argus-api';
 export async function terminalRequest(
   path: string,
   options?: RequestInit,
@@ -17,7 +16,7 @@ export async function terminalRequest(
     : AbortSignal.timeout(15_000);
   const init: RequestInit = {
     method,
-    headers: { 'Content-Type': 'application/json', ...storedAuthHeaders() },
+    headers: { 'Content-Type': 'application/json' },
     signal,
   };
   const idMatch = path.match(/^\/api\/terminal\/([^/]+)$/);
@@ -55,7 +54,6 @@ export async function terminalRequest(
 
 async function terminalRequestActive(): Promise<string[]> {
   const response = await fetch('/v1/native-terminals', {
-    headers: storedAuthHeaders(),
     signal: AbortSignal.timeout(15_000),
   });
   const data = (await response.json().catch(() => ({}))) as { active?: string[] };
@@ -138,7 +136,7 @@ export function createTerminalEventSource(id: string, after?: number): TerminalE
     try {
       const response = await fetch(
         `/v1/native-terminals/${encodeURIComponent(id)}/output?after=${cursor}`,
-        { headers: storedAuthHeaders(), signal: AbortSignal.timeout(15_000) },
+        { signal: AbortSignal.timeout(15_000) },
       );
       if (closed) return;
       if (!response.ok) throw new Error(`HTTP ${response.status}`);

@@ -5,7 +5,7 @@ import { MarkdownBody } from './MarkdownBody';
 import { ImagePreview } from './ImagePreview';
 import { ThinkingIcon } from './ThinkingIcon';
 import { copyText } from '@/lib/clipboard';
-import { fetchSessionEntryThinking, storedAuthHeaders } from '@/argus-api';
+import { fetchSessionEntryThinking } from '@/argus-api';
 import { useI18n } from '@/hooks/useI18n';
 import { parseCompactionSummary } from '@/lib/compaction-summary';
 import {
@@ -2471,7 +2471,7 @@ function BashExecutionView({ message }: { message: BashExecutionMessage; session
     setLoadingFull(true);
     setFullError(null);
     try {
-      const res = await fetch(fullOutputUrl, { headers: storedAuthHeaders() });
+      const res = await fetch(fullOutputUrl);
       const d = (await res.json()) as {
         success?: boolean;
         data?: { output?: string };
