@@ -125,10 +125,16 @@ untouched (loopback + direct mTLS Caddy, all three Compose files).
   via all three Compose files; loopback health/overview 200,
   HTTPS overview 200. Worker `jq` confirmed absent.
 
-Remaining (live/model-dependent, not code defects): 30-turn
-long-chat timings and a real deployed compaction threshold,
-image-only/captioned lanes on remaining engines, memory keyword
-recall and semantic availability, Firefox Overview→Tasks error
-category, and Caddy client-cert handshake enforcement (observed
-200 without a presented certificate; owner-managed homelab-infra
-config, intentionally not changed here).
+## Review of correction pass b4fa612
+
+The 10 commits following 1b33033 correct the earlier 11-commit implementation. Preserve the fixes above. The 691-test gate, four browser lanes and live skill results are Glimmer's recorded evidence. This review checked source and performed independent read-only connection tests.
+
+**D0 closed.** The home-LAN browser uses HTTPS on Caddy port 443 without presenting a client certificate. The separate Dell-to-Mac connection on port 18443 requires Caddy's certificate. Direct requests from the Dell to the same endpoint with server verification enabled gave a TLS 1.3 certificate-required alert without the client identity and HTTP 200 with it. Both browser HTTPS and loopback overview returned 200. No ingress change is needed.
+
+**Next work.** Start D4 with matched synthetic direct Pi and Argus measurements. Keep the remaining acceptance checks below open. Reuse earlier live evidence instead of repeating costly turns to diagnose test code.
+
+- D1 resolves opaque refs correctly. In usePendingApprovals.ts, a slow poll can still replace a newer result for the same session or restore a decided row. Exercise reordered responses and A→B→A navigation with synthetic approvals. Confirm the PTY helper drains large final output before exit.
+- D2 checks a typed draft after observing hidden Stop. The reported 8–9 ms measures the draft check after that observation. Both test and app active-task reads are delayed 1.5 seconds. Instrument the matching terminal frame and first visible enabled Send independently, hold only app reconciliation and inject a stale terminal after a newer send.
+- D3 removed the 10,000-row cap. Verify forward progress on repeated catalog pages. Pin subsequent history pages to the first response's leaf when the active branch changes. Finish image-only and captioned input across missing browser lanes.
+- D5 now checks ordered domains against GRAVITY tool data and persisted assistant history. This does not independently prove freshness across all blocked statuses or rendered rows. In scripts/d5-live-probe.mjs a failed active-task HTTP read returns null and can mark the run completed after busySeen. Require explicit busy false and the matching successful task, run and tool results. Include negative controls for failed reads and wrong calls. Verify final Dell and whoami answers separately from tool text.
+- Finish memory keyword and semantic availability checks, Firefox Overview → Tasks diagnosis, control inventory and release evidence. No migration or deployment changes in this review.

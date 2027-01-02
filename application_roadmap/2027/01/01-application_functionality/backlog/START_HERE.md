@@ -8,7 +8,7 @@ Read [the audit](../progress/phases/PHASE_A_IMPLEMENTATION.md) and [development 
 
 ## D1 · P0 · Prevent unintended actions · A02–A03
 
-Start with the [review of Glimmer through 19f5c6f](../progress/phases/PHASE_A_IMPLEMENTATION.md#direct-access-and-glimmer-review). Fix the opaque ref mismatch and unavailable jq policy first. Preserve existing PTY, notifier and paging work.
+Preserve corrections through b4fa612. Start with [the current review](../progress/phases/PHASE_A_IMPLEMENTATION.md#review-of-correction-pass-b4fa612) and the D4 baseline. Use the open D1–D3 checks below for remaining regression coverage.
 
 - [ ] Use two tabs, two synthetic tasks and two pending approvals. Resolve the originating session and task from trusted state. Only show actionable requests in the right context with a reviewable sanitized target and action. No stale decision after navigation, expiry, Stop, reconnect or a late poll. Surface failure, prevent double decisions and keep one durable effect per approval. Test deny, late approval after 35 seconds and cancellation. Keep pending-only reads and existing expiry checks.
 - [ ] Resize a synthetic PTY with a half-typed line and a foreground stdin reader. Assert zero injected bytes, no submission, correct dimensions and preserved echo. Use out-of-band PTY sizing or report unsupported resize. Honor caller cancellation and deadline together. Verify output cursor, reconnect, tabs, close and profile release without input replay.
