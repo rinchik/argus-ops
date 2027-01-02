@@ -481,11 +481,9 @@ function isAutoAllowedBash(call: ToolCall, allowedRoots?: readonly string[]): bo
     // jq filters are quoted literals that may themselves
     // contain `|`/brackets; parse the segment structurally
     // instead of generic tokenization.
-    const jqTokens =
-      segment.piped && headWord === 'jq' ? parseJqSegment(segment.text) : null;
+    const jqTokens = segment.piped && headWord === 'jq' ? parseJqSegment(segment.text) : null;
     if (segment.piped && headWord === 'jq' && jqTokens === null) return false;
-    const tokens =
-      jqTokens ?? tokenizeSegment(segment.text, /^\s*echo\b/.test(segment.text));
+    const tokens = jqTokens ?? tokenizeSegment(segment.text, /^\s*echo\b/.test(segment.text));
     if (!tokens) return false;
     const head = tokens[0]!;
     if (head === 'cd') {
@@ -507,8 +505,9 @@ function isAutoAllowedBash(call: ToolCall, allowedRoots?: readonly string[]): bo
  *  null for unquoted filters, multiple filters, -f file
  *  input, or trailing content. */
 function parseJqSegment(text: string): string[] | null {
-  const match =
-    /^jq\s+((?:(?:-[a-zA-Z-]+|--[a-z-]+)\s+)*)(?:'([^']*)'|"([^"]*)")\s*$/.exec(text.trim());
+  const match = /^jq\s+((?:(?:-[a-zA-Z-]+|--[a-z-]+)\s+)*)(?:'([^']*)'|"([^"]*)")\s*$/.exec(
+    text.trim(),
+  );
   if (!match) return null;
   const flags = (match[1] ?? '').trim() ? (match[1] ?? '').trim().split(/\s+/) : [];
   const filter = match[2] ?? match[3] ?? '';
@@ -537,7 +536,19 @@ function isAutoAllowedSegment(
     let filters = 0;
     for (const token of rest) {
       if (token.startsWith('-')) {
-        if (!['-r', '-c', '-s', '-n', '-e', '--raw-output', '--compact-output', '--slurp', '--null-input'].includes(token)) {
+        if (
+          ![
+            '-r',
+            '-c',
+            '-s',
+            '-n',
+            '-e',
+            '--raw-output',
+            '--compact-output',
+            '--slurp',
+            '--null-input',
+          ].includes(token)
+        ) {
           return false;
         }
         continue;

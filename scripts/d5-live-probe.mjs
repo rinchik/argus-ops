@@ -22,7 +22,9 @@ page.on('console', (msg) => {
 
 await page.goto(BASE, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('#root', { timeout: 15_000 });
-const catalog = await page.evaluate(async () => (await fetch('/v1/native-resources/models')).json());
+const catalog = await page.evaluate(async () =>
+  (await fetch('/v1/native-resources/models')).json(),
+);
 const model = catalog.models.find((m) => m.id === catalog.defaultModel) ?? catalog.models[0];
 check('probe: default model available', Boolean(model), model?.id ?? 'none');
 
@@ -30,7 +32,10 @@ async function newChat() {
   await page.getByRole('button', { name: 'New chat' }).first().click();
   await page.waitForSelector('.chat-input-textarea', { timeout: 15_000 });
   if (model) {
-    const modelButton = page.locator('button').filter({ hasText: model.name ?? model.id }).first();
+    const modelButton = page
+      .locator('button')
+      .filter({ hasText: model.name ?? model.id })
+      .first();
     // The selector loads after the textarea; wait for it.
     const deadline = Date.now() + 10_000;
     while ((await modelButton.count()) === 0 && Date.now() < deadline) {
@@ -39,7 +44,10 @@ async function newChat() {
     if ((await modelButton.count()) === 1) {
       await modelButton.click();
       await page.waitForTimeout(600);
-      const second = page.locator('button').filter({ hasText: model.name ?? model.id }).nth(1);
+      const second = page
+        .locator('button')
+        .filter({ hasText: model.name ?? model.id })
+        .nth(1);
       if ((await second.count()) === 1) await second.click();
       await page.waitForTimeout(600);
     }
@@ -76,12 +84,17 @@ async function sendAndWait(prompt, label) {
   }
   check(`${label}: busy cycle observed`, busySeen, `${Date.now() - started}ms`);
   const history = await page.evaluate(
-    async (r) => (await fetch(`/v1/native-sessions/${encodeURIComponent(r)}/history?limit=50`)).json(),
+    async (r) =>
+      (await fetch(`/v1/native-sessions/${encodeURIComponent(r)}/history?limit=50`)).json(),
     ref,
   );
   const assistants = (history.entries ?? []).filter((e) => e.role === 'assistant');
   const tools = (history.entries ?? []).filter((e) => e.role === 'tool');
-  check(`${label}: assistant answer persisted`, assistants.length >= 1, `answers=${assistants.length}`);
+  check(
+    `${label}: assistant answer persisted`,
+    assistants.length >= 1,
+    `answers=${assistants.length}`,
+  );
   check(`${label}: tool results present`, tools.length >= 1, `toolResults=${tools.length}`);
   return { ref, history, tools, assistants };
 }
@@ -92,7 +105,10 @@ check('pihole: history contains blocked-query evidence', /blocked/i.test(piholeT
 
 // Fresh chat for SSH: "Check the Dell server" (read-only).
 const dell = await sendAndWait('Check the Dell server', 'dell');
-check('dell: history contains uptime evidence', /uptime/i.test(JSON.stringify(dell.history.entries ?? [])));
+check(
+  'dell: history contains uptime evidence',
+  /uptime/i.test(JSON.stringify(dell.history.entries ?? [])),
+);
 
 const whoami = await sendAndWait('Run whoami and report the exact output', 'whoami');
 check(

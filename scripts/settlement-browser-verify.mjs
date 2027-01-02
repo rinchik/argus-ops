@@ -44,14 +44,7 @@ const context = await browser.newContext({
       }
     : {}),
 });
-// Deployments with ARGUS_API_TOKEN set (owner LAN bind) need the
-// token in localStorage before any API call; loopback no-login
-// deployments leave ARGUS_BROWSER_TOKEN unset.
-if (process.env.ARGUS_BROWSER_TOKEN) {
-  await context.addInitScript((token) => {
-    localStorage.setItem('argus.apiToken', token);
-  }, process.env.ARGUS_BROWSER_TOKEN);
-}
+// Both native entry points work in a fresh browser without stored credentials.
 const page = await context.newPage();
 const consoleErrors = [];
 const badResponses = [];
