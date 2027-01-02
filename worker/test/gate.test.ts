@@ -465,9 +465,10 @@ describe('read-only Bash diagnostics (R.16)', () => {
       },
       { allowedRoots: ROOTS },
     );
-    expect(
-      granted.evaluate({ toolCallId: 'x', name: 'bash', args: { command: 'jq .' } }),
-    ).toEqual({ verdict: 'allow', reason: 'grant' });
+    expect(granted.evaluate({ toolCallId: 'x', name: 'bash', args: { command: 'jq .' } })).toEqual({
+      verdict: 'allow',
+      reason: 'grant',
+    });
   });
 
   it('denies direct model reads of .env but allows samples and skill files', () => {

@@ -100,7 +100,11 @@ async function sendAndWait(prompt, label) {
     }
     await page.waitForTimeout(1000);
   }
-  check(`${label}: busy cycle completed`, completed, `${Date.now() - started}ms busySeen=${busySeen}`);
+  check(
+    `${label}: busy cycle completed`,
+    completed,
+    `${Date.now() - started}ms busySeen=${busySeen}`,
+  );
   if (!completed) return { ref, history: { entries: [] }, tools: [], assistants: [] };
   const history = await page.evaluate(
     async (r) =>
