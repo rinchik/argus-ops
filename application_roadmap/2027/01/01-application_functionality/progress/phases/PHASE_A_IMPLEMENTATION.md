@@ -79,3 +79,56 @@ These 11 commits are implementation evidence. No corresponding D1–D8 live acce
 ### Validation and next task
 
 Argus a65b686 and 77b5b09. Synthetic scripts/check-native-config.sh and 13 focused tests passed. The full gate initially found formatting in gate.ts and d5-live-probe.mjs, then an undeclared localStorage in the token injector. Formatted both files and removed token injection from the native verifier. Final ./scripts/verify.sh passed 687 tests (355 control, 107 web, 188 worker, 21 relay, 16 egress) and builds. Existing lint warnings remain. After Docker Desktop restart, all four services returned automatically, both overview endpoints passed, the profile owner was browser, models loaded and three stream updates arrived over HTTPS. No tunnel was present. D1 approval mismatch and the worker policy review remain open.
+
+## Correction pass 2027-01-02 (from HEAD 1b33033)
+
+Defects from the Glimmer review fixed and verified; networking
+untouched (loopback + direct mTLS Caddy, all three Compose files).
+
+- **D1 approvals (71268c6)** — `/v1/approvals?session=` resolves
+  the opaque ref via `getNativeSessionByRef` to `native_id`;
+  unknown/archived refs return empty. Hook never polls the
+  unfiltered list for a null session and only re-polls after a
+  failed decision while that session is still visible. Tests use
+  distinct ref/native values (`ref-alpha-001` vs `native-uuid-a`).
+- **D1 terminal (bd5c225)** — `terminal-pty.py` reaps the child
+  and returns its real exit code (128+signal), `write_all` on
+  both directions, control EOF no longer ends the session.
+  `TerminalManager` timers are identity-guarded; `open()` supersedes
+  a retained exited record. Tests: `exit 3` reported exactly,
+  reopen after exit, 120k output.
+- **D5 jq (3e061ca)** — jq auto-allow removed from the gate.
+  Deployed worker confirmed `jq: ABSENT`; every jq form now needs
+  an exact grant. Skill bounded output is the reviewed source.
+- **Token UI (6306a93)** — pi-web `storedAuthHeaders`, all direct
+  fetch injections and the Settings token control removed; legacy
+  dashboard client untouched. Clean browser profile required no
+  credentials in all live lanes below.
+- **D2 settlement (f8e7c80)** — notifier is a bounded set of
+  notified run ids (delayed older run cannot re-notify). Verifier
+  measures Stop-hidden → Send-enabled for a typed draft and fails
+  on HTTP ≥400. Live: all four lanes (Chromium/Firefox ×
+  desktop/phone) PASS — exactly one user + one assistant entry
+  per turn, Send enabled 8–9ms after Stop hides, counts
+  unchanged after reload.
+- **D5 Pi-hole (9bc0c25)** — probe parses tool-role JSON, requires
+  GRAVITY rows, checks the final assistant answer renders the
+  first 10 domains in tool order, re-checks after reload. Live:
+  `blockedRows=10`, `rendered=10 wanted=10`, persists. Dell
+  (uptime in tool results) and whoami (worker output) also PASS.
+  Turn wall-clock remains 239–270s (multiple inference rounds on
+  the 30B model), not approval stalls.
+- **D3 catalog (6372d37)** — client pages past 10,000 sessions;
+  engine create/fork refresh discovery before viewing the row.
+- **Gate** — `./scripts/verify.sh` exit 0: 691 tests (355 control,
+  109 web, 190 worker, 21 relay, 16 egress) + builds. Deployed
+  via all three Compose files; loopback health/overview 200,
+  HTTPS overview 200. Worker `jq` confirmed absent.
+
+Remaining (live/model-dependent, not code defects): 30-turn
+long-chat timings and a real deployed compaction threshold,
+image-only/captioned lanes on remaining engines, memory keyword
+recall and semantic availability, Firefox Overview→Tasks error
+category, and Caddy client-cert handshake enforcement (observed
+200 without a presented certificate; owner-managed homelab-infra
+config, intentionally not changed here).
